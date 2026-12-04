@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../state/active_theme.dart';
 import '../../../state/apps_state.dart';
+import '../../../state/custom_background.dart';
 import '../../../state/shortcut_key.dart';
 import '../../../state/theme_offer.dart';
 
@@ -204,6 +205,8 @@ class DisplaySection extends ConsumerWidget {
             onPick: ref.read(dayNightStylesProvider.notifier).setNight,
           ),
         ],
+        const SizedBox(height: 24),
+        _AuraBackgroundSection(isAuraActive: skin.id == 'aura'),
         Padding(
           padding: const EdgeInsets.only(top: 12),
           child: GestureDetector(
@@ -350,3 +353,188 @@ enum _Schedule {
 }
 
 String _hhmm(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+class _AuraBackgroundSection extends ConsumerWidget {
+  const _AuraBackgroundSection({required this.isAuraActive});
+  final bool isAuraActive;
+
+  Future<void> _pickPathDialog(
+    BuildContext context,
+    WidgetRef ref,
+    String? currentPath, {
+    required bool forLockScreen,
+  }) async {
+    final controller = TextEditingController(text: currentPath ?? '');
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: DashColors.inkLift,
+        title: Text(
+          forLockScreen ? 'Lock screen image path' : 'Background image path',
+          style: DashText.value(22, color: DashColors.bone),
+        ),
+        content: TextField(
+          controller: controller,
+          style: DashText.value(18, color: DashColors.bone),
+          decoration: InputDecoration(
+            hintText: '/sdcard/Pictures/wallpaper.jpg',
+            hintStyle: DashText.caption(16, color: DashColors.ash),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text('Cancel', style: DashText.value(18, color: DashColors.ash)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: Text('Apply', style: DashText.value(18, color: DashColors.bone)),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (chosen != null && chosen.isNotEmpty) {
+      final notifier = ref.read(customBackgroundProvider.notifier);
+      if (forLockScreen) {
+        await notifier.setLockImagePath(chosen);
+      } else {
+        await notifier.setImagePath(chosen);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bg = ref.watch(customBackgroundProvider);
+    final adaptive = bg.adaptive;
+    final opacityPct = (bg.scrimOpacity * 100).round();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader('Custom Background'),
+        if (!isAuraActive)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Select Aura Dual theme to display custom backgrounds on the dashboard and lock screen.',
+                    style: DashText.caption(16, color: DashColors.warning),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                ElevatedButton(
+                  onPressed: () {
+                    ref.read(storedThemeIdProvider.notifier).set('aura');
+                  },
+                  child: const Text('Use Aura Dual'),
+                ),
+              ],
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(
+            bg.hasImage
+                ? 'Dashboard: ${bg.imagePath}'
+                : 'Set an image file path; Aura Dual adapts card tint & border automatically.',
+            style: DashText.caption(18, color: DashColors.ash),
+          ),
+        ),
+        Row(
+          children: [
+            ElevatedButton(
+              onPressed: () => _pickPathDialog(context, ref, bg.imagePath, forLockScreen: false),
+              child: Text(bg.hasImage ? 'Change URL / path' : 'Set URL / path'),
+            ),
+            if (bg.hasImage) ...[
+              const SizedBox(width: 12),
+              OutlinedButton(
+                onPressed: () => ref.read(customBackgroundProvider.notifier).clearImage(),
+                child: const Text('Clear'),
+              ),
+              if (adaptive != null) ...[
+                const SizedBox(width: 16),
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: adaptive.accent,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: DashColors.bone, width: 1.5),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text('Adaptive tint', style: DashText.caption(16, color: DashColors.ash)),
+              ],
+            ],
+          ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final preset in AuraPresetWallpaper.values)
+              ChoiceChip(
+                label: Text(preset.label),
+                selected: bg.imagePath == preset.id,
+                onSelected: (_) => ref.read(customBackgroundProvider.notifier).setImagePath(preset.id),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            bg.hasLockImage
+                ? 'Lock screen: ${bg.lockImagePath}'
+                : 'Lock screen: uses dashboard image unless a custom one is set.',
+            style: DashText.caption(16, color: DashColors.ash),
+          ),
+        ),
+        Row(
+          children: [
+            ElevatedButton(
+              onPressed: () => _pickPathDialog(context, ref, bg.lockImagePath, forLockScreen: true),
+              child: Text(bg.hasLockImage ? 'Change lock URL / path' : 'Set lock URL / path'),
+            ),
+            if (bg.hasLockImage) ...[
+              const SizedBox(width: 12),
+              OutlinedButton(
+                onPressed: () => ref.read(customBackgroundProvider.notifier).clearLockImage(),
+                child: const Text('Use dashboard'),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final preset in AuraPresetWallpaper.values)
+              ChoiceChip(
+                label: Text('Lock: ${preset.label}'),
+                selected: bg.lockImagePath == preset.id,
+                onSelected: (_) => ref.read(customBackgroundProvider.notifier).setLockImagePath(preset.id),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SliderRow(
+          label: 'Card scrim opacity',
+          min: 45,
+          max: 95,
+          value: opacityPct.toDouble(),
+          display: '$opacityPct%',
+          onChanged: (v) => ref.read(customBackgroundProvider.notifier).setScrimOpacity(v / 100.0),
+          onChangeEnd: (v) => ref.read(customBackgroundProvider.notifier).setScrimOpacity(v / 100.0),
+        ),
+      ],
+    );
+  }
+}

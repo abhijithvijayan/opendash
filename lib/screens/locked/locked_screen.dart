@@ -20,6 +20,8 @@ import 'emergency_sheet.dart';
 import 'keypad.dart';
 import 'lock_kit.dart';
 import '../../state/theme_state.dart';
+import '../../themes/aura/aura_parts.dart';
+import '../../themes/panda/panda_parts.dart';
 import '../../themes/engine/theme_api.dart' show LockStyle, levelColor;
 import '../../state/active_theme.dart';
 
@@ -103,6 +105,50 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
 
     return Stack(
       children: [
+        if (skin.id == 'aura')
+          Positioned.fill(
+            child: AuraBackgroundLayer(
+              palette: ref.watch(uiThemeProvider),
+              forLockScreen: true,
+            ),
+          ),
+        if (skin.id == 'aura')
+          Positioned(
+            left: keypadRect.left - 24,
+            top: 40,
+            width: keypadRect.width + 48,
+            height: keypadRect.bottom - 20,
+            child: AuraGlassCard(
+              palette: ref.watch(uiThemeProvider),
+              forLockScreen: true,
+              matchPalettePolarity: true,
+              radius: 28,
+              padding: EdgeInsets.zero,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        if (skin.id == 'panda')
+          Positioned.fill(
+            child: PandaBackgroundLayer(
+              palette: ref.watch(uiThemeProvider),
+              forLockScreen: true,
+            ),
+          ),
+        if (skin.id == 'panda')
+          Positioned(
+            left: keypadRect.left - 24,
+            top: 40,
+            width: keypadRect.width + 48,
+            height: keypadRect.bottom - 20,
+            child: AuraGlassCard(
+              palette: ref.watch(uiThemeProvider),
+              matchPalettePolarity: true,
+              radius: 28,
+              padding: EdgeInsets.zero,
+              borderColor: const Color(0xFF4ADE80).withValues(alpha: 0.45),
+              child: const SizedBox.expand(),
+            ),
+          ),
         if (face != null)
           Positioned.fromRect(rect: faceRect, child: KeyedSubtree(key: const ValueKey('lock-face'), child: face))
         else
