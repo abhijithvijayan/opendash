@@ -43,7 +43,7 @@ class PandaLockFace extends StatelessWidget {
                   'PANDA LOCKED',
                   style: TextStyle(
                     color: bambooGreen,
-                    fontSize: 18,
+                    fontSize: 20,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 2.0,
                   ),
@@ -58,6 +58,7 @@ class PandaLockFace extends StatelessWidget {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     v.time,
+                    key: const ValueKey('lock-time'),
                     style: TextStyle(
                       color: textWhite,
                       fontSize: 132,
@@ -74,6 +75,7 @@ class PandaLockFace extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     v.date!.toUpperCase(),
+                    key: const ValueKey('lock-date'),
                     style: const TextStyle(
                       color: textMuted,
                       fontSize: 22,
@@ -93,6 +95,7 @@ class PandaLockFace extends StatelessWidget {
                   children: [
                     Text(
                       v.soc == null ? '—' : '${v.soc}',
+                      key: const ValueKey('lock-soc'),
                       style: TextStyle(
                         color: socColor,
                         fontSize: 56,
@@ -107,6 +110,7 @@ class PandaLockFace extends StatelessWidget {
                     const SizedBox(width: 32),
                     Text(
                       v.range == null ? '—' : '${v.range}',
+                      key: const ValueKey('lock-range'),
                       style: TextStyle(
                         color: rangeColor,
                         fontSize: 56,
@@ -117,9 +121,10 @@ class PandaLockFace extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       '${v.unit} ${v.limp ? 'LIMP' : 'RANGE'}',
+                      key: const ValueKey('lock-range-caption'),
                       style: TextStyle(
                         color: levelColor(v.rangeLevel, p, textMuted),
-                        fontSize: 18,
+                        fontSize: 20,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1.2,
                       ),
@@ -140,9 +145,10 @@ class PandaLockFace extends StatelessWidget {
                   const SizedBox(height: 10),
                   Text(
                     v.charge!,
+                    key: const ValueKey('lock-charge-status'),
                     style: TextStyle(
                       color: chargeColor,
-                      fontSize: 18,
+                      fontSize: 20,
                       fontWeight: FontWeight.w700,
                     ),
                   ),

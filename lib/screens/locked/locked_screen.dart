@@ -20,7 +20,7 @@ import 'emergency_sheet.dart';
 import 'keypad.dart';
 import 'lock_kit.dart';
 import '../../state/theme_state.dart';
-import '../../themes/aura/aura_parts.dart';
+import '../../widgets/aura_background.dart';
 import '../../themes/panda/panda_parts.dart';
 import '../../themes/engine/theme_api.dart' show LockStyle, levelColor;
 import '../../state/active_theme.dart';
@@ -118,14 +118,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
             top: 40,
             width: keypadRect.width + 48,
             height: keypadRect.bottom - 20,
-            child: AuraGlassCard(
-              palette: ref.watch(uiThemeProvider),
-              forLockScreen: true,
-              matchPalettePolarity: true,
-              radius: 28,
-              padding: EdgeInsets.zero,
-              child: const SizedBox.expand(),
-            ),
+            child: LockKeypadBacking(palette: ref.watch(uiThemeProvider)),
           ),
         if (skin.id == 'panda')
           Positioned.fill(
@@ -140,13 +133,9 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
             top: 40,
             width: keypadRect.width + 48,
             height: keypadRect.bottom - 20,
-            child: AuraGlassCard(
+            child: LockKeypadBacking(
               palette: ref.watch(uiThemeProvider),
-              matchPalettePolarity: true,
-              radius: 28,
-              padding: EdgeInsets.zero,
               borderColor: const Color(0xFF4ADE80).withValues(alpha: 0.45),
-              child: const SizedBox.expand(),
             ),
           ),
         if (face != null)

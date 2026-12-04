@@ -71,6 +71,7 @@ class AuraTheme extends DashSkin {
         telltales: TelltaleAnchor.statusLeft,
         nav: NavPlacement.bar,
         shade: ShadeStyle(radius: 18, accent: PaletteRole.brand),
+        badge: BadgePlace(top: 132, onCharging: true),
       );
 
   @override
@@ -149,9 +150,6 @@ class _AuraCluster extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(
       children: [
-        Positioned.fill(
-          child: AuraBackgroundLayer(palette: kit.palette),
-        ),
         Positioned(
           left: AuraLayout.leftDialLeft,
           top: AuraLayout.powerBarTop,

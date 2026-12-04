@@ -72,6 +72,7 @@ class PandaTheme extends DashSkin {
         telltales: TelltaleAnchor.statusLeft,
         nav: NavPlacement.bar,
         shade: ShadeStyle(radius: 20, accent: PaletteRole.brand),
+        badge: BadgePlace(top: 132, onCharging: true),
       );
 
   @override

@@ -562,10 +562,45 @@ final cockpitTaps = {
   ...whatsNewTaps,
 };
 
+List<String> dualDialRegions(String heroKey) => [
+      'status-apps',
+      'status-settings',
+      'telltales-band',
+      heroKey,
+      'mode-badge',
+      'trip-reset',
+      'np-prev',
+      'np-play',
+      'np-next',
+      'apps-key',
+      'dash-trunk',
+      'shortcut-key',
+      ...shadeRegions,
+      ...whatsNewRegions,
+      'whats-new-return',
+    ];
+
+final dualDialTaps = {
+  'status-apps': (DashTouch.control, DashTouch.control),
+  'status-settings': (DashTouch.control, DashTouch.control),
+  'mode-badge': (DashTouch.min, DashTouch.min),
+  'trip-reset': (DashTouch.min, DashTouch.control),
+  'np-prev': (DashTouch.min, DashTouch.min),
+  'np-play': (DashTouch.min, DashTouch.min),
+  'np-next': (DashTouch.min, DashTouch.min),
+  'apps-key': (DashTouch.min, DashTouch.min),
+  'dash-trunk': (DashTouch.min, DashTouch.min),
+  'shortcut-key': (DashTouch.min, DashTouch.min),
+  ...shadeTaps,
+  ...whatsNewTaps,
+};
+
 /// Every registered theme has its lists here, or this test fails.
 final regionsFor = {
   'classic': classicRegions,
   'apex': apexWithShadeRegions,
+  'aura': dualDialRegions('aura-hero'),
+  'panda': dualDialRegions('panda-hero'),
   'cockpit': cockpitRegions,
   'test-bottom-strip': bottomStripRegions,
   'test-top-right-pull': topRightPullRegions,
@@ -575,6 +610,8 @@ final regionsFor = {
 final tapsFor = {
   'classic': classicTaps,
   'apex': apexWithShadeTaps,
+  'aura': dualDialTaps,
+  'panda': dualDialTaps,
   'cockpit': cockpitTaps,
   'test-bottom-strip': taps,
   'test-top-right-pull': taps,

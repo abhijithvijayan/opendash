@@ -8,19 +8,19 @@ abstract final class PandaLayout {
   static const double powerBarTop = 84.0;
   static const double powerBarHeight = 40.0;
 
-  static const double dialSize = 376.0;
-  static const double dialTop = 148.0;
-  static const double leftDialLeft = 44.0;
-  static const double rightDialLeft = 860.0;
+  static const double dialSize = 352.0;
+  static const double dialTop = 176.0;
+  static const double leftDialLeft = 48.0;
+  static const double rightDialLeft = 880.0;
 
   static const double bridgeLeft = 448.0;
   static const double bridgeWidth = 384.0;
-  static const double bridgeTop = 182.0;
+  static const double bridgeTop = 196.0;
   static const double bridgeHeight = 304.0;
 
-  static const double bottomBarTop = 556.0;
-  static const double bottomBarHeight = 114.0;
-  static const double bottomBarWidth = 1192.0;
+  static const double bottomBarTop = 552.0;
+  static const double bottomBarHeight = 112.0;
+  static const double bottomBarWidth = 1184.0;
 }
 
 /// Renders the bundled Panda bamboo-night wallpaper with a cinematic radial
@@ -160,7 +160,7 @@ class PandaSpeedDial extends StatelessWidget {
                       h.wordText!.toUpperCase(),
                       style: TextStyle(
                         color: accent,
-                        fontSize: 18,
+                        fontSize: 20,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.4,
                       ),
@@ -168,9 +168,10 @@ class PandaSpeedDial extends StatelessWidget {
                   ),
                 Text(
                   h.text,
+                  key: const ValueKey('panda-hero'),
                   style: TextStyle(
                     color: mainColor,
-                    fontSize: 112,
+                    fontSize: 104,
                     fontWeight: FontWeight.w800,
                     height: 0.92,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -249,7 +250,7 @@ class PandaBatteryDial extends StatelessWidget {
                     b.charging ? 'CHARGING' : 'BAMBOO CELL',
                     style: const TextStyle(
                       color: textMuted,
-                      fontSize: 18,
+                      fontSize: 20,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.2,
                     ),
@@ -291,7 +292,7 @@ class PandaBatteryDial extends StatelessWidget {
                 final rColor = r.limp ? p.critical : (r.seen ? textMuted : textWhite);
                 return Text(
                   '$val ${r.unit} • ${r.word}',
-                  style: TextStyle(color: rColor, fontSize: 18, fontWeight: FontWeight.w700),
+                  style: TextStyle(color: rColor, fontSize: 20, fontWeight: FontWeight.w700),
                 );
               }),
               const SizedBox(height: 6),
@@ -299,7 +300,7 @@ class PandaBatteryDial extends StatelessWidget {
                 final kwColor = pw.regen ? const Color(0xFF4ADE80) : (pw.limited ? p.warning : textMuted);
                 return Text(
                   '${pw.regen ? 'REGEN ' : ''}${pw.kw.toStringAsFixed(1)} kW',
-                  style: TextStyle(color: kwColor, fontSize: 18, fontWeight: FontWeight.w700),
+                  style: TextStyle(color: kwColor, fontSize: 20, fontWeight: FontWeight.w700),
                 );
               }),
             ],
@@ -380,7 +381,7 @@ class PandaCenterBridge extends StatelessWidget {
                     return Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('TRIP', style: TextStyle(color: textMuted, fontSize: 18, fontWeight: FontWeight.w700)),
+                        const Text('TRIP', style: TextStyle(color: textMuted, fontSize: 20, fontWeight: FontWeight.w700)),
                         Row(
                           children: [
                             Text(
@@ -400,7 +401,7 @@ class PandaCenterBridge extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('ODO', style: TextStyle(color: textMuted, fontSize: 18, fontWeight: FontWeight.w700)),
+                      const Text('ODO', style: TextStyle(color: textMuted, fontSize: 20, fontWeight: FontWeight.w700)),
                       Text(
                         r.odo == null ? '—' : '${r.odo} ${r.distanceUnit}',
                         style: TextStyle(
@@ -425,7 +426,7 @@ class PandaCenterBridge extends StatelessWidget {
                   time,
                   style: const TextStyle(
                     color: textWhite,
-                    fontSize: 19,
+                    fontSize: 20,
                     fontWeight: FontWeight.w700,
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
@@ -467,7 +468,7 @@ class PandaPowerBar extends StatelessWidget {
                 children: [
                   Text(
                     pw.regen ? 'REGEN' : 'BAMBOO PWR',
-                    style: const TextStyle(color: textMuted, fontSize: 18, fontWeight: FontWeight.w800),
+                    style: const TextStyle(color: textMuted, fontSize: 20, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -501,7 +502,7 @@ class PandaPowerBar extends StatelessWidget {
                     '${pw.kw.toStringAsFixed(1)} kW',
                     style: TextStyle(
                       color: barColor,
-                      fontSize: 18,
+                      fontSize: 20,
                       fontWeight: FontWeight.w800,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -532,13 +533,13 @@ class PandaBottomBar extends StatelessWidget {
         foreground: textWhite,
         radius: 16,
         border: const Color(0xFF4ADE80).withValues(alpha: 0.40),
-        labelSize: 18,
+        labelSize: 20,
       );
       const primaryStyle = ControlStyle(
         fill: Color(0xFF4ADE80),
         foreground: Color(0xFF06120B),
         radius: 16,
-        labelSize: 18,
+        labelSize: 20,
       );
 
       return PandaCard(
@@ -579,14 +580,14 @@ class PandaBottomBar extends StatelessWidget {
                             m.hasTrack ? m.title : 'No Media Playing',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: textWhite, fontSize: 18, fontWeight: FontWeight.w800),
+                            style: const TextStyle(color: textWhite, fontSize: 20, fontWeight: FontWeight.w800),
                           ),
                           if (m.subtitle.isNotEmpty)
                             Text(
                               m.subtitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: textMuted, fontSize: 18),
+                              style: const TextStyle(color: textMuted, fontSize: 20),
                             ),
                         ],
                       ),

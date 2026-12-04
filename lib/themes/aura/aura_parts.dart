@@ -1,148 +1,32 @@
-import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../state/custom_background.dart';
 import '../engine/theme_api.dart';
 
 /// Layout constants on OpenDash's 1280x768 design canvas.
 abstract final class AuraLayout {
-  static const double margin = 36.0;
   static const double powerBarTop = 84.0;
-  static const double powerBarHeight = 36.0;
+  static const double powerBarHeight = 40.0;
 
-  static const double dialSize = 372.0;
-  static const double dialTop = 148.0;
+  static const double dialSize = 352.0;
+  static const double dialTop = 176.0;
   static const double leftDialLeft = 48.0;
-  static const double rightDialLeft = 860.0;
+  static const double rightDialLeft = 880.0;
 
   static const double bridgeLeft = 448.0;
   static const double bridgeWidth = 384.0;
-  static const double bridgeTop = 184.0;
-  static const double bridgeHeight = 300.0;
+  static const double bridgeTop = 196.0;
+  static const double bridgeHeight = 304.0;
 
-  static const double bottomBarTop = 556.0;
+  static const double bottomBarTop = 552.0;
   static const double bottomBarHeight = 112.0;
   static const double bottomBarWidth = 1184.0;
 }
 
-/// When a custom background image is active, switches Aura's own dials,
-/// cards, and lock clock to crisp white text over dark translucent glass so
-/// the wallpaper stays vivid in both Light and Dark modes.
-DashPalette effectiveAuraPalette(
-  DashPalette p,
-  CustomBackgroundState bg, {
-  bool forLockScreen = false,
-}) {
-  final hasImg = forLockScreen ? (bg.effectiveLockImagePath != null) : bg.hasImage;
-  if (!hasImg) return p;
-
-  final adaptive = forLockScreen ? bg.effectiveLockAdaptive : bg.adaptive;
-  return DashPalette(
-    name: p.name,
-    ink: p.ink,
-    inkLift: const Color(0xFF090E17),
-    bone: const Color(0xFFF3F6FA),
-    ash: const Color(0xFFCBD5E1),
-    slate: const Color(0xFF334155),
-    eco: p.eco,
-    normal: p.normal,
-    sport: p.sport,
-    hyper: p.hyper,
-    charging: p.charging,
-    parked: p.parked,
-    critical: p.critical,
-    warning: p.warning,
-    brand: adaptive?.accent ?? p.brand,
-  );
-}
-
-/// Renders the rider's custom background image (with adaptive scrim) when
-/// configured, or falls back to a subtle radial gradient on the palette's ink.
-class AuraBackgroundLayer extends ConsumerWidget {
-  const AuraBackgroundLayer({
-    super.key,
-    required this.palette,
-    this.forLockScreen = false,
-  });
-
-  final DashPalette palette;
-  final bool forLockScreen;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bg = ref.watch(customBackgroundProvider);
-    final path = forLockScreen ? bg.effectiveLockImagePath : bg.imagePath;
-    final presetBytes = CustomBackgroundNotifier.presetBytesFor(path);
-    final isUrl = path != null &&
-        (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:image/'));
-    final isLocalFile = !kIsWeb && path != null && path.isNotEmpty && !isUrl && presetBytes == null && File(path).existsSync();
-
-    if (presetBytes == null && !isUrl && !isLocalFile) {
-      return Container(
-        decoration: BoxDecoration(
-          gradient: RadialGradient(
-            center: const Alignment(0, -0.15),
-            radius: 1.15,
-            colors: [palette.inkLift, palette.ink],
-          ),
-        ),
-      );
-    }
-
-    final adaptive = forLockScreen ? bg.effectiveLockAdaptive : bg.adaptive;
-    final tintBase = adaptive?.scrimTint ?? const Color(0xFF070A10);
-    final overlayColor = tintBase.withValues(
-      alpha: (bg.scrimOpacity * 0.32).clamp(0.12, 0.40),
-    );
-
-    final Widget imageWidget = presetBytes != null
-        ? Image.memory(
-            presetBytes,
-            fit: BoxFit.cover,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => ColoredBox(color: palette.ink),
-          )
-        : isUrl
-            ? Image.network(
-                path,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => ColoredBox(color: palette.ink),
-              )
-            : Image.file(
-                File(path!),
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => ColoredBox(color: palette.ink),
-              );
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        imageWidget,
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                overlayColor,
-                overlayColor.withValues(alpha: (overlayColor.a * 0.7).clamp(0.1, 0.5)),
-                overlayColor,
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Translucent scrim card that adapts its tint and border to the active
-/// background image so gauges and text always remain legible.
-class AuraGlassCard extends ConsumerWidget {
+/// Translucent frosted glass card with crisp border so gauges and white text
+/// stay legible over any custom background image.
+class AuraGlassCard extends StatelessWidget {
   const AuraGlassCard({
     super.key,
     required this.palette,
@@ -150,8 +34,6 @@ class AuraGlassCard extends ConsumerWidget {
     this.radius = 24.0,
     this.padding = const EdgeInsets.all(16),
     this.borderColor,
-    this.forLockScreen = false,
-    this.matchPalettePolarity = false,
   });
 
   final DashPalette palette;
@@ -159,32 +41,19 @@ class AuraGlassCard extends ConsumerWidget {
   final double radius;
   final EdgeInsetsGeometry padding;
   final Color? borderColor;
-  final bool forLockScreen;
-  final bool matchPalettePolarity;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bg = ref.watch(customBackgroundProvider);
-    final adaptive = forLockScreen ? bg.effectiveLockAdaptive : bg.adaptive;
-    final hasImg = forLockScreen ? (bg.effectiveLockImagePath != null) : bg.hasImage;
-    final darkGlass = adaptive != null
-        ? Color.lerp(const Color(0xFF090E17), adaptive.accent, 0.12)!
-        : const Color(0xFF090E17);
-    final baseSurface = hasImg
-        ? (matchPalettePolarity ? palette.inkLift : darkGlass)
-        : palette.inkLift;
-    final alpha = hasImg
-        ? (matchPalettePolarity ? 0.86 : (bg.scrimOpacity * 0.82).clamp(0.35, 0.85))
-        : 0.92;
-    final effectiveBorder = borderColor ??
-        ((hasImg && adaptive != null) ? adaptive.accent.withValues(alpha: 0.50) : palette.slate);
+  Widget build(BuildContext context) {
+    final accent = palette.brand ?? palette.normal;
+    final baseSurface = Color.lerp(const Color(0xFF090E17), accent, 0.10)!;
+    final effectiveBorder = borderColor ?? accent.withValues(alpha: 0.45);
 
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: baseSurface.withValues(alpha: alpha),
+        color: baseSurface.withValues(alpha: 0.78),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: effectiveBorder.withValues(alpha: 0.85), width: 1.5),
+        border: Border.all(color: effectiveBorder, width: 1.5),
       ),
       child: child,
     );
@@ -192,23 +61,24 @@ class AuraGlassCard extends ConsumerWidget {
 }
 
 /// Left Dial: Circular Speedometer with drive-mode accent arc.
-class AuraSpeedDial extends ConsumerWidget {
+class AuraSpeedDial extends StatelessWidget {
   const AuraSpeedDial({super.key, required this.kit});
   final ClusterKit kit;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bg = ref.watch(customBackgroundProvider);
-    return kit.look((context, baseP, accent) {
-      final p = effectiveAuraPalette(baseP, bg);
+  Widget build(BuildContext context) {
+    const textWhite = Color(0xFFF3F6FA);
+    const textMuted = Color(0xFFCBD5E1);
+
+    return kit.look((context, p, accent) {
       return AuraGlassCard(
         palette: p,
         radius: AuraLayout.dialSize / 2,
         padding: EdgeInsets.zero,
-        borderColor: accent.withValues(alpha: 0.45),
+        borderColor: accent.withValues(alpha: 0.50),
         child: kit.hero((context, h) {
           final isStale = h.stale;
-          final mainColor = isStale ? p.ash : p.bone;
+          final mainColor = isStale ? textMuted : textWhite;
           return Stack(
             alignment: Alignment.center,
             children: [
@@ -217,8 +87,8 @@ class AuraSpeedDial extends ConsumerWidget {
                 painter: _DialArcPainter(
                   fraction: isStale ? 0.0 : h.dial.clamp(0.0, 1.0),
                   activeColor: accent,
-                  trackColor: p.slate,
-                  tickColor: p.ash.withValues(alpha: 0.55),
+                  trackColor: const Color(0xFF283548),
+                  tickColor: textMuted.withValues(alpha: 0.45),
                 ),
               ),
               Column(
@@ -229,24 +99,25 @@ class AuraSpeedDial extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                       margin: const EdgeInsets.only(bottom: 6),
                       decoration: BoxDecoration(
-                        color: accent.withValues(alpha: 0.18),
+                        color: accent.withValues(alpha: 0.22),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
                         h.wordText!.toUpperCase(),
                         style: TextStyle(
                           color: accent,
-                          fontSize: 14,
+                          fontSize: 20,
                           fontWeight: FontWeight.w700,
-                          letterSpacing: 1.4,
+                          letterSpacing: 1.2,
                         ),
                       ),
                     ),
                   Text(
                     h.text,
+                    key: const ValueKey('aura-hero'),
                     style: TextStyle(
                       color: mainColor,
-                      fontSize: 108,
+                      fontSize: 102,
                       fontWeight: FontWeight.w800,
                       height: 0.95,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -255,8 +126,8 @@ class AuraSpeedDial extends ConsumerWidget {
                   const SizedBox(height: 6),
                   Text(
                     h.unit,
-                    style: TextStyle(
-                      color: p.ash,
+                    style: const TextStyle(
+                      color: textMuted,
                       fontSize: 20,
                       fontWeight: FontWeight.w600,
                       letterSpacing: 1.2,
@@ -273,13 +144,16 @@ class AuraSpeedDial extends ConsumerWidget {
 }
 
 /// Right Dial: Circular Battery SOC %, Range, and live kW / Regen readout.
-class AuraBatteryDial extends ConsumerWidget {
+class AuraBatteryDial extends StatelessWidget {
   const AuraBatteryDial({super.key, required this.kit});
   final ClusterKit kit;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = effectiveAuraPalette(kit.palette, ref.watch(customBackgroundProvider));
+  Widget build(BuildContext context) {
+    final p = kit.palette;
+    const textWhite = Color(0xFFF3F6FA);
+    const textMuted = Color(0xFFCBD5E1);
+
     return kit.battery((context, b) {
       final soc = b.soc;
       final fraction = soc == null ? 0.0 : (soc / 100.0).clamp(0.0, 1.0);
@@ -288,7 +162,7 @@ class AuraBatteryDial extends ConsumerWidget {
         Level.warning => p.warning,
         Level.normal => b.charging ? p.charging : p.eco,
       };
-      final textColor = b.seen ? p.ash : p.bone;
+      final textColor = b.seen ? textMuted : textWhite;
 
       return AuraGlassCard(
         palette: p,
@@ -303,8 +177,8 @@ class AuraBatteryDial extends ConsumerWidget {
               painter: _DialArcPainter(
                 fraction: fraction,
                 activeColor: ringColor,
-                trackColor: p.slate,
-                tickColor: p.ash.withValues(alpha: 0.4),
+                trackColor: const Color(0xFF283548),
+                tickColor: textMuted.withValues(alpha: 0.4),
               ),
             ),
             Column(
@@ -312,11 +186,11 @@ class AuraBatteryDial extends ConsumerWidget {
               children: [
                 Text(
                   b.charging ? 'CHARGING' : 'BATTERY',
-                  style: TextStyle(
-                    color: p.ash,
-                    fontSize: 14,
+                  style: const TextStyle(
+                    color: textMuted,
+                    fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: 1.5,
+                    letterSpacing: 1.4,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -329,7 +203,7 @@ class AuraBatteryDial extends ConsumerWidget {
                       soc == null ? '—' : '$soc',
                       style: TextStyle(
                         color: textColor,
-                        fontSize: 84,
+                        fontSize: 80,
                         fontWeight: FontWeight.w800,
                         height: 0.95,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -345,28 +219,28 @@ class AuraBatteryDial extends ConsumerWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 kit.range((context, r) {
                   final val = r.value == null ? '—' : '${r.approx ? '~' : ''}${r.value}';
-                  final rColor = r.limp ? p.critical : (r.seen ? p.ash : p.bone);
+                  final rColor = r.limp ? p.critical : (r.seen ? textMuted : textWhite);
                   return Text(
-                    '$val ${r.unit}  •  ${r.word}',
+                    '$val ${r.unit} • ${r.word}',
                     style: TextStyle(
                       color: rColor,
-                      fontSize: 17,
+                      fontSize: 20,
                       fontWeight: FontWeight.w600,
                     ),
                   );
                 }),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 kit.power((context, pw) {
-                  final kwColor = pw.regen ? p.eco : (pw.limited ? p.warning : p.ash);
+                  final kwColor = pw.regen ? p.eco : (pw.limited ? p.warning : textMuted);
                   final prefix = pw.regen ? 'REGEN ' : '';
                   return Text(
                     '$prefix${pw.kw.toStringAsFixed(1)} kW${pw.limited ? ' (LIM)' : ''}',
                     style: TextStyle(
                       color: kwColor,
-                      fontSize: 15,
+                      fontSize: 20,
                       fontWeight: FontWeight.w700,
                     ),
                   );
@@ -381,17 +255,20 @@ class AuraBatteryDial extends ConsumerWidget {
 }
 
 /// Center Bridge: Drive Mode picker badge + Trip & Odometer stats.
-class AuraCenterBridge extends ConsumerWidget {
+class AuraCenterBridge extends StatelessWidget {
   const AuraCenterBridge({super.key, required this.kit});
   final ClusterKit kit;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = effectiveAuraPalette(kit.palette, ref.watch(customBackgroundProvider));
+  Widget build(BuildContext context) {
+    final p = kit.palette;
+    const textWhite = Color(0xFFF3F6FA);
+    const textMuted = Color(0xFFCBD5E1);
+
     return AuraGlassCard(
       palette: p,
       radius: 24,
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -399,7 +276,7 @@ class AuraCenterBridge extends ConsumerWidget {
             final modeColor = m.colorIn(p);
             return Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
               decoration: BoxDecoration(
                 color: modeColor.withValues(alpha: pickerOpen ? 0.28 : 0.16),
                 borderRadius: BorderRadius.circular(16),
@@ -416,8 +293,8 @@ class AuraCenterBridge extends ConsumerWidget {
                   const SizedBox(width: 10),
                   Text(
                     m.label.toUpperCase(),
-                    style: TextStyle(
-                      color: p.bone,
+                    style: const TextStyle(
+                      color: textWhite,
                       fontSize: 22,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 1.6,
@@ -434,31 +311,31 @@ class AuraCenterBridge extends ConsumerWidget {
                   return Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('TRIP', style: TextStyle(color: p.ash, fontSize: 14, fontWeight: FontWeight.w700)),
+                      const Text('TRIP', style: TextStyle(color: textMuted, fontSize: 20, fontWeight: FontWeight.w700)),
                       Row(
                         children: [
                           Text(
                             '${r.trip} ${r.distanceUnit}',
-                            style: TextStyle(color: p.bone, fontSize: 20, fontWeight: FontWeight.w700),
+                            style: const TextStyle(color: textWhite, fontSize: 20, fontWeight: FontWeight.w700),
                           ),
                           if (atStop) ...[
                             const SizedBox(width: 6),
-                            Icon(Icons.refresh_rounded, size: 16, color: p.ash),
+                            const Icon(Icons.refresh_rounded, size: 18, color: textMuted),
                           ],
                         ],
                       ),
                     ],
                   );
                 }),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('ODO', style: TextStyle(color: p.ash, fontSize: 14, fontWeight: FontWeight.w700)),
+                    const Text('ODO', style: TextStyle(color: textMuted, fontSize: 20, fontWeight: FontWeight.w700)),
                     Text(
                       r.odo == null ? '—' : '${r.odo} ${r.distanceUnit}',
                       style: TextStyle(
-                        color: r.odoSeen ? p.ash : p.bone,
+                        color: r.odoSeen ? textMuted : textWhite,
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
                       ),
@@ -471,11 +348,11 @@ class AuraCenterBridge extends ConsumerWidget {
           kit.clock((context, time) {
             return Text(
               time,
-              style: TextStyle(
-                color: p.ash,
-                fontSize: 18,
+              style: const TextStyle(
+                color: textMuted,
+                fontSize: 20,
                 fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
             );
           }),
@@ -486,23 +363,22 @@ class AuraCenterBridge extends ConsumerWidget {
 }
 
 /// Top full-width Power / Regen bar that fades out when an alert banner appears.
-class AuraPowerBar extends ConsumerWidget {
+class AuraPowerBar extends StatelessWidget {
   const AuraPowerBar({super.key, required this.kit});
   final ClusterKit kit;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bg = ref.watch(customBackgroundProvider);
+  Widget build(BuildContext context) {
+    const textMuted = Color(0xFFCBD5E1);
     return kit.alertShift((context, shift) {
       return AnimatedOpacity(
         opacity: shift > 0 ? 0.0 : 1.0,
         duration: const Duration(milliseconds: 150),
-        child: kit.look((context, baseP, accent) {
-          final p = effectiveAuraPalette(baseP, bg);
+        child: kit.look((context, p, accent) {
           return AuraGlassCard(
             palette: p,
             radius: 14,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: kit.power((context, pw) {
               final frac = pw.fraction.clamp(-1.0, 1.0);
               final barColor = pw.regen ? p.eco : accent;
@@ -510,7 +386,7 @@ class AuraPowerBar extends ConsumerWidget {
                 children: [
                   Text(
                     pw.regen ? 'REGEN' : 'POWER',
-                    style: TextStyle(color: p.ash, fontSize: 13, fontWeight: FontWeight.w700, letterSpacing: 1.2),
+                    style: const TextStyle(color: textMuted, fontSize: 20, fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -519,7 +395,7 @@ class AuraPowerBar extends ConsumerWidget {
                       child: LinearProgressIndicator(
                         value: frac.abs(),
                         minHeight: 10,
-                        backgroundColor: p.slate,
+                        backgroundColor: const Color(0xFF283548),
                         valueColor: AlwaysStoppedAnimation<Color>(barColor),
                       ),
                     ),
@@ -529,7 +405,7 @@ class AuraPowerBar extends ConsumerWidget {
                     '${pw.kw.toStringAsFixed(1)} kW',
                     style: TextStyle(
                       color: barColor,
-                      fontSize: 15,
+                      fontSize: 20,
                       fontWeight: FontWeight.w700,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -545,27 +421,28 @@ class AuraPowerBar extends ConsumerWidget {
 }
 
 /// Bottom Feature-Rich Bar: Media Player + Quick Shortcuts + Apps + Trunk.
-class AuraBottomBar extends ConsumerWidget {
+class AuraBottomBar extends StatelessWidget {
   const AuraBottomBar({super.key, required this.kit});
   final ClusterKit kit;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bg = ref.watch(customBackgroundProvider);
-    return kit.look((context, baseP, accent) {
-      final p = effectiveAuraPalette(baseP, bg);
+  Widget build(BuildContext context) {
+    const textWhite = Color(0xFFF3F6FA);
+    const textMuted = Color(0xFFCBD5E1);
+
+    return kit.look((context, p, accent) {
       final ctrlStyle = ControlStyle(
-        fill: p.slate.withValues(alpha: 0.65),
-        foreground: p.bone,
+        fill: const Color(0xFF1E293B),
+        foreground: textWhite,
         radius: 14,
-        border: p.ash.withValues(alpha: 0.25),
-        labelSize: 16,
+        border: textMuted.withValues(alpha: 0.30),
+        labelSize: 20,
       );
       final primaryStyle = ControlStyle(
         fill: accent,
-        foreground: p.ink,
+        foreground: const Color(0xFF060A10),
         radius: 14,
-        labelSize: 16,
+        labelSize: 20,
       );
 
       return AuraGlassCard(
@@ -593,14 +470,14 @@ class AuraBottomBar extends ConsumerWidget {
                             m.hasTrack ? m.title : 'No Media Playing',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: p.bone, fontSize: 18, fontWeight: FontWeight.w700),
+                            style: const TextStyle(color: textWhite, fontSize: 20, fontWeight: FontWeight.w700),
                           ),
                           if (m.subtitle.isNotEmpty)
                             Text(
                               m.subtitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: p.ash, fontSize: 14),
+                              style: const TextStyle(color: textMuted, fontSize: 20),
                             ),
                         ],
                       ),
@@ -613,16 +490,18 @@ class AuraBottomBar extends ConsumerWidget {
             ),
             const SizedBox(width: 20),
             kit.shortcutKey(
-              (context, key) => key == null ? const SizedBox.shrink() : Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: key,
-              ),
-              size: const Size(140, 56),
+              (context, key) => key == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: key,
+                    ),
+              size: const Size(144, 56),
               style: ctrlStyle,
             ),
-            kit.trunkKey(size: const Size(124, 56), style: ctrlStyle),
+            kit.trunkKey(size: const Size(128, 56), style: ctrlStyle),
             const SizedBox(width: 12),
-            kit.appsKey(size: const Size(124, 56), style: primaryStyle),
+            kit.appsKey(size: const Size(128, 56), style: primaryStyle),
           ],
         ),
       );
@@ -727,7 +606,6 @@ class AuraPreview extends CustomPainter {
       ..strokeWidth = 4
       ..strokeCap = StrokeCap.round;
 
-    // Left dial preview
     const leftCenter = Offset(42, 52);
     canvas.drawCircle(leftCenter, 24, ringPaint);
     canvas.drawArc(
@@ -738,7 +616,6 @@ class AuraPreview extends CustomPainter {
       activePaint,
     );
 
-    // Right dial preview
     const rightCenter = Offset(148, 52);
     canvas.drawCircle(rightCenter, 24, ringPaint);
     canvas.drawArc(
@@ -749,7 +626,6 @@ class AuraPreview extends CustomPainter {
       activePaint..color = p.eco,
     );
 
-    // Center bridge & bottom bar pills
     final cardPaint = Paint()..color = p.inkLift;
     canvas.drawRRect(
       RRect.fromRectAndRadius(const Rect.fromLTWH(74, 34, 42, 36), const Radius.circular(6)),
