@@ -1,4 +1,5 @@
 import 'apex/apex_theme.dart';
+import 'aura/aura_theme.dart';
 import 'classic/classic_theme.dart';
 import 'cockpit/cockpit_theme.dart';
 import 'engine/theme_api.dart';
@@ -7,6 +8,7 @@ import 'motion/ember.dart';
 import 'motion/pulse.dart';
 import 'motion/ribbon.dart';
 import 'motion/terrain.dart';
+import 'panda/panda_theme.dart';
 
 /// Every theme a rider can choose. Classic is first and is the fallback.
 /// A theme whose host choices do not validate is refused here; the rest of
@@ -14,6 +16,8 @@ import 'motion/terrain.dart';
 final List<DashSkin> themeRegistry = _checked(const [
   ClassicTheme(),
   ApexTheme(),
+  AuraTheme(),
+  PandaTheme(),
   PulseTheme(),
   EmberTheme(),
   BladesTheme(),

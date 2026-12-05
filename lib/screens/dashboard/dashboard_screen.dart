@@ -19,6 +19,7 @@ import '../../state/active_theme.dart';
 import '../../themes/classic/classic_theme.dart';
 import '../../themes/engine/core_kit.dart';
 import '../../themes/engine/theme_api.dart';
+import '../../widgets/aura_background.dart';
 import '../../widgets/status_bar/status_bar.dart';
 
 /// The host frame of the riding and parked dashboard: core's background,
@@ -57,6 +58,7 @@ class DashboardScreen extends ConsumerWidget {
       children: [
         // The canvas is already painted in the palette's ink.
         if (!(ground is SolidBackground && ground.color == palette.ink)) Positioned.fill(child: BackgroundLayer(ground)),
+        if (skin.id == 'aura') Positioned.fill(child: AuraBackgroundLayer(palette: palette)),
         // Keyed so conformance can tell the theme's text from core's.
         Positioned.fill(child: KeyedSubtree(key: const ValueKey('theme-cluster'), child: EntranceHost(child: _cluster(ref, skin, palette, ground)))),
         if (skin.host.appsEntry.contains(AppsEntry.swipeUp) && !bottom) const Positioned(left: 0, right: 0, bottom: 0, child: AppsSwipeZone()),

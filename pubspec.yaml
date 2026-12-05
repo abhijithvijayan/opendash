@@ -35,6 +35,8 @@ flutter:
     - assets/fonts/OFL-BarlowCondensed.txt
     - assets/fonts/OFL-ChakraPetch.txt
     - assets/licenses/apex-theme.txt
+    - assets/themes/panda/panda_dash_bg.jpg
+    - assets/themes/panda/panda_lock_bg.jpg
   fonts:
     - family: Archivo
       fonts:
