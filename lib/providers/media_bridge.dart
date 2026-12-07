@@ -53,8 +53,7 @@ int volumeIndexFor(int percent, int steps) => (percent.clamp(0, 100) * steps / 1
 
 int volumePercentFor(int index, int steps) => steps <= 0 ? 0 : (index.clamp(0, steps) * 100 / steps).round();
 
-/// One `_media` map applied to the now-playing fields. AVRCP on this stack
-/// carries no cover art, so the note icon stands in.
+/// Apply the session's now-playing metadata and optional cover thumbnail.
 VehicleData applyMediaUpdate(VehicleData v, Map<Object?, Object?> m) {
   if (m['connected'] != true) {
     return v.copyWith(mediaPlaying: false, songTitle: '', songArtist: '', albumArt: '', mediaPosition: 0, mediaDuration: 0);
@@ -64,6 +63,7 @@ VehicleData applyMediaUpdate(VehicleData v, Map<Object?, Object?> m) {
   final durationMs = m['durationMs'] is num ? (m['durationMs'] as num).toInt() : 0;
   final positionMs = m['positionMs'] is num ? (m['positionMs'] as num).toInt() : -1;
   final duration = durationMs > 0 ? durationMs ~/ 1000 : 0;
+  final artwork = m['albumArt'];
   final newTrack = title != v.songTitle || artist != v.songArtist;
   var position = positionMs >= 0 ? positionMs ~/ 1000 : (newTrack ? 0 : v.mediaPosition);
   if (duration > 0 && position > duration) position = duration;
@@ -71,7 +71,7 @@ VehicleData applyMediaUpdate(VehicleData v, Map<Object?, Object?> m) {
     mediaPlaying: m['playing'] == true,
     songTitle: title,
     songArtist: artist,
-    albumArt: '',
+    albumArt: artwork is String && artwork.length <= 100000 ? artwork : '',
     mediaPosition: position,
     mediaDuration: duration,
   );

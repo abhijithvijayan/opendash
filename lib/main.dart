@@ -562,8 +562,11 @@ class DesignCanvas extends ConsumerWidget {
     // `IKanziView.setTouchDisabled(true)` in that grace window; we do the
     // same so a trailing tap doesn't fire a stale action.
     final touchDisabled = ref.watch(vehicleProvider.select((v) => v.touchDisabled));
+    final lockGround = ref.watch(screenStateProvider.select((s) => s == ScreenState.locked))
+        ? ref.watch(activeSkinProvider.select((s) => s.host.lock.keyPalette?.ink))
+        : null;
     return ColoredBox(
-      color: ref.watch(uiThemeProvider).ink,
+      color: lockGround ?? ref.watch(uiThemeProvider).ink,
       child: LayoutBuilder(
         builder: (context, box) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
@@ -660,9 +663,16 @@ class _ChromeState extends ConsumerState<_Chrome> {
     final overlay = ref.watch(overlayToolbarVisibleProvider);
     final collapsed = overlay;
     if (overlay) _toolbarMounted = true;
-    final pull = ref.watch(activeSkinProvider.select((t) => t.host.quickControls));
+    final host = ref.watch(activeSkinProvider.select((t) => t.host));
+    final pull = host.quickControls;
     final bottom = ref.watch(stripAtBottomProvider);
-    final swipeUp = bottom && ref.watch(activeSkinProvider.select((t) => t.host.appsEntry.contains(AppsEntry.swipeUp)));
+    final onCharge = ref.watch(screenStateProvider.select((s) => s == ScreenState.charging));
+    final footer = ref.watch(footerSignalsProvider);
+    final transparentFooter = bottom && host.transparentStatusFooter;
+    final statusHeight = bottom && host.hasStatusCenter
+        ? StatusBar.centeredFooterHeight
+        : StatusBar.height;
+    final swipeUp = bottom && !onCharge && host.appsEntry.contains(AppsEntry.swipeUp);
     // A theme that pulls its quick controls from the top: a pull down
     // anywhere on the strip, or on its right half.
     final pulls = !collapsed && !bottom && pull != QuickControlsPull.rightEdge;
@@ -679,6 +689,45 @@ class _ChromeState extends ConsumerState<_Chrome> {
       hintUsed(ref, Hint.quickControls);
       ref.read(controlPanelOpenProvider.notifier).open();
     }
+
+    final statusBar = StatusBar(
+      arrows: !bottom || footer,
+      dashboardFooter: bottom,
+    );
+    final statusContent = swipeUp
+        ? Stack(children: [
+            statusBar,
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: StatusBar.height,
+              child: AppsSwipeZone(showHint: !host.hasStatusCenter),
+            ),
+          ])
+        : EdgeSwipe(
+            key: const ValueKey('ctl-pull-zone'),
+            target: 'ctl-pull',
+            down: true,
+            accepts: (start) => pulls && fromRight(start),
+            onSwipe: open,
+            child: Stack(
+              children: [
+                statusBar,
+                Positioned(
+                  top: EdgeHandle.inset,
+                  left: (pull == QuickControlsPull.topRightPull ? 960 : 640) - EdgeHandle.width / 2,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      duration: message ? DashMotion.fast : DashMotion.normal,
+                      opacity: handle && !message ? 1 : 0,
+                      child: EdgeHandle(key: const ValueKey('pull-handle'), light: light),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
 
     return Stack(
       fit: StackFit.expand,
@@ -702,44 +751,16 @@ class _ChromeState extends ConsumerState<_Chrome> {
           curve: Curves.easeOut,
           left: 0,
           right: 0,
-          top: bottom ? 768 - StatusBar.height : collapsed ? -StatusBar.height : 0,
-          height: StatusBar.height,
+          top: bottom ? 768 - statusHeight : collapsed ? -statusHeight : 0,
+          height: statusHeight,
           child: RepaintBoundary(
-            child: ColoredBox(
-              color: ref.watch(uiThemeProvider).ink,
-              // At the bottom edge the swipe up into Apps starts on the
-              // strip itself; it only listens, so the cells under it
-              // still take their taps.
-              child: swipeUp
-                  ? const Stack(children: [StatusBar(arrows: false), Positioned.fill(child: AppsSwipeZone())])
-                  : EdgeSwipe(
-                      key: const ValueKey('ctl-pull-zone'),
-                      target: 'ctl-pull',
-                      down: true,
-                      accepts: (start) => pulls && fromRight(start),
-                      onSwipe: open,
-                      child: Stack(
-                        children: [
-                          StatusBar(arrows: !bottom),
-                          // The band is the strip and the 48 px under it;
-                          // the handle only marks it.
-                          Positioned(
-                            top: EdgeHandle.inset,
-                            left: (pull == QuickControlsPull.topRightPull ? 960 : 640) - EdgeHandle.width / 2,
-                            child: IgnorePointer(
-                              child: AnimatedOpacity(
-                                duration: message ? DashMotion.fast : DashMotion.normal,
-                                // Out of the way of a message's capsule in
-                                // the strip; the pull still works.
-                                opacity: handle && !message ? 1 : 0,
-                                child: EdgeHandle(key: const ValueKey('pull-handle'), light: light),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-            ),
+            child: transparentFooter
+                ? statusContent
+                : ColoredBox(
+                    key: const ValueKey('status-strip-background'),
+                    color: ref.watch(uiThemeProvider).ink,
+                    child: statusContent,
+                  ),
           ),
         ),
         // The pull may also start just under the strip, on the dashboard

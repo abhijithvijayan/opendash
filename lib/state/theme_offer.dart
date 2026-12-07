@@ -66,7 +66,7 @@ class ThemeOffer extends Notifier<String?> {
     final seen = PrefsService.getString(PrefsKeys.themeSeen, '').split(',').toSet();
     final kept = ref.watch(storedThemeIdProvider);
     return [
-      for (final t in ref.watch(selectableThemesProvider))
+      for (final t in ref.watch(discoverableThemesProvider))
         if (t.id != kept && t.id != classicTheme.id && !seen.contains(t.id)) t.id,
     ];
   }

@@ -8,21 +8,28 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.browse.MediaBrowser
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.os.Parcelable
+import android.os.Build
 import android.service.media.MediaBrowserService
+import android.util.Base64
 import androidx.core.content.ContextCompat
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
 
 /// The phone's music and calls, as the head unit's own Bluetooth stack sees
 /// them. The head unit is the sink: A2DP sink + AVRCP controller for music,
@@ -70,6 +77,7 @@ class MediaBridge(
         private const val CALL_TERMINATED = 7
         private const val RETRY_MS = 30_000L
         private const val MAX_RETRIES = 5
+        private const val ARTWORK_SIZE = 128
         private val CALL_STATES = listOf(
             "ACTIVE", "HELD", "DIALING", "ALERTING", "INCOMING", "WAITING", "HELD_BY_RESPONSE_AND_HOLD", "TERMINATED",
         )
@@ -86,6 +94,12 @@ class MediaBridge(
     private var lastCallObject: Parcelable? = null
     private var hfp: BluetoothProfile? = null
     private var started = false
+    private data class ArtworkTrack(val session: MediaSession.Token, val id: String?, val title: String, val artist: String)
+    private val artworkWorker = Executors.newSingleThreadExecutor()
+    private var artworkTrack: ArtworkTrack? = null
+    private var artworkJob: Future<*>? = null
+    private var artworkGeneration = 0
+    private var artwork: String? = null
 
     /// Music playing through a phone-projection app (CarPlay, Android Auto).
     /// Those apps publish it as their own media session, which Android only
@@ -98,7 +112,7 @@ class MediaBridge(
     private var watching = false
     private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { pickProjection(it.orEmpty()) }
     private val projectionCallback = object : MediaController.Callback() {
-        override fun onMetadataChanged(metadata: MediaMetadata?) = publishMedia()
+        override fun onMetadataChanged(metadata: MediaMetadata?) = publishMedia(refreshArtwork = true)
         override fun onPlaybackStateChanged(state: PlaybackState?) = publishMedia()
     }
 
@@ -158,7 +172,7 @@ class MediaBridge(
     }
 
     private val controllerCallback = object : MediaController.Callback() {
-        override fun onMetadataChanged(metadata: MediaMetadata?) = publishMedia()
+        override fun onMetadataChanged(metadata: MediaMetadata?) = publishMedia(refreshArtwork = true)
         override fun onPlaybackStateChanged(state: PlaybackState?) = publishMedia()
         override fun onSessionDestroyed() {
             Analytics.log("media", "browser", mapOf("state" to "session_destroyed"))
@@ -293,6 +307,8 @@ class MediaBridge(
 
     fun dispose() {
         main.removeCallbacks(retry)
+        updateArtwork(null, null, refresh = false)
+        artworkWorker.shutdownNow()
         if (watching) {
             watching = false
             sessions.removeOnActiveSessionsChangedListener(sessionsChanged)
@@ -381,13 +397,21 @@ class MediaBridge(
         false
     }
 
-    private fun publishMedia() {
+    private fun publishMedia(refreshArtwork: Boolean = false) {
         val c = projection?.takeIf { playing(it) } ?: controller ?: projection
         val media: Map<String, Any?> = if (c == null) {
+            updateArtwork(null, null, refresh = false)
             mapOf("connected" to false)
         } else {
             val md = try { c.metadata } catch (_: Exception) { null }
             val st = try { c.playbackState } catch (_: Exception) { null }
+            val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
+            val artist = (md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+                ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)).orEmpty()
+            val track = if (md != null && (title.isNotEmpty() || artist.isNotEmpty())) {
+                ArtworkTrack(c.sessionToken, md.getString(MediaMetadata.METADATA_KEY_MEDIA_ID), title, artist)
+            } else null
+            updateArtwork(track, md, refreshArtwork)
             mapOf(
                 "connected" to true,
                 "source" to if (c === projection) "projection" else "bluetooth",
@@ -395,9 +419,9 @@ class MediaBridge(
                 // has gone (seen on a scooter: the dashboard showed a video playing
                 // that was not). With no paired phone linked it is not.
                 "playing" to (st?.state == PlaybackState.STATE_PLAYING && !(c === controller && anyPhoneLinked() == false)),
-                "title" to (md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""),
-                "artist" to (md?.getString(MediaMetadata.METADATA_KEY_ARTIST)
-                    ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: ""),
+                "title" to title,
+                "artist" to artist,
+                "albumArt" to artwork,
                 "durationMs" to (md?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L),
                 "positionMs" to (st?.position ?: -1L),
             )
@@ -410,6 +434,51 @@ class MediaBridge(
         if (media["playing"] != lastMedia?.get("playing")) logAudio(media)
         lastMedia = media
         events?.success(mapOf("_media" to media))
+    }
+
+    private fun updateArtwork(track: ArtworkTrack?, metadata: MediaMetadata?, refresh: Boolean) {
+        if (track == artworkTrack && (!refresh || artwork != null || artworkJob != null)) return
+        if (track != artworkTrack) {
+            artworkJob?.cancel(false)
+            artworkJob = null
+            artwork = null
+            artworkTrack = track
+        }
+        val generation = ++artworkGeneration
+        if (track == null || metadata == null || artworkWorker.isShutdown) return
+        val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+            ?: return
+        artworkJob = artworkWorker.submit {
+            val encoded = runCatching { encodeArtwork(bitmap) }.getOrNull()
+            main.post {
+                if (!started || generation != artworkGeneration) return@post
+                artworkJob = null
+                artwork = encoded
+                if (encoded != null) publishMedia()
+            }
+        }
+    }
+
+    private fun encodeArtwork(bitmap: Bitmap): String? {
+        val scale = (ARTWORK_SIZE.toFloat() / maxOf(bitmap.width, bitmap.height)).coerceAtMost(1f)
+        val width = (bitmap.width * scale).toInt().coerceAtLeast(1)
+        val height = (bitmap.height * scale).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(bitmap, width, height, true)
+        var thumbnail = scaled
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && scaled.config == Bitmap.Config.HARDWARE) {
+                thumbnail = scaled.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+            }
+            return ByteArrayOutputStream().use { bytes ->
+                if (!thumbnail.compress(Bitmap.CompressFormat.JPEG, 82, bytes)) null
+                else Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+            }
+        } finally {
+            if (thumbnail !== scaled) thumbnail.recycle()
+            if (scaled !== bitmap) scaled.recycle()
+        }
     }
 
     private var audioLogged = 0

@@ -199,12 +199,14 @@ void main() {
       expect(v.mediaDuration, 200);
       expect(v.mediaPosition, 61);
       expect(v.albumArt, '');
-      v = applyMediaUpdate(v, {'connected': true, 'playing': true, 'title': 'Next', 'artist': 'Artist', 'durationMs': 0, 'positionMs': -1});
+      v = applyMediaUpdate(v, {'connected': true, 'playing': true, 'title': 'Next', 'artist': 'Artist', 'durationMs': 0, 'positionMs': -1, 'albumArt': 'YWJj'});
+      expect(v.albumArt, 'YWJj');
       expect(v.mediaPosition, 0, reason: 'a new track without a position starts at zero');
       expect(v.mediaDuration, 0);
       v = applyMediaUpdate(v.copyWith(mediaPosition: 9), {'connected': true, 'playing': false, 'title': 'Next', 'artist': 'Artist', 'positionMs': -1});
       expect(v.mediaPosition, 9, reason: 'same track, no position: keep counting from where we were');
       v = applyMediaUpdate(v, {'connected': false});
+      expect(v.albumArt, '');
       expect(v.mediaPlaying, isFalse);
       expect(v.songTitle, '');
       expect(v.mediaDuration, 0);

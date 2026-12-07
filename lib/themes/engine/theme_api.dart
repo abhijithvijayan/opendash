@@ -24,6 +24,9 @@ abstract class DashSkin {
   String get name;
   ThemeCredits? get credits => null;
 
+  /// Wait for a catalogue entry before offering the skin automatically.
+  bool get requiresCatalogOffer => false;
+
   /// The first dark one is the default night palette, the first light one
   /// the default day palette. A theme with no light palette does not switch
   /// by time of day.
@@ -37,6 +40,8 @@ abstract class DashSkin {
   ThemeTour? get tour => null;
 
   BackgroundSpec background(DashPalette p) => BackgroundSpec.solid(p.ink);
+
+  bool get applyPaletteOnSelection => false;
 
   /// Where the cluster's text, digits and gauges sit, in design pixels: what
   /// a background has to stay readable under.
@@ -52,6 +57,12 @@ abstract class DashSkin {
   /// charging screen. Core keeps the charge logic, the charge-limit popup,
   /// the quick controls and every layer above.
   Widget? buildChargingFace(ClusterKit kit) => null;
+
+  /// A readout in the left slot of the dashboard's bottom status strip.
+  Widget? buildStatusLeading(ClusterKit kit) => null;
+
+  /// A control in the middle of the dashboard's bottom status strip.
+  Widget? buildStatusCenter(ClusterKit kit) => null;
 
   /// The lock screen's clock, date, battery, range and charging line, drawn
   /// from [LockKit.view] in [LockStyle.faceRect]. Null keeps core's own
@@ -153,6 +164,13 @@ class GradientBackground extends BackgroundSpec {
   final Alignment end;
 }
 
+/// Bundled artwork that fills the canvas without cropping.
+class AssetBackground extends BackgroundSpec {
+  const AssetBackground(this.asset, {this.wash});
+  final String asset;
+  final Color? wash;
+}
+
 /// A rider's picture. Declared so the layer, the stored overrides and the
 /// pixel contrast test already have a place for it; not built
 /// (`research/design/theme-engine.md`, "The image background, later").
@@ -196,6 +214,14 @@ class PanelPages {
 class HostChoices {
   const HostChoices({
     this.statusStrip = StripEdge.top,
+    this.statusOnCharging = false,
+    this.statusClockOnRight = false,
+    this.statusRightShift = 0,
+    this.hasStatusCenter = false,
+    this.chargingTrunkInStatus = false,
+    this.transparentStatusFooter = false,
+    this.footerSignals = false,
+    this.footerLampAssets,
     this.quickControls = QuickControlsPull.rightEdge,
     this.appsEntry = const {AppsEntry.swipeUp},
     this.telltales = TelltaleAnchor.belowStatus,
@@ -211,6 +237,22 @@ class HostChoices {
   });
 
   final StripEdge statusStrip;
+  /// Keep the dashboard's strip edge on the charging face as well.
+  final bool statusOnCharging;
+  /// Replace the GPS and update icons with the clock after Bluetooth.
+  final bool statusClockOnRight;
+  /// Horizontal offset of the connectivity and clock group toward the edge.
+  final double statusRightShift;
+  final bool hasStatusCenter;
+
+  /// The charging footer supplies the trunk key.
+  final bool chargingTrunkInStatus;
+  /// Let the dashboard background show through the bottom strip.
+  final bool transparentStatusFooter;
+
+  /// Draw the turn arrows, hill hold and lamps inside the bottom strip.
+  final bool footerSignals;
+  final StatusLampAssets? footerLampAssets;
   final QuickControlsPull quickControls;
   final Set<AppsEntry> appsEntry;
   final TelltaleAnchor telltales;
@@ -243,6 +285,17 @@ class HostChoices {
   List<String> validate() => [
         ...lock.validate(),
         if (appsEntry.isEmpty) 'no way into Apps',
+        if ((footerSignals || statusOnCharging || statusClockOnRight || transparentStatusFooter || hasStatusCenter || statusRightShift != 0) &&
+            statusStrip != StripEdge.bottom)
+          'the footer needs the status strip at the bottom',
+        if (statusRightShift < 0 || statusRightShift > 50)
+          'the status group must leave room for the right turn signal',
+        if (hasStatusCenter && !statusClockOnRight)
+          'the center control needs the clock on the right',
+        if (chargingTrunkInStatus && !(hasStatusCenter && statusOnCharging))
+          'the charging trunk key needs a charging status center',
+        if (footerLampAssets != null && !footerSignals)
+          'footer lamp artwork needs the footer signals',
         // A top pull with the tell-tales under the strip is not refused: core
         // hangs the band or shade under their row and draws them above it,
         // so they are never covered (`ControlPanel.telltaleBand`).
@@ -267,6 +320,16 @@ class HostChoices {
         if (!setEquals(appsEntry, before.appsEntry)) HostChange.appsEntry,
         if (nav != before.nav) HostChange.nav,
       ];
+}
+
+/// Theme artwork for the footer. Core handles state, colour and labels.
+class StatusLampAssets {
+  const StatusLampAssets({required this.highBeam, required this.lowBeam, required this.drl, this.drlScale = 1, this.sideStand});
+  final String highBeam;
+  final String lowBeam;
+  final String drl;
+  final double drlScale;
+  final String? sideStand;
 }
 
 enum HostChange { statusStrip, quickControls, appsEntry, nav }
@@ -472,6 +535,9 @@ class LockStyle {
     this.filledButtons = false,
     this.upperCase = false,
     this.emergencyHeight = 56,
+    this.footerFace = false,
+    this.keyPalette,
+    this.showBrightness = true,
   });
   final KeyShape keyShape;
   final bool slantedSlots;
@@ -500,6 +566,12 @@ class LockStyle {
   /// What Emergency draws; its target is `DashTouch.critical` (112) tall
   /// whatever this is.
   final double emergencyHeight;
+  /// Use the band below the keypad for the date and time.
+  final bool footerFace;
+
+  /// Optional lock-only colours for the background, keys and PIN dots.
+  final DashPalette? keyPalette;
+  final bool showBrightness;
 
   static const keypadSize = Size(376, 496);
   static const keypadTop = 160.0;
@@ -513,13 +585,16 @@ class LockStyle {
 
   Rect get keypadRect => Rect.fromLTWH(keypadCentreX - keypadSize.width / 2, keypadTop, keypadSize.width, keypadSize.height);
 
-  Rect get faceRect => Rect.fromLTRB(faceLeft, faceTop, keypadRect.left - keypadClearance, faceBottom);
+  Rect get faceRect => footerFace
+      ? Rect.fromLTRB(faceLeft, 704, 1280 - faceLeft, 752)
+      : Rect.fromLTRB(faceLeft, faceTop, keypadRect.left - keypadClearance, faceBottom);
 
   /// Every reason core cannot use this; empty when it can.
   List<String> validate() => [
         if (keypadRect.left < 24 || keypadRect.right > 1280 - 24) 'the keypad must stay 24 px inside the canvas',
         if (faceLeft < 24) 'the face must stay 24 px inside the canvas',
         if (faceRect.width < 400) 'the face needs 400 px left of the keypad',
+        if (footerFace && keypadRect.left - faceLeft < 368) 'the footer lock needs room for Emergency and recovery beside the keypad',
         if (emergencyHeight < 56 || emergencyHeight > 112) 'Emergency is drawn 56 to 112 px tall',
       ];
 }
@@ -622,6 +697,9 @@ abstract class ClusterKit {
   Widget ride(Widget Function(BuildContext, RideView) builder);
   Widget nav(Widget Function(BuildContext, NavView) builder);
   Widget media(Widget Function(BuildContext, MediaView) builder);
+
+  /// The current session's cover image, or [fallback] when unavailable.
+  Widget mediaArtwork({required Widget fallback});
   Widget motor(Widget Function(BuildContext, MotorView) builder);
 
   /// The temperatures ([TempsView]). [place] lays them out and wraps what
@@ -711,7 +789,7 @@ abstract class ClusterKit {
   /// at the foot, keyed `<id>-dot-<n>`; the theme draws each dot. The pages
   /// start on the first each time they are shown. Nothing on a page should
   /// take a tap but a kit control.
-  Widget pages({required String id, required Size size, required List<Widget> children, required Widget Function(BuildContext, bool active) dot});
+  Widget pages({required String id, required Size size, required List<Widget> children, Widget Function(BuildContext, bool active)? dot});
 
   /// [child] opens core's charge-limit popup, only on a charger that stops
   /// at the limit ([ChargingView.limit] not null).
@@ -749,6 +827,8 @@ class ControlStyle {
     this.upperCase = true,
     this.onGround = false,
     this.customGlyph,
+    this.faceInsets = EdgeInsets.zero,
+    this.glyphSize,
   });
   final Color? fill;
   final Color? foreground;
@@ -771,6 +851,10 @@ class ControlStyle {
   /// The theme's own glyph in the key's foreground colour, in place of
   /// core's, always beside the key's word: a key is never a glyph alone.
   final Widget Function(Color color)? customGlyph;
+
+  /// Space around the painted face inside the control's tap target.
+  final EdgeInsets faceInsets;
+  final double? glyphSize;
 }
 
 

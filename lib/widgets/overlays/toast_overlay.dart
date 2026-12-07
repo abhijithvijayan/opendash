@@ -10,6 +10,7 @@ import '../../state/memory_guard.dart';
 import '../../state/overlay_state.dart';
 import '../../state/safety_screen.dart';
 import '../../state/screen_state.dart';
+import '../../state/strip_edge.dart';
 import '../../state/theme_state.dart';
 import '../../state/toast_state.dart';
 import '../../state/touch_watch.dart';
@@ -42,6 +43,10 @@ final messageSpotProvider = Provider<MessageSpot>((ref) {
   if (ref.watch(overlayToolbarVisibleProvider)) return MessageSpot.toolbar;
   // Tell-tales in the clock's place keep it: the message goes under the strip.
   if (ref.watch(activeSkinProvider.select((t) => t.host.telltales)) == TelltaleAnchor.inStatus) return MessageSpot.lane;
+  final host = ref.watch(activeSkinProvider.select((t) => t.host));
+  if (host.statusClockOnRight && !host.hasStatusCenter && ref.watch(stripAtBottomProvider)) {
+    return MessageSpot.lane;
+  }
   return MessageSpot.strip;
 });
 

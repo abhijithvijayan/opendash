@@ -101,20 +101,47 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
     final lockStyle = skin.host.lock;
     final keypadRect = LockedScreen.keypadRectFor(lockStyle);
     final faceRect = lockStyle.faceRect;
-    final face = skin.buildLockFace(CoreLockKit(ref.watch(uiThemeProvider), faceRect.size));
+    final palette = ref.watch(uiThemeProvider);
+    final keyPalette = lockStyle.keyPalette ?? palette;
+    final face = skin.buildLockFace(CoreLockKit(keyPalette, faceRect.size));
     _syncCountdown(pass.lockedOut);
 
     final message = ref.watch(messageSpotProvider) == MessageSpot.lock ? ref.watch(shownMessageProvider) : null;
     final handlebarFree = ref.watch(vehicleProvider.select((v) => v.handlebarFree && v.hhmisConnected)) && ref.watch(handlebarLockCheckProvider);
 
     final dotColor = switch (pass.lastResult) {
-      PasscodeResult.success => DashColors.eco,
-      PasscodeResult.failure => DashColors.critical,
-      _ => lockStyle.accent?.of(DashColors.current) ?? DashColors.parked,
+      PasscodeResult.success => keyPalette.eco,
+      PasscodeResult.failure => keyPalette.critical,
+      _ => lockStyle.accent?.of(keyPalette) ?? keyPalette.parked,
     };
+
+    const rowBottom = 768 - LockStyle.faceBottom - DashTouch.critical;
+    final handlebarAction = _fade(
+      handlebarFree
+          ? Padding(
+              key: const ValueKey('handlebar'),
+              padding: EdgeInsets.only(left: lockStyle.footerFace ? 0 : 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _HandlebarKey.message,
+                    key: const ValueKey('lock-handlebar'),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: DashText.caption(DashType.floor, color: keyPalette.warning),
+                  ),
+                  _HandlebarKey(lockStyle),
+                ],
+              ),
+            )
+          : const SizedBox.shrink(key: ValueKey('no-handlebar')),
+    );
 
     return Stack(
       children: [
+        if (lockStyle.keyPalette != null) Positioned.fill(child: ColoredBox(color: keyPalette.ink)),
         if (face != null)
           Positioned.fromRect(rect: faceRect, child: KeyedSubtree(key: const ValueKey('lock-face'), child: face))
         else
@@ -126,8 +153,8 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
         // above the key.
         Positioned(
           left: lockStyle.faceLeft,
-          right: 1280 - faceRect.right,
-          bottom: 768 - LockStyle.faceBottom - DashTouch.critical,
+          right: lockStyle.footerFace ? 1280 - keypadRect.left + 24 : 1280 - faceRect.right,
+          bottom: rowBottom,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -144,37 +171,30 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
                 ),
               ),
               // Never wider than this: the handlebar line beside it keeps its room.
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 320),
-                child: SizedBox(height: DashTouch.critical, child: Center(widthFactor: 1, child: _StockWayOut(lockStyle))),
-              ),
-              Flexible(
-                child: _fade(
-                  handlebarFree
-                      ? Padding(
-                          key: const ValueKey('handlebar'),
-                          padding: const EdgeInsets.only(left: 16),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _HandlebarKey.message,
-                                key: const ValueKey('lock-handlebar'),
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: DashText.caption(DashType.floor, color: DashColors.warning),
-                              ),
-                              _HandlebarKey(lockStyle),
-                            ],
-                          ),
-                        )
-                      : const SizedBox.shrink(key: ValueKey('no-handlebar')),
+              if (!lockStyle.footerFace) ...[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 320),
+                  child: SizedBox(height: DashTouch.critical, child: Center(widthFactor: 1, child: _StockWayOut(lockStyle))),
                 ),
-              ),
+                Flexible(child: handlebarAction),
+              ],
             ],
           ),
         ),
+        if (lockStyle.footerFace) ...[
+          Positioned(
+            left: lockStyle.faceLeft,
+            width: keypadRect.left - lockStyle.faceLeft - 24,
+            bottom: rowBottom + DashTouch.critical + 16,
+            child: Align(alignment: Alignment.centerLeft, child: _StockWayOut(lockStyle)),
+          ),
+          Positioned(
+            left: keypadRect.right + 24,
+            right: lockStyle.faceLeft,
+            bottom: rowBottom,
+            child: handlebarAction,
+          ),
+        ],
         Positioned(
           left: keypadRect.center.dx - 200,
           width: 400,
@@ -186,7 +206,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
                     fit: BoxFit.scaleDown,
                     child: Text(
                       'Too many attempts. Try again in ${formatLockoutCountdown(pass.lockoutRemaining(DateTime.now()))}.',
-                      style: DashText.value(22, color: DashColors.critical),
+                      style: DashText.value(22, color: keyPalette.critical),
                     ),
                   )
                 : PinDots(
@@ -194,6 +214,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
                     shakeTrigger: pass.failures,
                     color: dotColor,
                     slanted: lockStyle.slantedSlots,
+                    outline: lockStyle.keyPalette?.bone,
                   ),
           ),
         ),
@@ -237,25 +258,25 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
             onDelete: notifier.deleteDigit,
           ),
         ),
-        Positioned(
+        if (lockStyle.showBrightness) Positioned(
           left: 1168,
-          top: 662,
+          top: lockStyle.footerFace ? 616 : 662,
           child: ControlButton(
             key: const ValueKey('lock-brightness'),
             size: DashTouch.min,
             active: false,
             activeColor: DashColors.warning,
             onTap: ref.read(brightnessProvider.notifier).cyclePreset,
-            child: SunIcon(color: DashColors.ash, size: 28),
+            child: SunIcon(color: keyPalette.ash, size: 28),
           ),
         ),
         Positioned(
           left: 24,
-          bottom: 16,
+          bottom: lockStyle.footerFace ? 0 : 16,
           child: Text(
             'v$appVersion',
             key: const ValueKey('lock-version'),
-            style: DashText.caption(DashType.floor, color: DashColors.ash.withValues(alpha: 0.3)),
+            style: DashText.caption(DashType.floor, color: keyPalette.ash.withValues(alpha: 0.3)),
           ),
         ),
         if (_emergency)
@@ -334,6 +355,7 @@ class _StockWayOut extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final palette = style.keyPalette ?? DashColors.current;
     final connected = ref.watch(vehicleProvider.select((v) => v.hhmisConnected));
     final missing = ref.watch(stockMissingProvider);
     return ValueListenableBuilder<bool>(
@@ -345,8 +367,8 @@ class _StockWayOut extends ConsumerWidget {
           return Padding(
             padding: const EdgeInsets.only(left: 16),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 300),
-              child: Text(StockMissing.text(missing), key: const ValueKey('lock-stock-missing'), style: DashText.caption(DashType.floor)),
+              constraints: BoxConstraints(maxWidth: style.footerFace ? 225 : 300),
+              child: Text(StockMissing.text(missing), key: const ValueKey('lock-stock-missing'), style: DashText.caption(DashType.floor, color: palette.ash)),
             ),
           );
         }
@@ -372,12 +394,12 @@ class _StockWayOut extends ConsumerWidget {
                   height: 56,
                   padding: const EdgeInsets.symmetric(horizontal: 24),
                   decoration: BoxDecoration(
-                    color: style.filledButtons ? DashColors.inkLift : null,
-                    border: Border.all(color: DashColors.slate, width: style.filledButtons ? 2 : 1.5),
+                    color: style.filledButtons ? palette.inkLift : null,
+                    border: Border.all(color: palette.slate, width: style.filledButtons ? 2 : 1.5),
                     borderRadius: BorderRadius.circular(style.buttonRadius ?? DashRadius.button),
                   ),
                   alignment: Alignment.center,
-                  child: Text(_lockLabel(style, 'Stock Dashboard'), style: _lockButtonText(style, DashColors.bone)),
+                  child: Text(_lockLabel(style, 'Stock Dashboard'), style: _lockButtonText(style, palette.bone)),
                     ),
                   ),
                 ),
@@ -420,6 +442,7 @@ class _HandlebarKey extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final palette = style.keyPalette ?? DashColors.current;
     return GestureDetector(
       key: const ValueKey('lock-handlebar-key'),
       behavior: HitTestBehavior.opaque,
@@ -435,11 +458,11 @@ class _HandlebarKey extends ConsumerWidget {
             height: style.emergencyHeight,
             padding: EdgeInsets.symmetric(horizontal: style.filledButtons ? 28 : 24),
             decoration: BoxDecoration(
-              color: style.filledButtons ? DashColors.inkLift : null,
-              border: Border.all(color: DashColors.warning, width: style.filledButtons ? 2 : 1.5),
+              color: style.filledButtons ? palette.inkLift : null,
+              border: Border.all(color: palette.warning, width: style.filledButtons ? 2 : 1.5),
               borderRadius: BorderRadius.circular(style.buttonRadius ?? DashRadius.button),
             ),
-            child: Center(widthFactor: 1, child: Text(_lockLabel(style, 'Lock handlebar'), style: _lockButtonText(style, DashColors.bone))),
+            child: Center(widthFactor: 1, child: Text(_lockLabel(style, 'Lock handlebar'), style: _lockButtonText(style, palette.bone))),
           ),
         ),
       ),
@@ -455,12 +478,13 @@ class _EmergencyFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final filled = style.filledButtons;
+    final palette = style.keyPalette ?? DashColors.current;
     return Container(
       height: style.emergencyHeight,
       padding: EdgeInsets.symmetric(horizontal: filled ? 28 : 24),
       decoration: BoxDecoration(
-        color: filled ? DashColors.inkLift : null,
-        border: Border.all(color: filled ? DashColors.critical : DashColors.critical.withValues(alpha: 0.8), width: filled ? 2 : 1.5),
+        color: filled ? palette.inkLift : null,
+        border: Border.all(color: filled ? palette.critical : palette.critical.withValues(alpha: 0.8), width: filled ? 2 : 1.5),
         borderRadius: BorderRadius.circular(style.buttonRadius ?? DashRadius.button),
       ),
       alignment: Alignment.center,
@@ -468,12 +492,12 @@ class _EmergencyFace extends StatelessWidget {
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.emergency_rounded, size: 26, color: DashColors.critical),
+                Icon(Icons.emergency_rounded, size: 26, color: palette.critical),
                 const SizedBox(width: 10),
-                Text(_lockLabel(style, 'Emergency'), style: _lockButtonText(style, DashColors.critical)),
+                Text(_lockLabel(style, 'Emergency'), style: _lockButtonText(style, palette.critical)),
               ],
             )
-          : Text(_lockLabel(style, 'Emergency'), style: _lockButtonText(style, DashColors.critical)),
+          : Text(_lockLabel(style, 'Emergency'), style: _lockButtonText(style, palette.critical)),
     );
   }
 }

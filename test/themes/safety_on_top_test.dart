@@ -22,6 +22,7 @@ const speedKey = {
   'blades': 'motion-hero',
   'ribbon': 'motion-hero',
   'terrain': 'motion-hero',
+  'wild-mood': 'wild-speed',
 };
 
 void main() {

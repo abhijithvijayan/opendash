@@ -619,6 +619,14 @@ final regionsFor = {
   'classic': classicRegions,
   'apex': apexWithShadeRegions,
   'cockpit': cockpitRegions,
+  'wild-mood': [
+    ...bottomStripRegions,
+    'wild-speed', 'wild-speed-unit', 'wild-battery', 'dash-trunk', 'wild-drive-mode',
+    'footer-hill-hold', 'footer-high-beam', 'footer-low-beam', 'footer-drl', 'footer-cruise', 'footer-side-stand',
+    'wild-charge-soc', 'wild-charge-label', 'wild-nav',
+    for (final label in ['MOTOR', 'BATTERY', 'TORQUE', 'CHARGING POWER', 'ENERGY USED', 'BATTERY TEMP', 'CHARGE STARTED'])
+      'wild-value-$label',
+  ],
   'test-bottom-strip': bottomStripRegions,
   'test-top-right-pull': topRightPullRegions,
   'test-right-edge': regions,
@@ -628,6 +636,11 @@ final tapsFor = {
   'classic': classicTaps,
   'apex': apexWithShadeTaps,
   'cockpit': cockpitTaps,
+  'wild-mood': {
+    ...taps,
+    'wild-battery': (DashTouch.control, DashTouch.control),
+    'dash-trunk': (DashTouch.min, DashTouch.min),
+  },
   'test-bottom-strip': taps,
   'test-top-right-pull': taps,
   'test-right-edge': taps,
@@ -1685,7 +1698,11 @@ void noticesAndLock() {
           expect(d.textUnder(DashType.floor), isEmpty);
           final scale = 1280 / (profile.pixels.width / (profile.dpi / 160));
           final k = tester.getRect(find.byType(Keypad));
-          expect(d.rect('lock-handlebar-key')!.right, lessThanOrEqualTo(k.left * scale - LockStyle.keypadClearance + 0.5));
+          if (theme.host.lock.footerFace) {
+            expect(key.left, greaterThanOrEqualTo(k.right * scale + 24 - 0.5));
+          } else {
+            expect(key.right, lessThanOrEqualTo(k.left * scale - LockStyle.keypadClearance + 0.5));
+          }
           for (final MapEntry(key: id, value: (w, h)) in lockTaps.entries) {
             final r = d.rect(id);
             if (r == null) continue;
@@ -1725,7 +1742,15 @@ void noticesAndLock() {
             final k = tester.getRect(find.byType(Keypad));
             final keypad = Rect.fromLTRB(k.left * scale, k.top * scale, k.right * scale, k.bottom * scale);
             for (final r in lockRegions.where((r) => r.startsWith('lock-') && !const {'lock-version', 'lock-heading', 'lock-not-connected', 'lock-brightness'}.contains(r))) {
-              if (d.rect(r) case final rect?) expect(rect.right, lessThanOrEqualTo(keypad.left - LockStyle.keypadClearance + 0.5), reason: r);
+              if (d.rect(r) case final rect?) {
+                if (!theme.host.lock.footerFace) {
+                  expect(rect.right, lessThanOrEqualTo(keypad.left - LockStyle.keypadClearance + 0.5), reason: r);
+                } else if (r == 'lock-time' || r == 'lock-date') {
+                  expect(rect.top, greaterThanOrEqualTo(keypad.bottom - 0.5), reason: r);
+                } else {
+                  expect(rect.overlaps(keypad.deflate(0.5)), isFalse, reason: r);
+                }
+              }
             }
             for (final MapEntry(key: id, value: (w, h)) in lockTaps.entries) {
               final r = d.rect(id);
@@ -1808,7 +1833,7 @@ void noticesAndLock() {
               expect(toast, isNotNull);
               expect(strip.inflate(0.5).contains(toast!.topLeft) && strip.inflate(0.5).contains(toast.bottomRight), isTrue, reason: 'toast $toast outside the strip $strip');
               expect(d.rect('strip-clock'), isNull, reason: 'the toast takes the clock\'s place');
-              final cards = [for (final id in const ['nav-bar', 'motion-nav', 'apex-nav', 'cockpit-nav', 'test-nav']) if (d.rect(id) case final r?) (id, r)];
+              final cards = [for (final id in const ['nav-bar', 'motion-nav', 'apex-nav', 'cockpit-nav', 'wild-nav', 'test-nav']) if (d.rect(id) case final r?) (id, r)];
               expect(cards, isNotEmpty, reason: 'a nav card on the dash');
               for (final (id, r) in cards) {
                 expect(toast.overlaps(r.deflate(0.5)), isFalse, reason: 'toast $toast on $id $r');

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -127,6 +128,17 @@ class CoreKit implements ClusterKit {
   Widget media(Widget Function(BuildContext, MediaView) builder) => _read('media', mediaViewProvider, builder);
 
   @override
+  Widget mediaArtwork({required Widget fallback}) => _read('artwork', _mediaArtworkProvider, (context, artwork) {
+    if (artwork == null) return fallback;
+    return Image(
+      image: artwork,
+      fit: BoxFit.cover,
+      excludeFromSemantics: true,
+      errorBuilder: (context, error, stack) => fallback,
+    );
+  });
+
+  @override
   Widget alertShift(Widget Function(BuildContext, double) builder) =>
       Consumer(builder: (context, ref, _) => builder(context, ref.watch(alertBannerShiftProvider) + ref.watch(callBarShiftProvider)));
 
@@ -227,7 +239,7 @@ class CoreKit implements ClusterKit {
   Widget chargeHistory(Widget Function(BuildContext, List<ChargeRow>) builder) => _read('chargeHistory', chargeRowsProvider, builder);
 
   @override
-  Widget pages({required String id, required Size size, required List<Widget> children, required Widget Function(BuildContext, bool) dot}) {
+  Widget pages({required String id, required Size size, required List<Widget> children, Widget Function(BuildContext, bool)? dot}) {
     placed.add('pages');
     return _Pages(id: id, size: size, pages: children, dot: dot);
   }
@@ -249,6 +261,7 @@ final heroViewProvider = Provider<HeroView>((ref) {
         state: v.vehicleState,
         hold: v.hillHoldActive,
         stale: v.hhmisStale,
+        connected: v.hhmisKnown,
         assist: v.parkAssist,
         cruise: v.cruiseMode == CruiseMode.active ? v.cruiseSetSpeed : null,
         peak: v.peaks.speedKmh,
@@ -257,7 +270,8 @@ final heroViewProvider = Provider<HeroView>((ref) {
   final dialMax = speedDialMax(v.peak, useMiles);
   final dial = v.stale ? 0.0 : (toDisplayDistanceD(v.speed.toDouble(), useMiles) / dialMax).clamp(0.0, 1.0);
   HeroView hero({required HeroKind kind, required String text, bool stale = false, StateWord? word, String? wordText}) =>
-      HeroView(kind: kind, text: text, unit: unit, stale: stale, word: word, wordText: wordText, dial: dial, dialMax: dialMax);
+      HeroView(kind: kind, text: text, unit: unit, stale: stale, word: word, wordText: wordText, dial: dial, dialMax: dialMax,
+          speed: stale || !v.connected ? null : toDisplayDistance(v.speed, useMiles));
   // A number or letter that stopped arriving must not look live, as
   // Classic's dial: a P, R or H from stale data is no more true than a speed.
   if (v.stale) return hero(kind: HeroKind.speed, text: '—', stale: true, word: StateWord.noData, wordText: 'NO DATA');
@@ -269,7 +283,7 @@ final heroViewProvider = Provider<HeroView>((ref) {
   if (v.speed == 0 && v.hold) return hero(kind: HeroKind.hold, text: 'H', word: StateWord.hillHold, wordText: 'HILL HOLD');
   final (StateWord? word, String? text) = switch (v) {
     _ when v.assist => (StateWord.parkAssist, 'PARK ASSIST'),
-    (cruise: final int set, speed: _, reverse: _, state: _, hold: _, stale: _, assist: _, peak: _) =>
+    (cruise: final int set, speed: _, reverse: _, state: _, hold: _, stale: _, connected: _, assist: _, peak: _) =>
       (StateWord.cruise, 'CRUISE ${toDisplayDistance(set, useMiles)}'),
     _ when v.speed == 0 && v.state == VehicleState.ready => (StateWord.ready, 'READY'),
     _ => (null, null),
@@ -400,7 +414,19 @@ final mediaViewProvider = Provider<MediaView>((ref) {
     subtitle: m.artist.isNotEmpty ? m.artist : (m.bt ? 'Phone media' : 'No phone connected'),
     playing: m.playing,
     progress: m.duration > 0 ? (m.position / m.duration).clamp(0.0, 1.0).toDouble() : 0,
+    connected: m.bt || m.playing,
+    hasProgress: m.duration > 0,
   );
+});
+
+final _mediaArtworkProvider = Provider<ImageProvider?>((ref) {
+  final source = ref.watch(vehicleProvider.select((v) => v.albumArt));
+  if (source.isEmpty || source.length > 100000 || source.startsWith('mock://')) return null;
+  try {
+    return MemoryImage(base64Decode(source));
+  } on FormatException {
+    return null;
+  }
 });
 
 MotorView motorViewFor(VehicleData v, {required bool useF}) {
@@ -508,6 +534,7 @@ ChargingView chargingViewFor(VehicleData v, ChargeEnergyState e,
         approx: scale?.approx ?? false,
       );
   return ChargingView(
+    stale: !v.hhmisKnown,
     soc: v.socKnown ? v.batterySoc : null,
     whole: socPrecise(v)?.$1,
     tenth: socPrecise(v)?.$2,
@@ -576,7 +603,7 @@ class _Pages extends ConsumerStatefulWidget {
   final String id;
   final Size size;
   final List<Widget> pages;
-  final Widget Function(BuildContext, bool) dot;
+  final Widget Function(BuildContext, bool)? dot;
 
   @override
   ConsumerState<_Pages> createState() => _PagesState();
@@ -715,7 +742,7 @@ class _PagesState extends ConsumerState<_Pages> {
               ),
             ),
           ),
-          SizedBox(
+          if (widget.dot case final dot?) SizedBox(
             height: DashTouch.min,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -728,7 +755,7 @@ class _PagesState extends ConsumerState<_Pages> {
                       uiTap('${widget.id}-dot', {'to': i, 'from': _page});
                       _goTo(i);
                     },
-                    child: SizedBox.square(dimension: DashTouch.min, child: Center(child: widget.dot(context, i == _page))),
+                    child: SizedBox.square(dimension: DashTouch.min, child: Center(child: dot(context, i == _page))),
                   ),
               ],
             ),
@@ -1029,34 +1056,39 @@ class _KeyFace extends ConsumerWidget {
       ground: _groundUnder(ref, style, p),
       builder: (dim) {
         final fg = dim(foreground ?? style.foreground ?? p.bone);
-        return Container(
+        return SizedBox(
           width: size.width,
           height: size.height,
-          decoration: BoxDecoration(
-            color: dim(fill ?? style.fill ?? p.inkLift),
-            borderRadius: BorderRadius.circular(style.radius),
-            border: style.border == null ? null : Border.all(color: dim(style.border!), width: 2),
-          ),
-          alignment: Alignment.center,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if ((style.customGlyph ?? glyph) case final g?) ...[g(fg), const SizedBox(width: 8)],
-              Flexible(
-                child: Text(
-                  style.upperCase ? label.toUpperCase() : label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: style.fontFamily ?? DashText.family,
-                    fontSize: style.labelSize,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 2,
-                    color: fg,
-                  ),
-                ),
+          child: Padding(
+            padding: style.faceInsets,
+            child: Container(
+              decoration: BoxDecoration(
+                color: dim(fill ?? style.fill ?? p.inkLift),
+                borderRadius: BorderRadius.circular(style.radius),
+                border: style.border == null ? null : Border.all(color: dim(style.border!), width: 2),
               ),
-            ],
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if ((style.customGlyph ?? glyph) case final g?) ...[g(fg), const SizedBox(width: 8)],
+                  Flexible(
+                    child: Text(
+                      style.upperCase ? label.toUpperCase() : label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: style.fontFamily ?? DashText.family,
+                        fontSize: style.labelSize,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 2,
+                        color: fg,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         );
       },
@@ -1301,11 +1333,16 @@ class _Transport extends ConsumerWidget {
             uiTap('np-$id');
             onTap();
           },
-          child: Container(
+          child: SizedBox(
             width: size,
             height: size,
-            decoration: BoxDecoration(color: s.fill ?? p.slate, borderRadius: BorderRadius.circular(s.radius)),
-            child: Icon(icon, size: size * 0.45, color: s.foreground ?? p.bone),
+            child: Padding(
+              padding: s.faceInsets,
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: s.fill ?? p.slate, borderRadius: BorderRadius.circular(s.radius)),
+                child: Center(child: Icon(icon, size: s.glyphSize ?? size * 0.45, color: s.foreground ?? p.bone)),
+              ),
+            ),
           ),
         );
     return Row(
@@ -1547,6 +1584,13 @@ class BackgroundLayer extends StatelessWidget {
         SolidBackground(:final color) => ColoredBox(color: color),
         GradientBackground(:final colors, :final stops, :final begin, :final end) => DecoratedBox(
             decoration: BoxDecoration(gradient: LinearGradient(colors: colors, stops: stops, begin: begin, end: end)),
+          ),
+        AssetBackground(:final asset, :final wash) => Image.asset(
+            asset,
+            fit: BoxFit.fill,
+            color: wash,
+            colorBlendMode: BlendMode.srcOver,
+            excludeFromSemantics: true,
           ),
         ImageBackground() => throw UnimplementedError('image backgrounds are not built'),
       };

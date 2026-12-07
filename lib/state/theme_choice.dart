@@ -154,9 +154,10 @@ class ThemeChoice {
       return null;
     }
 
-    final shown = idOf(PrefsService.getString(PrefsKeys.theme, DashTheme.light.name)) ?? 'light';
+    final legacyName = PrefsService.getString(PrefsKeys.theme, DashTheme.light.name);
     var day = idOf(PrefsService.getString(PrefsKeys.themeLastLight, ''), light: true) ?? classic.defaultDay!.id;
     var night = idOf(PrefsService.getString(PrefsKeys.themeLastDark, ''), light: false) ?? classic.defaultNight.id;
+    final shown = idOf(legacyName) ?? (legacyName == 'Wild Mood' ? day : 'light');
     if (classic.palette(shown)!.palette.isLight) {
       day = shown;
     } else {
@@ -175,6 +176,10 @@ class ThemeChoice {
       } on FormatException {
         // Accents that cannot be read are dropped, as before.
       }
+    }
+    if (legacyName == 'Wild Mood') {
+      return ThemeChoice(theme: classic.id, palette: shown, day: day, night: night)
+          .switchTo('wild-mood').copyWith(accents: accents);
     }
     return ThemeChoice(theme: classic.id, palette: shown, day: day, night: night, accents: accents);
   }

@@ -48,7 +48,11 @@ void main() {
     expect(const HostChoices(lock: LockStyle(emergencyHeight: 120)).validate(), isNotEmpty, reason: 'the registry refuses it');
     for (final t in themeRegistry) {
       final s = t.host.lock;
-      expect(s.keypadRect.left - s.faceRect.right, greaterThanOrEqualTo(LockStyle.keypadClearance), reason: t.id);
+      if (s.footerFace) {
+        expect(s.faceRect.top - s.keypadRect.bottom, greaterThanOrEqualTo(48), reason: t.id);
+      } else {
+        expect(s.keypadRect.left - s.faceRect.right, greaterThanOrEqualTo(LockStyle.keypadClearance), reason: t.id);
+      }
     }
   });
 
@@ -181,7 +185,11 @@ void main() {
           for (final id in ['lock-time', 'lock-date', 'lock-soc', 'lock-range', 'lock-range-caption', 'lock-charge-status']) {
             if (k(id).evaluate().isEmpty) continue;
             final r = rect(tester, k(id));
-            expect(keys.left - r.right, greaterThanOrEqualTo(LockStyle.keypadClearance - 0.5), reason: '$id $r');
+            if (s.footerFace) {
+              expect(tester.getRect(k(id)).top, greaterThan(tester.getRect(find.byType(Keypad)).bottom), reason: '$id $r');
+            } else {
+              expect(keys.left - r.right, greaterThanOrEqualTo(LockStyle.keypadClearance - 0.5), reason: '$id $r');
+            }
           }
           for (final p in tester.allRenderObjects.whereType<RenderParagraph>()) {
             p.text.visitChildren((span) {

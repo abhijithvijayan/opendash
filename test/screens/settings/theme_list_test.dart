@@ -10,11 +10,13 @@ import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/state/theme_trial.dart';
 import 'package:opendash/state/toast_state.dart';
+import 'package:opendash/state/theme_offer.dart';
 import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/ota_state.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:opendash/theme/dash_theme.dart';
+import 'package:opendash/themes/wild_mood/wild_mood.dart';
 import '../../support/accepted_terms.dart';
 
 void main() {
@@ -159,6 +161,24 @@ void main() {
     expect(find.descendant(of: k('styles-night'), matching: k('theme-glacier light')), findsNothing);
     expect(c.read(themeProvider).name, 'Apex Light', reason: 'noon in the tests');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Wild Mood applies a picked palette immediately with Auto theme on', (tester) async {
+    await open(tester);
+    c.read(themeTrialProvider.notifier).start('wild-mood', source: 'test');
+    c.read(themeTrialProvider.notifier).keep();
+    c.read(themeGuideProvider.notifier).close();
+    c.read(settingsScreenOpenProvider.notifier).open();
+    await tester.pump();
+    c.read(settingsSectionProvider.notifier).set(SettingsSection.display);
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(c.read(themeProvider), WildMood.day);
+    await tapCard(tester, 'theme-wild mood');
+    expect(c.read(shownThemeProvider), WildMood.night);
+    expect(c.read(autoDarkModeProvider).mode, AutoThemeMode.timeBased);
+    await tapCard(tester, 'theme-wild mood day');
+    expect(c.read(shownThemeProvider), WildMood.day);
   });
 
   testWidgets('with auto theme off, both rows still, and a tap puts the style on screen', (tester) async {

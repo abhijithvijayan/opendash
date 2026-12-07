@@ -72,7 +72,7 @@ class _ChargingFaceState extends ConsumerState<ChargingScreen> {
       children: [
         if (!(ground is SolidBackground && ground.color == palette.ink)) Positioned.fill(child: BackgroundLayer(ground)),
         Positioned.fill(child: face),
-        if (!_faceTrunk)
+        if (!_faceTrunk && !skin.host.chargingTrunkInStatus)
           const Positioned(
             left: 72,
             top: DashboardScreen.trunkTop,

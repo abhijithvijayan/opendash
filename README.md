@@ -165,6 +165,10 @@ Ridgelines under the speed that roll toward you as you ride and rise with the po
 |:---:|:---:|
 | <img src="screenshots/themes/terrain-terrain.png" width="420" alt="Terrain theme, dark palette" /><br />Terrain | <img src="screenshots/themes/terrain-terrain-light.png" width="420" alt="Terrain theme, light palette" /><br />Terrain Light |
 
+### Wild Mood
+
+An illustrated forest dashboard for riding and charging, with a centred PIN keypad and a transparent status strip. The centre control shows the active mode while driving and opens the trunk in Park or while charging. Choose **Wild Mood** or **Wild Mood Day** under **Settings → Display**. Artwork and icon credits are in the [asset notice](assets/themes/wild/NOTICE.md).
+
 New themes can arrive between updates, from OpenDash's signed list of apps and themes.
 
 ## Supported Scooters

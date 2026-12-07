@@ -8,6 +8,7 @@ import 'motion/motion_theme.dart';
 import 'motion/pulse.dart';
 import 'motion/ribbon.dart';
 import 'motion/terrain.dart';
+import 'wild_mood/wild_mood.dart';
 
 /// Every theme a rider can choose. Classic is first and is the fallback.
 /// A theme whose host choices do not validate is refused here; the rest of
@@ -21,11 +22,16 @@ final List<DashSkin> themeRegistry = _checked(const [
   RibbonTheme(),
   TerrainTheme(),
   CockpitTheme(),
+  WildMood(),
 ]);
 
 /// The folder under `lib/themes` that holds a theme's own code: the Motion
 /// themes share one.
-String themeFolder(DashSkin t) => t is MotionTheme ? 'motion' : t.id;
+String themeFolder(DashSkin t) => switch (t) {
+      MotionTheme() => 'motion',
+      WildMood() => 'wild_mood',
+      _ => t.id,
+    };
 
 DashSkin get classicTheme => themeRegistry.first;
 

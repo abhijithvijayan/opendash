@@ -188,7 +188,9 @@ class DisplaySection extends ConsumerWidget {
             styles: [for (final p in skin.palettes) if (p.palette.isLight) p.palette],
             selected: styles.day.name,
             onScreen: chosen.isLight ? chosen.name : null,
-            onPick: ref.read(dayNightStylesProvider.notifier).setDay,
+            onPick: skin.applyPaletteOnSelection
+                ? ref.read(themeProvider.notifier).setTheme
+                : ref.read(dayNightStylesProvider.notifier).setDay,
           ),
           const SizedBox(height: 24),
           const SectionHeader('Dark style'),
@@ -197,7 +199,9 @@ class DisplaySection extends ConsumerWidget {
             styles: [for (final p in skin.palettes) if (!p.palette.isLight) p.palette],
             selected: styles.night.name,
             onScreen: chosen.isLight ? null : chosen.name,
-            onPick: ref.read(dayNightStylesProvider.notifier).setNight,
+            onPick: skin.applyPaletteOnSelection
+                ? ref.read(themeProvider.notifier).setTheme
+                : ref.read(dayNightStylesProvider.notifier).setNight,
           ),
         ],
         const SizedBox(height: 24),

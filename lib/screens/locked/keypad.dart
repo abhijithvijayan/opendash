@@ -7,7 +7,7 @@ import '../../services/analytics_logger.dart';
 import '../../theme/colors.dart';
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
-import '../../themes/engine/theme_api.dart' show LockStyle, KeyShape;
+import '../../themes/engine/theme_api.dart' show LockStyle, KeyShape, DashPalette;
 
 /// 3x4 keypad of 112px round keys. Keys press in and darken like a physical
 /// safe keypad. One key at a time: a tap within [debounce] of the last one,
@@ -135,7 +135,8 @@ class _KeypadState extends State<Keypad> {
           enabled: widget.enabled,
           flat: flat,
           square: widget.style.keyShape == KeyShape.square,
-          accent: widget.style.accent?.of(DashColors.current),
+          accent: widget.style.accent?.of(widget.style.keyPalette ?? DashColors.current),
+          palette: widget.style.keyPalette,
           onDown: (down) => down ? _down.add(id) : _down.remove(id),
           onTap: () {
             // A tap that the debounce drops has its own event.
@@ -163,9 +164,10 @@ class _KeypadState extends State<Keypad> {
         );
 
     final family = widget.style.fontFamily;
+    final foreground = widget.style.keyPalette?.bone;
     final digitStyle = family == null
-        ? DashText.value(48)
-        : DashText.value(56).copyWith(fontFamily: family, fontVariations: const [], fontWeight: FontWeight.w600);
+        ? DashText.value(48, color: foreground)
+        : DashText.value(56, color: foreground).copyWith(fontFamily: family, fontVariations: const [], fontWeight: FontWeight.w600);
     Widget digit(int d) => _key(d, onTap: () => widget.onDigit(d), child: Text('$d', style: digitStyle));
 
     return AnimatedOpacity(
@@ -189,7 +191,7 @@ class _KeypadState extends State<Keypad> {
                 _delete,
                 onTap: widget.onDelete,
                 flat: true,
-                child: Icon(Icons.backspace_outlined, size: 36, color: DashColors.ash),
+                child: Icon(Icons.backspace_outlined, size: 36, color: widget.style.keyPalette?.ash ?? DashColors.ash),
               ),
             ]),
           ],
@@ -200,7 +202,7 @@ class _KeypadState extends State<Keypad> {
 }
 
 class _Key extends StatefulWidget {
-  const _Key({required this.child, required this.onTap, required this.onDown, required this.enabled, this.flat = false, this.square = false, this.accent});
+  const _Key({required this.child, required this.onTap, required this.onDown, required this.enabled, this.flat = false, this.square = false, this.accent, this.palette});
   final Widget child;
   final VoidCallback onTap;
   final ValueChanged<bool> onDown;
@@ -210,6 +212,7 @@ class _Key extends StatefulWidget {
 
   /// A pressed key's edge (`LockStyle.accent`); null keeps the slate one.
   final Color? accent;
+  final DashPalette? palette;
 
   @override
   State<_Key> createState() => _KeyState();
@@ -239,6 +242,7 @@ class _KeyState extends State<_Key> {
   // key before lifting still takes the press back.
   @override
   Widget build(BuildContext context) {
+    final palette = widget.palette ?? DashColors.current;
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: (e) {
@@ -275,19 +279,19 @@ class _KeyState extends State<_Key> {
               ? BoxDecoration(
                   shape: BoxShape.rectangle,
                   borderRadius: BorderRadius.circular(4),
-                  color: widget.flat ? (_down ? DashColors.slate.withValues(alpha: 0.5) : Colors.transparent) : (_down ? DashColors.slate : DashColors.inkLift),
-                  border: widget.flat ? null : Border.all(color: _down ? widget.accent ?? DashColors.ash : DashColors.slate, width: 2),
+                  color: widget.flat ? (_down ? palette.slate.withValues(alpha: 0.5) : Colors.transparent) : (_down ? palette.slate : palette.inkLift),
+                  border: widget.flat ? null : Border.all(color: _down ? widget.accent ?? palette.ash : palette.slate, width: 2),
                 )
               : BoxDecoration(
             shape: BoxShape.circle,
             color: widget.flat
-                ? (_down ? DashColors.slate.withValues(alpha: 0.5) : Colors.transparent)
+                ? (_down ? palette.slate.withValues(alpha: 0.5) : Colors.transparent)
                 // A touch of slate in the key face keeps it visible on the
                 // Light theme, where inkLift is pure white.
-                : (_down ? DashColors.slate.withValues(alpha: 0.9) : Color.lerp(DashColors.inkLift, DashColors.slate, 0.35)!),
+                : (_down ? palette.slate.withValues(alpha: 0.9) : Color.lerp(palette.inkLift, palette.slate, 0.35)!),
             border: widget.flat
                 ? null
-                : Border.all(color: DashColors.slate.withValues(alpha: _down ? 1 : 0.9), width: 1.5),
+                : Border.all(color: palette.slate.withValues(alpha: _down ? 1 : 0.9), width: 1.5),
           ),
           child: Center(child: widget.child),
         ),
@@ -303,6 +307,7 @@ class PinDots extends StatefulWidget {
     required this.filled,
     required this.shakeTrigger,
     required this.color,
+    this.outline,
     this.slanted = false,
   });
 
@@ -314,6 +319,7 @@ class PinDots extends StatefulWidget {
   /// Any change to this value replays the shake.
   final int shakeTrigger;
   final Color color;
+  final Color? outline;
 
   static const count = 6;
 
@@ -364,7 +370,7 @@ class _PinDotsState extends State<PinDots> with SingleTickerProviderStateMixin {
                 borderRadius: widget.slanted ? BorderRadius.circular(4) : null,
                 color: i < widget.filled ? widget.color : Colors.transparent,
                 border: Border.all(
-                  color: i < widget.filled ? widget.color : DashColors.slate,
+                  color: i < widget.filled ? widget.color : widget.outline ?? DashColors.slate,
                   width: 2,
                 ),
                 boxShadow: i < widget.filled

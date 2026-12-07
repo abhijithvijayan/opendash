@@ -22,6 +22,7 @@ class HeroView {
     this.wordText,
     this.dial = 0,
     this.dialMax = 120,
+    this.speed,
   });
   final HeroKind kind;
 
@@ -29,6 +30,8 @@ class HeroView {
   final String text;
   final String unit;
   final bool stale;
+  /// The actual speed in the displayed unit, including while in reverse.
+  final int? speed;
   final StateWord? word;
   final String? wordText;
 
@@ -47,12 +50,13 @@ class HeroView {
       other.text == text &&
       other.unit == unit &&
       other.stale == stale &&
+      other.speed == speed &&
       other.word == word &&
       other.wordText == wordText &&
       other.dial == dial &&
       other.dialMax == dialMax;
   @override
-  int get hashCode => Object.hash(kind, text, unit, stale, word, wordText, dial, dialMax);
+  int get hashCode => Object.hash(kind, text, unit, stale, speed, word, wordText, dial, dialMax);
 }
 
 class PowerView {
@@ -255,7 +259,7 @@ class NavView {
 }
 
 class MediaView {
-  const MediaView({required this.hasTrack, required this.title, required this.subtitle, required this.playing, required this.progress});
+  const MediaView({required this.hasTrack, required this.title, required this.subtitle, required this.playing, required this.progress, this.connected = false, this.hasProgress = false});
   final bool hasTrack;
   final String title;
 
@@ -263,12 +267,15 @@ class MediaView {
   final String subtitle;
   final bool playing;
   final double progress;
+  final bool connected;
+  final bool hasProgress;
 
   @override
   bool operator ==(Object other) =>
-      other is MediaView && other.hasTrack == hasTrack && other.title == title && other.subtitle == subtitle && other.playing == playing && other.progress == progress;
+      other is MediaView && other.hasTrack == hasTrack && other.title == title && other.subtitle == subtitle &&
+          other.playing == playing && other.progress == progress && other.connected == connected && other.hasProgress == hasProgress;
   @override
-  int get hashCode => Object.hash(hasTrack, title, subtitle, playing, progress);
+  int get hashCode => Object.hash(hasTrack, title, subtitle, playing, progress, connected, hasProgress);
 }
 
 bool _same<T>(List<T> a, List<T> b) {
@@ -534,9 +541,11 @@ class ChargingView {
     required this.limit,
     required this.ranges,
     required this.distanceUnit,
+    this.stale = false,
   });
 
   final int? soc;
+  final bool stale;
 
   /// The scooter's precise level as the charging screen shows it, 82.4 %
   /// as [whole] 82 and [tenth] ".4" (drawn smaller); both null at 100 %,
@@ -594,6 +603,7 @@ class ChargingView {
   bool operator ==(Object other) =>
       other is ChargingView &&
       other.soc == soc &&
+      other.stale == stale &&
       other.status == status &&
       other.charging == charging &&
       other.complete == complete &&
@@ -611,7 +621,7 @@ class ChargingView {
       _same(other.ranges, ranges) &&
       other.distanceUnit == distanceUnit;
   @override
-  int get hashCode => Object.hash(soc, status, charging, complete, notCharging, balancing, charger, to80At, fullAt, rateKw, addedKwh, started,
+  int get hashCode => Object.hash(soc, stale, status, charging, complete, notCharging, balancing, charger, to80At, fullAt, rateKw, addedKwh, started,
       pack, tempUnit, limit, Object.hashAll(ranges), distanceUnit);
 }
 

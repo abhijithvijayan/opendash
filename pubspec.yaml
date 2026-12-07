@@ -35,6 +35,7 @@ flutter:
     - assets/fonts/OFL-BarlowCondensed.txt
     - assets/fonts/OFL-ChakraPetch.txt
     - assets/licenses/apex-theme.txt
+    - assets/themes/wild/
   fonts:
     - family: Archivo
       fonts:

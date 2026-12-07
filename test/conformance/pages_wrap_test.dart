@@ -58,8 +58,13 @@ void main() {
 
     testWidgets('${theme.id}: past the last page is the first, back from the first is the last', (tester) async {
       await boot(tester);
-      await tester.tap(find.byKey(ValueKey(dot(last))));
-      await settle(tester);
+      final lastDot = find.byKey(ValueKey(dot(last)));
+      if (lastDot.evaluate().isEmpty) {
+        expect(await swipe(tester, 0.5), last, reason: 'back from the first page');
+      } else {
+        await tester.tap(lastDot);
+        await settle(tester);
+      }
       expect(await swipe(tester, -0.5), 0, reason: 'forward from the last page');
       expect(await swipe(tester, 0.5), last, reason: 'back from the first page');
     });
