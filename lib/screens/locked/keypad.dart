@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../services/analytics_logger.dart';
 import '../../theme/colors.dart';
@@ -18,6 +20,7 @@ class Keypad extends StatefulWidget {
     super.key,
     required this.onDigit,
     required this.onDelete,
+    this.onClear,
     this.enabled = true,
     this.style = const LockStyle(),
   });
@@ -25,6 +28,9 @@ class Keypad extends StatefulWidget {
   final ValueChanged<int> onDigit;
   final VoidCallback onDelete;
   final bool enabled;
+
+  /// The action for holding the delete key, when the keypad offers one.
+  final VoidCallback? onClear;
 
   /// The theme's look for the keys. Same keys, same rules, same timing.
   final LockStyle style;
@@ -58,13 +64,13 @@ class _KeypadState extends State<Keypad> {
   // passcode away.
   final Map<int, Offset> _downAt = {};
   final Map<int, double> _moved = {};
-  final Set<int> _tapped = {};
+  final Set<int> _handled = {};
 
   void _pressBegan(int id, PointerDownEvent e) {
     _pressedAt[id] = e.timeStamp;
     _downAt[id] = e.position;
     _moved[id] = 0;
-    _tapped.remove(id);
+    _handled.remove(id);
   }
 
   void _pressMoved(int id, PointerMoveEvent e) {
@@ -74,13 +80,13 @@ class _KeypadState extends State<Keypad> {
     if (d > (_moved[id] ?? 0)) _moved[id] = d;
   }
 
-  /// After the gesture arena has had its say on this pointer.
+  /// Logs an unhandled press after the key processes the pointer event.
   void _pressEnded(int id, PointerEvent e, String end) {
     final began = _pressedAt[id];
     final moved = _moved[id] ?? 0;
     _downAt.remove(id);
     Future.microtask(() {
-      if (_tapped.remove(id)) return;
+      if (_handled.remove(id)) return;
       _noDigit(id, end, began == null ? null : e.timeStamp - began, moved);
     });
   }
@@ -126,7 +132,19 @@ class _KeypadState extends State<Keypad> {
     return true;
   }
 
-  Widget _key(int id, {required VoidCallback onTap, required Widget child, bool flat = false}) => Listener(
+  void _activate(int id, VoidCallback action) {
+    // A press that the debounce drops has its own event.
+    _handled.add(id);
+    if (_accept(id)) action();
+  }
+
+  Widget _key(
+    int id, {
+    required VoidCallback onTap,
+    required Widget child,
+    bool flat = false,
+    VoidCallback? onLongPress,
+  }) => Listener(
         onPointerDown: (e) => _pressBegan(id, e),
         onPointerMove: (e) => _pressMoved(id, e),
         onPointerUp: (e) => _pressEnded(id, e, 'up'),
@@ -138,11 +156,8 @@ class _KeypadState extends State<Keypad> {
           accent: widget.style.accent?.of(widget.style.keyPalette ?? DashColors.current),
           palette: widget.style.keyPalette,
           onDown: (down) => down ? _down.add(id) : _down.remove(id),
-          onTap: () {
-            // A tap that the debounce drops has its own event.
-            _tapped.add(id);
-            if (_accept(id)) onTap();
-          },
+          onTap: () => _activate(id, onTap),
+          onLongPress: onLongPress == null ? null : () => _activate(id, onLongPress),
           child: child,
         ),
       );
@@ -190,6 +205,7 @@ class _KeypadState extends State<Keypad> {
               _key(
                 _delete,
                 onTap: widget.onDelete,
+                onLongPress: widget.onClear,
                 flat: true,
                 child: Icon(Icons.backspace_outlined, size: 36, color: widget.style.keyPalette?.ash ?? DashColors.ash),
               ),
@@ -202,9 +218,20 @@ class _KeypadState extends State<Keypad> {
 }
 
 class _Key extends StatefulWidget {
-  const _Key({required this.child, required this.onTap, required this.onDown, required this.enabled, this.flat = false, this.square = false, this.accent, this.palette});
+  const _Key({
+    required this.child,
+    required this.onTap,
+    required this.onDown,
+    required this.enabled,
+    this.onLongPress,
+    this.flat = false,
+    this.square = false,
+    this.accent,
+    this.palette,
+  });
   final Widget child;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final ValueChanged<bool> onDown;
   final bool enabled;
   final bool flat;
@@ -220,6 +247,8 @@ class _Key extends StatefulWidget {
 
 class _KeyState extends State<_Key> {
   bool _down = false;
+  bool _held = false;
+  Timer? _holdTimer;
 
   void _set(bool down) {
     widget.onDown(down);
@@ -234,12 +263,25 @@ class _KeyState extends State<_Key> {
   bool _on(Offset local) =>
       local.dx >= -slack && local.dy >= -slack && local.dx <= Keypad.keySize + slack && local.dy <= Keypad.keySize + slack;
 
+  void _release() {
+    _holdTimer?.cancel();
+    _pointer = null;
+    _set(false);
+  }
+
+  @override
+  void dispose() {
+    _holdTimer?.cancel();
+    super.dispose();
+  }
+
   // A key is a button, not a tap gesture: it counts when the finger lifts
   // on it. As a tap it lost presses that slid a little or that another
   // gesture claimed. In one log three of fifteen presses on the passcode
   // gate lit the key and entered nothing, each held 53 to 93 ms and moved
   // 13 to 37 px. Sliding off the
-  // key before lifting still takes the press back.
+  // key before lifting still takes the press back. A hold uses the same
+  // bounds so the delete key keeps its normal tap behavior.
   @override
   Widget build(BuildContext context) {
     final palette = widget.palette ?? DashColors.current;
@@ -248,25 +290,33 @@ class _KeyState extends State<_Key> {
       onPointerDown: (e) {
         if (_pointer != null) return;
         _pointer = e.pointer;
+        _held = false;
         _set(true);
+        if (widget.onLongPress != null) {
+          _holdTimer = Timer(kLongPressTimeout, () {
+            final onLongPress = widget.onLongPress;
+            if (!widget.enabled || onLongPress == null) return;
+            _held = true;
+            HapticFeedback.lightImpact();
+            onLongPress();
+          });
+        }
       },
       onPointerMove: (e) {
         if (!mounted || e.pointer != _pointer || _on(e.localPosition)) return;
-        _pointer = null;
-        _set(false);
+        _release();
       },
       // A finger that lifts after the keypad has gone enters nothing.
       onPointerUp: (e) {
         if (!mounted || e.pointer != _pointer) return;
-        _pointer = null;
-        _set(false);
+        _release();
+        if (_held) return;
         HapticFeedback.lightImpact();
         widget.onTap();
       },
       onPointerCancel: (e) {
         if (!mounted || e.pointer != _pointer) return;
-        _pointer = null;
-        _set(false);
+        _release();
       },
       child: AnimatedScale(
         scale: _down ? 0.94 : 1,

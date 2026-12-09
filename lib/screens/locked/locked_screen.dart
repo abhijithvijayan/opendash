@@ -256,6 +256,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
             enabled: !pass.lockedOut && pass.lastResult != PasscodeResult.success,
             onDigit: notifier.enterDigit,
             onDelete: notifier.deleteDigit,
+            onClear: notifier.clearEntry,
           ),
         ),
         if (lockStyle.showBrightness) Positioned(

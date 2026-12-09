@@ -218,6 +218,12 @@ class PasscodeNotifier extends Notifier<PasscodeState> {
     state = state.copyWith(enteredDigits: digits);
   }
 
+  void clearEntry() {
+    // A full PIN is already with the vehicle for verification.
+    if (state.enteredDigits.isEmpty || state.lastResult != null || state.enteredDigits.length >= length) return;
+    clear('delete_held');
+  }
+
   /// Digits the rider had entered and did not take back himself are
   /// logged as they go: a wipe between two presses looks, from the saddle,
   /// like a key that did not take.
