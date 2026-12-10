@@ -150,6 +150,14 @@ ReleaseNotes? upgradeGuideFor(String seen, String version) =>
 /// a 7-inch screen at a stop: up to 7 plain lines, each at most 90 letters.
 /// A version with no entry shows the newest entry before it, once.
 const releaseNotes = <String, ReleaseNotes>{
+  '0.6.0-beta.19': ReleaseNotes('0.6.0-beta.19', [
+    ReleaseNote('live-pin-connection', 'PIN entry now waits for a live, fresh scooter connection.',
+        kind: NoteKind.fixed),
+    ReleaseNote('theme-ratings', 'Rate supported dashboard themes in Settings, Display.',
+        kind: NoteKind.added),
+    ReleaseNote('photo-first-wallpaper', 'Companion Photo First themes keep more of the picture visible.',
+        kind: NoteKind.added),
+  ]),
   '0.6.0-beta.18': ReleaseNotes('0.6.0-beta.18', [
     ReleaseNote('companion-theme-inbox', 'Themes and wallpapers sent later from the companion now reach the dashboard.',
         kind: NoteKind.fixed),

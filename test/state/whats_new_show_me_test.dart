@@ -117,6 +117,8 @@ List<String>? target(String id, {required String theme, required bool trueRange}
       // 0.6.0-beta.16
       'themes-library' => theme == 'apex' ? null : ['theme-library-body', 'theme-family-classic'],
       'theme-preview-artwork' || 'theme-preview-return' => null,
+      // 0.6.0-beta.19: none has a Show me.
+      'live-pin-connection' || 'theme-ratings' || 'photo-first-wallpaper' => null,
       // 0.6.0-beta.18 and .17: neither line has a Show me.
       'companion-theme-inbox' || 'classic-system-removal' || 'waze-ride-allowlist' => null,
       _ => throw StateError('no Show me audit entry for "$id"'),
@@ -152,7 +154,7 @@ void main() {
   });
 
   // Each version's own notes, as a rider updating to it sees them.
-  const versions = ['0.4.0', '0.5.0-beta.1', '0.5.0-beta.2', '0.5.0-beta.3', '0.5.0-beta.4', '0.5.0-beta.5', '0.5.0-beta.6', '0.5.0-beta.7', '0.5.0-beta.8', '0.5.0', '0.6.0-beta.1', '0.6.0-beta.2', '0.6.0-beta.3', '0.6.0-beta.4', '0.6.0-beta.5', '0.6.0-beta.6', '0.6.0-beta.7', '0.6.0-beta.8', '0.6.0-beta.9', '0.6.0-beta.10', '0.6.0-beta.11', '0.6.0-beta.12', '0.6.0-beta.13', '0.6.0-beta.14', '0.6.0-beta.15', '0.6.0-beta.16', '0.6.0-beta.17', '0.6.0-beta.18'];
+  const versions = ['0.4.0', '0.5.0-beta.1', '0.5.0-beta.2', '0.5.0-beta.3', '0.5.0-beta.4', '0.5.0-beta.5', '0.5.0-beta.6', '0.5.0-beta.7', '0.5.0-beta.8', '0.5.0', '0.6.0-beta.1', '0.6.0-beta.2', '0.6.0-beta.3', '0.6.0-beta.4', '0.6.0-beta.5', '0.6.0-beta.6', '0.6.0-beta.7', '0.6.0-beta.8', '0.6.0-beta.9', '0.6.0-beta.10', '0.6.0-beta.11', '0.6.0-beta.12', '0.6.0-beta.13', '0.6.0-beta.14', '0.6.0-beta.15', '0.6.0-beta.16', '0.6.0-beta.17', '0.6.0-beta.18', '0.6.0-beta.19'];
 
   String previousNotesVersion(String version) => switch (version) {
     '0.5.0' => '0.4.0',
@@ -167,6 +169,7 @@ void main() {
     '0.6.0-beta.16' => '0.6.0-beta.15',
     '0.6.0-beta.17' => '0.6.0-beta.16',
     '0.6.0-beta.18' => '0.6.0-beta.17',
+    '0.6.0-beta.19' => '0.6.0-beta.18',
     _ => '0',
   };
 
