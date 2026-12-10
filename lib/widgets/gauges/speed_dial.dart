@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/widgets.dart';
 
@@ -37,6 +38,7 @@ class SpeedDial extends StatefulWidget {
     required this.accent,
     this.glow = 1.0,
     this.theme = DashTheme.dark,
+    this.wallpaper = false,
     this.useMiles = false,
     this.stale = false,
     this.mark,
@@ -48,6 +50,7 @@ class SpeedDial extends StatefulWidget {
   final Color accent;
   final double glow;
   final DashTheme theme;
+  final bool wallpaper;
 
   /// Numeral and scale in mph; [speed] stays km/h.
   final bool useMiles;
@@ -78,7 +81,8 @@ class SpeedDial extends StatefulWidget {
   State<SpeedDial> createState() => _SpeedDialState();
 }
 
-class _SpeedDialState extends State<SpeedDial> with SingleTickerProviderStateMixin {
+class _SpeedDialState extends State<SpeedDial>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 420),
@@ -112,16 +116,49 @@ class _SpeedDialState extends State<SpeedDial> with SingleTickerProviderStateMix
             builder: (context, speed, _) {
               return Stack(
                 children: [
+                  if (widget.wallpaper)
+                    Positioned(
+                      left: SpeedDial.center.dx - SpeedDial.radius,
+                      top: SpeedDial.center.dy - SpeedDial.radius,
+                      child: ClipOval(
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+                          child: ColoredBox(
+                            color: widget.theme.ink.withValues(alpha: 0.08),
+                            child: const SizedBox.square(
+                              dimension: SpeedDial.radius * 2,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   RepaintBoundary(
-                    child: CustomPaint(size: SpeedDial.size, painter: _TrackPainter(widget.theme, widget.useMiles, widget.cruiseSet, widget.scaleMax)),
+                    child: CustomPaint(
+                      size: SpeedDial.size,
+                      painter: _TrackPainter(
+                        widget.theme,
+                        widget.useMiles,
+                        widget.cruiseSet,
+                        widget.scaleMax,
+                        widget.wallpaper,
+                      ),
+                    ),
                   ),
                   AnimatedBuilder(
                     animation: _pulse,
                     builder: (context, _) {
-                      final pulse = 1 + (1 - _pulse.value) * (_pulse.isAnimating ? 1.2 : 0);
+                      final pulse =
+                          1 +
+                          (1 - _pulse.value) * (_pulse.isAnimating ? 1.2 : 0);
                       return CustomPaint(
                         size: SpeedDial.size,
-                        painter: _FillPainter(speed, accent!, widget.glow * pulse * widget.theme.glowScale, widget.theme, widget.scaleKmh),
+                        painter: _FillPainter(
+                          speed,
+                          accent!,
+                          widget.glow * pulse * widget.theme.glowScale,
+                          widget.theme,
+                          widget.scaleKmh,
+                        ),
                       );
                     },
                   ),
@@ -141,7 +178,8 @@ class _SpeedDialState extends State<SpeedDial> with SingleTickerProviderStateMix
   }
 }
 
-double _angleFor(double value, double maxKmh) => deg(_startAngle + value / maxKmh * _sweepAngle);
+double _angleFor(double value, double maxKmh) =>
+    deg(_startAngle + value / maxKmh * _sweepAngle);
 
 extension on _SpeedDialState {
   /// The number, or the letter for [SpeedDial.mark]. No fade between the
@@ -164,8 +202,17 @@ extension on _SpeedDialState {
               color: widget.stale
                   ? theme.ash
                   : widget.cruiseSet != null
-                      ? theme.eco
-                      : theme.bone,
+                  ? theme.eco
+                  : theme.bone,
+              shadows: widget.wallpaper
+                  ? [
+                      Shadow(
+                        color: theme.ink.withValues(alpha: 0.9),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : null,
             ),
             textAlign: TextAlign.center,
           )
@@ -179,6 +226,15 @@ extension on _SpeedDialState {
                 DialMark.reverse => theme.warning,
                 DialMark.hillHold => accent,
               },
+              shadows: widget.wallpaper
+                  ? [
+                      Shadow(
+                        color: theme.ink.withValues(alpha: 0.9),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : null,
             ),
             textAlign: TextAlign.center,
           ),
@@ -186,9 +242,26 @@ extension on _SpeedDialState {
         // A unit under a letter that is not a speed would be wrong; the
         // line keeps its height so nothing moves when the number returns.
         Text(
-          switch (mark) { null => unit, DialMark.reverse => '$shown $unit', _ => ' ' },
+          switch (mark) {
+            null => unit,
+            DialMark.reverse => '$shown $unit',
+            _ => ' ',
+          },
           key: const ValueKey('speed-unit'),
-          style: DashText.caption(22, color: mark == DialMark.reverse ? theme.bone : theme.ash),
+          style:
+              DashText.caption(
+                22,
+                color: mark == DialMark.reverse ? theme.bone : theme.ash,
+              ).copyWith(
+                shadows: widget.wallpaper
+                    ? [
+                        Shadow(
+                          color: theme.ink.withValues(alpha: 0.9),
+                          blurRadius: 4,
+                        ),
+                      ]
+                    : null,
+              ),
         ),
       ],
     );
@@ -214,31 +287,42 @@ const numeralMaxRight = 700.0;
 /// |cos| plus its half-height times |sin|.
 Offset scaleNumeralCenter(double value, Size textSize, {double maxKmh = 120}) {
   final a = _angleFor(value, maxKmh);
-  final inset = (textSize.width / 2) * math.cos(a).abs() + (textSize.height / 2) * math.sin(a).abs();
+  final inset =
+      (textSize.width / 2) * math.cos(a).abs() +
+      (textSize.height / 2) * math.sin(a).abs();
   return onArc(SpeedDial.center, numeralInnerRadius + inset, a);
 }
 
 class _TrackPainter extends CustomPainter {
-  const _TrackPainter(this.theme, this.useMiles, this.cruiseSet, this.scaleMax);
+  const _TrackPainter(
+    this.theme,
+    this.useMiles,
+    this.cruiseSet,
+    this.scaleMax,
+    this.wallpaper,
+  );
   final DashTheme theme;
   final bool useMiles;
   final int? cruiseSet;
   final int scaleMax;
+  final bool wallpaper;
 
   @override
   void paint(Canvas canvas, Size size) {
     const c = SpeedDial.center;
     const r = SpeedDial.radius;
 
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [theme.inkLift, theme.ink],
-          stops: const [0.2, 1.0],
-        ).createShader(Rect.fromCircle(center: c, radius: r)),
-    );
+    if (!wallpaper) {
+      canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [theme.inkLift, theme.ink],
+            stops: const [0.2, 1.0],
+          ).createShader(Rect.fromCircle(center: c, radius: r)),
+      );
+    }
 
     canvas.drawArc(
       Rect.fromCircle(center: c, radius: r),
@@ -251,8 +335,12 @@ class _TrackPainter extends CustomPainter {
         ..color = theme.slate,
     );
 
-    final minor = Paint()..color = theme.slate..strokeWidth = 1.5;
-    final major = Paint()..color = theme.ash..strokeWidth = 2;
+    final minor = Paint()
+      ..color = theme.slate
+      ..strokeWidth = 1.5;
+    final major = Paint()
+      ..color = theme.ash
+      ..strokeWidth = 2;
     final maxKmh = useMiles ? scaleMax * kmPerMile : scaleMax.toDouble();
     final ticks = scaleMax ~/ 5;
     for (var i = 0; i <= ticks; i++) {
@@ -265,7 +353,20 @@ class _TrackPainter extends CustomPainter {
       canvas.drawLine(inner, outer, isMajor ? major : minor);
       if (isMajor) {
         final tp = TextPainter(
-          text: TextSpan(text: '$v', style: DashText.scale.copyWith(color: theme.ash)),
+          text: TextSpan(
+            text: '$v',
+            style: DashText.scale.copyWith(
+              color: theme.ash,
+              shadows: wallpaper
+                  ? [
+                      Shadow(
+                        color: theme.ink.withValues(alpha: 0.9),
+                        blurRadius: 4,
+                      ),
+                    ]
+                  : null,
+            ),
+          ),
           textDirection: TextDirection.ltr,
         )..layout();
         final p = scaleNumeralCenter(kmh, tp.size, maxKmh: maxKmh);
@@ -295,7 +396,11 @@ class _TrackPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TrackPainter old) =>
-      old.theme != theme || old.useMiles != useMiles || old.cruiseSet != cruiseSet || old.scaleMax != scaleMax;
+      old.theme != theme ||
+      old.useMiles != useMiles ||
+      old.cruiseSet != cruiseSet ||
+      old.scaleMax != scaleMax ||
+      old.wallpaper != wallpaper;
 }
 
 // Built once per (accent, glow) rather than every speed frame.
@@ -308,7 +413,10 @@ Shader _innerGlow(Color accent, double alpha, Rect rect) {
     _glowAccent = accent;
     _glowAlpha = alpha;
     _glowShader = RadialGradient(
-      colors: [accent.withValues(alpha: 0.0), accent.withValues(alpha: alpha)],
+      colors: [
+        accent.withValues(alpha: 0.0),
+        accent.withValues(alpha: alpha),
+      ],
       stops: const [0.6, 1.0],
     ).createShader(rect);
   }
@@ -330,7 +438,11 @@ class _FillPainter extends CustomPainter {
     final rect = Rect.fromCircle(center: c, radius: r);
     final sweep = deg(speed.clamp(0, maxKmh) / maxKmh * _sweepAngle);
 
-    canvas.drawCircle(c, r - 8, Paint()..shader = _innerGlow(accent, 0.05 * glow, rect));
+    canvas.drawCircle(
+      c,
+      r - 8,
+      Paint()..shader = _innerGlow(accent, 0.05 * glow, rect),
+    );
 
     drawGlowArc(canvas, rect, deg(_startAngle), sweep, accent, 12, glow: glow);
 
@@ -347,5 +459,9 @@ class _FillPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FillPainter old) =>
-      old.speed != speed || old.accent != accent || old.glow != glow || old.theme != theme || old.maxKmh != maxKmh;
+      old.speed != speed ||
+      old.accent != accent ||
+      old.glow != glow ||
+      old.theme != theme ||
+      old.maxKmh != maxKmh;
 }

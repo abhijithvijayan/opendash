@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,7 +11,6 @@ class ThemeAuthorPreview extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!kIsWeb) return const SizedBox.shrink();
     final preview = ref.watch(devThemePreviewProvider);
     final muted = const Color(0xFF8A919C);
     return Column(
@@ -28,7 +26,7 @@ class ThemeAuthorPreview extends ConsumerWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          'Load any .odtheme to render its own layout on this mock. Use the state controls below to preview parked, riding, charging and locked screens.',
+          'Load any .odtheme to render its own layout on this mock. Use the controls below to inspect both palettes, parked, riding, charging and locked screens.',
           style: TextStyle(color: muted, fontSize: 14),
         ),
         const SizedBox(height: 10),

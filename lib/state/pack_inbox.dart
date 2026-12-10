@@ -12,6 +12,7 @@ import '../services/analytics_logger.dart';
 import '../services/build_info.dart';
 import '../services/picture_codec.dart';
 import '../services/platform_provider.dart';
+import '../services/prefs_service.dart';
 import '../theme/pack_colors.dart';
 import '../theme_pack/core_data.dart';
 import '../theme_pack/ground_check.dart';
@@ -104,16 +105,26 @@ readPackPending(String raw) {
     if (t != null && (t is! String || !packs.any((p) => p.sha256 == t)))
       return null;
     final request = j['request'];
-    if (request != null && (request is! String || !_request.hasMatch(request))) return null;
+    if (request != null && (request is! String || !_request.hasMatch(request)))
+      return null;
     return (packs: packs, tryIt: t as String?, request: request as String?);
   } on FormatException {
     return null;
   }
 }
 
-/// `own-picture-pending.json`: `{"v":1,"theme":id,"dash":sha|null,"lock":sha|null,"extra":0..0.4,"side":"dark"|"light"|"both"}`;
-/// null when not that. The picture shows, and is checked, under that side's palettes.
-({String theme, String? dash, String? lock, double extra, String side, String? request})?
+/// `own-picture-pending.json`: a picture handoff or a request to clear the
+/// rider's dashboard/lock wallpaper. The built-in theme definition is never
+/// edited; these are rider-specific grounds held in ThemeChoice.
+({
+  String theme,
+  String? dash,
+  String? lock,
+  List<String> remove,
+  double extra,
+  String side,
+  String? request,
+})?
 readOwnPicturePending(String raw) {
   try {
     final j = jsonDecode(raw);
@@ -123,6 +134,7 @@ readOwnPicturePending(String raw) {
         lock = j['lock'],
         extra = j['extra'] ?? 0,
         side = j['side'] ?? 'both',
+        removeRaw = j['remove'] ?? const [],
         request = j['request'];
     if (side is! String || !const {'dark', 'light', 'both'}.contains(side))
       return null;
@@ -132,18 +144,44 @@ readOwnPicturePending(String raw) {
       return null;
     if (dash != null && (dash is! String || !_sha.hasMatch(dash))) return null;
     if (lock != null && (lock is! String || !_sha.hasMatch(lock))) return null;
-    if (request != null && (request is! String || !_request.hasMatch(request))) return null;
-    if (dash == null && lock == null) return null;
+    if (removeRaw is! List ||
+        removeRaw.any(
+          (part) => part is! String || !const {'dash', 'lock'}.contains(part),
+        ) ||
+        removeRaw.toSet().length != removeRaw.length)
+      return null;
+    if (request != null && (request is! String || !_request.hasMatch(request)))
+      return null;
+    if (dash == null && lock == null && removeRaw.isEmpty) return null;
     if (extra is! num || !extra.isFinite || extra < 0 || extra > 0.4)
       return null;
     return (
       theme: theme,
       dash: dash as String?,
       lock: lock as String?,
+      remove: [for (final part in removeRaw) part as String],
       extra: extra.toDouble(),
       side: side,
       request: request as String?,
     );
+  } on FormatException {
+    return null;
+  }
+}
+
+/// A shared rating id handed over only by Companion while connected to a
+/// verified OpenDash install. The 256-bit id is a private bearer credential.
+({String voter, String request})? readThemeRatingPairPending(String raw) {
+  try {
+    final value = jsonDecode(raw);
+    if (value is! Map || value['v'] != 1) return null;
+    final voter = value['voter'], request = value['request'];
+    if (voter is! String ||
+        !_sha.hasMatch(voter) ||
+        request is! String ||
+        !_request.hasMatch(request))
+      return null;
+    return (voter: voter, request: request);
   } on FormatException {
     return null;
   }
@@ -222,15 +260,87 @@ class PackInbox extends Notifier<void> {
   }
 
   /// Takes the rider's own picture off [themeId]'s dash or lock ([part]).
-  void removeOwnPicture(String themeId, String part, {String why = 'rider'}) {
+  void removeOwnPicture(
+    String themeId,
+    String part, {
+    String why = 'rider',
+    bool preserve = false,
+  }) {
     final grounds = {...ThemeChoice.groundsFor(themeId)};
     final own = grounds.remove(part);
     if (own == null) return;
-    if (own is Map && own['file'] is String)
+    if (preserve && own is Map) {
+      final archived = grounds['archivedPictures'] is Map
+          ? Map<String, Object?>.from(grounds['archivedPictures'] as Map)
+          : <String, Object?>{};
+      archived[part] = Map<String, Object?>.from(own);
+      grounds['archivedPictures'] = archived;
+    } else if (own is Map && own['file'] is String) {
       _delete(File(own['file'] as String));
+    }
     ThemeChoice.setGroundsFor(themeId, grounds);
     ref.read(groundsRevisionProvider.notifier).bump();
     logEvent('theme', 'own_picture_removed', {'part': part, 'why': why});
+  }
+
+  /// Reattaches a legacy picture archived by Companion's Restore Classic
+  /// action, after checking it against this build's current layout.
+  Future<bool> restoreOwnPicture(String themeId, String part) async {
+    if (!const {'dash', 'lock'}.contains(part)) return false;
+    if (_held) {
+      ref
+          .read(toastProvider.notifier)
+          .show('Stop and unlock the scooter before restoring a picture.');
+      return false;
+    }
+    final grounds = {...ThemeChoice.groundsFor(themeId)};
+    final archivedRaw = grounds['archivedPictures'];
+    if (archivedRaw is! Map || archivedRaw[part] is! Map) return false;
+    if (grounds[part] is Map) {
+      ref
+          .read(toastProvider.notifier)
+          .show('Remove the current picture before restoring the saved one.');
+      return false;
+    }
+    final skin = themeById(themeId);
+    Map<String, Object?>? checked;
+    try {
+      checked = await _ownStillPasses(
+        skin,
+        part,
+        archivedRaw[part] as Map,
+        BuildInfo.number ?? 0,
+      );
+    } catch (_) {
+      checked = null;
+    }
+    if (!ref.mounted) return false;
+    if (_held) {
+      ref
+          .read(toastProvider.notifier)
+          .show('Stop and unlock the scooter before restoring a picture.');
+      return false;
+    }
+    if (checked == null) {
+      ref
+          .read(toastProvider.notifier)
+          .show(
+            'That saved picture no longer passes the current checks. Choose a new picture in Companion.',
+          );
+      return false;
+    }
+    final archived = Map<String, Object?>.from(archivedRaw)..remove(part);
+    if (archived.isEmpty) {
+      grounds.remove('archivedPictures');
+    } else {
+      grounds['archivedPictures'] = archived;
+    }
+    grounds[part] = checked;
+    ThemeChoice.setGroundsFor(themeId, grounds);
+    ref.read(groundsRevisionProvider.notifier).bump();
+    ref.read(toastProvider.notifier).show('Your saved picture was restored.');
+    logEvent('theme', 'own_picture_restored', {'part': part});
+    return true;
   }
 
   /// This rider's own pictures under [themeId], and what the theme kept of
@@ -264,8 +374,10 @@ class PackInbox extends Notifier<void> {
     final dir = ref.read(packInboxDirProvider);
     if (dir == null) return;
     final packs = File('${dir.path}/theme-pack-pending.json'),
-        own = File('${dir.path}/own-picture-pending.json');
-    if (!packs.existsSync() && !own.existsSync()) return;
+        own = File('${dir.path}/own-picture-pending.json'),
+        ratingPair = File('${dir.path}/theme-rating-pair-pending.json');
+    if (!packs.existsSync() && !own.existsSync() && !ratingPair.existsSync())
+      return;
     if (_held) {
       _waiting = true;
       return;
@@ -274,6 +386,8 @@ class PackInbox extends Notifier<void> {
     if (packs.existsSync()) await _packs(dir, packs);
     if (!ref.mounted) return;
     if (own.existsSync()) await _own(dir, own);
+    if (!ref.mounted) return;
+    if (ratingPair.existsSync()) await _ratingPair(dir, ratingPair);
   }
 
   String? _take(File f, int max) {
@@ -305,7 +419,13 @@ class PackInbox extends Notifier<void> {
     }
   }
 
-  Null _refuse(String what, String why, {String? id, PackRule? rule, void Function(String reason)? onRefused}) {
+  Null _refuse(
+    String what,
+    String why, {
+    String? id,
+    PackRule? rule,
+    void Function(String reason)? onRefused,
+  }) {
     onRefused?.call(why);
     logEvent('theme', 'pack_refused', {
       'id': ?(id == null ? null : logThemeId(id)),
@@ -314,19 +434,27 @@ class PackInbox extends Notifier<void> {
     ref.read(toastProvider.notifier).show('$what was not installed: $why');
   }
 
-  Future<void> _publishReceipt(Directory dir,
-      {required String request, required String kind, required List<Map<String, Object?>> items, String? error, String? trial}) async {
+  Future<void> _publishReceipt(
+    Directory dir, {
+    required String request,
+    required String kind,
+    required List<Map<String, Object?>> items,
+    String? error,
+    String? trial,
+  }) async {
     final result = File('${dir.path}/theme-handoff-result.json');
     final part = File('${result.path}.part');
     try {
-      await part.writeAsString(jsonEncode({
-        'v': 1,
-        'request': request,
-        'kind': kind,
-        'items': items,
-        if (error != null) 'error': error,
-        if (trial != null) 'trial': trial,
-      }));
+      await part.writeAsString(
+        jsonEncode({
+          'v': 1,
+          'request': request,
+          'kind': kind,
+          'items': items,
+          if (error != null) 'error': error,
+          if (trial != null) 'trial': trial,
+        }),
+      );
       await part.rename(result.path);
     } on FileSystemException {
       logEvent('theme', 'handoff_receipt_failed', {'kind': kind});
@@ -340,8 +468,13 @@ class PackInbox extends Notifier<void> {
     if (pending == null) {
       _clear(Directory('${dir.path}/theme-packs'));
       if (request != null) {
-        await _publishReceipt(dir,
-            request: request, kind: 'packs', items: const [], error: 'What the phone sent could not be read.');
+        await _publishReceipt(
+          dir,
+          request: request,
+          kind: 'packs',
+          items: const [],
+          error: 'What the phone sent could not be read.',
+        );
       }
       return _refuse('A theme', 'what the phone sent could not be read.');
     }
@@ -377,10 +510,18 @@ class PackInbox extends Notifier<void> {
       );
       if (!ref.mounted) return;
       if (got == null) {
-        items.add({'sha256': p.sha256, 'accepted': false, 'reason': refusal ?? 'OpenDash could not install this theme.'});
+        items.add({
+          'sha256': p.sha256,
+          'accepted': false,
+          'reason': refusal ?? 'OpenDash could not install this theme.',
+        });
         continue;
       }
-      items.add({'sha256': p.sha256, 'accepted': true, 'state': got.staged ? 'staged' : 'installed'});
+      items.add({
+        'sha256': p.sha256,
+        'accepted': true,
+        'state': got.staged ? 'staged' : 'installed',
+      });
       if (got.staged) {
         update = (id: got.id, name: got.name, sha256: p.sha256);
       } else if (p.sha256 == pending.tryIt) {
@@ -394,14 +535,22 @@ class PackInbox extends Notifier<void> {
     if (update != null) {
       trialStarted = tryUpdate(update.id, update.name, source: 'companion');
     } else if (tryId != null) {
-      trialStarted = ref.read(themeTrialProvider.notifier).start(tryId, source: 'companion');
+      trialStarted = ref
+          .read(themeTrialProvider.notifier)
+          .start(tryId, source: 'companion');
     }
     if (pending.request case final request?) {
-      await _publishReceipt(dir,
-          request: request,
-          kind: 'packs',
-          items: items,
-          trial: pending.tryIt == null ? 'not_requested' : trialStarted ? 'started' : 'not_started');
+      await _publishReceipt(
+        dir,
+        request: request,
+        kind: 'packs',
+        items: items,
+        trial: pending.tryIt == null
+            ? 'not_requested'
+            : trialStarted
+            ? 'started'
+            : 'not_started',
+      );
     }
   }
 
@@ -438,7 +587,11 @@ class PackInbox extends Notifier<void> {
       PackCore.maxBytes,
     );
     if (bytes == null || await _shaOf(bytes) != sha)
-      return _refuse('A theme', 'the file did not arrive whole.', onRefused: onRefused);
+      return _refuse(
+        'A theme',
+        'the file did not arrive whole.',
+        onRefused: onRefused,
+      );
     if (!ref.mounted) return null;
     final gallery =
         handed.contains(sha) || ref.read(galleryProvider.notifier).proven(sha);
@@ -520,7 +673,12 @@ class PackInbox extends Notifier<void> {
           version: pack.version,
         ) !=
         null) {
-      return _refuse(pack.name, 'it was withdrawn.', id: id, onRefused: onRefused);
+      return _refuse(
+        pack.name,
+        'it was withdrawn.',
+        id: id,
+        onRefused: onRefused,
+      );
     }
     // A base that is another pack is not resolved yet.
     if (pack.dash case PackBase(id: final base) when base != 'classic') {
@@ -548,7 +706,12 @@ class PackInbox extends Notifier<void> {
       );
     }
     if (!galleryTheme && inUse && have >= pack.version) {
-      return _refuse(pack.name, 'version $have is already installed.', id: id, onRefused: onRefused);
+      return _refuse(
+        pack.name,
+        'version $have is already installed.',
+        id: id,
+        onRefused: onRefused,
+      );
     }
     if (inUse && !mayStage)
       return _refuse(
@@ -582,7 +745,13 @@ class PackInbox extends Notifier<void> {
     final judged = await judgePicturesOffThread(pack, pictures);
     if (!ref.mounted) return null;
     if (judged.refusal case final r?)
-      return _refuse(pack.name, r.message, id: id, rule: r.rule, onRefused: onRefused);
+      return _refuse(
+        pack.name,
+        r.message,
+        id: id,
+        rule: r.rule,
+        onRefused: onRefused,
+      );
     final scrims = judged.scrims;
     // "Gallery" is said only of a pack the gallery's index proved; a source
     // may not borrow the word.
@@ -606,11 +775,17 @@ class PackInbox extends Notifier<void> {
         build: build,
         gallery: gallery,
       );
-      if (failed != null) return _refuse(pack.name, failed, id: id, onRefused: onRefused);
+      if (failed != null)
+        return _refuse(pack.name, failed, id: id, onRefused: onRefused);
       final theme = PackRegistry.loadStaged(store);
       if (theme == null) {
         store.discard();
-        return _refuse(pack.name, 'it could not be read back.', id: id, onRefused: onRefused);
+        return _refuse(
+          pack.name,
+          'it could not be read back.',
+          id: id,
+          onRefused: onRefused,
+        );
       }
       logEvent('theme', 'pack_staged', {
         'id': logThemeId(id),
@@ -633,13 +808,19 @@ class PackInbox extends Notifier<void> {
       build: build,
       gallery: gallery,
     );
-    if (failed != null) return _refuse(pack.name, failed, id: id, onRefused: onRefused);
+    if (failed != null)
+      return _refuse(pack.name, failed, id: id, onRefused: onRefused);
     final entry = store.index().firstWhere((p) => p.storedId == id);
     final theme = PackRegistry.load(store, entry);
     if (theme == null) {
       // Never an entry with nothing behind it.
       store.remove(id);
-      return _refuse(pack.name, 'it could not be read back.', id: id, onRefused: onRefused);
+      return _refuse(
+        pack.name,
+        'it could not be read back.',
+        id: id,
+        onRefused: onRefused,
+      );
     }
     PackRegistry.add(theme);
     logEvent('theme', 'pack_installed', {
@@ -914,10 +1095,6 @@ class PackInbox extends Notifier<void> {
             theme.host.lock.layout.name,
             faceLeft: theme.host.lock.faceLeft,
           );
-    // Dashboard wallpapers are hidden while moving, so only their parked
-    // rendering needs a photo-specific scrim. Embedded pack pictures are
-    // still checked in every riding scene by the pack checker.
-    const riding = false;
     final r = await Isolate.run(
       () => checkGroundUnder(
         regions,
@@ -925,7 +1102,6 @@ class PackInbox extends Notifier<void> {
         picture,
         where: 'picture',
         extra: extra,
-        riding: riding,
       ),
     );
     return (
@@ -1015,28 +1191,65 @@ class PackInbox extends Notifier<void> {
     if (pending == null) {
       _clear(folder);
       if (request != null) {
-        await _publishReceipt(dir,
-            request: request, kind: 'picture', items: const [], error: 'What the phone sent could not be read.');
+        await _publishReceipt(
+          dir,
+          request: request,
+          kind: 'picture',
+          items: const [],
+          error: 'What the phone sent could not be read.',
+        );
       }
       return _refuse('Your picture', 'what the phone sent could not be read.');
     }
     final theme = themeById(pending.theme);
     if (theme.id != pending.theme || !theme.ownPicture) {
       _clear(folder);
-      final reason = '${theme.id == pending.theme ? theme.name : 'That theme'} takes no picture of yours.';
+      final reason =
+          '${theme.id == pending.theme ? theme.name : 'That theme'} takes no picture of yours.';
       if (pending.request case final request?) {
-        await _publishReceipt(dir, request: request, kind: 'picture', items: const [], error: reason);
+        await _publishReceipt(
+          dir,
+          request: request,
+          kind: 'picture',
+          items: const [],
+          error: reason,
+        );
       }
-      return _refuse(
-        'Your picture',
-        reason,
+      return _refuse('Your picture', reason);
+    }
+    final items = <Map<String, Object?>>[];
+    for (final part in pending.remove) {
+      removeOwnPicture(
+        theme.id,
+        part,
+        why: 'companion_restore',
+        preserve: true,
       );
+      items.add({'part': part, 'accepted': true});
+    }
+    if (pending.dash == null && pending.lock == null) {
+      _clear(folder);
+      if (pending.request case final request?) {
+        await _publishReceipt(
+          dir,
+          request: request,
+          kind: 'picture',
+          items: items,
+        );
+      }
+      return;
     }
     final store = ref.read(packStoreProvider);
     if (store == null) {
       _clear(folder);
       if (pending.request case final request?) {
-        await _publishReceipt(dir, request: request, kind: 'picture', items: const [], error: 'OpenDash could not store your picture.');
+        await _publishReceipt(
+          dir,
+          request: request,
+          kind: 'picture',
+          items: const [],
+          error: 'OpenDash could not store your picture.',
+        );
       }
       return;
     }
@@ -1045,20 +1258,28 @@ class PackInbox extends Notifier<void> {
       _clear(folder);
       final reason = '${theme.name} has no ${pending.side} palette.';
       if (pending.request case final request?) {
-        await _publishReceipt(dir, request: request, kind: 'picture', items: const [], error: reason);
+        await _publishReceipt(
+          dir,
+          request: request,
+          kind: 'picture',
+          items: const [],
+          error: reason,
+        );
       }
-      return _refuse(
-        'Your picture',
-        reason,
-      );
+      return _refuse('Your picture', reason);
     }
     final build = BuildInfo.number ?? 0;
-    final items = <Map<String, Object?>>[];
     void refusePicture(String part, String reason, {PackRule? rule}) {
-      _refuse('Your picture', reason, rule: rule, onRefused: (message) {
-        items.add({'part': part, 'accepted': false, 'reason': message});
-      });
+      _refuse(
+        'Your picture',
+        reason,
+        rule: rule,
+        onRefused: (message) {
+          items.add({'part': part, 'accepted': false, 'reason': message});
+        },
+      );
     }
+
     for (final (part, sha) in [
       ('dash', pending.dash),
       ('lock', pending.lock),
@@ -1126,7 +1347,33 @@ class PackInbox extends Notifier<void> {
     ThemeChoice.setGroundsFor(theme.id, grounds);
     ref.read(groundsRevisionProvider.notifier).bump();
     if (pending.request case final request?) {
-      await _publishReceipt(dir, request: request, kind: 'picture', items: items);
+      await _publishReceipt(
+        dir,
+        request: request,
+        kind: 'picture',
+        items: items,
+      );
+    }
+  }
+
+  Future<void> _ratingPair(Directory dir, File pendingFile) async {
+    final raw = _take(pendingFile, _pendingMax);
+    final pending = raw == null ? null : readThemeRatingPairPending(raw);
+    if (pending == null) return;
+    final current = PrefsService.getString(PrefsKeys.themeRaterId, '');
+    if (_sha.hasMatch(current) && current != pending.voter) {
+      await PrefsService.setString(PrefsKeys.themeRaterPreviousId, current);
+    }
+    await PrefsService.setString(PrefsKeys.themeRaterId, pending.voter);
+    final result = File('${dir.path}/theme-rating-pair-result.json');
+    final part = File('${result.path}.part');
+    try {
+      await part.writeAsString(
+        jsonEncode({'v': 1, 'request': pending.request, 'paired': true}),
+      );
+      await part.rename(result.path);
+    } on FileSystemException {
+      logEvent('theme', 'rating_pair_receipt_failed', {});
     }
   }
 }
@@ -1255,7 +1502,6 @@ judgePicturesOffThread(Pack pack, Map<String, PackPicture> pictures) async {
           [p],
           picture,
           where: 'lock',
-          riding: false,
         );
         if (r.refusals.isNotEmpty)
           return (refusal: r.refusals.first, scrims: const {});

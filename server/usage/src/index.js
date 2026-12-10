@@ -188,6 +188,12 @@ async function ping(request, env) {
   return new Response(null, { status: 204 });
 }
 
+async function ratingHash(theme, voter) {
+  const bytes = new TextEncoder().encode(`opendash-theme-rating-v1:${theme}:${voter}`);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function ratingVote(request, env) {
   if (Number(request.headers.get('content-length') ?? 0) > 1024) return new Response(null, { status: 413 });
   const address = request.headers.get('cf-connecting-ip') ?? '';
@@ -219,13 +225,81 @@ async function ratingVote(request, env) {
 
   // Hash a theme-specific token: the same app cannot add another row for this
   // theme, and the stored hashes cannot link its ratings across themes.
-  const bytes = new TextEncoder().encode(`opendash-theme-rating-v1:${theme}:${voter}`);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  const voterHash = [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const voterHash = await ratingHash(theme, voter);
   await env.DB.prepare(
     `INSERT INTO theme_ratings (theme, voter_hash, stars) VALUES (?, ?, ?)
      ON CONFLICT(theme, voter_hash) DO UPDATE SET stars = excluded.stars, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`,
   ).bind(theme, voterHash, stars).run();
+  return new Response(null, { status: 204 });
+}
+
+/// An app's private vote list, authenticated by its random 256-bit bearer id.
+/// The raw id is accepted only in memory and never stored or logged.
+async function myRatings(request, env) {
+  const address = request.headers.get('cf-connecting-ip') ?? '';
+  if (env.RATING_LIMIT && !(await env.RATING_LIMIT.limit({ key: address })).success) {
+    return new Response(null, { status: 429 });
+  }
+  const match = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('authorization') ?? '');
+  if (!match) return new Response(null, { status: 401 });
+  const pairs = await Promise.all([...RATING_THEMES].map(async (theme) => [theme, await ratingHash(theme, match[1])]));
+  const rows = await env.DB.prepare(
+    `SELECT theme, stars FROM theme_ratings WHERE voter_hash IN (${pairs.map(() => '?').join(', ')})`,
+  ).bind(...pairs.map(([, hash]) => hash)).all();
+  const votes = Object.fromEntries(rows.results.map(({ theme, stars }) => [theme, stars]));
+  return Response.json({ votes }, { headers: { 'cache-control': 'no-store' } });
+}
+
+/// Merges a prior local app id into the shared paired id. The shared id wins
+/// if both ids already rated a theme; otherwise the prior vote is preserved.
+/// Only theme-scoped hashes are written, so the raw ids remain ephemeral.
+async function pairRatings(request, env) {
+  if (Number(request.headers.get('content-length') ?? 0) > 1024) return new Response(null, { status: 413 });
+  const address = request.headers.get('cf-connecting-ip') ?? '';
+  if (env.RATING_LIMIT && !(await env.RATING_LIMIT.limit({ key: address })).success) {
+    return new Response(null, { status: 429 });
+  }
+  let outer, pair;
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > 1024) return new Response(null, { status: 413 });
+  try {
+    outer = JSON.parse(raw);
+    if (typeof outer.pair !== 'string' || !Number.isSafeInteger(outer.n) || outer.n < 0) return new Response(null, { status: 400 });
+    pair = JSON.parse(outer.pair);
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+  const { voter, previous } = pair ?? {};
+  if (typeof voter !== 'string' || !RATING_VOTER.test(voter) || typeof previous !== 'string' || !RATING_VOTER.test(previous)) {
+    return new Response(null, { status: 400 });
+  }
+  const p = await proof(outer.pair, outer.n);
+  if (p.bits < RATING_BITS) return new Response(null, { status: 400 });
+  if (voter === previous) return new Response(null, { status: 204 });
+
+  const changes = [];
+  for (const theme of RATING_THEMES) {
+    const [target, old] = await Promise.all([
+      ratingHash(theme, voter),
+      ratingHash(theme, previous),
+    ]);
+    const rows = await env.DB.prepare(
+      'SELECT voter_hash, stars FROM theme_ratings WHERE theme = ? AND voter_hash IN (?, ?)',
+    ).bind(theme, target, old).all();
+    const targetRow = rows.results.find((row) => row.voter_hash === target);
+    const oldRow = rows.results.find((row) => row.voter_hash === old);
+    if (targetRow || oldRow) {
+      changes.push(env.DB.prepare(
+        `INSERT INTO theme_ratings (theme, voter_hash, stars) VALUES (?, ?, ?)
+         ON CONFLICT(theme, voter_hash) DO UPDATE SET stars = excluded.stars,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`,
+      ).bind(theme, target, targetRow?.stars ?? oldRow.stars));
+      changes.push(env.DB.prepare(
+        'DELETE FROM theme_ratings WHERE theme = ? AND voter_hash = ?',
+      ).bind(theme, old));
+    }
+  }
+  if (changes.length) await env.DB.batch(changes);
   return new Response(null, { status: 204 });
 }
 
@@ -311,7 +385,9 @@ export default {
     if (request.method === 'POST' && pathname === '/v1/ping') return ping(request, env);
     if (request.method === 'GET' && pathname === '/v1/stats') return stats(request, env);
     if (request.method === 'POST' && pathname === '/v1/rating') return ratingVote(request, env);
+    if (request.method === 'POST' && pathname === '/v1/rating/pair') return pairRatings(request, env);
     if (request.method === 'GET' && pathname === '/v1/ratings') return ratings(request, env);
+    if (request.method === 'GET' && pathname === '/v1/my-ratings') return myRatings(request, env);
     return new Response(null, { status: 404 });
   },
 };

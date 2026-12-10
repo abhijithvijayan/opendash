@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 
 import '../engine/theme_api.dart';
+import '../engine/wallpaper_glass.dart';
 import 'pack_face.dart';
 import '../engine/pack_preview.dart';
 
@@ -200,14 +201,43 @@ class PackTheme extends DashSkin {
   BackgroundSpec? lockBackground(DashPalette p) => lockGrounds[p.name];
 
   @override
-  Widget buildCluster(ClusterKit kit) =>
-      base?.buildCluster(kit) ??
-      PackFaceView(
-        theme: this,
-        elements: _dashElements,
-        face: PackFace.dash,
-        kit: kit,
-      );
+  Widget buildCluster(ClusterKit kit) {
+    if (base case final b?) return b.buildCluster(kit);
+    final face = PackFaceView(
+      theme: this,
+      elements: _dashElements,
+      face: PackFace.dash,
+      kit: kit,
+    );
+    final pack = layout!;
+    if (pack.hasDashboardTrunk) return face;
+    final rect = PackCore.trunkKeyRect;
+    final palette = kit.palette;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        face,
+        Positioned.fromRect(
+          rect: rect,
+          child: WallpaperGlass(
+            tint: palette.ink,
+            strength: PackCore.trunkKeyGlassStrength,
+            radius: 14,
+            child: kit.trunkKey(
+              size: rect.size,
+              style: ControlStyle(
+                fill: const Color(0x00000000),
+                foreground: palette.bone,
+                border: palette.ash.withValues(alpha: 0.38),
+                radius: 14,
+                labelSize: 18,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget? buildChargingFace(ClusterKit kit) {

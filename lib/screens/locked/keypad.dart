@@ -8,6 +8,7 @@ import '../../theme/colors.dart';
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
 import '../../themes/engine/theme_api.dart' show LockStyle, KeyShape;
+import '../../themes/engine/wallpaper_glass.dart';
 
 /// 3x4 keypad of 112px round keys. Keys press in and darken like a physical
 /// safe keypad. One key at a time: a tap within [debounce] of the last one,
@@ -20,6 +21,8 @@ class Keypad extends StatefulWidget {
     required this.onDelete,
     this.enabled = true,
     this.style = const LockStyle(),
+    this.wallpaper = false,
+    this.wallpaperGlassStrengths = const {},
   });
 
   final ValueChanged<int> onDigit;
@@ -28,6 +31,8 @@ class Keypad extends StatefulWidget {
 
   /// The theme's look for the keys. Same keys, same rules, same timing.
   final LockStyle style;
+  final bool wallpaper;
+  final Map<String, double> wallpaperGlassStrengths;
 
   static const keySize = 112.0;
   static const columnGap = 20.0;
@@ -118,7 +123,10 @@ class _KeypadState extends State<Keypad> {
     if (at != null && last != null) {
       final gap = at - last;
       if (gap > Duration.zero && gap < Keypad.debounce) {
-        logEvent('ui', 'keypad_debounce_drop', {'reason': 'debounce', 'gap_us': gap.inMicroseconds});
+        logEvent('ui', 'keypad_debounce_drop', {
+          'reason': 'debounce',
+          'gap_us': gap.inMicroseconds,
+        });
         return false;
       }
     }
@@ -126,25 +134,33 @@ class _KeypadState extends State<Keypad> {
     return true;
   }
 
-  Widget _key(int id, {required VoidCallback onTap, required Widget child, bool flat = false}) => Listener(
-        onPointerDown: (e) => _pressBegan(id, e),
-        onPointerMove: (e) => _pressMoved(id, e),
-        onPointerUp: (e) => _pressEnded(id, e, 'up'),
-        onPointerCancel: (e) => _pressEnded(id, e, 'cancel'),
-        child: _Key(
-          enabled: widget.enabled,
-          flat: flat,
-          square: widget.style.keyShape == KeyShape.square,
-          accent: widget.style.accent?.of(DashColors.current),
-          onDown: (down) => down ? _down.add(id) : _down.remove(id),
-          onTap: () {
-            // A tap that the debounce drops has its own event.
-            _tapped.add(id);
-            if (_accept(id)) onTap();
-          },
-          child: child,
-        ),
-      );
+  Widget _key(
+    int id, {
+    required VoidCallback onTap,
+    required Widget child,
+    required String wallpaperKey,
+    bool flat = false,
+  }) => Listener(
+    onPointerDown: (e) => _pressBegan(id, e),
+    onPointerMove: (e) => _pressMoved(id, e),
+    onPointerUp: (e) => _pressEnded(id, e, 'up'),
+    onPointerCancel: (e) => _pressEnded(id, e, 'cancel'),
+    child: _Key(
+      enabled: widget.enabled,
+      flat: flat,
+      square: widget.style.keyShape == KeyShape.square,
+      accent: widget.style.accent?.of(DashColors.current),
+      wallpaper: widget.wallpaper,
+      glassStrength: widget.wallpaperGlassStrengths[wallpaperKey] ?? 0,
+      onDown: (down) => down ? _down.add(id) : _down.remove(id),
+      onTap: () {
+        // A tap that the debounce drops has its own event.
+        _tapped.add(id);
+        if (_accept(id)) onTap();
+      },
+      child: child,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -153,20 +169,46 @@ class _KeypadState extends State<Keypad> {
     const rowGap = Keypad.rowGap;
     final enabled = widget.enabled;
     Widget row(List<Widget> keys) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < keys.length; i++) ...[
-              if (i > 0) const SizedBox(width: columnGap),
-              keys[i],
-            ],
-          ],
-        );
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < keys.length; i++) ...[
+          if (i > 0) const SizedBox(width: columnGap),
+          keys[i],
+        ],
+      ],
+    );
 
     final family = widget.style.fontFamily;
-    final digitStyle = family == null
+    final baseDigitStyle = family == null
         ? DashText.value(48)
-        : DashText.value(56).copyWith(fontFamily: family, fontVariations: const [], fontWeight: FontWeight.w600);
-    Widget digit(int d) => _key(d, onTap: () => widget.onDigit(d), child: Text('$d', style: digitStyle));
+        : DashText.value(56).copyWith(
+            fontFamily: family,
+            fontVariations: const [],
+            fontWeight: FontWeight.w600,
+          );
+    final digitStyle = widget.wallpaper
+        ? baseDigitStyle.copyWith(
+            shadows: [
+              Shadow(
+                color: DashColors.ink.withValues(alpha: 0.9),
+                blurRadius: 4,
+              ),
+            ],
+          )
+        : baseDigitStyle;
+    String cellForDigit(int digit) => switch (digit) {
+      1 || 2 || 3 => 'keypad-0-${digit - 1}',
+      4 || 5 || 6 => 'keypad-1-${digit - 4}',
+      7 || 8 || 9 => 'keypad-2-${digit - 7}',
+      0 => 'keypad-3-1',
+      _ => throw ArgumentError.value(digit, 'digit'),
+    };
+    Widget digit(int d) => _key(
+      d,
+      onTap: () => widget.onDigit(d),
+      wallpaperKey: cellForDigit(d),
+      child: Text('$d', style: digitStyle),
+    );
 
     return AnimatedOpacity(
       opacity: enabled ? 1 : 0.3,
@@ -188,8 +230,13 @@ class _KeypadState extends State<Keypad> {
               _key(
                 _delete,
                 onTap: widget.onDelete,
+                wallpaperKey: 'keypad-3-2',
                 flat: true,
-                child: Icon(Icons.backspace_outlined, size: 36, color: DashColors.ash),
+                child: Icon(
+                  Icons.backspace_outlined,
+                  size: 36,
+                  color: DashColors.ash,
+                ),
               ),
             ]),
           ],
@@ -200,7 +247,17 @@ class _KeypadState extends State<Keypad> {
 }
 
 class _Key extends StatefulWidget {
-  const _Key({required this.child, required this.onTap, required this.onDown, required this.enabled, this.flat = false, this.square = false, this.accent});
+  const _Key({
+    required this.child,
+    required this.onTap,
+    required this.onDown,
+    required this.enabled,
+    this.flat = false,
+    this.square = false,
+    this.accent,
+    this.wallpaper = false,
+    this.glassStrength = 0,
+  });
   final Widget child;
   final VoidCallback onTap;
   final ValueChanged<bool> onDown;
@@ -210,6 +267,8 @@ class _Key extends StatefulWidget {
 
   /// A pressed key's edge (`LockStyle.accent`); null keeps the slate one.
   final Color? accent;
+  final bool wallpaper;
+  final double glassStrength;
 
   @override
   State<_Key> createState() => _KeyState();
@@ -229,7 +288,10 @@ class _KeyState extends State<_Key> {
   int? _pointer;
 
   bool _on(Offset local) =>
-      local.dx >= -slack && local.dy >= -slack && local.dx <= Keypad.keySize + slack && local.dy <= Keypad.keySize + slack;
+      local.dx >= -slack &&
+      local.dy >= -slack &&
+      local.dx <= Keypad.keySize + slack &&
+      local.dy <= Keypad.keySize + slack;
 
   // A key is a button, not a tap gesture: it counts when the finger lifts
   // on it. As a tap it lost presses that slid a little or that another
@@ -239,6 +301,80 @@ class _KeyState extends State<_Key> {
   // key before lifting still takes the press back.
   @override
   Widget build(BuildContext context) {
+    final radius = widget.square ? 4.0 : Keypad.keySize / 2;
+    final face = AnimatedContainer(
+      duration: DashMotion.fast,
+      width: Keypad.keySize,
+      height: Keypad.keySize,
+      decoration: widget.wallpaper
+          ? BoxDecoration(
+              shape: widget.square ? BoxShape.rectangle : BoxShape.circle,
+              borderRadius: widget.square ? BorderRadius.circular(4) : null,
+              color: _down
+                  ? DashColors.slate.withValues(alpha: 0.26)
+                  : Colors.transparent,
+              border: widget.flat
+                  ? null
+                  : Border.all(
+                      color:
+                          (_down
+                                  ? widget.accent ?? DashColors.ash
+                                  : DashColors.slate)
+                              .withValues(alpha: 0.72),
+                      width: 1.5,
+                    ),
+            )
+          : widget.square
+          ? BoxDecoration(
+              shape: BoxShape.rectangle,
+              borderRadius: BorderRadius.circular(4),
+              color: widget.flat
+                  ? (_down
+                        ? DashColors.slate.withValues(alpha: 0.5)
+                        : Colors.transparent)
+                  : (_down ? DashColors.slate : DashColors.inkLift),
+              border: widget.flat
+                  ? null
+                  : Border.all(
+                      color: _down
+                          ? widget.accent ?? DashColors.ash
+                          : DashColors.slate,
+                      width: 2,
+                    ),
+            )
+          : BoxDecoration(
+              shape: BoxShape.circle,
+              color: widget.flat
+                  ? (_down
+                        ? DashColors.slate.withValues(alpha: 0.5)
+                        : Colors.transparent)
+                  // A touch of slate keeps the key visible on the light theme.
+                  : (_down
+                        ? DashColors.slate.withValues(alpha: 0.9)
+                        : Color.lerp(
+                            DashColors.inkLift,
+                            DashColors.slate,
+                            0.35,
+                          )!),
+              border: widget.flat
+                  ? null
+                  : Border.all(
+                      color: DashColors.slate.withValues(
+                        alpha: _down ? 1 : 0.9,
+                      ),
+                      width: 1.5,
+                    ),
+            ),
+      child: Center(child: widget.child),
+    );
+    final faceWithGlass = widget.wallpaper && widget.glassStrength > 0
+        ? WallpaperGlass(
+            tint: DashColors.ink,
+            strength: widget.glassStrength,
+            radius: radius,
+            child: face,
+          )
+        : face;
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: (e) {
@@ -267,30 +403,7 @@ class _KeyState extends State<_Key> {
       child: AnimatedScale(
         scale: _down ? 0.94 : 1,
         duration: DashMotion.fast,
-        child: AnimatedContainer(
-          duration: DashMotion.fast,
-          width: Keypad.keySize,
-          height: Keypad.keySize,
-          decoration: widget.square
-              ? BoxDecoration(
-                  shape: BoxShape.rectangle,
-                  borderRadius: BorderRadius.circular(4),
-                  color: widget.flat ? (_down ? DashColors.slate.withValues(alpha: 0.5) : Colors.transparent) : (_down ? DashColors.slate : DashColors.inkLift),
-                  border: widget.flat ? null : Border.all(color: _down ? widget.accent ?? DashColors.ash : DashColors.slate, width: 2),
-                )
-              : BoxDecoration(
-            shape: BoxShape.circle,
-            color: widget.flat
-                ? (_down ? DashColors.slate.withValues(alpha: 0.5) : Colors.transparent)
-                // A touch of slate in the key face keeps it visible on the
-                // Light theme, where inkLift is pure white.
-                : (_down ? DashColors.slate.withValues(alpha: 0.9) : Color.lerp(DashColors.inkLift, DashColors.slate, 0.35)!),
-            border: widget.flat
-                ? null
-                : Border.all(color: DashColors.slate.withValues(alpha: _down ? 1 : 0.9), width: 1.5),
-          ),
-          child: Center(child: widget.child),
-        ),
+        child: faceWithGlass,
       ),
     );
   }
@@ -368,7 +481,12 @@ class _PinDotsState extends State<PinDots> with SingleTickerProviderStateMixin {
                   width: 2,
                 ),
                 boxShadow: i < widget.filled
-                    ? [BoxShadow(color: widget.color.withValues(alpha: 0.45), blurRadius: 10)]
+                    ? [
+                        BoxShadow(
+                          color: widget.color.withValues(alpha: 0.45),
+                          blurRadius: 10,
+                        ),
+                      ]
                     : null,
               ),
             ),

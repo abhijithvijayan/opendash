@@ -5,6 +5,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/widgets.dart';
 
 import '../engine/theme_api.dart';
+import '../engine/wallpaper_glass.dart';
 import 'pack_theme.dart';
 
 /// The widget key of an element a pack placed: `pack-` and where it is in
@@ -221,12 +222,12 @@ class _Interpreter {
             bottom: -8,
             child: IgnorePointer(
               child: look(
-                (l) => ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: ColoredBox(
-                    key: ValueKey('scrim-${packElementKey(e)}'),
-                    color: l.p.ink.withValues(alpha: scrim.clamp(0.0, 1.0)),
-                  ),
+                (l) => WallpaperGlass(
+                  key: ValueKey('wallpaper-glass-${packElementKey(e)}'),
+                  tint: l.p.ink,
+                  strength: scrim,
+                  radius: 16,
+                  child: const SizedBox.expand(),
                 ),
               ),
             ),

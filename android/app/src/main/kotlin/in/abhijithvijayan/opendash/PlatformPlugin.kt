@@ -216,8 +216,9 @@ class PlatformPlugin private constructor(
                 val url = call.argument<String>("url")!!
                 val etag = call.argument<String>("etag")
                 val cert = call.argument<String>("cert")
+                val headers = call.argument<Map<String, String>>("headers") ?: emptyMap()
                 Thread {
-                    val answer = fetchText(url, etag, cert)
+                    val answer = fetchText(url, etag, cert, headers)
                     activity.runOnUiThread { result.success(answer) }
                 }.start()
             }
@@ -814,9 +815,10 @@ class PlatformPlugin private constructor(
     /// `etag`, and `body` on a 200. Status 0 for no answer, or for a body
     /// over [FETCH_TEXT_CAP], which no catalogue comes near. [cert]: the
     /// host is an update source pinned to that certificate ([PinnedSource.client]).
-    private fun fetchText(url: String, etag: String?, cert: String? = null): Map<String, Any?> = try {
+    private fun fetchText(url: String, etag: String?, cert: String? = null, headers: Map<String, String> = emptyMap()): Map<String, Any?> = try {
         val builder = request(url)
         if (etag != null) builder.header("If-None-Match", etag)
+        headers.forEach { (name, value) -> builder.header(name, value) }
         (if (cert.isNullOrEmpty()) Net.quick else PinnedSource.client(Net.quick, cert)).newCall(builder.build()).execute().use { response ->
             val tag = response.header("ETag")
             if (response.code != 200) return@use mapOf<String, Any?>("status" to response.code, "etag" to tag)

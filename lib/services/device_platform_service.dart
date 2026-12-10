@@ -121,10 +121,12 @@ class DevicePlatformService implements PlatformService {
       HotspotSwitch.fromNative(await _invoke<String>('setHotspot', on));
 
   @override
-  bool canWriteSettings() => _read('canWriteSettings', (r) => r.canWriteSettings(), false);
+  bool canWriteSettings() =>
+      _read('canWriteSettings', (r) => r.canWriteSettings(), false);
 
   @override
-  Future<bool> openWriteSettings() async => await _invoke<bool>('openWriteSettings') ?? false;
+  Future<bool> openWriteSettings() async =>
+      await _invoke<bool>('openWriteSettings') ?? false;
 
   @override
   Future<bool> openAppInfo(String packageName) async =>
@@ -137,13 +139,18 @@ class DevicePlatformService implements PlatformService {
   @override
   Future<List<InstalledApp>?> launchableApps() async {
     final list = await _invoke<List<Object?>>('launchableApps');
-    return list == null ? null : [for (final m in list) ?InstalledApp.fromMap(m)];
+    return list == null
+        ? null
+        : [for (final m in list) ?InstalledApp.fromMap(m)];
   }
 
   @override
-  Future<Uint8List?> appIconSized(String package) => _invoke<Uint8List>('appIconSized', package);
+  Future<Uint8List?> appIconSized(String package) =>
+      _invoke<Uint8List>('appIconSized', package);
 
-  static const _packages = MethodChannel('in.abhijithvijayan.opendash.packages');
+  static const _packages = MethodChannel(
+    'in.abhijithvijayan.opendash.packages',
+  );
   static StreamController<PackageChange>? _changes;
 
   @override
@@ -154,8 +161,13 @@ class DevicePlatformService implements PlatformService {
     _changes = changes;
     _packages.setMethodCallHandler((call) async {
       final args = call.arguments;
-      if (call.method == 'packageChanged' && args is Map && args['package'] is String && args['action'] is String) {
-        changes.add(PackageChange(args['package'] as String, args['action'] as String));
+      if (call.method == 'packageChanged' &&
+          args is Map &&
+          args['package'] is String &&
+          args['action'] is String) {
+        changes.add(
+          PackageChange(args['package'] as String, args['action'] as String),
+        );
       }
       return null;
     });
@@ -163,7 +175,8 @@ class DevicePlatformService implements PlatformService {
   }
 
   @override
-  Future<RecentRead?> recentApps() async => RecentRead.fromMap(await _invoke<Map<Object?, Object?>>('recentApps'));
+  Future<RecentRead?> recentApps() async =>
+      RecentRead.fromMap(await _invoke<Map<Object?, Object?>>('recentApps'));
 
   @override
   Future<bool> openAppsOverlay() => app_surface.openAppsOverlay();
@@ -172,22 +185,31 @@ class DevicePlatformService implements PlatformService {
   Future<void> closeAppsOverlay() async => app_surface.closeAppsOverlay();
 
   @override
-  Future<void> appsOverlayFocusable(bool on) => app_surface.appsOverlayFocusable(on);
+  Future<void> appsOverlayFocusable(bool on) =>
+      app_surface.appsOverlayFocusable(on);
 
   @override
-  Future<bool> closeApp(String package) async => await _invoke<bool>('closeApp', package) ?? false;
+  Future<bool> closeApp(String package) async =>
+      await _invoke<bool>('closeApp', package) ?? false;
 
   @override
-  Future<String> scooterMode() async => await _invoke<String>('scooterMode') ?? '';
+  Future<String> scooterMode() async =>
+      await _invoke<String>('scooterMode') ?? '';
 
   @override
-  Future<({String? path, String? text, bool denied, bool missing})> readTechPackConfig() => _readConfig(null);
+  Future<({String? path, String? text, bool denied, bool missing})>
+  readTechPackConfig() => _readConfig(null);
 
   @override
-  Future<({String? path, String? text, bool denied, bool missing})> readStockConfig(List<String> paths) => _readConfig(paths);
+  Future<({String? path, String? text, bool denied, bool missing})>
+  readStockConfig(List<String> paths) => _readConfig(paths);
 
-  Future<({String? path, String? text, bool denied, bool missing})> _readConfig(List<String>? paths) async {
-    final m = await _invoke<Map<Object?, Object?>>('readTechPackConfig', paths) ?? const {};
+  Future<({String? path, String? text, bool denied, bool missing})> _readConfig(
+    List<String>? paths,
+  ) async {
+    final m =
+        await _invoke<Map<Object?, Object?>>('readTechPackConfig', paths) ??
+        const {};
     return (
       path: m['path'] as String?,
       text: m['text'] as String?,
@@ -220,7 +242,8 @@ class DevicePlatformService implements PlatformService {
       _read('hasNotificationAccess', (r) => r.hasNotificationAccess(), false);
 
   @override
-  bool hasIslandBack() => _read('hasIslandBack', (r) => r.hasIslandBack(), false);
+  bool hasIslandBack() =>
+      _read('hasIslandBack', (r) => r.hasIslandBack(), false);
 
   @override
   Future<bool> openAccessibilitySettings() async =>
@@ -230,7 +253,8 @@ class DevicePlatformService implements PlatformService {
   Future<bool> islandBack() async => await _invoke<bool>('islandBack') ?? false;
 
   @override
-  Future<HelperInstall> installHelper() async => HelperInstall.of(await _invoke<Object>('installHelper'));
+  Future<HelperInstall> installHelper() async =>
+      HelperInstall.of(await _invoke<Object>('installHelper'));
 
   @override
   Future<bool> bringToFront() async =>
@@ -271,7 +295,9 @@ class DevicePlatformService implements PlatformService {
     }
   }
 
-  static final _fetchReasons = RegExp(r'^(offline|rate_limited|not_found|timeout|no_space|other|http_\d{3})$');
+  static final _fetchReasons = RegExp(
+    r'^(offline|rate_limited|not_found|timeout|no_space|other|http_\d{3})$',
+  );
 
   @override
   Future<int?> apkSpace() async => (await _invoke<num>('apkSpace'))?.toInt();
@@ -352,8 +378,10 @@ class DevicePlatformService implements PlatformService {
             'cloudflare': typed(n['cloudflare']),
           'hosts': [for (final h in n['hosts'] as List? ?? const []) typed(h)],
           if (n['direct'] != null) 'direct': typed(n['direct']),
-          if (n['resolvers'] != null) 'resolvers': [for (final r in n['resolvers'] as List) typed(r)],
-          if (n['volume'] != null) 'volume': [for (final v in n['volume'] as List) typed(v)],
+          if (n['resolvers'] != null)
+            'resolvers': [for (final r in n['resolvers'] as List) typed(r)],
+          if (n['volume'] != null)
+            'volume': [for (final v in n['volume'] as List) typed(v)],
         },
     ];
   }
@@ -380,16 +408,45 @@ class DevicePlatformService implements PlatformService {
   );
 
   @override
-  Future<({int status, String? etag, String? body})> fetchText(String url, {String? etag, String? cert}) async {
-    final m = _typed(await _invoke<Map<Object?, Object?>>('fetchText', {'url': url, 'etag': etag, 'cert': cert}));
-    return (status: m['status'] as int? ?? 0, etag: m['etag'] as String?, body: m['body'] as String?);
+  Future<({int status, String? etag, String? body})> fetchText(
+    String url, {
+    String? etag,
+    String? cert,
+    Map<String, String> headers = const {},
+  }) async {
+    final m = _typed(
+      await _invoke<Map<Object?, Object?>>('fetchText', {
+        'url': url,
+        'etag': etag,
+        'cert': cert,
+        'headers': headers,
+      }),
+    );
+    return (
+      status: m['status'] as int? ?? 0,
+      etag: m['etag'] as String?,
+      body: m['body'] as String?,
+    );
   }
 
   @override
-  Future<({int status, Uint8List? body})> fetchBytes(String url, {required int max, String? cert}) async {
-    final m = _typed(await _invoke<Map<Object?, Object?>>('fetchBytes', {'url': url, 'max': max, 'cert': cert}));
+  Future<({int status, Uint8List? body})> fetchBytes(
+    String url, {
+    required int max,
+    String? cert,
+  }) async {
+    final m = _typed(
+      await _invoke<Map<Object?, Object?>>('fetchBytes', {
+        'url': url,
+        'max': max,
+        'cert': cert,
+      }),
+    );
     final body = m['body'];
-    return (status: m['status'] as int? ?? 0, body: body is Uint8List ? body : null);
+    return (
+      status: m['status'] as int? ?? 0,
+      body: body is Uint8List ? body : null,
+    );
   }
 
   @override
@@ -417,8 +474,15 @@ class DevicePlatformService implements PlatformService {
       await _invoke<bool>('deleteFile', filePath) ?? false;
 
   @override
-  Future<String?> selfUpdateInstall(String filePath, int build, {bool withHelper = false}) =>
-      _invoke<String>('selfUpdateInstall', {'path': filePath, 'build': build, 'helper': withHelper});
+  Future<String?> selfUpdateInstall(
+    String filePath,
+    int build, {
+    bool withHelper = false,
+  }) => _invoke<String>('selfUpdateInstall', {
+    'path': filePath,
+    'build': build,
+    'helper': withHelper,
+  });
 
   @override
   Map<String, Object?> updateRecord() =>
@@ -446,14 +510,21 @@ class DevicePlatformService implements PlatformService {
   Future<String?> uiHangTake() => _invoke<String>('uiHangTake');
 
   @override
-  Future<bool> restartSelf(int rssMb) async => await _invoke<bool>('restartSelf', rssMb) ?? false;
+  Future<bool> restartSelf(int rssMb) async =>
+      await _invoke<bool>('restartSelf', rssMb) ?? false;
 
   @override
   Future<({int rssMb, List<int> agoS})?> memoryRestartTake() async {
     final m = await _invoke<Map<Object?, Object?>>('memoryRestartTake');
     final mb = m?['rss_mb'];
     if (mb is! int) return null;
-    return (rssMb: mb, agoS: [for (final a in (m?['ago_s'] as List?) ?? const []) if (a is int) a]);
+    return (
+      rssMb: mb,
+      agoS: [
+        for (final a in (m?['ago_s'] as List?) ?? const [])
+          if (a is int) a,
+      ],
+    );
   }
 
   @override
@@ -477,15 +548,30 @@ class DevicePlatformService implements PlatformService {
 
   @override
   Future<List<Map<String, Object?>>> lanUpdateOffers() async => [
-    for (final m in (await _invoke<List<Object?>>('lanUpdateOffers')) ?? const [])
+    for (final m
+        in (await _invoke<List<Object?>>('lanUpdateOffers')) ?? const [])
       if (m is Map) _typed(m),
   ];
 
   @override
-  Future<({String path, String release})?> lanUpdateFetch(String host, int port, int build, int maxBytes) async {
-    final m = _typed(await _invoke<Map<Object?, Object?>>('lanUpdateFetch', {'host': host, 'port': port, 'build': build, 'max': maxBytes}));
+  Future<({String path, String release})?> lanUpdateFetch(
+    String host,
+    int port,
+    int build,
+    int maxBytes,
+  ) async {
+    final m = _typed(
+      await _invoke<Map<Object?, Object?>>('lanUpdateFetch', {
+        'host': host,
+        'port': port,
+        'build': build,
+        'max': maxBytes,
+      }),
+    );
     final path = m['path'], release = m['release'];
-    return path is String && release is String ? (path: path, release: release) : null;
+    return path is String && release is String
+        ? (path: path, release: release)
+        : null;
   }
 
   @override

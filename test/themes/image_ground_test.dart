@@ -6,6 +6,7 @@ import 'package:opendash/state/riding_lockout.dart';
 import 'package:opendash/state/theme_choice.dart';
 import 'package:opendash/themes/engine/core_kit.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
+import 'package:opendash/themes/engine/wallpaper_glass.dart';
 import 'package:opendash/themes/registry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:opendash/services/prefs_service.dart';
@@ -19,22 +20,18 @@ class _Held extends RidingLockout {
 }
 
 const _ink = Color(0xFF05070A);
-const _fallback = SolidBackground(Color(0xFF112233));
-const _picture = ImageBackground('/nowhere/own.png', ink: _ink, ridingFallback: _fallback, scrims: [ScrimRegion(Rect.fromLTWH(10, 10, 100, 50), 0.4)]);
+const _picture = ImageBackground('/nowhere/own.png', ink: _ink, scrims: [ScrimRegion(Rect.fromLTWH(10, 10, 100, 50), 0.4)]);
 
-Future<ProviderContainer> pumpLayer(WidgetTester tester, BackgroundSpec spec, {bool dim = true}) async {
+Future<ProviderContainer> pumpLayer(WidgetTester tester, BackgroundSpec spec) async {
   await tester.pumpWidget(ProviderScope(
     overrides: [ridingLockoutProvider.overrideWith(_Held.new)],
     child: Directionality(
       textDirection: TextDirection.ltr,
-      child: Center(child: SizedBox(width: 1280, height: 768, child: BackgroundLayer(spec, dimWhileRiding: dim))),
+      child: Center(child: SizedBox(width: 1280, height: 768, child: BackgroundLayer(spec))),
     ),
   ));
   return ProviderScope.containerOf(tester.element(find.byType(BackgroundLayer)));
 }
-
-double _alpha(WidgetTester tester, String key) =>
-    (tester.widget<ColoredBox>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(ColoredBox), matchRoot: true).first).color).a;
 
 void main() {
   group('a picture ground', () {
@@ -42,26 +39,27 @@ void main() {
       await pumpLayer(tester, _picture);
       expect(find.byType(Image), findsOneWidget);
       expect(find.byKey(const ValueKey('ground-ink')), findsOneWidget);
-      expect(_alpha(tester, 'scrim-0'), closeTo(0.4, 0.01));
+      final glass = tester.widget<WallpaperGlass>(find.byKey(const ValueKey('wallpaper-glass-0')));
+      expect(glass.strength, 0.4);
+      expect(PackCore.glassOpacity(glass.strength), lessThan(0.5));
       expect(tester.getRect(find.byKey(const ValueKey('scrim-0'))), const Rect.fromLTWH(10, 10, 100, 50).inflate(8));
     });
 
-    testWidgets('uses the theme background while riding and restores the picture at a stop', (tester) async {
+    testWidgets('keeps the wallpaper visible while riding', (tester) async {
       final c = await pumpLayer(tester, _picture);
       expect(find.byType(Image), findsOneWidget);
       expect(find.byKey(const ValueKey('riding-dim')), findsNothing);
       (c.read(ridingLockoutProvider.notifier) as _Held).hold(true);
       await tester.pump();
-      expect(find.byType(Image), findsNothing);
-      expect(find.byType(ColoredBox), findsOneWidget);
-      expect(tester.widget<ColoredBox>(find.byType(ColoredBox)).color, _fallback.color);
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.byType(WallpaperGlass), findsOneWidget);
       (c.read(ridingLockoutProvider.notifier) as _Held).hold(false);
       await tester.pump();
       expect(find.byType(Image), findsOneWidget);
     });
 
-    testWidgets('the lock\'s picture is never dimmed', (tester) async {
-      final c = await pumpLayer(tester, _picture, dim: false);
+    testWidgets('the lock\'s picture is available through the same renderer', (tester) async {
+      final c = await pumpLayer(tester, _picture);
       (c.read(ridingLockoutProvider.notifier) as _Held).hold(true);
       await tester.pump();
       expect(find.byKey(const ValueKey('riding-dim')), findsNothing);
@@ -80,8 +78,7 @@ void main() {
       final g = groundFor(classic, palette, own) as ImageBackground;
       expect(g.path, '/files/themes/own/classic-dash.png');
       expect(g.ink, palette.ink);
-      expect(g.ridingFallback, isA<SolidBackground>());
-      expect((g.ridingFallback as SolidBackground).color, palette.ink);
+      expect(g.scrims, hasLength(2));
       final speed = classic.protectedRegions.firstWhere((r) => r.id == 'speed').rect;
       expect(g.scrims.map((s) => (s.rect, s.opacity)), containsAll([(speed, 0.3)]));
       expect(g.scrims, hasLength(2));

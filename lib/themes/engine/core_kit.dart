@@ -8,11 +8,13 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../models/vehicle_data.dart';
 import '../../providers/mock_provider.dart';
-import '../../screens/dashboard/dashboard_screen.dart' show StateWordmark, dialMarkFor, stateWordShown;
+import '../../screens/dashboard/dashboard_screen.dart'
+    show StateWordmark, dialMarkFor, stateWordShown;
 import '../../screens/apps/app_icons.dart';
 import '../../state/active_theme.dart';
 import '../../state/apps_state.dart';
-import '../../state/control_panel.dart' show ShortcutLock, lockingProvider, shortcutLockProvider;
+import '../../state/control_panel.dart'
+    show ShortcutLock, lockingProvider, shortcutLockProvider;
 import '../../state/shortcut_key.dart';
 import '../../state/last_known.dart';
 import '../../state/media_state.dart' show volumeOverlayProvider;
@@ -21,13 +23,21 @@ import '../../state/hints.dart';
 import '../../state/riding_lockout.dart';
 import '../../state/scooter_capabilities.dart';
 import '../../state/theme_state.dart';
-import '../../state/whats_new.dart' show whatsNewReturnProvider, whatsNewTurnProvider;
-import '../../state/widget_panel_state.dart' show ClusterPageShown, clusterPageRequestProvider, clusterPageShownProvider, widgetPageProvider;
-import '../../widgets/overlays/whats_new_card.dart' show whatsNewReturnAtProvider;
+import '../../state/whats_new.dart'
+    show whatsNewReturnProvider, whatsNewTurnProvider;
+import '../../state/widget_panel_state.dart'
+    show
+        ClusterPageShown,
+        clusterPageRequestProvider,
+        clusterPageShownProvider,
+        widgetPageProvider;
+import '../../widgets/overlays/whats_new_card.dart'
+    show whatsNewReturnAtProvider;
 import '../../theme/colors.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/controls/resume_projection_chip.dart';
 import '../../widgets/controls/trunk_button.dart';
+import 'wallpaper_glass.dart';
 import '../../widgets/controls/edge_swipe.dart' show SwipeRead;
 import '../../widgets/debug/bookmark_gesture.dart';
 import '../../widgets/gauges/power_bar.dart';
@@ -37,34 +47,50 @@ import '../../widgets/indicators/trip_strip.dart';
 import '../../widgets/overlays/alert_overlay.dart';
 import '../../widgets/overlays/call_overlay.dart';
 import '../../widgets/panel/widget_panel.dart';
-import '../../widgets/panel/performance_page.dart' show powerFraction, rpmText, torqueMaxFor;
-import '../../widgets/panel/trip_stats_page.dart' show modeBars, shownEfficiency;
+import '../../widgets/panel/performance_page.dart'
+    show powerFraction, rpmText, torqueMaxFor;
+import '../../widgets/panel/trip_stats_page.dart'
+    show modeBars, shownEfficiency;
 import '../../models/charge_session.dart';
-import '../../screens/charging/charging_screen.dart' show chargeEta, chargeHistoryDate, chargeLabel, chargeMinutesTo80, chargeMinutesToFull;
+import '../../screens/charging/charging_screen.dart'
+    show
+        chargeEta,
+        chargeHistoryDate,
+        chargeLabel,
+        chargeMinutesTo80,
+        chargeMinutesToFull;
 import '../../services/trusted_clock.dart';
 import '../../state/charge_energy_state.dart';
 import '../../state/energy_used_state.dart';
-import 'package:flutter/gestures.dart' show DragStartBehavior, PointerDeviceKind;
+
+import 'package:flutter/gestures.dart'
+    show DragStartBehavior, PointerDeviceKind;
+
 import '../../widgets/overlays/nav_bar.dart' show TurnIcon, turnKindFor;
 import '../../models/app_catalog.dart';
 import '../../state/range_readout.dart';
 import '../../state/screen_state.dart' show ScreenState, screenStateProvider;
 import '../../state/trip_readout.dart';
 import '../../state/temp_readout.dart';
-import '../../state/battery_health_state.dart' show batteryHealthProvider, trueRangeProvider;
+import '../../state/battery_health_state.dart'
+    show batteryHealthProvider, trueRangeProvider;
 import '../../state/settings_state.dart';
 import '../../state/toast_state.dart';
 import '../../theme/typography.dart';
 import '../../util/format.dart';
+
 import 'package:flutter/services.dart';
-import '../../widgets/status_bar/status_icons.dart' show AppsIcon, GearIcon;
+
+import '../../widgets/status_bar/status_icons.dart'
+    show AppsIcon, GearIcon, TrunkOpenIcon;
 import '../../services/analytics_logger.dart';
 import 'art/motion_art.dart';
 import 'theme_api.dart';
 
 /// Core's side of [ClusterKit]. Not exported to themes.
 class CoreKit implements ClusterKit {
-  CoreKit(this.palette, {BackgroundSpec? ground, this.stripSlot = false}) : ground = ground ?? BackgroundSpec.solid(palette.ink);
+  CoreKit(this.palette, {BackgroundSpec? ground, this.stripSlot = false})
+    : ground = ground ?? BackgroundSpec.solid(palette.ink);
 
   /// For a slot of the status strip: its keys are held to the strip's
   /// height, `DashTouch.control` tall, as the trip is.
@@ -82,38 +108,59 @@ class CoreKit implements ClusterKit {
   @override
   ClassicParts get classic {
     placed.add('classic');
-    return const _ClassicParts();
+    return _ClassicParts(wallpaper: ground is ImageBackground);
   }
 
-  Size _floor(Size s) => Size(math.max(s.width, DashTouch.min), math.max(s.height, stripSlot ? DashTouch.control : DashTouch.min));
+  Size _floor(Size s) => Size(
+    math.max(s.width, DashTouch.min),
+    math.max(s.height, stripSlot ? DashTouch.control : DashTouch.min),
+  );
 
   @override
-  Widget appsKey({Size size = const Size(DashTouch.min, DashTouch.min), ControlStyle? style}) {
+  Widget appsKey({
+    Size size = const Size(DashTouch.min, DashTouch.min),
+    ControlStyle? style,
+  }) {
     placed.add('appsKey');
     return _AppsKey(size: _floor(size), style: style ?? const ControlStyle());
   }
 
-  Widget _read<T>(String slot, ProviderListenable<T> source, Widget Function(BuildContext, T) b) {
+  Widget _read<T>(
+    String slot,
+    ProviderListenable<T> source,
+    Widget Function(BuildContext, T) b,
+  ) {
     placed.add(slot);
-    return Consumer(builder: (context, ref, _) => b(context, ref.watch(source)));
+    return Consumer(
+      builder: (context, ref, _) => b(context, ref.watch(source)),
+    );
   }
 
   @override
-  Widget hero(Widget Function(BuildContext, HeroView) builder) => _read('hero', heroViewProvider, builder);
+  Widget hero(Widget Function(BuildContext, HeroView) builder) =>
+      _read('hero', heroViewProvider, builder);
   @override
   Widget entrance(Widget Function(BuildContext, double t) builder) {
     placed.add('entrance');
     return _Entrance(builder);
   }
+
   @override
-  Widget art(String name, {List<Rect>? veil, List<Rect>? clear, Color? accent}) {
+  Widget art(
+    String name, {
+    List<Rect>? veil,
+    List<Rect>? clear,
+    Color? accent,
+  }) {
     placed.add('art');
     final ground = this.ground;
     return _Entrance(
       (context, t) => Consumer(
         builder: (context, ref, _) {
-          final p = ref.watch(uiThemeProvider), live = ref.watch(accentProvider);
-          final h = ref.watch(heroViewProvider), pw = ref.watch(powerViewProvider);
+          final p = ref.watch(uiThemeProvider),
+              live = ref.watch(accentProvider);
+          final h = ref.watch(heroViewProvider),
+              pw = ref.watch(powerViewProvider);
           return ArtLayer(
             key: ValueKey('art-$name'),
             create: () => createArt(name),
@@ -137,17 +184,23 @@ class CoreKit implements ClusterKit {
   }
 
   @override
-  Widget moving(Widget Function(BuildContext, bool) builder) => Consumer(builder: (context, ref, _) => builder(context, ref.watch(ridingLockoutProvider)));
+  Widget moving(Widget Function(BuildContext, bool) builder) => Consumer(
+    builder: (context, ref, _) =>
+        builder(context, ref.watch(ridingLockoutProvider)),
+  );
 
   @override
-  Widget picture(String path, {BoxFit fit = BoxFit.fill, double opacity = 1}) => RepaintBoundary(
+  Widget picture(String path, {BoxFit fit = BoxFit.fill, double opacity = 1}) =>
+      RepaintBoundary(
         child: Consumer(
           builder: (context, ref, _) => Image.file(
             File(path),
             fit: fit,
             opacity: AlwaysStoppedAnimation(opacity.clamp(0.0, 1.0)),
             // Only over the picture's own pixels, as the check dims it.
-            color: ref.watch(ridingLockoutProvider) ? const Color(0x4D000000) : null,
+            color: ref.watch(ridingLockoutProvider)
+                ? const Color(0x4D000000)
+                : null,
             colorBlendMode: BlendMode.srcATop,
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => const SizedBox.shrink(),
@@ -156,54 +209,79 @@ class CoreKit implements ClusterKit {
       );
 
   @override
-  Widget pictureBytes(Uint8List bytes, {BoxFit fit = BoxFit.fill, double opacity = 1}) => RepaintBoundary(
-        child: Consumer(
-          builder: (context, ref, _) => Image.memory(
-            bytes,
-            fit: fit,
-            opacity: AlwaysStoppedAnimation(opacity.clamp(0.0, 1.0)),
-            color: ref.watch(ridingLockoutProvider) ? const Color(0x4D000000) : null,
-            colorBlendMode: BlendMode.srcATop,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-          ),
-        ),
-      );
+  Widget pictureBytes(
+    Uint8List bytes, {
+    BoxFit fit = BoxFit.fill,
+    double opacity = 1,
+  }) => RepaintBoundary(
+    child: Consumer(
+      builder: (context, ref, _) => Image.memory(
+        bytes,
+        fit: fit,
+        opacity: AlwaysStoppedAnimation(opacity.clamp(0.0, 1.0)),
+        color: ref.watch(ridingLockoutProvider)
+            ? const Color(0x4D000000)
+            : null,
+        colorBlendMode: BlendMode.srcATop,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      ),
+    ),
+  );
 
   @override
-  Widget power(Widget Function(BuildContext, PowerView) builder) => _read('power', powerViewProvider, builder);
+  Widget power(Widget Function(BuildContext, PowerView) builder) =>
+      _read('power', powerViewProvider, builder);
   @override
-  Widget mode(Widget Function(BuildContext, ModeView) builder) => _read('mode', modeViewProvider, builder);
+  Widget mode(Widget Function(BuildContext, ModeView) builder) =>
+      _read('mode', modeViewProvider, builder);
   @override
-  Widget battery(Widget Function(BuildContext, BatteryView) builder) => _read('battery', batteryViewProvider, builder);
+  Widget battery(Widget Function(BuildContext, BatteryView) builder) =>
+      _read('battery', batteryViewProvider, builder);
   @override
   Widget range(Widget Function(BuildContext, RangeView) builder) => Consumer(
-        builder: (context, ref, child) => GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: ref.read(rangePeekProvider.notifier).tap,
-          child: child,
-        ),
-        child: _read('range', rangeViewProvider, builder),
-      );
+    builder: (context, ref, child) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: ref.read(rangePeekProvider.notifier).tap,
+      child: child,
+    ),
+    child: _read('range', rangeViewProvider, builder),
+  );
   @override
-  Widget batteryAside(Widget Function(BuildContext, BatteryAsideView) builder) => _read('batteryAside', batteryAsideViewProvider, builder);
+  Widget batteryAside(
+    Widget Function(BuildContext, BatteryAsideView) builder,
+  ) => _read('batteryAside', batteryAsideViewProvider, builder);
   @override
-  Widget clock(Widget Function(BuildContext, String) builder) =>
-      ClockGestures(child: _read('clock', vehicleProvider.select((v) => v.time), builder));
+  Widget clock(Widget Function(BuildContext, String) builder) => ClockGestures(
+    child: _read('clock', vehicleProvider.select((v) => v.time), builder),
+  );
   @override
-  Widget ride(Widget Function(BuildContext, RideView) builder) => _read('ride', rideViewProvider, builder);
+  Widget ride(Widget Function(BuildContext, RideView) builder) =>
+      _read('ride', rideViewProvider, builder);
   @override
-  Widget nav(Widget Function(BuildContext, NavView) builder) => _read('nav', navViewProvider, builder);
+  Widget nav(Widget Function(BuildContext, NavView) builder) =>
+      _read('nav', navViewProvider, builder);
   @override
-  Widget media(Widget Function(BuildContext, MediaView) builder) => _read('media', mediaViewProvider, builder);
+  Widget media(Widget Function(BuildContext, MediaView) builder) =>
+      _read('media', mediaViewProvider, builder);
 
   @override
-  Widget alertShift(Widget Function(BuildContext, double) builder) =>
-      Consumer(builder: (context, ref, _) => builder(context, ref.watch(alertBannerShiftProvider) + ref.watch(callBarShiftProvider)));
+  Widget alertShift(Widget Function(BuildContext, double) builder) => Consumer(
+    builder: (context, ref, _) => builder(
+      context,
+      ref.watch(alertBannerShiftProvider) + ref.watch(callBarShiftProvider),
+    ),
+  );
 
   @override
   Widget look(Widget Function(BuildContext, DashPalette, Color) builder) =>
-      Consumer(builder: (context, ref, _) => builder(context, ref.watch(uiThemeProvider), ref.watch(accentProvider)));
+      Consumer(
+        builder: (context, ref, _) => builder(
+          context,
+          ref.watch(uiThemeProvider),
+          ref.watch(accentProvider),
+        ),
+      );
 
   @override
   Widget modeBadge(Widget Function(BuildContext, ModeView, bool) draw) {
@@ -212,11 +290,26 @@ class CoreKit implements ClusterKit {
   }
 
   @override
-  Widget modePicker({required Size size, RowShape shape = RowShape.rounded, ControlStyle? style}) =>
-      _ModePicker(size: size, shape: shape, style: style ?? const ControlStyle());
+  Widget modePicker({
+    required Size size,
+    RowShape shape = RowShape.rounded,
+    ControlStyle? style,
+  }) => _ModePicker(
+    size: size,
+    shape: shape,
+    style: style ?? const ControlStyle(),
+  );
 
   @override
-  Widget trip(Widget Function(BuildContext, TripView, Widget Function(Widget), Widget Function(Widget)?) place) {
+  Widget trip(
+    Widget Function(
+      BuildContext,
+      TripView,
+      Widget Function(Widget),
+      Widget Function(Widget)?,
+    )
+    place,
+  ) {
     placed.add('trip');
     return Consumer(
       builder: (context, ref, _) {
@@ -229,7 +322,13 @@ class CoreKit implements ClusterKit {
             key: const ValueKey('trip-key'),
             behavior: HitTestBehavior.opaque,
             onTap: ref.read(tripShowsRideProvider.notifier).toggle,
-            child: ConstrainedBox(constraints: const BoxConstraints(minWidth: DashTouch.min, minHeight: DashTouch.control), child: child),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                minWidth: DashTouch.min,
+                minHeight: DashTouch.control,
+              ),
+              child: child,
+            ),
           ),
           offered ? (mark) => _TripReset(mark: mark) : null,
         );
@@ -238,44 +337,107 @@ class CoreKit implements ClusterKit {
   }
 
   @override
-  Widget shortcutKey(Widget Function(BuildContext, Widget?) place, {Size size = const Size(DashTouch.min, DashTouch.min), ControlStyle? style}) {
+  Widget shortcutKey(
+    Widget Function(BuildContext, Widget?) place, {
+    Size size = const Size(DashTouch.min, DashTouch.min),
+    ControlStyle? style,
+  }) {
     placed.add('shortcut');
     return Consumer(
       builder: (context, ref, _) {
-        if (ref.watch(shortcutIsLockProvider)) return place(context, _LockShortcutKey(size: _floor(size), style: style ?? const ControlStyle()));
+        if (ref.watch(shortcutIsLockProvider))
+          return place(
+            context,
+            _LockShortcutKey(
+              size: _floor(size),
+              style: style ?? const ControlStyle(),
+            ),
+          );
         final app = ref.watch(shortcutAppProvider);
-        return place(context, app == null ? null : _ShortcutKey(app: app, size: _floor(size), style: style ?? const ControlStyle()));
+        return place(
+          context,
+          app == null
+              ? null
+              : _ShortcutKey(
+                  app: app,
+                  size: _floor(size),
+                  style: style ?? const ControlStyle(),
+                ),
+        );
       },
     );
   }
+
   @override
-  Widget settingsKey({Size size = const Size(DashTouch.min, DashTouch.min), ControlStyle? style}) {
+  Widget settingsKey({
+    Size size = const Size(DashTouch.min, DashTouch.min),
+    ControlStyle? style,
+  }) {
     placed.add('settingsKey');
-    return _LabelKey(id: 'settings-key', label: 'Settings', size: _floor(size), style: style ?? const ControlStyle(), kind: _KeyKind.settings);
+    return _LabelKey(
+      id: 'settings-key',
+      label: 'Settings',
+      size: _floor(size),
+      style: style ?? const ControlStyle(),
+      kind: _KeyKind.settings,
+    );
   }
+
   @override
-  Widget trunkKey({Size size = const Size(DashTouch.min, DashTouch.min), ControlStyle? style}) {
+  Widget trunkKey({
+    Size size = const Size(DashTouch.min, DashTouch.min),
+    ControlStyle? style,
+  }) {
     placed.add('trunk');
-    return _LabelKey(id: 'dash-trunk', label: 'Trunk', size: _floor(size), style: style ?? const ControlStyle(), kind: _KeyKind.trunk);
+    return _LabelKey(
+      id: 'dash-trunk',
+      label: 'Trunk',
+      size: _floor(size),
+      style: style ?? const ControlStyle(),
+      kind: _KeyKind.trunk,
+    );
   }
 
   @override
-  Widget mediaTransport({double keySize = DashTouch.min, ControlStyle? style, ControlStyle? primary}) {
+  Widget mediaTransport({
+    double keySize = DashTouch.min,
+    ControlStyle? style,
+    ControlStyle? primary,
+  }) {
     placed.add('media');
-    return _Transport(size: math.max(keySize, DashTouch.min), style: style ?? const ControlStyle(), primary: primary ?? style ?? const ControlStyle());
+    return _Transport(
+      size: math.max(keySize, DashTouch.min),
+      style: style ?? const ControlStyle(),
+      primary: primary ?? style ?? const ControlStyle(),
+    );
   }
 
   @override
-  Widget navClose({Size size = const Size(DashTouch.min, DashTouch.min), ControlStyle? style}) => _NavClose(size: _floor(size), style: style ?? const ControlStyle());
+  Widget navClose({
+    Size size = const Size(DashTouch.min, DashTouch.min),
+    ControlStyle? style,
+  }) => _NavClose(size: _floor(size), style: style ?? const ControlStyle());
 
   @override
-  Widget turnArrow(String instruction, {double size = 32, Color? color, Color? hole}) =>
-      TurnIcon(kind: turnKindFor(instruction), size: size, color: color, hole: hole);
+  Widget turnArrow(
+    String instruction, {
+    double size = 32,
+    Color? color,
+    Color? hole,
+  }) => TurnIcon(
+    kind: turnKindFor(instruction),
+    size: size,
+    color: color,
+    hole: hole,
+  );
 
   @override
-  Widget motor(Widget Function(BuildContext, MotorView) builder) => _read('motor', motorViewProvider, builder);
+  Widget motor(Widget Function(BuildContext, MotorView) builder) =>
+      _read('motor', motorViewProvider, builder);
   @override
-  Widget temps(Widget Function(BuildContext, TempsView, Widget Function(Widget)) place) {
+  Widget temps(
+    Widget Function(BuildContext, TempsView, Widget Function(Widget)) place,
+  ) {
     placed.add('temps');
     return Consumer(
       builder: (context, ref, _) => place(
@@ -285,44 +447,73 @@ class CoreKit implements ClusterKit {
           key: const ValueKey('temps-key'),
           behavior: HitTestBehavior.opaque,
           onTap: ref.read(tempsAllProvider.notifier).toggle,
-          child: ConstrainedBox(constraints: const BoxConstraints(minWidth: DashTouch.min, minHeight: DashTouch.control), child: child),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: DashTouch.min,
+              minHeight: DashTouch.control,
+            ),
+            child: child,
+          ),
         ),
       ),
     );
   }
-  @override
-  Widget tempsAll(Widget Function(BuildContext, bool) builder) =>
-      Consumer(builder: (context, ref, _) => builder(context, ref.watch(tempsViewProvider.select((t) => t.all))));
-  @override
-  Widget today(Widget Function(BuildContext, TodayView) builder) => _read('today', todayViewProvider, builder);
-  @override
-  Widget charging(Widget Function(BuildContext, ChargingView) builder) => _read('charging', chargingViewProvider, builder);
-  @override
-  Widget chargeHistory(Widget Function(BuildContext, List<ChargeRow>) builder) => _read('chargeHistory', chargeRowsProvider, builder);
 
   @override
-  Widget pages({required String id, required Size size, required List<Widget> children, required Widget Function(BuildContext, bool) dot}) {
+  Widget tempsAll(Widget Function(BuildContext, bool) builder) => Consumer(
+    builder: (context, ref, _) =>
+        builder(context, ref.watch(tempsViewProvider.select((t) => t.all))),
+  );
+  @override
+  Widget today(Widget Function(BuildContext, TodayView) builder) =>
+      _read('today', todayViewProvider, builder);
+  @override
+  Widget charging(Widget Function(BuildContext, ChargingView) builder) =>
+      _read('charging', chargingViewProvider, builder);
+  @override
+  Widget chargeHistory(
+    Widget Function(BuildContext, List<ChargeRow>) builder,
+  ) => _read('chargeHistory', chargeRowsProvider, builder);
+
+  @override
+  Widget pages({
+    required String id,
+    required Size size,
+    required List<Widget> children,
+    required Widget Function(BuildContext, bool) dot,
+  }) {
     placed.add('pages');
     return _Pages(id: id, size: size, pages: children, dot: dot);
   }
 
   @override
-  Widget glyph(String name, {required double size, required Color color}) => coreGlyph(name, size: size, color: color);
+  Widget glyph(String name, {required double size, required Color color}) =>
+      coreGlyph(name, size: size, color: color);
 
   @override
   Widget block(String name, {required Size size, required BlockStyle style}) {
     placed.add('block');
     return SizedBox.fromSize(
       size: size,
-      child: Consumer(builder: (context, ref, _) {
-        final p = ref.watch(uiThemeProvider);
-        return switch (name) {
-          'todayModes' => _TodayModes(ref.watch(todayViewProvider), p, style),
-          'chargeRanges' => _ChargeRanges(ref.watch(chargingViewProvider), p, style),
-          'chargeHistory' => _ChargeHistory(ref.watch(chargeRowsProvider), p, style),
-          _ => const SizedBox.shrink(),
-        };
-      }),
+      child: Consumer(
+        builder: (context, ref, _) {
+          final p = ref.watch(uiThemeProvider);
+          return switch (name) {
+            'todayModes' => _TodayModes(ref.watch(todayViewProvider), p, style),
+            'chargeRanges' => _ChargeRanges(
+              ref.watch(chargingViewProvider),
+              p,
+              style,
+            ),
+            'chargeHistory' => _ChargeHistory(
+              ref.watch(chargeRowsProvider),
+              p,
+              style,
+            ),
+            _ => const SizedBox.shrink(),
+          };
+        },
+      ),
     );
   }
 
@@ -337,7 +528,9 @@ class CoreKit implements ClusterKit {
 
 final heroViewProvider = Provider<HeroView>((ref) {
   final useMiles = ref.watch(useMilesProvider);
-  final v = ref.watch(vehicleProvider.select((v) => (
+  final v = ref.watch(
+    vehicleProvider.select(
+      (v) => (
         speed: v.speed,
         reverse: v.reverse,
         state: v.vehicleState,
@@ -346,7 +539,9 @@ final heroViewProvider = Provider<HeroView>((ref) {
         assist: v.parkAssist,
         cruise: v.cruiseMode == CruiseMode.active ? v.cruiseSetSpeed : null,
         peak: v.peaks.speedKmh,
-      )));
+      ),
+    ),
+  );
   return heroViewFor(
     VehicleData(
       speed: v.speed,
@@ -368,23 +563,73 @@ HeroView heroViewFor(VehicleData v, {required bool useMiles, int? peakKmh}) {
   final dialMax = speedDialMax(peakKmh ?? v.peaks.speedKmh, useMiles);
   final stale = v.hhmisStale;
   final shown = toDisplayDistance(v.speed, useMiles);
-  final dial = stale ? 0.0 : (toDisplayDistanceD(v.speed.toDouble(), useMiles) / dialMax).clamp(0.0, 1.0);
+  final dial = stale
+      ? 0.0
+      : (toDisplayDistanceD(v.speed.toDouble(), useMiles) / dialMax).clamp(
+          0.0,
+          1.0,
+        );
   final cruise = v.cruiseMode == CruiseMode.active ? v.cruiseSetSpeed : null;
-  HeroView hero({required HeroKind kind, required String text, bool stale = false, StateWord? word, String? wordText}) => HeroView(
-      kind: kind, text: text, unit: unit, stale: stale, word: word, wordText: wordText, dial: dial, dialMax: dialMax, speed: stale ? null : shown);
+  HeroView hero({
+    required HeroKind kind,
+    required String text,
+    bool stale = false,
+    StateWord? word,
+    String? wordText,
+  }) => HeroView(
+    kind: kind,
+    text: text,
+    unit: unit,
+    stale: stale,
+    word: word,
+    wordText: wordText,
+    dial: dial,
+    dialMax: dialMax,
+    speed: stale ? null : shown,
+  );
   // A number or letter that stopped arriving must not look live, as
   // Classic's dial: a P, R or H from stale data is no more true than a speed.
-  if (stale) return hero(kind: HeroKind.speed, text: '—', stale: true, word: StateWord.noData, wordText: 'NO DATA');
+  if (stale)
+    return hero(
+      kind: HeroKind.speed,
+      text: '—',
+      stale: true,
+      word: StateWord.noData,
+      wordText: 'NO DATA',
+    );
   // Reverse is a safety state and wins over everything else.
-  if (v.reverse) return hero(kind: HeroKind.reverse, text: 'R', word: StateWord.reverse, wordText: 'REVERSE');
+  if (v.reverse)
+    return hero(
+      kind: HeroKind.reverse,
+      text: 'R',
+      word: StateWord.reverse,
+      wordText: 'REVERSE',
+    );
   if (v.speed == 0 && v.vehicleState == VehicleState.parked) {
-    return hero(kind: HeroKind.park, text: 'P', word: StateWord.parked, wordText: 'PARKED');
+    return hero(
+      kind: HeroKind.park,
+      text: 'P',
+      word: StateWord.parked,
+      wordText: 'PARKED',
+    );
   }
-  if (v.speed == 0 && v.hillHoldActive) return hero(kind: HeroKind.hold, text: 'H', word: StateWord.hillHold, wordText: 'HILL HOLD');
+  if (v.speed == 0 && v.hillHoldActive)
+    return hero(
+      kind: HeroKind.hold,
+      text: 'H',
+      word: StateWord.hillHold,
+      wordText: 'HILL HOLD',
+    );
   final (StateWord? word, String? text) = switch (cruise) {
     _ when v.parkAssist => (StateWord.parkAssist, 'PARK ASSIST'),
-    final int set => (StateWord.cruise, 'CRUISE ${toDisplayDistance(set, useMiles)}'),
-    _ when v.speed == 0 && v.vehicleState == VehicleState.ready => (StateWord.ready, 'READY'),
+    final int set => (
+      StateWord.cruise,
+      'CRUISE ${toDisplayDistance(set, useMiles)}',
+    ),
+    _ when v.speed == 0 && v.vehicleState == VehicleState.ready => (
+      StateWord.ready,
+      'READY',
+    ),
     _ => (null, null),
   };
   return hero(kind: HeroKind.speed, text: '$shown', word: word, wordText: text);
@@ -399,38 +644,92 @@ int speedDialMax(int peakKmh, bool useMiles) {
 }
 
 final powerViewProvider = Provider<PowerView>((ref) {
-  final (power, maxPower, maxRegen, regenActive, limited) = ref.watch(vehicleProvider
-      .select((v) => (v.power, powerBarMaxFor(v), regenBarMaxFor(v), v.regenActive, v.batteryAtLimit)));
+  final (power, maxPower, maxRegen, regenActive, limited) = ref.watch(
+    vehicleProvider.select(
+      (v) => (
+        v.power,
+        powerBarMaxFor(v),
+        regenBarMaxFor(v),
+        v.regenActive,
+        v.batteryAtLimit,
+      ),
+    ),
+  );
   final f = powerFraction(power, maxPower: maxPower, maxRegen: maxRegen);
-  return PowerView(kw: power, fraction: f, regen: f < 0 || regenActive, limited: limited && f >= 0 && !regenActive);
+  return PowerView(
+    kw: power,
+    fraction: f,
+    regen: f < 0 || regenActive,
+    limited: limited && f >= 0 && !regenActive,
+  );
 });
 
 final modeViewProvider = Provider<ModeView>((ref) {
   final riding = ref.watch(ridingLockoutProvider);
-  final v = ref.watch(vehicleProvider.select((v) => (
+  final v = ref.watch(
+    vehicleProvider.select(
+      (v) => (
         mode: v.driveMode,
         charging: v.isCharging,
         reverse: v.reverse,
         motorOn: v.vehicleState.motorOn,
         custom: v.customRideActive,
         label: v.customRide.label,
-      )));
+      ),
+    ),
+  );
   final changeable = v.motorOn && !v.reverse && !v.charging && !riding;
-  if (v.charging) return const ModeView(kind: ModeKind.charging, label: chargingModeLabel, changeable: false);
-  if (v.reverse) return const ModeView(kind: ModeKind.reverse, label: 'REVERSE', changeable: false);
-  if (!v.motorOn) return const ModeView(kind: ModeKind.parked, label: 'PARK', changeable: false);
-  if (v.custom) return ModeView(kind: ModeKind.custom, label: v.label.toUpperCase(), changeable: changeable);
-  return ModeView(kind: ModeKind.drive, label: v.mode.label, mode: v.mode, changeable: changeable);
+  if (v.charging)
+    return const ModeView(
+      kind: ModeKind.charging,
+      label: chargingModeLabel,
+      changeable: false,
+    );
+  if (v.reverse)
+    return const ModeView(
+      kind: ModeKind.reverse,
+      label: 'REVERSE',
+      changeable: false,
+    );
+  if (!v.motorOn)
+    return const ModeView(
+      kind: ModeKind.parked,
+      label: 'PARK',
+      changeable: false,
+    );
+  if (v.custom)
+    return ModeView(
+      kind: ModeKind.custom,
+      label: v.label.toUpperCase(),
+      changeable: changeable,
+    );
+  return ModeView(
+    kind: ModeKind.drive,
+    label: v.mode.label,
+    mode: v.mode,
+    changeable: changeable,
+  );
 });
 
 // The last values seen fill in, marked, while the live ones have not come
 // (`lib/state/last_known.dart`): presentation only, nothing decides on them.
 final batteryViewProvider = Provider<BatteryView>((ref) {
-  final (live, charging) = ref.watch(vehicleProvider.select((v) => (v.socKnown ? v.batterySoc : null, v.isCharging)));
+  final (live, charging) = ref.watch(
+    vehicleProvider.select(
+      (v) => (v.socKnown ? v.batterySoc : null, v.isCharging),
+    ),
+  );
   final soc = live ?? ref.watch(staleSocProvider);
   // Stock's BATTERY_LOW is SOC <= 20, as `DashColors.batteryFill`.
-  final level = soc == null || soc > 20 ? Level.normal : (soc < 10 ? Level.critical : Level.warning);
-  return BatteryView(soc: soc, level: level, charging: charging, seen: live == null && soc != null);
+  final level = soc == null || soc > 20
+      ? Level.normal
+      : (soc < 10 ? Level.critical : Level.warning);
+  return BatteryView(
+    soc: soc,
+    level: level,
+    charging: charging,
+    seen: live == null && soc != null,
+  );
 });
 
 final rangeViewProvider = Provider<RangeView>((ref) {
@@ -438,7 +737,10 @@ final rangeViewProvider = Provider<RangeView>((ref) {
   final useMiles = ref.watch(useMilesProvider);
   if (ref.watch(rangePeekProvider) && r.kind == RangeKind.trueRange) {
     return RangeView(
-      value: toDisplayDistance(ref.watch(trueRangeProvider.select((t) => t.stockRangeKm)), useMiles),
+      value: toDisplayDistance(
+        ref.watch(trueRangeProvider.select((t) => t.stockRangeKm)),
+        useMiles,
+      ),
       unit: distanceUnit(useMiles).toUpperCase(),
       approx: false,
       limp: false,
@@ -470,19 +772,28 @@ final batteryAsideViewProvider = Provider<BatteryAsideView>((ref) {
   final page = switch (panel?.id) {
     null => battery,
     ClassicParts.widgetPagesId => ref.watch(widgetPageProvider),
-    final id => ref.watch(clusterPageShownProvider.select((m) => m[id]?.$2 ?? 0)),
+    final id => ref.watch(
+      clusterPageShownProvider.select((m) => m[id]?.$2 ?? 0),
+    ),
   };
-  return BatteryAsideView(shown: battery >= 0 && page != battery, battery: ref.watch(batteryViewProvider), range: _learnedRange(ref));
+  return BatteryAsideView(
+    shown: battery >= 0 && page != battery,
+    battery: ref.watch(batteryViewProvider),
+    range: _learnedRange(ref),
+  );
 });
 
-Level _tempLevel(int t, {required int warn, required int danger}) => t > danger ? Level.critical : (t > warn ? Level.warning : Level.normal);
+Level _tempLevel(int t, {required int warn, required int danger}) =>
+    t > danger ? Level.critical : (t > warn ? Level.warning : Level.normal);
 
 final rideViewProvider = Provider<RideView>((ref) {
   final useMiles = ref.watch(useMilesProvider);
   final staleOdo = ref.watch(staleOdometerProvider);
-  final v = ref.watch(vehicleProvider.select((v) => (
-        odo: !v.hhmisBacked || v.odometer > 0 ? v.odometer : null,
-      )));
+  final v = ref.watch(
+    vehicleProvider.select(
+      (v) => (odo: !v.hhmisBacked || v.odometer > 0 ? v.odometer : null),
+    ),
+  );
   return RideView(
     odo: switch (v.odo ?? staleOdo) {
       null => null,
@@ -494,27 +805,53 @@ final rideViewProvider = Provider<RideView>((ref) {
 });
 
 final navViewProvider = Provider<NavView>((ref) {
-  final n = ref.watch(vehicleProvider.select((v) => (v.navActive, v.nextTurnDirection, v.distanceToTurn, v.navTotalTime, v.navTotalDistance)));
-  return NavView(active: n.$1, instruction: n.$2, distance: n.$3, time: n.$4, total: n.$5);
+  final n = ref.watch(
+    vehicleProvider.select(
+      (v) => (
+        v.navActive,
+        v.nextTurnDirection,
+        v.distanceToTurn,
+        v.navTotalTime,
+        v.navTotalDistance,
+      ),
+    ),
+  );
+  return NavView(
+    active: n.$1,
+    instruction: n.$2,
+    distance: n.$3,
+    time: n.$4,
+    total: n.$5,
+  );
 });
 
-final mediaViewProvider = Provider<MediaView>((ref) => mediaViewFor(VehicleData(
+final mediaViewProvider = Provider<MediaView>(
+  (ref) => mediaViewFor(
+    VehicleData(
       mediaPlaying: ref.watch(vehicleProvider.select((v) => v.mediaPlaying)),
       songTitle: ref.watch(vehicleProvider.select((v) => v.songTitle)),
       songArtist: ref.watch(vehicleProvider.select((v) => v.songArtist)),
       btConnected: ref.watch(vehicleProvider.select((v) => v.btConnected)),
       mediaPosition: ref.watch(vehicleProvider.select((v) => v.mediaPosition)),
       mediaDuration: ref.watch(vehicleProvider.select((v) => v.mediaDuration)),
-    )));
+    ),
+  ),
+);
 
 MediaView mediaViewFor(VehicleData v) {
   final hasProgress = v.mediaDuration > 0;
   return MediaView(
     hasTrack: v.songTitle.isNotEmpty,
-    title: v.songTitle.isNotEmpty ? v.songTitle : (v.mediaPlaying ? 'Playing' : 'No media'),
-    subtitle: v.songArtist.isNotEmpty ? v.songArtist : (v.btConnected ? 'Phone media' : 'No phone connected'),
+    title: v.songTitle.isNotEmpty
+        ? v.songTitle
+        : (v.mediaPlaying ? 'Playing' : 'No media'),
+    subtitle: v.songArtist.isNotEmpty
+        ? v.songArtist
+        : (v.btConnected ? 'Phone media' : 'No phone connected'),
     playing: v.mediaPlaying,
-    progress: hasProgress ? (v.mediaPosition / v.mediaDuration).clamp(0.0, 1.0).toDouble() : 0,
+    progress: hasProgress
+        ? (v.mediaPosition / v.mediaDuration).clamp(0.0, 1.0).toDouble()
+        : 0,
     connected: v.btConnected,
     hasProgress: hasProgress,
   );
@@ -524,7 +861,9 @@ MotorView motorViewFor(VehicleData v, {required bool useF}) {
   final r = tempReadings(v);
   return MotorView(
     torque: '${v.torque.round()}',
-    torqueFraction: (v.torque / torqueMaxFor(v.peaks.torque)).clamp(0.0, 1.0).toDouble(),
+    torqueFraction: (v.torque / torqueMaxFor(v.peaks.torque))
+        .clamp(0.0, 1.0)
+        .toDouble(),
     rpm: rpmText(v.rpm * VehicleData.rpmUnit),
     motor: _reading(r.motor, useF),
     controller: _reading(r.controller, useF),
@@ -536,7 +875,14 @@ MotorView motorViewFor(VehicleData v, {required bool useF}) {
 
 TempView _reading(TempReading r, bool useF) => r.c == null
     ? const TempView(null, Level.normal)
-    : TempView('${toDisplayTemp(r.c!, useF)}', _tempLevel(r.c!, warn: r.warn - VehicleData.thermalAdvance, danger: r.error));
+    : TempView(
+        '${toDisplayTemp(r.c!, useF)}',
+        _tempLevel(
+          r.c!,
+          warn: r.warn - VehicleData.thermalAdvance,
+          danger: r.error,
+        ),
+      );
 
 final tempsViewProvider = Provider<TempsView>((ref) {
   final useF = ref.watch(useFahrenheitProvider);
@@ -560,20 +906,34 @@ final motorViewProvider = Provider<MotorView>((ref) {
 });
 
 /// As the trip page: one decimal under 10.
-String _modeDistance(double d) => d < 9.95 ? d.toStringAsFixed(1) : groupThousands(d.round());
+String _modeDistance(double d) =>
+    d < 9.95 ? d.toStringAsFixed(1) : groupThousands(d.round());
 
-TodayView todayViewFor(VehicleData v, {required double usedKwh, required bool useMiles}) {
+TodayView todayViewFor(
+  VehicleData v, {
+  required double usedKwh,
+  required bool useMiles,
+}) {
   final day = toDisplayDistanceD(v.dailyDistance, useMiles);
-  final eff = shownEfficiency(scooter: v.rideEfficiency, kwhToday: usedKwh, todayKm: v.dailyDistance);
+  final eff = shownEfficiency(
+    scooter: v.rideEfficiency,
+    kwhToday: usedKwh,
+    todayKm: v.dailyDistance,
+  );
   final unit = distanceUnit(useMiles).toUpperCase();
   return TodayView(
-    rideDistance: toDisplayDistanceD(v.rideDistanceKm, useMiles).toStringAsFixed(1),
+    rideDistance: toDisplayDistanceD(
+      v.rideDistanceKm,
+      useMiles,
+    ).toStringAsFixed(1),
     distance: day.toStringAsFixed(day < 99.95 ? 1 : 0),
     top: '${toDisplayDistance(v.dailyTopSpeed, useMiles)}',
     average: '${toDisplayDistance(v.dailyAvgSpeed, useMiles)}',
     used: usedKwh.toStringAsFixed(2),
     regen: toDisplayDistanceD(v.regenRangeKm, useMiles).toStringAsFixed(1),
-    efficiency: eff > 0 ? '${(useMiles ? eff * kmPerMile : eff).round()}' : null,
+    efficiency: eff > 0
+        ? '${(useMiles ? eff * kmPerMile : eff).round()}'
+        : null,
     modes: [
       for (final b in modeBars(v))
         ModeShare(
@@ -592,7 +952,11 @@ TodayView todayViewFor(VehicleData v, {required double usedKwh, required bool us
 final todayViewProvider = Provider<TodayView>((ref) {
   final useMiles = ref.watch(useMilesProvider);
   final used = ref.watch(energyUsedProvider);
-  return ref.watch(vehicleProvider.select((v) => todayViewFor(v, usedKwh: used, useMiles: useMiles)));
+  return ref.watch(
+    vehicleProvider.select(
+      (v) => todayViewFor(v, usedKwh: used, useMiles: useMiles),
+    ),
+  );
 });
 
 /// 82.4 % as (82, ".4"): the scooter's precise level (FLOAT_BATTERY_OVERALL_SOC,
@@ -601,16 +965,32 @@ final todayViewProvider = Provider<TodayView>((ref) {
 /// number the scooter shows (never seen; a sign it is stale).
 (int, String)? socPrecise(VehicleData v) {
   final raw = v.rawBatterySoc;
-  if (!v.socKnown || raw <= 0 || raw >= 100 || v.batterySoc >= 100 || (raw - v.batterySoc).abs() >= 1.5) return null;
+  if (!v.socKnown ||
+      raw <= 0 ||
+      raw >= 100 ||
+      v.batterySoc >= 100 ||
+      (raw - v.batterySoc).abs() >= 1.5)
+    return null;
   final tenths = (raw * 10).floor();
   return (tenths ~/ 10, '.${tenths % 10}');
 }
 
 /// The same decisions as core's charging screen (`ChargingScreen`).
-ChargingView chargingViewFor(VehicleData v, ChargeEnergyState e,
-    {required bool useMiles, required bool useF, required bool use24, required DateTime now, ModeRangeScale? scale, bool showPercentDecimal = false}) {
+ChargingView chargingViewFor(
+  VehicleData v,
+  ChargeEnergyState e, {
+  required bool useMiles,
+  required bool useF,
+  required bool use24,
+  required DateTime now,
+  ModeRangeScale? scale,
+  bool showPercentDecimal = false,
+}) {
   final cs = v.chargingState;
-  final stalled = cs == ChargingState.initializing || cs == ChargingState.notCharging || v.fcChargeIdle;
+  final stalled =
+      cs == ChargingState.initializing ||
+      cs == ChargingState.notCharging ||
+      v.fcChargeIdle;
   final complete = v.chargingComplete;
   final charging = !complete && !stalled;
   String? at(int minutes) {
@@ -619,11 +999,12 @@ ChargingView chargingViewFor(VehicleData v, ChargeEnergyState e,
   }
 
   ModeRange range(String label, DriveMode? mode, int km) => ModeRange(
-        label: label,
-        mode: mode,
-        value: '${scale?.shown(mode, km, useMiles) ?? toDisplayDistance(km, useMiles)}',
-        approx: scale?.approx ?? false,
-      );
+    label: label,
+    mode: mode,
+    value:
+        '${scale?.shown(mode, km, useMiles) ?? toDisplayDistance(km, useMiles)}',
+    approx: scale?.approx ?? false,
+  );
   return ChargingView(
     soc: v.socKnown ? v.batterySoc : null,
     whole: showPercentDecimal ? socPrecise(v)?.$1 : null,
@@ -633,11 +1014,15 @@ ChargingView chargingViewFor(VehicleData v, ChargeEnergyState e,
     complete: complete,
     notCharging: cs == ChargingState.notCharging,
     balancing: e.balancingActive && !stalled,
-    charger: v.isHyperCharger ? ChargerKind.hyper : (v.isBoostCharger ? ChargerKind.boost : ChargerKind.standard),
+    charger: v.isHyperCharger
+        ? ChargerKind.hyper
+        : (v.isBoostCharger ? ChargerKind.boost : ChargerKind.standard),
     // Past 80 % HHMIS sends 0 minutes.
     to80At: charging && v.batterySoc < 80 ? at(chargeMinutesTo80(v)) : null,
     fullAt: charging ? at(chargeMinutesToFull(v)) : null,
-    rateKw: charging && e.chargingPowerKw > 0 ? e.chargingPowerKw.toStringAsFixed(2) : null,
+    rateKw: charging && e.chargingPowerKw > 0
+        ? e.chargingPowerKw.toStringAsFixed(2)
+        : null,
     addedKwh: e.currentKwh.toStringAsFixed(2),
     started: v.chargeStartTime.isEmpty ? null : v.chargeStartTime,
     pack: _reading(tempReadings(v).pack, useF),
@@ -645,10 +1030,17 @@ ChargingView chargingViewFor(VehicleData v, ChargeEnergyState e,
     // Stock arms the limit on a hyper or boost charger only.
     limit: v.hyperCharging ? v.chargeLimit : null,
     ranges: [
-      for (final (mode, km) in [(DriveMode.eco, v.rangeEco), (DriveMode.normal, v.rangeNormal), (DriveMode.sport, v.rangeSport), (DriveMode.hyper, v.rangeHyper)])
+      for (final (mode, km) in [
+        (DriveMode.eco, v.rangeEco),
+        (DriveMode.normal, v.rangeNormal),
+        (DriveMode.sport, v.rangeSport),
+        (DriveMode.hyper, v.rangeHyper),
+      ])
         // A mode this scooter does not have comes with no range.
-        if (km > 0 || mode == DriveMode.eco) range(mode.label.toUpperCase(), mode, km),
-      if ((v.customRide.enabled == true || v.customRideActive) && (v.customRide.rangeKm ?? 0) > 0)
+        if (km > 0 || mode == DriveMode.eco)
+          range(mode.label.toUpperCase(), mode, km),
+      if ((v.customRide.enabled == true || v.customRideActive) &&
+          (v.customRide.rangeKm ?? 0) > 0)
         range(v.customRide.label.toUpperCase(), null, v.customRide.rangeKm!),
     ],
     distanceUnit: distanceUnit(useMiles).toUpperCase(),
@@ -664,34 +1056,64 @@ final chargingViewProvider = Provider<ChargingView>((ref) {
   final showPercentDecimal = ref.watch(chargingPercentDecimalProvider);
   final trueRange = ref.watch(trueRangeProvider);
   final riding = ref.watch(screenStateProvider) == ScreenState.riding;
-  final health = ref.watch(batteryHealthProvider.select((h) => (h.rangeBasis, h.latestRawSoc)));
+  final health = ref.watch(
+    batteryHealthProvider.select((h) => (h.rangeBasis, h.latestRawSoc)),
+  );
   final scale = modeRangeScale(
     ref.watch(rangeReadoutProvider),
     trueRange: trueRange,
     peeking: ref.watch(rangePeekProvider),
     mode: ref.watch(vehicleProvider.select((v) => v.driveMode)),
     basis: riding ? const {} : health.$1,
-    soc: health.$2 > 0 ? health.$2 : ref.watch(vehicleProvider.select((v) => v.batterySoc)).toDouble(),
+    soc: health.$2 > 0
+        ? health.$2
+        : ref.watch(vehicleProvider.select((v) => v.batterySoc)).toDouble(),
   );
   // The vehicle clock ticks every minute, so the times move on.
-  return ref.watch(vehicleProvider
-      .select((v) => chargingViewFor(v, e, useMiles: useMiles, useF: useF, use24: use24, now: TrustedClock.wall(), scale: scale, showPercentDecimal: showPercentDecimal)));
+  return ref.watch(
+    vehicleProvider.select(
+      (v) => chargingViewFor(
+        v,
+        e,
+        useMiles: useMiles,
+        useF: useF,
+        use24: use24,
+        now: TrustedClock.wall(),
+        scale: scale,
+        showPercentDecimal: showPercentDecimal,
+      ),
+    ),
+  );
 });
 
 /// As core's charging screen lists them: the last five.
 List<ChargeRow> chargeRowsFor(List<ChargeSessionSummary> history) => [
-      for (final s in history.take(5))
-        ChargeRow(date: chargeHistoryDate(s.timestamp), from: s.startSoc, to: s.endSoc, kwh: s.energyKwh.toStringAsFixed(2), minutes: s.durationMinutes),
-    ];
+  for (final s in history.take(5))
+    ChargeRow(
+      date: chargeHistoryDate(s.timestamp),
+      from: s.startSoc,
+      to: s.endSoc,
+      kwh: s.energyKwh.toStringAsFixed(2),
+      minutes: s.durationMinutes,
+    ),
+];
 
-final chargeRowsProvider = Provider<List<ChargeRow>>((ref) => chargeRowsFor(ref.watch(chargeEnergyProvider.select((e) => e.history))));
+final chargeRowsProvider = Provider<List<ChargeRow>>(
+  (ref) =>
+      chargeRowsFor(ref.watch(chargeEnergyProvider.select((e) => e.history))),
+);
 
 // ---------------------------------------------------------------- controls
 
 /// Pages a theme draws, swiped as Classic's widget pages are; local to the
 /// screen that shows them, so each showing starts on the first.
 class _Pages extends ConsumerStatefulWidget {
-  const _Pages({required this.id, required this.size, required this.pages, required this.dot});
+  const _Pages({
+    required this.id,
+    required this.size,
+    required this.pages,
+    required this.dot,
+  });
   final String id;
   final Size size;
   final List<Widget> pages;
@@ -718,12 +1140,15 @@ class _PagesState extends ConsumerState<_Pages> {
   int _fromIndex = 0;
 
   int get _n => widget.pages.length;
-  int get _index => _controller.hasClients ? (_controller.page ?? (_cycle + _page).toDouble()).round() : _cycle + _page;
+  int get _index => _controller.hasClients
+      ? (_controller.page ?? (_cycle + _page).toDouble()).round()
+      : _cycle + _page;
 
   @override
   void initState() {
     super.initState();
-    if (ref.read(clusterPageRequestProvider) case (final id, final page) when id == widget.id) {
+    if (ref.read(clusterPageRequestProvider) case (final id, final page)
+        when id == widget.id) {
       _page = page.clamp(0, _n - 1);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) ref.read(clusterPageRequestProvider.notifier).taken();
@@ -751,7 +1176,11 @@ class _PagesState extends ConsumerState<_Pages> {
     final current = _index;
     final ahead = (page - current % _n) % _n;
     final target = ahead <= _n ~/ 2 ? current + ahead : current + ahead - _n;
-    _controller.animateToPage(target, duration: DashMotion.normal, curve: Curves.easeOut);
+    _controller.animateToPage(
+      target,
+      duration: DashMotion.normal,
+      curve: Curves.easeOut,
+    );
   }
 
   void _onDown(PointerDownEvent e) {
@@ -769,7 +1198,11 @@ class _PagesState extends ConsumerState<_Pages> {
     if (e.pointer != _pointer) return;
     _pointer = null;
     final d = e.localPosition - _down;
-    final read = SwipeRead(d.dx, d.dy, (e.timeStamp - _downTime).inMicroseconds / 1000);
+    final read = SwipeRead(
+      d.dx,
+      d.dy,
+      (e.timeStamp - _downTime).inMicroseconds / 1000,
+    );
     if (!read.isStroke) return;
     final width = widget.size.width;
     logEvent('ui', 'swipe_attempt', {
@@ -783,12 +1216,20 @@ class _PagesState extends ConsumerState<_Pages> {
     });
     if (cancelled) return;
     final forward = read.along < 0;
-    if (!read.reaches(width * WidgetPanel.turnFraction, direction: forward ? -1 : 1)) return;
+    if (!read.reaches(
+      width * WidgetPanel.turnFraction,
+      direction: forward ? -1 : 1,
+    ))
+      return;
     final target = _fromIndex + (forward ? 1 : -1);
     // After the page view's own end of the drag, which would settle back.
     scheduleMicrotask(() {
       if (!mounted || !_controller.hasClients) return;
-      _controller.animateToPage(target, duration: DashMotion.normal, curve: Curves.easeOut);
+      _controller.animateToPage(
+        target,
+        duration: DashMotion.normal,
+        curve: Curves.easeOut,
+      );
     });
   }
 
@@ -808,8 +1249,14 @@ class _PagesState extends ConsumerState<_Pages> {
         children: [
           Expanded(
             child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(context)
-                  .copyWith(dragDevices: {PointerDeviceKind.touch, PointerDeviceKind.mouse, PointerDeviceKind.stylus}, scrollbars: false),
+              behavior: ScrollConfiguration.of(context).copyWith(
+                dragDevices: {
+                  PointerDeviceKind.touch,
+                  PointerDeviceKind.mouse,
+                  PointerDeviceKind.stylus,
+                },
+                scrollbars: false,
+              ),
               child: Listener(
                 behavior: HitTestBehavior.translucent,
                 onPointerDown: _onDown,
@@ -829,7 +1276,8 @@ class _PagesState extends ConsumerState<_Pages> {
                     setState(() => _page = p);
                     _shown.show(widget.id, this, p);
                   },
-                  itemBuilder: (context, i) => RepaintBoundary(child: widget.pages[i % n]),
+                  itemBuilder: (context, i) =>
+                      RepaintBoundary(child: widget.pages[i % n]),
                 ),
               ),
             ),
@@ -847,7 +1295,10 @@ class _PagesState extends ConsumerState<_Pages> {
                       uiTap('${widget.id}-dot', {'to': i, 'from': _page});
                       _goTo(i);
                     },
-                    child: SizedBox.square(dimension: DashTouch.min, child: Center(child: widget.dot(context, i == _page))),
+                    child: SizedBox.square(
+                      dimension: DashTouch.min,
+                      child: Center(child: widget.dot(context, i == _page)),
+                    ),
                   ),
               ],
             ),
@@ -873,7 +1324,13 @@ class _ChargeLimitKey extends ConsumerWidget {
         uiTap('charge-limit-key', {'allowed': armed});
         if (armed) ref.read(chargeLimitPopupProvider.notifier).open();
       },
-      child: ConstrainedBox(constraints: const BoxConstraints(minWidth: DashTouch.min, minHeight: DashTouch.min), child: child),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minWidth: DashTouch.min,
+          minHeight: DashTouch.min,
+        ),
+        child: child,
+      ),
     );
   }
 }
@@ -885,18 +1342,26 @@ class _VolumeKey extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => GestureDetector(
-        key: const ValueKey('volume-key'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          uiTap('volume-key', {'allowed': !ref.read(ridingLockoutProvider)});
-          ref.read(volumeOverlayProvider.notifier).open();
-        },
-        child: ConstrainedBox(constraints: const BoxConstraints(minWidth: DashTouch.min, minHeight: DashTouch.min), child: child),
-      );
+    key: const ValueKey('volume-key'),
+    behavior: HitTestBehavior.opaque,
+    onTap: () {
+      uiTap('volume-key', {'allowed': !ref.read(ridingLockoutProvider)});
+      ref.read(volumeOverlayProvider.notifier).open();
+    },
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: DashTouch.min,
+        minHeight: DashTouch.min,
+      ),
+      child: child,
+    ),
+  );
 }
 
 /// Core's mode picker is open. Never outlives the stop it was opened at.
-final modePickerOpenProvider = NotifierProvider<ModePickerOpen, bool>(ModePickerOpen.new);
+final modePickerOpenProvider = NotifierProvider<ModePickerOpen, bool>(
+  ModePickerOpen.new,
+);
 
 class ModePickerOpen extends Notifier<bool> {
   @override
@@ -932,13 +1397,22 @@ class _ModeBadge extends ConsumerWidget {
         // row could only say so, one toast as Classic's ladder gives.
         if (!ref.read(vehicleProvider.notifier).selectsDriveMode) {
           uiTap('mode-badge', {'allowed': false, 'reason': 'handlebar'});
-          if (m.kind != ModeKind.charging) ref.read(toastProvider.notifier).show('Mode is on the handlebar switch');
+          if (m.kind != ModeKind.charging)
+            ref
+                .read(toastProvider.notifier)
+                .show('Mode is on the handlebar switch');
           return;
         }
         if (!m.changeable) {
           uiTap('mode-badge', {'allowed': false, 'reason': m.kind.name});
           if (m.kind != ModeKind.charging) {
-            ref.read(toastProvider.notifier).show(m.kind == ModeKind.reverse ? 'Leave reverse to change mode' : 'Modes change once the scooter is ready');
+            ref
+                .read(toastProvider.notifier)
+                .show(
+                  m.kind == ModeKind.reverse
+                      ? 'Leave reverse to change mode'
+                      : 'Modes change once the scooter is ready',
+                );
           }
           return;
         }
@@ -946,7 +1420,10 @@ class _ModeBadge extends ConsumerWidget {
         ref.read(modePickerOpenProvider.notifier).toggle();
       },
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: DashTouch.min, minHeight: DashTouch.min),
+        constraints: const BoxConstraints(
+          minWidth: DashTouch.min,
+          minHeight: DashTouch.min,
+        ),
         child: draw(context, m, open),
       ),
     );
@@ -954,7 +1431,11 @@ class _ModeBadge extends ConsumerWidget {
 }
 
 class _ModePicker extends ConsumerWidget {
-  const _ModePicker({required this.size, required this.shape, required this.style});
+  const _ModePicker({
+    required this.size,
+    required this.shape,
+    required this.style,
+  });
   final Size size;
   final RowShape shape;
   final ControlStyle style;
@@ -965,9 +1446,23 @@ class _ModePicker extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(modePickerOpenProvider)) return const SizedBox.shrink();
     final p = ref.watch(uiThemeProvider);
-    final v = ref.watch(vehicleProvider.select((v) => (mode: v.driveMode, available: v.modesAvailable, custom: v.customRideActive)));
-    final rows = ModeLadder.rowsFor(hyper: ref.watch(scooterCapabilitiesProvider.select((c) => c.hyper)), active: v.mode);
-    final rowHeight = math.max(DashTouch.min, (size.height - gap * (rows.length - 1)) / rows.length);
+    final v = ref.watch(
+      vehicleProvider.select(
+        (v) => (
+          mode: v.driveMode,
+          available: v.modesAvailable,
+          custom: v.customRideActive,
+        ),
+      ),
+    );
+    final rows = ModeLadder.rowsFor(
+      hyper: ref.watch(scooterCapabilitiesProvider.select((c) => c.hyper)),
+      active: v.mode,
+    );
+    final rowHeight = math.max(
+      DashTouch.min,
+      (size.height - gap * (rows.length - 1)) / rows.length,
+    );
     return SizedBox(
       key: const ValueKey('mode-picker'),
       width: size.width,
@@ -982,8 +1477,17 @@ class _ModePicker extends ConsumerWidget {
               onTap: () {
                 final available = m == v.mode || m.availableIn(v.available);
                 if (!available) {
-                  uiTap('mode-picker', {'mode': m.name, 'allowed': false, 'reason': 'unavailable'});
-                  ref.read(toastProvider.notifier).show('${m.label} is not available right now', type: ToastType.warning);
+                  uiTap('mode-picker', {
+                    'mode': m.name,
+                    'allowed': false,
+                    'reason': 'unavailable',
+                  });
+                  ref
+                      .read(toastProvider.notifier)
+                      .show(
+                        '${m.label} is not available right now',
+                        type: ToastType.warning,
+                      );
                   return;
                 }
                 uiTap('mode-picker', {'mode': m.name, 'allowed': true});
@@ -998,7 +1502,9 @@ class _ModePicker extends ConsumerWidget {
                   child: CustomPaint(
                     painter: _RowPainter(
                       shape: shape,
-                      fill: m == v.mode && !v.custom ? p.accentFor(m) : p.inkLift,
+                      fill: m == v.mode && !v.custom
+                          ? p.accentFor(m)
+                          : p.inkLift,
                       outline: m == v.mode && !v.custom ? null : p.accentFor(m),
                       radius: style.radius,
                     ),
@@ -1010,7 +1516,9 @@ class _ModePicker extends ConsumerWidget {
                           fontSize: math.min(rowHeight * 0.5, 44),
                           fontWeight: FontWeight.w600,
                           letterSpacing: 3,
-                          color: m == v.mode && !v.custom ? p.ink : p.accentFor(m),
+                          color: m == v.mode && !v.custom
+                              ? p.ink
+                              : p.accentFor(m),
                         ),
                       ),
                     ),
@@ -1026,7 +1534,12 @@ class _ModePicker extends ConsumerWidget {
 }
 
 class _RowPainter extends CustomPainter {
-  _RowPainter({required this.shape, required this.fill, required this.outline, required this.radius});
+  _RowPainter({
+    required this.shape,
+    required this.fill,
+    required this.outline,
+    required this.radius,
+  });
   final RowShape shape;
   final Color fill;
   final Color? outline;
@@ -1034,15 +1547,22 @@ class _RowPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final lean = shape == RowShape.slanted ? (size.height * 0.29).clamp(0.0, size.width * 0.45) : 0.0;
+    final lean = shape == RowShape.slanted
+        ? (size.height * 0.29).clamp(0.0, size.width * 0.45)
+        : 0.0;
     final path = shape == RowShape.slanted
         ? (Path()
-          ..moveTo(lean, 0)
-          ..lineTo(size.width, 0)
-          ..lineTo(size.width - lean, size.height)
-          ..lineTo(0, size.height)
-          ..close())
-        : (Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius))));
+            ..moveTo(lean, 0)
+            ..lineTo(size.width, 0)
+            ..lineTo(size.width - lean, size.height)
+            ..lineTo(0, size.height)
+            ..close())
+        : (Path()..addRRect(
+            RRect.fromRectAndRadius(
+              Offset.zero & size,
+              Radius.circular(radius),
+            ),
+          ));
     canvas.drawPath(path, Paint()..color = fill);
     if (outline != null) {
       canvas.drawPath(
@@ -1056,7 +1576,11 @@ class _RowPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RowPainter o) => o.fill != fill || o.outline != outline || o.shape != shape || o.radius != radius;
+  bool shouldRepaint(_RowPainter o) =>
+      o.fill != fill ||
+      o.outline != outline ||
+      o.shape != shape ||
+      o.radius != radius;
 }
 
 /// Resets the trip only at a stop, through core's confirmation.
@@ -1066,25 +1590,34 @@ class _TripReset extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => GestureDetector(
-        key: const ValueKey('trip-reset'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          final riding = ref.read(ridingLockoutProvider);
-          uiTap('trip-reset', {'allowed': !riding});
-          if (riding) return;
-          ref.read(tripResetProvider.notifier).open();
-        },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: DashTouch.min, minHeight: DashTouch.control),
-          child: Center(child: mark),
-        ),
-      );
+    key: const ValueKey('trip-reset'),
+    behavior: HitTestBehavior.opaque,
+    onTap: () {
+      final riding = ref.read(ridingLockoutProvider);
+      uiTap('trip-reset', {'allowed': !riding});
+      if (riding) return;
+      ref.read(tripResetProvider.notifier).open();
+    },
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: DashTouch.min,
+        minHeight: DashTouch.control,
+      ),
+      child: Center(child: mark),
+    ),
+  );
 }
 
 enum _KeyKind { settings, trunk }
 
 class _LabelKey extends ConsumerWidget {
-  const _LabelKey({required this.id, required this.label, required this.size, required this.style, required this.kind});
+  const _LabelKey({
+    required this.id,
+    required this.label,
+    required this.size,
+    required this.style,
+    required this.kind,
+  });
   final String id;
   final String label;
   final Size size;
@@ -1099,10 +1632,20 @@ class _LabelKey extends ConsumerWidget {
     // empty the moment the rider set off, which read as broken (owner,
     // 2026-12-07).
     final riding = ref.watch(ridingLockoutProvider);
-    final (locked, trunkOpen) = ref.watch(vehicleProvider.select((v) => (v.locked, v.trunkOpen && v.trunkStateKnown)));
+    final (locked, trunkOpen) = ref.watch(
+      vehicleProvider.select(
+        (v) => (v.locked, v.trunkOpen && v.trunkStateKnown),
+      ),
+    );
     final (enabled, refusal) = switch (kind) {
-      _KeyKind.settings => (!riding && !locked, riding ? 'Settings open when the scooter is stopped' : null),
-      _KeyKind.trunk => (!riding, riding ? 'The trunk opens when the scooter is stopped' : null),
+      _KeyKind.settings => (
+        !riding && !locked,
+        riding ? 'Settings open when the scooter is stopped' : null,
+      ),
+      _KeyKind.trunk => (
+        !riding,
+        riding ? 'The trunk opens when the scooter is stopped' : null,
+      ),
     };
     final open = kind == _KeyKind.trunk && trunkOpen;
     return GestureDetector(
@@ -1128,7 +1671,12 @@ class _LabelKey extends ConsumerWidget {
         fill: open ? p.warning.withValues(alpha: 0.2) : null,
         foreground: open ? p.warning : null,
         // The strip's and the shade's gear: one Settings glyph everywhere.
-        glyph: kind == _KeyKind.settings ? (color) => GearIcon(color: color, size: 28) : null,
+        glyph: kind == _KeyKind.settings
+            ? (color) => GearIcon(color: color, size: 28)
+            : (color) => Transform.scale(
+                scale: 1.15,
+                child: TrunkOpenIcon(color: color),
+              ),
         label: open ? 'Open' : label,
       ),
     );
@@ -1138,7 +1686,15 @@ class _LabelKey extends ConsumerWidget {
 /// A labelled key in the theme's [ControlStyle]: a glyph, then the label on
 /// one line.
 class _KeyFace extends ConsumerWidget {
-  const _KeyFace({required this.enabled, required this.size, required this.style, required this.glyph, required this.label, this.fill, this.foreground});
+  const _KeyFace({
+    required this.enabled,
+    required this.size,
+    required this.style,
+    required this.glyph,
+    required this.label,
+    this.fill,
+    this.foreground,
+  });
   final bool enabled;
   final Size size;
   final ControlStyle style;
@@ -1161,13 +1717,18 @@ class _KeyFace extends ConsumerWidget {
           decoration: BoxDecoration(
             color: dim(fill ?? style.fill ?? p.inkLift),
             borderRadius: BorderRadius.circular(style.radius),
-            border: style.border == null ? null : Border.all(color: dim(style.border!), width: 2),
+            border: style.border == null
+                ? null
+                : Border.all(color: dim(style.border!), width: 2),
           ),
           alignment: Alignment.center,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if ((style.customGlyph ?? glyph) case final g?) ...[g(fg), const SizedBox(width: 8)],
+              if ((style.customGlyph ?? glyph) case final g?) ...[
+                g(fg),
+                const SizedBox(width: 8),
+              ],
               Flexible(
                 child: Text(
                   style.upperCase ? label.toUpperCase() : label,
@@ -1205,7 +1766,11 @@ Color? _groundUnder(WidgetRef ref, ControlStyle style, DashPalette p) {
 /// scaled, which composites to the same pixels as an Opacity over the key.
 /// Without a ground the key fades through an Opacity layer.
 class _Dimmed extends StatelessWidget {
-  const _Dimmed({required this.enabled, required this.ground, required this.builder});
+  const _Dimmed({
+    required this.enabled,
+    required this.ground,
+    required this.builder,
+  });
   final bool enabled;
   final Color? ground;
   final Widget Function(Color Function(Color) dim) builder;
@@ -1216,7 +1781,11 @@ class _Dimmed extends StatelessWidget {
   Widget build(BuildContext context) {
     final ground = this.ground;
     if (ground == null) {
-      return AnimatedOpacity(opacity: enabled ? 1 : _dimmed, duration: DashMotion.fast, child: builder((c) => c));
+      return AnimatedOpacity(
+        opacity: enabled ? 1 : _dimmed,
+        duration: DashMotion.fast,
+        child: builder((c) => c),
+      );
     }
     return TweenAnimationBuilder<double>(
       tween: Tween(end: enabled ? 1 : _dimmed),
@@ -1226,7 +1795,11 @@ class _Dimmed extends StatelessWidget {
         // The alpha an Opacity would composite with, so the dimmed key
         // matches it to the bit.
         final a = Color.getAlphaFromOpacity(t) / 255;
-        return builder((c) => c.a >= 1 ? Color.lerp(ground, c, a)! : c.withValues(alpha: c.a * a));
+        return builder(
+          (c) => c.a >= 1
+              ? Color.lerp(ground, c, a)!
+              : c.withValues(alpha: c.a * a),
+        );
       },
     );
   }
@@ -1237,12 +1810,27 @@ class _Dimmed extends StatelessWidget {
 /// Maps) opens on the move, as from Apps; anything else waits for a stop.
 /// Not installed, the key is the way to get it, which waits for a stop as
 /// installs do. Nothing while locked.
-({bool enabled, String? refusal}) shortcutGate(CatalogApp app, {required bool installed, required bool riding, required bool locked}) {
+({bool enabled, String? refusal}) shortcutGate(
+  CatalogApp app, {
+  required bool installed,
+  required bool riding,
+  required bool locked,
+}) {
   if (locked) return (enabled: false, refusal: null);
   if (!installed) {
-    return riding ? (enabled: false, refusal: "${app.name} isn't installed. Get it from Apps when stopped") : (enabled: true, refusal: null);
+    return riding
+        ? (
+            enabled: false,
+            refusal:
+                "${app.name} isn't installed. Get it from Apps when stopped",
+          )
+        : (enabled: true, refusal: null);
   }
-  if (riding && !app.usableWhileRiding) return (enabled: false, refusal: '${app.name} opens when the scooter is stopped');
+  if (riding && !app.usableWhileRiding)
+    return (
+      enabled: false,
+      refusal: '${app.name} opens when the scooter is stopped',
+    );
   return (enabled: true, refusal: null);
 }
 
@@ -1252,28 +1840,55 @@ const classicShortcutSize = Size(TrunkButton.width, TrunkButton.height);
 /// The rider's shortcut: the gate, the log and the tap, around a theme's
 /// labelled key or Classic's.
 class _ShortcutKey extends ConsumerWidget {
-  const _ShortcutKey({required this.app, required this.size, this.style, this.classic = false});
+  const _ShortcutKey({
+    required this.app,
+    required this.size,
+    this.style,
+    this.classic = false,
+    this.wallpaper = false,
+  });
   final CatalogApp app;
   final Size size;
   final ControlStyle? style;
   final bool classic;
+  final bool wallpaper;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final riding = ref.watch(ridingLockoutProvider);
     final locked = ref.watch(vehicleProvider.select((v) => v.locked));
     // Known before the tap: not installed, the key is the way to get it.
-    final installed = ref.watch(appManagerProvider.select((m) => m[app.id]?.present ?? false));
+    final installed = ref.watch(
+      appManagerProvider.select((m) => m[app.id]?.present ?? false),
+    );
     // Its download failed this session: the sheet's tile says why.
-    final get = !installed && ref.watch(appFailuresProvider.select((f) => f.containsKey(app.id))) ? 'Retry' : 'Get';
-    final (:enabled, :refusal) = shortcutGate(app, installed: installed, riding: riding, locked: locked);
+    final get =
+        !installed &&
+            ref.watch(appFailuresProvider.select((f) => f.containsKey(app.id)))
+        ? 'Retry'
+        : 'Get';
+    final (:enabled, :refusal) = shortcutGate(
+      app,
+      installed: installed,
+      riding: riding,
+      locked: locked,
+    );
     return GestureDetector(
       key: const ValueKey('shortcut-key'),
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        uiTap('shortcut-key', {'id': app.id, 'allowed': enabled, 'installed': installed});
+        uiTap('shortcut-key', {
+          'id': app.id,
+          'allowed': enabled,
+          'installed': installed,
+        });
         if (!enabled) {
-          if (installed) logEvent('apps', 'launch_refused', {'id': app.id, 'reason': locked ? 'locked' : 'riding', 'from': 'shortcut_key'});
+          if (installed)
+            logEvent('apps', 'launch_refused', {
+              'id': app.id,
+              'reason': locked ? 'locked' : 'riding',
+              'from': 'shortcut_key',
+            });
           if (refusal != null) ref.read(toastProvider.notifier).show(refusal);
           return;
         }
@@ -1281,22 +1896,29 @@ class _ShortcutKey extends ConsumerWidget {
         if (installed && ref.read(wayBackOnShortcutProvider)) {
           apps.resumeProjection();
         } else {
-          installed ? apps.launch(app) : apps.offerInstall(app, from: 'shortcut_key');
+          installed
+              ? apps.launch(app)
+              : apps.offerInstall(app, from: 'shortcut_key');
         }
       },
       child: classic
           ? _ClassicShortcutFace(
               enabled: enabled,
               size: size,
-              glyph: (color) => installed ? AppIcon(app: app, color: color, size: 32) : Icon(Icons.download_rounded, size: 26, color: color),
+              glyph: (color) => installed
+                  ? AppIcon(app: app, color: color, size: 32)
+                  : Icon(Icons.download_rounded, size: 26, color: color),
               over: installed ? null : get,
               name: app.chipName,
+              wallpaper: wallpaper,
             )
           : _KeyFace(
               enabled: enabled,
               size: size,
               style: style!,
-              glyph: (color) => installed ? AppIcon(app: app, color: color, size: 28) : Icon(Icons.download_rounded, size: 28, color: color),
+              glyph: (color) => installed
+                  ? AppIcon(app: app, color: color, size: 28)
+                  : Icon(Icons.download_rounded, size: 28, color: color),
               label: installed ? app.chipName : '$get ${app.chipName}',
             ),
     );
@@ -1307,37 +1929,76 @@ class _ShortcutKey extends ConsumerWidget {
 /// name in the trunk's type, "Get" over the name while it is not installed,
 /// or the lock.
 class _ClassicShortcutFace extends ConsumerWidget {
-  const _ClassicShortcutFace({required this.enabled, required this.size, required this.glyph, this.over, required this.name});
+  const _ClassicShortcutFace({
+    required this.enabled,
+    required this.size,
+    required this.glyph,
+    this.over,
+    required this.name,
+    this.wallpaper = false,
+  });
   final bool enabled;
   final Size size;
   final Widget Function(Color) glyph;
   final String? over;
   final String name;
+  final bool wallpaper;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = ref.watch(uiThemeProvider);
+    final shadow = wallpaper
+        ? [Shadow(color: theme.ink.withValues(alpha: 0.9), blurRadius: 4)]
+        : null;
+    final face = Container(
+      width: size.width,
+      height: size.height,
+      decoration: BoxDecoration(
+        color: wallpaper
+            ? Colors.transparent
+            : theme.slate.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(DashRadius.button),
+        border: Border.all(
+          color: theme.slate.withValues(alpha: wallpaper ? 0.5 : 1),
+          width: 1.5,
+        ),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          glyph(theme.bone),
+          SizedBox(height: over == null ? 10 : 2),
+          if (over case final o?)
+            Text(
+              o,
+              maxLines: 1,
+              style: DashText.value(
+                DashType.ridingLabel,
+                color: theme.ash,
+              ).copyWith(shadows: shadow),
+            ),
+          Text(
+            name,
+            maxLines: 1,
+            style: DashText.value(
+              DashType.ridingLabel,
+              color: theme.bone,
+            ).copyWith(shadows: shadow),
+          ),
+        ],
+      ),
+    );
     return AnimatedOpacity(
       opacity: enabled ? 1 : 0.35,
       duration: DashMotion.fast,
-      child: Container(
-        width: size.width,
-        height: size.height,
-        decoration: BoxDecoration(
-          color: theme.slate.withValues(alpha: 0.6),
-          borderRadius: BorderRadius.circular(DashRadius.button),
-          border: Border.all(color: theme.slate, width: 1.5),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            glyph(theme.bone),
-            SizedBox(height: over == null ? 10 : 2),
-            if (over case final o?) Text(o, maxLines: 1, style: DashText.value(DashType.ridingLabel, color: theme.ash)),
-            Text(name, maxLines: 1, style: DashText.value(DashType.ridingLabel, color: theme.bone)),
-          ],
-        ),
-      ),
+      child: wallpaper
+          ? WallpaperGlass(
+              tint: theme.ink,
+              strength: 0.55,
+              radius: DashRadius.button,
+              child: face,
+            )
+          : face,
     );
   }
 }
@@ -1347,10 +2008,16 @@ class _ClassicShortcutFace extends ConsumerWidget {
 /// locks. Out of sight on the move, as the shade's LOCK is; standing back
 /// while a lock is under way.
 class _LockShortcutKey extends ConsumerWidget {
-  const _LockShortcutKey({required this.size, this.style, this.classic = false});
+  const _LockShortcutKey({
+    required this.size,
+    this.style,
+    this.classic = false,
+    this.wallpaper = false,
+  });
   final Size size;
   final ControlStyle? style;
   final bool classic;
+  final bool wallpaper;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1359,12 +2026,20 @@ class _LockShortcutKey extends ConsumerWidget {
     final locking = ref.watch(lockingProvider);
     final locked = ref.watch(vehicleProvider.select((v) => v.locked));
     final enabled = !locking && !locked;
-    final label = locking ? 'Locking' : armed ? 'Again?' : 'Lock';
+    final label = locking
+        ? 'Locking'
+        : armed
+        ? 'Again?'
+        : 'Lock';
     Widget glyph(Color color) => Icon(
-          locking ? Icons.sync_rounded : armed ? Icons.lock_rounded : Icons.lock_outline_rounded,
-          size: classic ? 32 : 28,
-          color: color,
-        );
+      locking
+          ? Icons.sync_rounded
+          : armed
+          ? Icons.lock_rounded
+          : Icons.lock_outline_rounded,
+      size: classic ? 32 : 28,
+      color: color,
+    );
     final radius = classic ? DashRadius.button : style!.radius;
     return GestureDetector(
       key: const ValueKey('shortcut-key'),
@@ -1373,9 +2048,29 @@ class _LockShortcutKey extends ConsumerWidget {
       child: Stack(
         children: [
           classic
-              ? _ClassicShortcutFace(enabled: enabled, size: size, glyph: glyph, name: label)
-              : _KeyFace(enabled: enabled, size: size, style: style!, glyph: glyph, label: label),
-          if (armed) Positioned.fill(child: IgnorePointer(child: _ArmedEdge(radius: radius, color: ref.watch(accentProvider)))),
+              ? _ClassicShortcutFace(
+                  enabled: enabled,
+                  size: size,
+                  glyph: glyph,
+                  name: label,
+                  wallpaper: wallpaper,
+                )
+              : _KeyFace(
+                  enabled: enabled,
+                  size: size,
+                  style: style!,
+                  glyph: glyph,
+                  label: label,
+                ),
+          if (armed)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: _ArmedEdge(
+                  radius: radius,
+                  color: ref.watch(accentProvider),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -1390,27 +2085,34 @@ class _ArmedEdge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-        key: const ValueKey('shortcut-lock-armed'),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: color, width: 3),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 1, end: 0),
-            duration: ShortcutLock.window,
-            builder: (context, t, _) => Align(
-              alignment: Alignment.bottomLeft,
-              child: FractionallySizedBox(widthFactor: t, child: Container(height: 6, color: color)),
-            ),
+    key: const ValueKey('shortcut-lock-armed'),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: color, width: 3),
+    ),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 1, end: 0),
+        duration: ShortcutLock.window,
+        builder: (context, t, _) => Align(
+          alignment: Alignment.bottomLeft,
+          child: FractionallySizedBox(
+            widthFactor: t,
+            child: Container(height: 6, color: color),
           ),
         ),
-      );
+      ),
+    ),
+  );
 }
 
 class _Transport extends ConsumerWidget {
-  const _Transport({required this.size, required this.style, required this.primary});
+  const _Transport({
+    required this.size,
+    required this.style,
+    required this.primary,
+  });
   final double size;
   final ControlStyle style;
   final ControlStyle primary;
@@ -1420,7 +2122,8 @@ class _Transport extends ConsumerWidget {
     final p = ref.watch(uiThemeProvider);
     final playing = ref.watch(vehicleProvider.select((v) => v.mediaPlaying));
     final n = ref.read(vehicleProvider.notifier);
-    Widget key(String id, IconData icon, VoidCallback onTap, ControlStyle s) => GestureDetector(
+    Widget key(String id, IconData icon, VoidCallback onTap, ControlStyle s) =>
+        GestureDetector(
           key: ValueKey('np-$id'),
           behavior: HitTestBehavior.opaque,
           onTap: () {
@@ -1430,7 +2133,10 @@ class _Transport extends ConsumerWidget {
           child: Container(
             width: size,
             height: size,
-            decoration: BoxDecoration(color: s.fill ?? p.slate, borderRadius: BorderRadius.circular(s.radius)),
+            decoration: BoxDecoration(
+              color: s.fill ?? p.slate,
+              borderRadius: BorderRadius.circular(s.radius),
+            ),
             child: Icon(icon, size: size * 0.45, color: s.foreground ?? p.bone),
           ),
         );
@@ -1439,7 +2145,12 @@ class _Transport extends ConsumerWidget {
       children: [
         key('prev', Icons.skip_previous_rounded, n.mediaPrev, style),
         const SizedBox(width: 8),
-        key('play', playing ? Icons.pause_rounded : Icons.play_arrow_rounded, playing ? n.mediaPause : n.mediaPlay, primary),
+        key(
+          'play',
+          playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+          playing ? n.mediaPause : n.mediaPlay,
+          primary,
+        ),
         const SizedBox(width: 8),
         key('next', Icons.skip_next_rounded, n.mediaNext, style),
       ],
@@ -1463,7 +2174,14 @@ class _NavClose extends ConsumerWidget {
         uiTap('nav-close');
         ref.read(vehicleProvider.notifier).dismissNav();
       },
-      child: SizedBox.fromSize(size: size, child: Icon(Icons.close_rounded, size: 28, color: style.foreground ?? p.ash)),
+      child: SizedBox.fromSize(
+        size: size,
+        child: Icon(
+          Icons.close_rounded,
+          size: 28,
+          color: style.foreground ?? p.ash,
+        ),
+      ),
     );
   }
 }
@@ -1480,7 +2198,10 @@ class _AppsKey extends ConsumerWidget {
     final p = ref.watch(uiThemeProvider);
     final resume = ref.watch(projectionResumeProvider);
     final riding = ref.watch(ridingLockoutProvider);
-    final back = resume != null && !ref.watch(wayBackOnShortcutProvider) && (resume.usableWhileRiding || !riding);
+    final back =
+        resume != null &&
+        !ref.watch(wayBackOnShortcutProvider) &&
+        (resume.usableWhileRiding || !riding);
     // Apps waits for a stop, as the launcher itself does: on the move the key
     // stays, dimmed, and says so; the way back to an app for the ride works.
     final locked = ref.watch(vehicleProvider.select((v) => v.locked));
@@ -1495,7 +2216,9 @@ class _AppsKey extends ConsumerWidget {
         } else if (enabled) {
           ref.read(appLauncherOpenProvider.notifier).open();
         } else if (riding) {
-          ref.read(toastProvider.notifier).show('Apps open when the scooter is stopped');
+          ref
+              .read(toastProvider.notifier)
+              .show('Apps open when the scooter is stopped');
         }
       },
       child: _Dimmed(
@@ -1509,18 +2232,39 @@ class _AppsKey extends ConsumerWidget {
             decoration: BoxDecoration(
               color: dim(style.fill ?? p.inkLift),
               borderRadius: BorderRadius.circular(style.radius),
-              border: style.border == null ? null : Border.all(color: dim(style.border!), width: 2),
+              border: style.border == null
+                  ? null
+                  : Border.all(color: dim(style.border!), width: 2),
             ),
             alignment: Alignment.center,
             child: back
-                ? _WayBackFace(name: resume.chipName, width: size.width - (style.border == null ? 0 : 4), style: style, color: fg)
-                : Row(mainAxisSize: MainAxisSize.min, children: [
-                    style.customGlyph != null ? style.customGlyph!(fg) : AppsIcon(size: 28, color: fg),
-                    if (size.width >= 140) ...[
-                      const SizedBox(width: 8),
-                      Text('APPS', style: TextStyle(fontFamily: style.fontFamily ?? DashText.family, fontSize: style.labelSize, fontWeight: FontWeight.w600, letterSpacing: 2, color: fg)),
+                ? _WayBackFace(
+                    name: resume.chipName,
+                    width: size.width - (style.border == null ? 0 : 4),
+                    style: style,
+                    color: fg,
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      style.customGlyph != null
+                          ? style.customGlyph!(fg)
+                          : AppsIcon(size: 28, color: fg),
+                      if (size.width >= 140) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          'APPS',
+                          style: TextStyle(
+                            fontFamily: style.fontFamily ?? DashText.family,
+                            fontSize: style.labelSize,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 2,
+                            color: fg,
+                          ),
+                        ),
+                      ],
                     ],
-                  ]),
+                  ),
           );
         },
       ),
@@ -1533,7 +2277,12 @@ class _AppsKey extends ConsumerWidget {
 /// (2026-12-07, Apex: SETTINGS twice). The name steps down to the type floor
 /// to stay whole in a narrow key.
 class _WayBackFace extends StatelessWidget {
-  const _WayBackFace({required this.name, required this.width, required this.style, required this.color});
+  const _WayBackFace({
+    required this.name,
+    required this.width,
+    required this.style,
+    required this.color,
+  });
   final String name;
   final double width;
   final ControlStyle style;
@@ -1544,11 +2293,19 @@ class _WayBackFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final label = style.upperCase ? name.toUpperCase() : name;
-    TextStyle at(double size) =>
-        TextStyle(fontFamily: style.fontFamily ?? DashText.family, fontSize: size, fontWeight: FontWeight.w600, color: color);
+    TextStyle at(double size) => TextStyle(
+      fontFamily: style.fontFamily ?? DashText.family,
+      fontSize: size,
+      fontWeight: FontWeight.w600,
+      color: color,
+    );
     var size = math.max(style.labelSize, DashType.floor);
     while (size > DashType.floor) {
-      final tp = TextPainter(text: TextSpan(text: label, style: at(size)), textDirection: TextDirection.ltr, maxLines: 1)..layout();
+      final tp = TextPainter(
+        text: TextSpan(text: label, style: at(size)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
       final fits = tp.width + size + _gap + 2 * _pad <= width;
       tp.dispose();
       if (fits) break;
@@ -1556,54 +2313,68 @@ class _WayBackFace extends StatelessWidget {
     }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: _pad),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.arrow_back_rounded, size: size, color: color),
-        const SizedBox(width: _gap),
-        Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: at(size))),
-      ]),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.arrow_back_rounded, size: size, color: color),
+          const SizedBox(width: _gap),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: at(size),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
 class _ClassicParts implements ClassicParts {
-  const _ClassicParts();
+  const _ClassicParts({this.wallpaper = false});
+  final bool wallpaper;
 
   // Each gauge sits in its own layer, so a speed tick repaints the dial
   // and nothing else on the head unit's GPU.
   @override
   Widget speedDial() => RepaintBoundary(
-        child: Consumer(
-          builder: (context, ref, _) => SpeedDial(
-            speed: ref.watch(vehicleProvider.select((v) => v.speed)),
-            accent: ref.watch(accentProvider),
-            theme: ref.watch(uiThemeProvider),
-            useMiles: ref.watch(useMilesProvider),
-            stale: ref.watch(vehicleProvider.select((v) => v.hhmisStale)),
-            mark: ref.watch(vehicleProvider.select(dialMarkFor)),
-            cruiseSet: ref.watch(
-              vehicleProvider.select((v) => v.cruiseMode == CruiseMode.active ? v.cruiseSetSpeed : null),
-            ),
-            scaleMax: ref.watch(heroViewProvider.select((h) => h.dialMax)),
+    child: Consumer(
+      builder: (context, ref, _) => SpeedDial(
+        speed: ref.watch(vehicleProvider.select((v) => v.speed)),
+        accent: ref.watch(accentProvider),
+        theme: ref.watch(uiThemeProvider),
+        wallpaper: wallpaper,
+        useMiles: ref.watch(useMilesProvider),
+        stale: ref.watch(vehicleProvider.select((v) => v.hhmisStale)),
+        mark: ref.watch(vehicleProvider.select(dialMarkFor)),
+        cruiseSet: ref.watch(
+          vehicleProvider.select(
+            (v) => v.cruiseMode == CruiseMode.active ? v.cruiseSetSpeed : null,
           ),
         ),
-      );
+        scaleMax: ref.watch(heroViewProvider.select((h) => h.dialMax)),
+      ),
+    ),
+  );
 
   @override
   Widget powerBar() => RepaintBoundary(
-        child: Center(
-          child: Consumer(
-            builder: (context, ref, _) => PowerBar(
-              power: ref.watch(vehicleProvider.select((v) => v.power)),
-              limited: ref.watch(powerViewProvider.select((p) => p.limited)),
-              quiet: ref.watch(vehicleProvider.select(stateWordShown)),
-              maxPower: ref.watch(vehicleProvider.select(powerBarMaxFor)),
-              maxRegen: ref.watch(vehicleProvider.select(regenBarMaxFor)),
-              accent: ref.watch(accentProvider),
-              theme: ref.watch(uiThemeProvider),
-            ),
-          ),
+    child: Center(
+      child: Consumer(
+        builder: (context, ref, _) => PowerBar(
+          power: ref.watch(vehicleProvider.select((v) => v.power)),
+          limited: ref.watch(powerViewProvider.select((p) => p.limited)),
+          quiet: ref.watch(vehicleProvider.select(stateWordShown)),
+          maxPower: ref.watch(vehicleProvider.select(powerBarMaxFor)),
+          maxRegen: ref.watch(vehicleProvider.select(regenBarMaxFor)),
+          accent: ref.watch(accentProvider),
+          theme: ref.watch(uiThemeProvider),
         ),
-      );
+      ),
+    ),
+  );
 
   @override
   Widget stateWordmark() => const RepaintBoundary(child: StateWordmark());
@@ -1612,84 +2383,116 @@ class _ClassicParts implements ClassicParts {
   // shows the trunk button and nothing else in the left column.
   @override
   Widget modeLadder() => Consumer(
-        builder: (context, ref, _) {
-          final hasCustomMode = ref.watch(
-            vehicleProvider.select((v) => v.customRide.enabled == true || v.customRideActive),
-          );
-          final rows = ModeLadder.rowsFor(
-            hyper: ref.watch(scooterCapabilitiesProvider.select((c) => c.hyper)),
-            active: ref.watch(vehicleProvider.select((v) => v.driveMode)),
-          );
-          final rowHeight = ModeLadder.rowHeightFor(
-            rows.length + (hasCustomMode ? 1 : 0),
-            ref.watch(alertBannerShiftProvider) + ref.watch(callBarShiftProvider),
-          );
-          // Not in reverse: the scooter is in none of these modes then,
-          // and stock's single mode label reads REVERSE.
-          final motorOn = ref.watch(vehicleProvider.select((v) => v.vehicleState.motorOn && !v.reverse));
-          return AnimatedSwitcher(
-            duration: DashMotion.normal,
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeIn,
-            transitionBuilder: (child, anim) => FadeTransition(
-              opacity: anim,
-              child: SlideTransition(
-                position: Tween(begin: const Offset(-0.15, 0), end: Offset.zero).animate(anim),
-                child: child,
-              ),
-            ),
-            child: motorOn
-                ? RepaintBoundary(key: const ValueKey('mode-ladder'), child: ModeLadder(rowHeight: rowHeight))
-                : const SizedBox.shrink(key: ValueKey('mode-ladder-off')),
-          );
-        },
+    builder: (context, ref, _) {
+      final hasCustomMode = ref.watch(
+        vehicleProvider.select(
+          (v) => v.customRide.enabled == true || v.customRideActive,
+        ),
       );
+      final rows = ModeLadder.rowsFor(
+        hyper: ref.watch(scooterCapabilitiesProvider.select((c) => c.hyper)),
+        active: ref.watch(vehicleProvider.select((v) => v.driveMode)),
+      );
+      final rowHeight = ModeLadder.rowHeightFor(
+        rows.length + (hasCustomMode ? 1 : 0),
+        ref.watch(alertBannerShiftProvider) + ref.watch(callBarShiftProvider),
+      );
+      // Not in reverse: the scooter is in none of these modes then,
+      // and stock's single mode label reads REVERSE.
+      final motorOn = ref.watch(
+        vehicleProvider.select((v) => v.vehicleState.motorOn && !v.reverse),
+      );
+      return AnimatedSwitcher(
+        duration: DashMotion.normal,
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeIn,
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(-0.15, 0),
+              end: Offset.zero,
+            ).animate(anim),
+            child: child,
+          ),
+        ),
+        child: motorOn
+            ? RepaintBoundary(
+                key: const ValueKey('mode-ladder'),
+                child: ModeLadder(rowHeight: rowHeight, wallpaper: wallpaper),
+              )
+            : const SizedBox.shrink(key: ValueKey('mode-ladder-off')),
+      );
+    },
+  );
 
   @override
-  Widget trunk() => const RepaintBoundary(child: DashboardTrunkButton());
+  Widget trunk() =>
+      RepaintBoundary(child: DashboardTrunkButton(wallpaper: wallpaper));
 
   @override
   Widget resumeProjection() => Consumer(
-        builder: (context, ref, _) {
-          final resume = ref.watch(projectionResumeProvider);
-          // Only an app for the ride (phone projection, Maps) may open
-          // on the move: the way back to anything else waits, out of
-          // sight, for the next stop.
-          // What's new's way back takes this slot while it is up (Classic's
-          // `noticeAt`); the app stays in Apps.
-          final hidden = resume == null ||
-              ref.watch(wayBackOnShortcutProvider) ||
-              (!resume.usableWhileRiding && ref.watch(ridingLockoutProvider)) ||
-              (ref.watch(whatsNewReturnProvider) != null && ref.watch(whatsNewTurnProvider) && ref.watch(whatsNewReturnAtProvider) != null);
-          return hidden ? const SizedBox.shrink() : RepaintBoundary(child: ResumeProjectionChip(name: resume.chipName));
-        },
-      );
+    builder: (context, ref, _) {
+      final resume = ref.watch(projectionResumeProvider);
+      // Only an app for the ride (phone projection, Maps) may open
+      // on the move: the way back to anything else waits, out of
+      // sight, for the next stop.
+      // What's new's way back takes this slot while it is up (Classic's
+      // `noticeAt`); the app stays in Apps.
+      final hidden =
+          resume == null ||
+          ref.watch(wayBackOnShortcutProvider) ||
+          (!resume.usableWhileRiding && ref.watch(ridingLockoutProvider)) ||
+          (ref.watch(whatsNewReturnProvider) != null &&
+              ref.watch(whatsNewTurnProvider) &&
+              ref.watch(whatsNewReturnAtProvider) != null);
+      return hidden
+          ? const SizedBox.shrink()
+          : RepaintBoundary(child: ResumeProjectionChip(name: resume.chipName));
+    },
+  );
 
   @override
   Widget leftKeys({double gap = 12}) => Consumer(
-        builder: (context, ref, _) {
-          final shortcut = ref.watch(shortcutAppProvider) != null || ref.watch(shortcutIsLockProvider);
-          return Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (shortcut) ...[shortcutKey(), SizedBox(width: gap)],
-              trunk(),
-            ],
-          );
-        },
+    builder: (context, ref, _) {
+      final shortcut =
+          ref.watch(shortcutAppProvider) != null ||
+          ref.watch(shortcutIsLockProvider);
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (shortcut) ...[shortcutKey(), SizedBox(width: gap)],
+          trunk(),
+        ],
       );
+    },
+  );
 
   @override
   Widget shortcutKey() => Consumer(
-        builder: (context, ref, _) {
-          if (ref.watch(shortcutIsLockProvider)) return const RepaintBoundary(child: _LockShortcutKey(size: classicShortcutSize, classic: true));
-          final app = ref.watch(shortcutAppProvider);
-          return app == null
-              ? const SizedBox.shrink()
-              : RepaintBoundary(child: _ShortcutKey(app: app, size: classicShortcutSize, classic: true));
-        },
-      );
+    builder: (context, ref, _) {
+      if (ref.watch(shortcutIsLockProvider))
+        return RepaintBoundary(
+          child: _LockShortcutKey(
+            size: classicShortcutSize,
+            classic: true,
+            wallpaper: wallpaper,
+          ),
+        );
+      final app = ref.watch(shortcutAppProvider);
+      return app == null
+          ? const SizedBox.shrink()
+          : RepaintBoundary(
+              child: _ShortcutKey(
+                app: app,
+                size: classicShortcutSize,
+                classic: true,
+                wallpaper: wallpaper,
+              ),
+            );
+    },
+  );
 
   @override
   Widget widgetPages() => const RepaintBoundary(child: WidgetPanel());
@@ -1698,40 +2501,29 @@ class _ClassicParts implements ClassicParts {
   Widget tripStrip() => const RepaintBoundary(child: TripStrip());
 }
 
-/// Core's background layer, from the theme's description.
+/// Core's background layer, from the theme's description. Wallpaper stays on
+/// screen while moving; only its local frosted reading surfaces are painted
+/// above it.
 class BackgroundLayer extends StatelessWidget {
-  const BackgroundLayer(this.spec, {super.key, this.dimWhileRiding = true});
+  const BackgroundLayer(this.spec, {super.key});
   final BackgroundSpec spec;
-
-  /// Replace image backgrounds with their theme surface during ride lockout.
-  /// The lock screen passes false because it is shown while parked.
-  final bool dimWhileRiding;
 
   @override
   Widget build(BuildContext context) => switch (spec) {
-        SolidBackground(:final color) => ColoredBox(color: color),
-        GradientBackground(:final colors, :final stops, :final begin, :final end) => DecoratedBox(
-            decoration: BoxDecoration(gradient: LinearGradient(colors: colors, stops: stops, begin: begin, end: end)),
+    SolidBackground(:final color) => ColoredBox(color: color),
+    GradientBackground(:final colors, :final stops, :final begin, :final end) =>
+      DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: colors,
+            stops: stops,
+            begin: begin,
+            end: end,
           ),
-        ImageBackground image => RepaintBoundary(
-            child: dimWhileRiding
-                ? Consumer(
-                    builder: (context, ref, _) => ref.watch(ridingLockoutProvider)
-                        ? _ridingBackground(image)
-                        : _PictureGround(image),
-                  )
-                : _PictureGround(image),
-          ),
-      };
-}
-
-Widget _ridingBackground(ImageBackground image) {
-  final fallback = image.ridingFallback;
-  if (fallback is SolidBackground || fallback is GradientBackground) {
-    return BackgroundLayer(fallback!, dimWhileRiding: false);
-  }
-  if (fallback case ImageBackground(:final ink)) return ColoredBox(color: ink);
-  return ColoredBox(color: image.ink);
+        ),
+      ),
+    ImageBackground image => RepaintBoundary(child: _PictureGround(image)),
+  };
 }
 
 class _PictureGround extends StatelessWidget {
@@ -1740,26 +2532,39 @@ class _PictureGround extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Stack(
-        fit: StackFit.expand,
-        children: [
-          ColoredBox(key: const ValueKey('ground-ink'), color: image.ink),
-          if (image.bytes case final bytes?)
-            Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink())
-          else
-            Image.file(File(image.path), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
-          for (final (i, s) in image.scrims.indexed)
-            Positioned.fromRect(
-              key: ValueKey('scrim-$i'),
-              rect: s.rect.inflate(8),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(DashRadius.dialog),
-                child: ColoredBox(color: image.ink.withValues(alpha: s.opacity.clamp(0.0, 1.0))),
-              ),
+    fit: StackFit.expand,
+    children: [
+      ColoredBox(key: const ValueKey('ground-ink'), color: image.ink),
+      if (image.bytes case final bytes?)
+        Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        )
+      else
+        Image.file(
+          File(image.path),
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        ),
+      for (final (i, s) in image.scrims.indexed)
+        if (s.id?.startsWith('keypad-') != true)
+          Positioned.fromRect(
+            key: ValueKey('scrim-$i'),
+            rect: s.rect.inflate(8),
+            child: WallpaperGlass(
+              key: ValueKey('wallpaper-glass-$i'),
+              tint: image.ink,
+              strength: s.opacity,
+              radius: DashRadius.dialog,
+              child: const SizedBox.expand(),
             ),
-        ],
-      );
+          ),
+    ],
+  );
 }
-
 
 // ---------------------------------------------------------------- entrance
 
@@ -1774,7 +2579,8 @@ class ClusterEntrance extends Notifier<int> {
   @override
   int build() {
     ref.listen(vehicleProvider.select((v) => v.locked), (was, locked) {
-      if (was == true && !locked && ref.read(vehicleProvider).provenStopped) state++;
+      if (was == true && !locked && ref.read(vehicleProvider).provenStopped)
+        state++;
     });
     final v = ref.read(vehicleProvider);
     return !v.locked && v.provenStopped ? 1 : 0;
@@ -1787,7 +2593,9 @@ class ClusterEntrance extends Notifier<int> {
   }
 }
 
-final clusterEntranceProvider = NotifierProvider<ClusterEntrance, int>(ClusterEntrance.new);
+final clusterEntranceProvider = NotifierProvider<ClusterEntrance, int>(
+  ClusterEntrance.new,
+);
 
 /// How long an entrance runs: a glance, over before a rider is ready to go.
 const clusterEntranceLength = Duration(milliseconds: 1200);
@@ -1803,8 +2611,13 @@ class EntranceHost extends ConsumerStatefulWidget {
   ConsumerState<EntranceHost> createState() => _EntranceHostState();
 }
 
-class _EntranceHostState extends ConsumerState<EntranceHost> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: clusterEntranceLength, value: 1);
+class _EntranceHostState extends ConsumerState<EntranceHost>
+    with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: clusterEntranceLength,
+    value: 1,
+  );
 
   void _maybePlay() {
     if (!mounted) return;
@@ -1850,14 +2663,20 @@ class _Entrance extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final a = context.dependOnInheritedWidgetOfExactType<_EntranceScope>()?.animation;
+    final a = context
+        .dependOnInheritedWidgetOfExactType<_EntranceScope>()
+        ?.animation;
     if (a == null) return builder(context, 1);
-    return AnimatedBuilder(animation: a, builder: (context, _) => builder(context, a.value));
+    return AnimatedBuilder(
+      animation: a,
+      builder: (context, _) => builder(context, a.value),
+    );
   }
 }
 
 /// Core's glyphs a theme or a pack may place, by name.
-Widget coreGlyph(String name, {required double size, required Color color}) => Icon(
+Widget coreGlyph(String name, {required double size, required Color color}) =>
+    Icon(
       switch (name) {
         'lock' => Icons.lock_rounded,
         'bolt' => Icons.bolt_rounded,
@@ -1870,15 +2689,20 @@ Widget coreGlyph(String name, {required double size, required Color color}) => I
 // ------------------------------------------------------------------ lists
 // Core's lists (`ClusterKit.block`), first drawn for Apex's pages.
 
-TextStyle _blockType(BlockStyle s, double size, Color color, {double spacing = 0}) => TextStyle(
-      fontFamily: s.fontFamily ?? 'Archivo',
-      fontSize: size,
-      height: 1.0,
-      letterSpacing: spacing,
-      color: color,
-      fontWeight: FontWeight.w600,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
+TextStyle _blockType(
+  BlockStyle s,
+  double size,
+  Color color, {
+  double spacing = 0,
+}) => TextStyle(
+  fontFamily: s.fontFamily ?? 'Archivo',
+  fontSize: size,
+  height: 1.0,
+  letterSpacing: spacing,
+  color: color,
+  fontWeight: FontWeight.w600,
+  fontFeatures: const [FontFeature.tabularFigures()],
+);
 
 /// Today's distance in each mode: a bar, the mode, its distance.
 class _TodayModes extends StatelessWidget {
@@ -1889,37 +2713,51 @@ class _TodayModes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Align(
-        alignment: Alignment.bottomLeft,
-        child: Row(
-          children: [
-            for (final m in t.modes)
-              Expanded(
-                child: Padding(
-                  key: ValueKey('${style.keys ?? 'block-mode'}-${m.mode?.name ?? 'custom'}'),
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      LayoutBuilder(
-                        builder: (context, c) => Stack(children: [
-                          Container(height: 6, color: p.slate),
-                          Container(height: 6, width: c.maxWidth * m.fraction, color: m.colorIn(p)),
-                        ]),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(m.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _blockType(style, 20, m.colorIn(p), spacing: 1)),
-                      Text(m.distance, style: _blockType(style, 28, p.bone)),
-                    ],
-                  ),
-                ),
+    alignment: Alignment.bottomLeft,
+    child: Row(
+      children: [
+        for (final m in t.modes)
+          Expanded(
+            child: Padding(
+              key: ValueKey(
+                '${style.keys ?? 'block-mode'}-${m.mode?.name ?? 'custom'}',
               ),
-          ],
-        ),
-      );
+              padding: const EdgeInsets.only(right: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  LayoutBuilder(
+                    builder: (context, c) => Stack(
+                      children: [
+                        Container(height: 6, color: p.slate),
+                        Container(
+                          height: 6,
+                          width: c.maxWidth * m.fraction,
+                          color: m.colorIn(p),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    m.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _blockType(style, 20, m.colorIn(p), spacing: 1),
+                  ),
+                  Text(m.distance, style: _blockType(style, 28, p.bone)),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
-Widget _blockTitle(String text, DashPalette p, BlockStyle s) => Text(text, style: _blockType(s, 20, s.accent ?? p.ash, spacing: 3));
+Widget _blockTitle(String text, DashPalette p, BlockStyle s) =>
+    Text(text, style: _blockType(s, 20, s.accent ?? p.ash, spacing: 3));
 
 /// What a full battery is worth in each mode the scooter has.
 class _ChargeRanges extends StatelessWidget {
@@ -1938,7 +2776,9 @@ class _ChargeRanges extends StatelessWidget {
         const SizedBox(height: 8),
         for (final r in c.ranges)
           Padding(
-            key: ValueKey('${style.keys ?? 'block-range'}-${r.mode?.name ?? 'custom'}'),
+            key: ValueKey(
+              '${style.keys ?? 'block-range'}-${r.mode?.name ?? 'custom'}',
+            ),
             padding: const EdgeInsets.only(bottom: 4),
             child: SizedBox(
               height: row,
@@ -1948,19 +2788,40 @@ class _ChargeRanges extends StatelessWidget {
                     width: 160,
                     height: row - 4,
                     child: CustomPaint(
-                      painter: SlantPainter(r.colorIn(p), lean: style.slanted ? 0.29 : 0),
+                      painter: SlantPainter(
+                        r.colorIn(p),
+                        lean: style.slanted ? 0.29 : 0,
+                      ),
                       child: Center(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Text(r.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _blockType(style, 22, p.ink, spacing: 2)),
+                          child: Text(
+                            r.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: _blockType(style, 22, p.ink, spacing: 2),
+                          ),
                         ),
                       ),
                     ),
                   ),
                   const Spacer(),
-                  Text(r.value, style: _blockType(style, row - 6, r.approx ? p.ash : p.bone)),
+                  Text(
+                    r.value,
+                    style: _blockType(
+                      style,
+                      row - 6,
+                      r.approx ? p.ash : p.bone,
+                    ),
+                  ),
                   const SizedBox(width: 8),
-                  SizedBox(width: 44, child: Text(c.distanceUnit, style: _blockType(style, 20, p.ash, spacing: 1))),
+                  SizedBox(
+                    width: 44,
+                    child: Text(
+                      c.distanceUnit,
+                      style: _blockType(style, 20, p.ash, spacing: 1),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1981,48 +2842,86 @@ class _ChargeHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _blockTitle('CHARGE HISTORY', p, style),
-          const SizedBox(height: 8),
-          if (rows.isEmpty)
-            Expanded(child: Center(child: Text('NO SESSIONS YET', style: _blockType(style, 24, p.ash, spacing: 2))))
-          else ...[
-            Row(children: [
-              for (final (i, h) in const ['DATE', 'BATTERY', 'ENERGY', 'TIME'].indexed)
-                SizedBox(width: _cols[i], child: Text(h, style: _blockType(style, 20, p.ash, spacing: 1))),
-            ]),
-            const SizedBox(height: 4),
-            for (final (i, r) in rows.indexed)
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _blockTitle('CHARGE HISTORY', p, style),
+      const SizedBox(height: 8),
+      if (rows.isEmpty)
+        Expanded(
+          child: Center(
+            child: Text(
+              'NO SESSIONS YET',
+              style: _blockType(style, 24, p.ash, spacing: 2),
+            ),
+          ),
+        )
+      else ...[
+        Row(
+          children: [
+            for (final (i, h) in const [
+              'DATE',
+              'BATTERY',
+              'ENERGY',
+              'TIME',
+            ].indexed)
               SizedBox(
-                key: ValueKey('${style.keys ?? 'block-history'}-$i'),
-                height: 33,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    SizedBox(width: _cols[0], child: Text(r.date.toUpperCase(), style: _blockType(style, 28, p.ash))),
-                    SizedBox(width: _cols[1], child: Text('${r.from}–${r.to}%', style: _blockType(style, 28, p.bone))),
-                    SizedBox(
-                      width: _cols[2],
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [Text(r.kwh, style: _blockType(style, 28, p.charging)), Text(' KWH', style: _blockType(style, 20, p.ash))],
-                      ),
-                    ),
-                    SizedBox(
-                      width: _cols[3],
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [Text('${r.minutes}', style: _blockType(style, 28, p.bone)), Text(' MIN', style: _blockType(style, 20, p.ash))],
-                      ),
-                    ),
-                  ],
-                ),
+                width: _cols[i],
+                child: Text(h, style: _blockType(style, 20, p.ash, spacing: 1)),
               ),
           ],
-        ],
-      );
+        ),
+        const SizedBox(height: 4),
+        for (final (i, r) in rows.indexed)
+          SizedBox(
+            key: ValueKey('${style.keys ?? 'block-history'}-$i'),
+            height: 33,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                SizedBox(
+                  width: _cols[0],
+                  child: Text(
+                    r.date.toUpperCase(),
+                    style: _blockType(style, 28, p.ash),
+                  ),
+                ),
+                SizedBox(
+                  width: _cols[1],
+                  child: Text(
+                    '${r.from}–${r.to}%',
+                    style: _blockType(style, 28, p.bone),
+                  ),
+                ),
+                SizedBox(
+                  width: _cols[2],
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(r.kwh, style: _blockType(style, 28, p.charging)),
+                      Text(' KWH', style: _blockType(style, 20, p.ash)),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  width: _cols[3],
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        '${r.minutes}',
+                        style: _blockType(style, 28, p.bone),
+                      ),
+                      Text(' MIN', style: _blockType(style, 20, p.ash)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    ],
+  );
 }

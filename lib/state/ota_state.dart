@@ -125,7 +125,9 @@ class OtaRelease {
       ...facts,
       'apk_url': answer['apk_url'],
       'size': answer['apk_size'],
-      'notes': riderNotes(answer['notes'] is String ? answer['notes'] as String : ''),
+      'notes': riderNotes(
+        answer['notes'] is String ? answer['notes'] as String : '',
+      ),
       'url': answer['url'],
       'published': answer['published'],
       'prerelease': answer['prerelease'],
@@ -135,7 +137,10 @@ class OtaRelease {
 }
 
 const riderNotesCap = 1500;
-final _riderNotes = RegExp(r'^(?:.*?<!--\s*app\s*-->)?(.*?)<!--\s*/app\s*-->', dotAll: true);
+final _riderNotes = RegExp(
+  r'^(?:.*?<!--\s*app\s*-->)?(.*?)<!--\s*/app\s*-->',
+  dotAll: true,
+);
 final _comment = RegExp(r'<!--.*?-->', dotAll: true);
 
 /// The part of a release's text written for the scooter's update screen:
@@ -151,7 +156,9 @@ String riderNotes(String body) {
   final marked = _riderNotes.firstMatch(text)?.group(1);
   if (marked == null) return '';
   final notes = _plain(marked.replaceAll(_comment, '')).trim();
-  return notes.length > riderNotesCap ? notes.substring(0, riderNotesCap) : notes;
+  return notes.length > riderNotesCap
+      ? notes.substring(0, riderNotesCap)
+      : notes;
 }
 
 String _plain(String md) => md
@@ -160,7 +167,10 @@ String _plain(String md) => md
     .replaceAllMapped(RegExp(r'`([^`]*)`'), (m) => m[1]!)
     .replaceAll(RegExp(r'^[ \t]*#{1,6}[ \t]+', multiLine: true), '')
     .replaceAll(RegExp(r'^[ \t]*[-*+][ \t]+', multiLine: true), '• ')
-    .replaceAll(RegExp(r'^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$', multiLine: true), '')
+    .replaceAll(
+      RegExp(r'^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$', multiLine: true),
+      '',
+    )
     .replaceAll(RegExp(r'\n{3,}'), '\n\n');
 
 class OtaData {
@@ -268,7 +278,9 @@ class OtaData {
 final otaProvider = NotifierProvider<OtaNotifier, OtaData>(OtaNotifier.new);
 
 /// The rider's channel, live: what Apps and the shortcut key are filtered by.
-final betaChannelProvider = Provider<bool>((ref) => ref.watch(otaProvider.select((o) => o.beta)));
+final betaChannelProvider = Provider<bool>(
+  (ref) => ref.watch(otaProvider.select((o) => o.beta)),
+);
 
 /// OpenDash updating itself from its GitHub releases.
 ///
@@ -349,7 +361,11 @@ class OtaNotifier extends Notifier<OtaData> {
     });
     // Android's confirmation is over the dashboard: the rider reading it
     // is present for the idle lock.
-    listenSelf((_, next) => ref.read(presenceHoldProvider.notifier).set('self_update', next.status == OtaStatus.installing));
+    listenSelf(
+      (_, next) => ref
+          .read(presenceHoldProvider.notifier)
+          .set('self_update', next.status == OtaStatus.installing),
+    );
     _installed = BuildInfo.number ?? 0;
     final auto = PrefsService.getBool(PrefsKeys.updateAuto, true);
     final beta = PrefsService.getBool(PrefsKeys.updateBeta, false);
@@ -374,14 +390,29 @@ class OtaNotifier extends Notifier<OtaData> {
       }
       // A download by itself never goes on over mobile data: it starts
       // again on the next Wi-Fi.
-      if (was == true && !now && state.status == OtaStatus.downloading && state.background) {
-        logEvent('selfupdate', 'auto_download', {'build': state.release?.build, 'stopped': 'wifi'});
+      if (was == true &&
+          !now &&
+          state.status == OtaStatus.downloading &&
+          state.background) {
+        logEvent('selfupdate', 'auto_download', {
+          'build': state.release?.build,
+          'stopped': 'wifi',
+        });
         _stopDownload();
         _autoTriedAtMs = null;
       }
     });
     ref.listen(
-      vehicleProvider.select((v) => (v.locked, v.provenStopped, v.vehicleState, v.isCharging, v.wifiConnected, v.hotspotOn)),
+      vehicleProvider.select(
+        (v) => (
+          v.locked,
+          v.provenStopped,
+          v.vehicleState,
+          v.isCharging,
+          v.wifiConnected,
+          v.hotspotOn,
+        ),
+      ),
       (_, _) => _lanFollow(),
     );
     ref.listen(ridingLockoutProvider, (_, _) => _lanFollow());
@@ -466,7 +497,9 @@ class OtaNotifier extends Notifier<OtaData> {
     if (installed is int && installed > 0) _installed = installed;
     // A release found earlier that this build already is, or has passed.
     final found = state.release;
-    if (found != null && !_newer(found) && state.status == OtaStatus.available) {
+    if (found != null &&
+        !_newer(found) &&
+        state.status == OtaStatus.available) {
       _forget();
     }
     final to = record['to'];
@@ -563,18 +596,27 @@ class OtaNotifier extends Notifier<OtaData> {
 
   /// The order a check asks [sources] in: [last], the one that answered
   /// last time, first while it is still in the list, then the rest as listed.
-  static List<UpdateSource> sourceOrder(List<UpdateSource> sources, String? last) {
+  static List<UpdateSource> sourceOrder(
+    List<UpdateSource> sources,
+    String? last,
+  ) {
     final first = sources.where((s) => s.url == last);
-    return first.isEmpty ? sources : [first.first, ...sources.where((s) => s.url != last)];
+    return first.isEmpty
+        ? sources
+        : [first.first, ...sources.where((s) => s.url != last)];
   }
 
-  static String _listKey(List<UpdateSource> sources) => [for (final s in sources) '${s.url} ${s.certSha256 ?? ''}'].join('\n');
+  static String _listKey(List<UpdateSource> sources) =>
+      [for (final s in sources) '${s.url} ${s.certSha256 ?? ''}'].join('\n');
 
   /// The source that answered last, forgotten when the list changed.
   static String? _lastSource(List<UpdateSource> sources) {
     try {
-      final m = jsonDecode(PrefsService.getString(PrefsKeys.updateSource, '{}'));
-      if (m is! Map || m['last'] is! String || m['list'] is! String) return null;
+      final m = jsonDecode(
+        PrefsService.getString(PrefsKeys.updateSource, '{}'),
+      );
+      if (m is! Map || m['last'] is! String || m['list'] is! String)
+        return null;
       return m['list'] == _listKey(sources) ? m['last'] as String : null;
     } on FormatException {
       return null;
@@ -584,14 +626,21 @@ class OtaNotifier extends Notifier<OtaData> {
   static Map<String, String> _etags() {
     try {
       final m = jsonDecode(PrefsService.getString(PrefsKeys.updateEtags, '{}'));
-      return m is Map ? {for (final e in m.entries) if (e.value is String) '${e.key}': e.value as String} : {};
+      return m is Map
+          ? {
+              for (final e in m.entries)
+                if (e.value is String) '${e.key}': e.value as String,
+            }
+          : {};
     } on FormatException {
       return {};
     }
   }
 
-  static void _keepEtag(String source, String etag) =>
-      PrefsService.setString(PrefsKeys.updateEtags, jsonEncode({..._etags(), source: etag}));
+  static void _keepEtag(String source, String etag) => PrefsService.setString(
+    PrefsKeys.updateEtags,
+    jsonEncode({..._etags(), source: etag}),
+  );
 
   /// One look. [auto]: the automatic check, which keeps to the twenty-hour
   /// rule, says nothing and looks again every [autoEvery]; otherwise the
@@ -612,8 +661,12 @@ class OtaNotifier extends Notifier<OtaData> {
         state.status == OtaStatus.installing) {
       return;
     }
-    if (TrustedClock.trusted && !PrefsService.has(PrefsKeys.updateFirstTrusted)) {
-      PrefsService.setInt(PrefsKeys.updateFirstTrusted, TrustedClock.now().millisecondsSinceEpoch);
+    if (TrustedClock.trusted &&
+        !PrefsService.has(PrefsKeys.updateFirstTrusted)) {
+      PrefsService.setInt(
+        PrefsKeys.updateFirstTrusted,
+        TrustedClock.now().millisecondsSinceEpoch,
+      );
     }
     final v = ref.read(vehicleProvider);
     String? held;
@@ -627,7 +680,9 @@ class OtaNotifier extends Notifier<OtaData> {
     } else if (auto) {
       final last = state.checkedAtMs;
       final now = TrustedClock.now().millisecondsSinceEpoch;
-      if (last != null && now >= last && now - last < checkEvery.inMilliseconds) {
+      if (last != null &&
+          now >= last &&
+          now - last < checkEvery.inMilliseconds) {
         held = 'recent';
       }
     }
@@ -694,7 +749,10 @@ class OtaNotifier extends Notifier<OtaData> {
       return;
     }
     if (answeredBy != null) {
-      PrefsService.setString(PrefsKeys.updateSource, jsonEncode({'list': _listKey(sources.list), 'last': answeredBy.url}));
+      PrefsService.setString(
+        PrefsKeys.updateSource,
+        jsonEncode({'list': _listKey(sources.list), 'last': answeredBy.url}),
+      );
     }
     final status = answer['status'] is int ? answer['status'] as int : 0;
     final answered = answeredBy != null;
@@ -709,7 +767,10 @@ class OtaNotifier extends Notifier<OtaData> {
             ]
           : [answer];
       final release = newest(
-        [for (final m in entries) ?OtaRelease.fromCheck(m, cert: answeredBy!.certSha256)],
+        [
+          for (final m in entries)
+            ?OtaRelease.fromCheck(m, cert: answeredBy!.certSha256),
+        ],
         beta: beta,
         installed: _installed,
       );
@@ -720,15 +781,19 @@ class OtaNotifier extends Notifier<OtaData> {
       // again. Seen 2026-12-01: beta.2 offered while beta.3 was out, and a
       // "not modified" kept it.
       for (final m in entries) {
-        if (m['release_failed'] != true || (!beta && m['prerelease'] == true)) continue;
+        if (m['release_failed'] != true || (!beta && m['prerelease'] == true))
+          continue;
         final v = '${m['tag']}'.replaceFirst(RegExp('^v'), '');
-        if (compareVersions(v, release?.version ?? appVersion) > 0 && (unread == null || compareVersions(v, unread) > 0)) unread = v;
+        if (compareVersions(v, release?.version ?? appVersion) > 0 &&
+            (unread == null || compareVersions(v, unread) > 0))
+          unread = v;
       }
       if (unread != null) {
         logEvent('selfupdate', 'incomplete', {'unread': unread, 'beta': beta});
       } else {
         newer = release != null;
-        if (answer['etag'] is String) _keepEtag(answeredBy!.url, answer['etag'] as String);
+        if (answer['etag'] is String)
+          _keepEtag(answeredBy!.url, answer['etag'] as String);
       }
       if (unread != null) {
         // Leave what was offered before as it was.
@@ -831,7 +896,10 @@ class OtaNotifier extends Notifier<OtaData> {
     if (!_notRiding(v)) return 'riding';
     final last = _autoTriedAtMs;
     final now = TrustedClock.now().millisecondsSinceEpoch;
-    if (last != null && now >= last && now - last < autoDownloadEvery.inMilliseconds) return 'recent';
+    if (last != null &&
+        now >= last &&
+        now - last < autoDownloadEvery.inMilliseconds)
+      return 'recent';
     return null;
   }
 
@@ -842,8 +910,16 @@ class OtaNotifier extends Notifier<OtaData> {
     final release = state.release!;
     final retry = state.status == OtaStatus.failed;
     _autoTriedAtMs = TrustedClock.now().millisecondsSinceEpoch;
-    logEvent('selfupdate', 'auto_download', {'build': release.build, 'retry': retry});
-    if (retry) state = state.copyWith(status: OtaStatus.available, error: '', progress: 0);
+    logEvent('selfupdate', 'auto_download', {
+      'build': release.build,
+      'retry': retry,
+    });
+    if (retry)
+      state = state.copyWith(
+        status: OtaStatus.available,
+        error: '',
+        progress: 0,
+      );
     unawaited(startDownload(background: true));
   }
 
@@ -877,6 +953,7 @@ class OtaNotifier extends Notifier<OtaData> {
       'skipped': state.skippedBuild,
       'beta': state.beta,
       'themeReceipts': 1,
+      'themeRatings': 1,
       'usage': ref.read(usagePingProvider.notifier).companionConfig(),
     });
     _platform.companionPublish(json).catchError((_) {});
@@ -1057,7 +1134,10 @@ class OtaNotifier extends Notifier<OtaData> {
   /// success it is ready, from the phone. `busy` (an install or a download
   /// started meanwhile), `rejected` with the checks, or `ready`. The file
   /// is deleted unless it is ready.
-  Future<({String result, Map<String, bool>? checks})> _takePhoneBuild(OtaRelease release, String path) async {
+  Future<({String result, Map<String, bool>? checks})> _takePhoneBuild(
+    OtaRelease release,
+    String path,
+  ) async {
     if (_busy) {
       await _platform.deleteFile(path);
       return (result: 'busy', checks: null);
@@ -1119,7 +1199,8 @@ class OtaNotifier extends Notifier<OtaData> {
   void _lanFollow() {
     if (!ref.mounted) return;
     final v = ref.read(vehicleProvider);
-    final want = state.auto && _notRiding(v) && (v.wifiConnected || v.hotspotOn);
+    final want =
+        state.auto && _notRiding(v) && (v.wifiConnected || v.hotspotOn);
     if (want == _lanBrowsing) return;
     _lanBrowsing = want;
     logEvent('selfupdate', 'lan_browse', {'on': want});
@@ -1133,7 +1214,12 @@ class OtaNotifier extends Notifier<OtaData> {
   /// found here, and not tried in the last [lanRetryAfter].
   String? lanFetchHeld(Map<String, Object?> offer) {
     final build = offer['build'], size = offer['size'];
-    if (offer['v'] != 1 || build is! int || size is! int || offer['host'] is! String || offer['port'] is! int || offer['sha'] is! String) {
+    if (offer['v'] != 1 ||
+        build is! int ||
+        size is! int ||
+        offer['host'] is! String ||
+        offer['port'] is! int ||
+        offer['sha'] is! String) {
       return 'unreadable';
     }
     if (build <= _installed) return 'obsolete';
@@ -1141,12 +1227,19 @@ class OtaNotifier extends Notifier<OtaData> {
     if (size <= 0 || size > lanMaxBytes) return 'size';
     if (_busy) return 'busy';
     final current = state.release;
-    if (state.status == OtaStatus.ready && (current?.build ?? 0) >= build) return 'have';
-    if ((state.status == OtaStatus.available || state.status == OtaStatus.failed) && current != null && current.build > build) {
+    if (state.status == OtaStatus.ready && (current?.build ?? 0) >= build)
+      return 'have';
+    if ((state.status == OtaStatus.available ||
+            state.status == OtaStatus.failed) &&
+        current != null &&
+        current.build > build) {
       return 'older';
     }
     // Android refused this one in this run: fetching it again won't change that.
-    if (state.status == OtaStatus.failed && current?.build == build && !_downloadFailed) return 'refused';
+    if (state.status == OtaStatus.failed &&
+        current?.build == build &&
+        !_downloadFailed)
+      return 'refused';
     if (_lanTried.containsKey(build)) return 'recent';
     return null;
   }
@@ -1163,7 +1256,8 @@ class OtaNotifier extends Notifier<OtaData> {
     Map<String, Object?>? best;
     for (final o in offers) {
       if (lanFetchHeld(o) != null) continue;
-      if (best == null || (o['build'] as int) > (best['build'] as int)) best = o;
+      if (best == null || (o['build'] as int) > (best['build'] as int))
+        best = o;
     }
     if (best != null) await _takeLan(best);
   }
@@ -1175,18 +1269,28 @@ class OtaNotifier extends Notifier<OtaData> {
     _lanTried[build]?.cancel();
     _lanTried[build] = Timer(lanRetryAfter, () => _lanTried.remove(build));
     // The host is handed on, never logged.
-    void log(String result, [Map<String, bool>? checks]) =>
-        logEvent('selfupdate', 'lan', {'result': result, 'build': build, ...?checks});
+    void log(String result, [Map<String, bool>? checks]) => logEvent(
+      'selfupdate',
+      'lan',
+      {'result': result, 'build': build, ...?checks},
+    );
     ({String path, String release})? fetched;
     try {
-      fetched = await _platform.lanUpdateFetch(offer['host'] as String, offer['port'] as int, build, offer['size'] as int);
+      fetched = await _platform.lanUpdateFetch(
+        offer['host'] as String,
+        offer['port'] as int,
+        build,
+        offer['size'] as int,
+      );
     } catch (_) {
       fetched = null;
     }
     if (!ref.mounted) return;
     if (fetched == null) return log('failed');
     final release = incomingRelease(fetched.release)?.release;
-    if (release == null || release.build != build || release.sha256 != (offer['sha'] as String).toLowerCase()) {
+    if (release == null ||
+        release.build != build ||
+        release.sha256 != (offer['sha'] as String).toLowerCase()) {
       await _platform.deleteFile(fetched.path);
       return log('mismatch');
     }
@@ -1230,7 +1334,12 @@ class OtaNotifier extends Notifier<OtaData> {
     try {
       path = await ref
           .read(appManagerProvider.notifier)
-          .inTurn(() => _platform.selfUpdateDownload(release.apkUrl, cert: release.cert));
+          .inTurn(
+            () => _platform.selfUpdateDownload(
+              release.apkUrl,
+              cert: release.cert,
+            ),
+          );
     } catch (_) {
       path = null;
     }
@@ -1330,7 +1439,11 @@ class OtaNotifier extends Notifier<OtaData> {
     );
     if (error == null) {
       _path = path;
-      state = state.copyWith(status: OtaStatus.ready, progress: 100, fromPhone: false);
+      state = state.copyWith(
+        status: OtaStatus.ready,
+        progress: 100,
+        fromPhone: false,
+      );
       return;
     }
     // A file that came through damaged may come through whole next time;
@@ -1416,7 +1529,9 @@ class OtaNotifier extends Notifier<OtaData> {
     // good, is updated along with OpenDash. One they never added or turned
     // down is offered by itself after the update, never brought along.
     final helper = ref.read(helperStatusProvider);
-    final withHelper = helper.installed >= 0 && !PrefsService.getBool(PrefsKeys.helperRefused, false);
+    final withHelper =
+        helper.installed >= 0 &&
+        !PrefsService.getBool(PrefsKeys.helperRefused, false);
     logEvent('selfupdate', 'install_start', {
       'from': _installed,
       'to': release.build,
@@ -1427,7 +1542,11 @@ class OtaNotifier extends Notifier<OtaData> {
       status: OtaStatus.installing,
       pendingBuild: release.build,
     );
-    final error = await _platform.selfUpdateInstall(path, release.build, withHelper: withHelper);
+    final error = await _platform.selfUpdateInstall(
+      path,
+      release.build,
+      withHelper: withHelper,
+    );
     if (!ref.mounted) return;
     if (error == null) {
       // Android's confirmation normally takes the screen, and coming back
@@ -1530,5 +1649,7 @@ bool? companionChannelBeta(String raw) {
   } on FormatException {
     return null;
   }
-  return json is Map && json['v'] == 1 && json['beta'] is bool ? json['beta'] as bool : null;
+  return json is Map && json['v'] == 1 && json['beta'] is bool
+      ? json['beta'] as bool
+      : null;
 }

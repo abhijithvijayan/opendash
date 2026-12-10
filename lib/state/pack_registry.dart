@@ -6,7 +6,15 @@ import '../theme/pack_colors.dart';
 import '../theme_pack/pack_format.dart';
 import '../themes/engine/theme_api.dart';
 import '../themes/pack/pack_theme.dart';
-import '../themes/registry.dart' show classicTheme, classicThemeId, themeRegistry, installedThemes, stagedThemes, registerGalleryTheme, unregisterGalleryTheme;
+import '../themes/registry.dart'
+    show
+        classicTheme,
+        classicThemeId,
+        themeRegistry,
+        installedThemes,
+        stagedThemes,
+        registerGalleryTheme,
+        unregisterGalleryTheme;
 import 'pack_store.dart';
 
 /// Turns installed packs into themes, and keeps `installedThemes` in step.
@@ -23,7 +31,8 @@ abstract final class PackRegistry {
     for (final id in PackCore.galleryThemeIds) {
       unregisterGalleryTheme(id);
     }
-    if (!registerSystemClassic(systemClassic ?? _systemClassicBytes)) return false;
+    if (!registerSystemClassic(systemClassic ?? _systemClassicBytes))
+      return false;
     try {
       store ??= PackStore.atBoot();
       if (store == null) return true;
@@ -263,7 +272,7 @@ abstract final class PackRegistry {
     if (pack.dash case PackBase(:final id) when id != 'classic') return null;
     if (pack.systemClassic && storedId != 'classic') return null;
     if (!pack.systemClassic && storedId == 'classic') return null;
-    final host = layout ? hostOf(pack.host) : null;
+    final host = layout ? hostOf(pack.effectiveHost) : null;
     if (layout && host == null) return null;
     // Only packs with `dash.base: classic` use this; a layout pack, including
     // system Classic, carries its own rendered elements.
@@ -291,11 +300,16 @@ abstract final class PackRegistry {
                 pngPaths[asset] ?? '',
                 bytes: pictureBytes[asset],
                 ink: p.colors.ink,
-                ridingFallback: BackgroundSpec.solid(p.colors.ink),
                 scrims: [
                   for (final MapEntry(:key, :value) in regions.entries)
                     if (scrims[key] case final s? when s > 0)
-                      ScrimRegion(value, s),
+                      ScrimRegion(
+                        value,
+                        s,
+                        id: key.startsWith('lock.')
+                            ? key.substring('lock.'.length)
+                            : key,
+                      ),
                 ],
               ),
     };
@@ -303,12 +317,15 @@ abstract final class PackRegistry {
     // A layout's scrims are drawn under each element by the theme; core's
     // strip, drawn with no band of its own, has its own.
     final dashRegions = layout
-        ? {if (pack.host.stripClear) StripStyle.regionId: StripStyle.band}
+        ? {
+            if (pack.effectiveHost.stripClear)
+              StripStyle.regionId: StripStyle.band,
+          }
         : {for (final r in base!.protectedRegions) 'classic.${r.id}': r.rect};
     final lockRegions = {
       for (final r in PackCore.lockRegionsFor(
-        pack.host.lockLayout,
-        faceLeft: pack.host.lockLook.faceLeft,
+        pack.effectiveHost.lockLayout,
+        faceLeft: pack.effectiveHost.lockLook.faceLeft,
       ))
         'lock.${r.id}': r.rect,
     };

@@ -14,7 +14,31 @@ import '../../theme/dash_theme.dart';
 export '../../models/vehicle_data.dart' show DriveMode;
 export '../../theme/dash_theme.dart' show DashTheme, DashPalette;
 export 'readouts.dart';
-export '../../theme_pack/pack_format.dart' show Pack, PackPalette, PackElements, PackElement, PackReadout, PackLabel, PackGauge, PackShape, PackImageElement, PackControl, PackPages, PackArt, PackFace, PackClassic, packBindings, PackCore, PackSuffix, PackGlyph, PackBlock, PackGroup, PackTicks, PackFade, packRedline;
+export '../../theme_pack/pack_format.dart'
+    show
+        Pack,
+        PackPalette,
+        PackElements,
+        PackElement,
+        PackReadout,
+        PackLabel,
+        PackGauge,
+        PackShape,
+        PackImageElement,
+        PackControl,
+        PackPages,
+        PackArt,
+        PackFace,
+        PackClassic,
+        packBindings,
+        PackCore,
+        PackSuffix,
+        PackGlyph,
+        PackBlock,
+        PackGroup,
+        PackTicks,
+        PackFade,
+        packRedline;
 export '../../theme_pack/pack_scenes.dart' show PackWhen;
 export 'shapes.dart';
 
@@ -64,14 +88,19 @@ abstract class DashSkin {
   /// readouts and the strip's keys ([StripStyle.slotControls]). [charging]
   /// on the charging face, with [StripStyle.onCharging]. Null leaves the
   /// slot empty.
-  Widget? buildStripSlot(StripSlot slot, ClusterKit kit, {bool charging = false}) => null;
+  Widget? buildStripSlot(
+    StripSlot slot,
+    ClusterKit kit, {
+    bool charging = false,
+  }) => null;
 
   /// What a picture under the dash is measured under: [protectedRegions],
   /// and core's strip when it is drawn with no band of its own.
   List<ProtectedRegion> get groundRegions => [
-        ...protectedRegions,
-        if (host.statusStrip == StripEdge.bottom && host.strip.clear) const ProtectedRegion(StripStyle.regionId, StripStyle.band),
-      ];
+    ...protectedRegions,
+    if (host.statusStrip == StripEdge.bottom && host.strip.clear)
+      const ProtectedRegion(StripStyle.regionId, StripStyle.band),
+  ];
 
   /// The charging screen, drawn the same way as the cluster, from
   /// [ClusterKit.charging] and the kit's parts. Null keeps core's own
@@ -103,7 +132,10 @@ abstract class DashSkin {
     return null;
   }
 
-  PaletteSpec get defaultNight => palettes.firstWhere((p) => !p.palette.isLight, orElse: () => palettes.first);
+  PaletteSpec get defaultNight => palettes.firstWhere(
+    (p) => !p.palette.isLight,
+    orElse: () => palettes.first,
+  );
   PaletteSpec? get defaultDay {
     for (final p in palettes) {
       if (p.palette.isLight) return p;
@@ -117,7 +149,11 @@ abstract class DashSkin {
   /// the same whatever the appearance setting says. Null with both.
   String? get onlySide {
     final light = palettes.where((p) => p.palette.isLight).length;
-    return light == 0 ? 'dark' : light == palettes.length ? 'light' : null;
+    return light == 0
+        ? 'dark'
+        : light == palettes.length
+        ? 'light'
+        : null;
   }
 }
 
@@ -169,8 +205,12 @@ enum RegionKind {
 sealed class BackgroundSpec {
   const BackgroundSpec();
   const factory BackgroundSpec.solid(Color color) = SolidBackground;
-  const factory BackgroundSpec.gradient(List<Color> colors, {List<double>? stops, Alignment begin, Alignment end}) =
-      GradientBackground;
+  const factory BackgroundSpec.gradient(
+    List<Color> colors, {
+    List<double>? stops,
+    Alignment begin,
+    Alignment end,
+  }) = GradientBackground;
 }
 
 class SolidBackground extends BackgroundSpec {
@@ -179,7 +219,12 @@ class SolidBackground extends BackgroundSpec {
 }
 
 class GradientBackground extends BackgroundSpec {
-  const GradientBackground(this.colors, {this.stops, this.begin = Alignment.topCenter, this.end = Alignment.bottomCenter});
+  const GradientBackground(
+    this.colors, {
+    this.stops,
+    this.begin = Alignment.topCenter,
+    this.end = Alignment.bottomCenter,
+  });
   final List<Color> colors;
   final List<double>? stops;
   final Alignment begin;
@@ -187,22 +232,29 @@ class GradientBackground extends BackgroundSpec {
 }
 
 /// A picture OpenDash decoded and stored itself (a pack's, or the rider's
-/// own), drawn to cover the canvas while stopped. Under each region the check
-/// measured, a panel of [ink] at the opacity it found keeps the reading clear.
-/// While riding, [ridingFallback] is shown instead of the photo.
+/// own), drawn to cover the canvas while stopped and riding. Under each region
+/// the check measured, a translucent frosted surface keeps the reading clear
+/// while leaving the image visible.
 class ImageBackground extends BackgroundSpec {
-  const ImageBackground(this.path, {this.bytes, this.ink = const Color(0xFF000000), this.scrims = const [], this.ridingFallback});
+  const ImageBackground(
+    this.path, {
+    this.bytes,
+    this.ink = const Color(0xFF000000),
+    this.scrims = const [],
+  });
   final String path;
   final Uint8List? bytes;
   final Color ink;
   final List<ScrimRegion> scrims;
-  final BackgroundSpec? ridingFallback;
 }
 
 class ScrimRegion {
-  const ScrimRegion(this.rect, this.opacity);
+  const ScrimRegion(this.rect, this.opacity, {this.id});
   final Rect rect;
   final double opacity;
+
+  /// The checked region key, used by controls that paint their own glass.
+  final String? id;
 }
 
 /// The guide's words for a theme ("Where things are on" it), beside
@@ -223,7 +275,12 @@ class ThemeTour {
 /// pages, [ClassicParts.widgetPagesId]), named in order as the guide reads
 /// them.
 class PanelPages {
-  const PanelPages({required this.id, required this.names, this.place = 'the right panel', this.trip});
+  const PanelPages({
+    required this.id,
+    required this.names,
+    this.place = 'the right panel',
+    this.trip,
+  });
   final String id;
   final List<String> names;
 
@@ -290,33 +347,39 @@ class HostChoices {
 
   /// Every reason this set cannot be used; empty when it can.
   List<String> validate() => [
-        ...lock.validate(),
-        if (appsEntry.isEmpty) 'no way into Apps',
-        if (statusStrip != StripEdge.bottom && !strip.isCore) StripStyle.needsBottom,
-        // A top pull with the tell-tales under the strip is not refused: core
-        // hangs the band or shade under their row and draws them above it,
-        // so they are never covered (`ControlPanel.telltaleBand`).
-        // Nothing to pull from at the top, and the top corners are the turn
-        // signals'; a pull up from the bottom strip would fight the swipe
-        // into Apps that starts there.
-        if (statusStrip == StripEdge.bottom && quickControls != QuickControlsPull.rightEdge)
-          'quick controls pulled from the top need the status strip at the top',
-        if (statusStrip == StripEdge.bottom && telltales != TelltaleAnchor.belowStatus)
-          'tell-tales in a bottom strip would sit at the edge furthest from the road',
-        // The top-right panel hangs under the strip, clear of the corner,
-        // with no room beside its keys.
-        if (shade != null && quickControls == QuickControlsPull.topRightPull) 'a quick shade has no room in the panel pulled from the top-right',
-        ...volume._validate(),
-        ...?badge?._validate(),
-      ];
+    ...lock.validate(),
+    if (appsEntry.isEmpty) 'no way into Apps',
+    if (statusStrip != StripEdge.bottom && !strip.isCore)
+      StripStyle.needsBottom,
+    // A top pull with the tell-tales under the strip is not refused: core
+    // hangs the band or shade under their row and draws them above it,
+    // so they are never covered (`ControlPanel.telltaleBand`).
+    // Nothing to pull from at the top, and the top corners are the turn
+    // signals'; a pull up from the bottom strip would fight the swipe
+    // into Apps that starts there.
+    if (statusStrip == StripEdge.bottom &&
+        quickControls != QuickControlsPull.rightEdge)
+      'quick controls pulled from the top need the status strip at the top',
+    if (statusStrip == StripEdge.bottom &&
+        telltales != TelltaleAnchor.belowStatus)
+      'tell-tales in a bottom strip would sit at the edge furthest from the road',
+    // The top-right panel hangs under the strip, clear of the corner,
+    // with no room beside its keys.
+    if (shade != null && quickControls == QuickControlsPull.topRightPull)
+      'a quick shade has no room in the panel pulled from the top-right',
+    ...volume._validate(),
+    ...?badge?._validate(),
+  ];
 
   /// What a rider who knew [before] has to find again: the entries that moved.
   List<HostChange> changesFrom(HostChoices before) => [
-        if (statusStrip != before.statusStrip) HostChange.statusStrip,
-        if (quickControls != before.quickControls || (shade == null) != (before.shade == null)) HostChange.quickControls,
-        if (!setEquals(appsEntry, before.appsEntry)) HostChange.appsEntry,
-        if (nav != before.nav) HostChange.nav,
-      ];
+    if (statusStrip != before.statusStrip) HostChange.statusStrip,
+    if (quickControls != before.quickControls ||
+        (shade == null) != (before.shade == null))
+      HostChange.quickControls,
+    if (!setEquals(appsEntry, before.appsEntry)) HostChange.appsEntry,
+    if (nav != before.nav) HostChange.nav,
+  ];
 }
 
 enum HostChange { statusStrip, quickControls, appsEntry, nav }
@@ -343,7 +406,11 @@ enum StripSlot { leading, centre }
 /// the clock between. A theme's slot never covers them: the centre gives way
 /// while the lamps reach it, as the clock does.
 class StripStyle {
-  const StripStyle({this.slots = const {}, this.clear = false, this.onCharging = false});
+  const StripStyle({
+    this.slots = const {},
+    this.clear = false,
+    this.onCharging = false,
+  });
 
   /// The slots the theme fills ([DashSkin.buildStripSlot]): the leading one
   /// before the lamps, the centre one with the clock moved to its right.
@@ -360,20 +427,27 @@ class StripStyle {
   static const band = Rect.fromLTWH(0, 696, 1280, 72);
   static const leadingRect = Rect.fromLTWH(24, 696, 216, 72);
   static const centreRect = Rect.fromLTWH(480, 696, 320, 72);
+
   /// Its region and scrim, by the name the pack check gives it.
   static const regionId = 'host.strip.clear';
 
   /// The kit's keys a slot may hold: the strip's own kind of key. Each is
   /// held to `DashTouch.min` wide and `DashTouch.control` tall, as the
   /// trip and the way out of navigation are.
-  static const slotControls = {'appsKey', 'settingsKey', 'trunkKey', 'shortcutKey'};
+  static const slotControls = {
+    'appsKey',
+    'settingsKey',
+    'trunkKey',
+    'shortcutKey',
+  };
 
-  static const needsBottom = 'the strip\'s slots, a clear strip and the strip on the charging face need the status strip at the bottom';
+  static const needsBottom =
+      'the strip\'s slots, a clear strip and the strip on the charging face need the status strip at the bottom';
 
   static Rect rectOf(StripSlot slot) => switch (slot) {
-        StripSlot.leading => leadingRect,
-        StripSlot.centre => centreRect,
-      };
+    StripSlot.leading => leadingRect,
+    StripSlot.centre => centreRect,
+  };
 
   bool get isCore => slots.isEmpty && !clear && !onCharging;
 }
@@ -461,7 +535,13 @@ enum VolumeStyle {
 /// full-screen page, the charging screen) it is core's popup. Its rules
 /// are core's: shown only to look at on the move, gone at a lock.
 class VolumeLook {
-  const VolumeLook({this.style = VolumeStyle.popup, this.at, this.fontFamily, this.accent, this.onCharging = false});
+  const VolumeLook({
+    this.style = VolumeStyle.popup,
+    this.at,
+    this.fontFamily,
+    this.accent,
+    this.onCharging = false,
+  });
   final VolumeStyle style;
 
   /// The meter on the theme's own charging face as well, at the same place.
@@ -482,10 +562,12 @@ class VolumeLook {
   List<String> _validate() {
     if (style != VolumeStyle.meter) return const [];
     final at = this.at;
-    if (at == null) return const ['a volume meter needs its place on the dashboard'];
+    if (at == null)
+      return const ['a volume meter needs its place on the dashboard'];
     final r = at & meterSize;
     return [
-      if (r.left < 0 || r.right > 1280 || r.top < 72 || r.bottom > 768) 'the volume meter must lie on the dashboard, under the status strip',
+      if (r.left < 0 || r.right > 1280 || r.top < 72 || r.bottom > 768)
+        'the volume meter must lie on the dashboard, under the status strip',
     ];
   }
 }
@@ -502,7 +584,10 @@ class BadgePlace {
   /// screen keeps the badge at the bottom edge.
   final bool onCharging;
 
-  List<String> _validate() => [if (top < 72 || top > 768 - 40) 'the connection badge must lie on the dashboard, under the status strip'];
+  List<String> _validate() => [
+    if (top < 72 || top > 768 - 40)
+      'the connection badge must lie on the dashboard, under the status strip',
+  ];
 }
 
 enum KeyShape { round, square }
@@ -530,21 +615,21 @@ enum PaletteRole {
   brand;
 
   Color of(DashPalette p, {Color? live}) => switch (this) {
-        ink => p.ink,
-        inkLift => p.inkLift,
-        bone => p.bone,
-        ash => p.ash,
-        slate => p.slate,
-        eco => p.eco,
-        normal => p.normal,
-        sport => p.sport,
-        hyper => p.hyper,
-        charging => p.charging,
-        parked => p.parked,
-        critical => p.critical,
-        warning => p.warning,
-        brand => p.brand ?? live ?? p.bone,
-      };
+    ink => p.ink,
+    inkLift => p.inkLift,
+    bone => p.bone,
+    ash => p.ash,
+    slate => p.slate,
+    eco => p.eco,
+    normal => p.normal,
+    sport => p.sport,
+    hyper => p.hyper,
+    charging => p.charging,
+    parked => p.parked,
+    critical => p.critical,
+    warning => p.warning,
+    brand => p.brand ?? live ?? p.bone,
+  };
 }
 
 enum LockLayout {
@@ -626,10 +711,21 @@ class LockStyle {
 
   bool get centred => layout == LockLayout.centre;
 
-  Rect get keypadRect =>
-      Rect.fromLTWH((centred ? 640 : keypadCentreX) - keypadSize.width / 2, keypadTop, keypadSize.width, keypadSize.height);
+  Rect get keypadRect => Rect.fromLTWH(
+    (centred ? 640 : keypadCentreX) - keypadSize.width / 2,
+    keypadTop,
+    keypadSize.width,
+    keypadSize.height,
+  );
 
-  Rect get faceRect => centred ? centreFace : Rect.fromLTRB(faceLeft, faceTop, keypadRect.left - keypadClearance, faceBottom);
+  Rect get faceRect => centred
+      ? centreFace
+      : Rect.fromLTRB(
+          faceLeft,
+          faceTop,
+          keypadRect.left - keypadClearance,
+          faceBottom,
+        );
 
   /// The centred layout's face: a band under the keys, clear of the
   /// brightness key at its right.
@@ -638,21 +734,30 @@ class LockStyle {
   /// Where Emergency's 112 px target stands, from its left: under the face
   /// from [faceBottom], or left of the centred keys, level with their foot.
   Rect get emergencyRoom => centred
-      ? Rect.fromLTRB(96, keypadRect.bottom - 112, keypadRect.left - 24, keypadRect.bottom)
+      ? Rect.fromLTRB(
+          96,
+          keypadRect.bottom - 112,
+          keypadRect.left - 24,
+          keypadRect.bottom,
+        )
       : Rect.fromLTRB(faceLeft, faceBottom, faceRect.right, faceBottom + 112);
 
   /// Where the way out to the stock dashboard, and Lock handlebar above it,
   /// stand in the centred layout: right of the keys. Beside Emergency in the
   /// side layout.
-  Rect get wayOutRoom => centred ? Rect.fromLTRB(keypadRect.right + 24, keypadTop, 1184, keypadRect.bottom) : emergencyRoom;
+  Rect get wayOutRoom => centred
+      ? Rect.fromLTRB(keypadRect.right + 24, keypadTop, 1184, keypadRect.bottom)
+      : emergencyRoom;
 
   /// Every reason core cannot use this; empty when it can.
   List<String> validate() => [
-        if (keypadRect.left < 24 || keypadRect.right > 1280 - 24) 'the keypad must stay 24 px inside the canvas',
-        if (faceLeft < 24) 'the face must stay 24 px inside the canvas',
-        if (faceRect.width < 400) 'the face needs 400 px left of the keypad',
-        if (emergencyHeight < 56 || emergencyHeight > 112) 'Emergency is drawn 56 to 112 px tall',
-      ];
+    if (keypadRect.left < 24 || keypadRect.right > 1280 - 24)
+      'the keypad must stay 24 px inside the canvas',
+    if (faceLeft < 24) 'the face must stay 24 px inside the canvas',
+    if (faceRect.width < 400) 'the face needs 400 px left of the keypad',
+    if (emergencyHeight < 56 || emergencyHeight > 112)
+      'Emergency is drawn 56 to 112 px tall',
+  ];
 }
 
 /// How core draws its Settings, Apps and Diagnostics chrome: the section
@@ -695,7 +800,14 @@ class SettingsStyle {
   /// edged with it.
   final bool filled;
 
-  bool get isCore => fontFamily == null && !upperCase && accent == PaletteRole.bone && header == PaletteRole.ash && radius == null && !slanted && !filled;
+  bool get isCore =>
+      fontFamily == null &&
+      !upperCase &&
+      accent == PaletteRole.bone &&
+      header == PaletteRole.ash &&
+      radius == null &&
+      !slanted &&
+      !filled;
 }
 
 /// How core's chrome over every screen reads: the alert banner, toasts and
@@ -746,6 +858,7 @@ abstract class ClusterKit {
   Widget mode(Widget Function(BuildContext, ModeView) builder);
   Widget battery(Widget Function(BuildContext, BatteryView) builder);
   Widget range(Widget Function(BuildContext, RangeView) builder);
+
   /// The time, `--:--` until the clock is trusted. Carries the clock's
   /// gestures, as the status strip's does: a triple tap bookmarks the log,
   /// a long press says the version.
@@ -760,7 +873,15 @@ abstract class ClusterKit {
   /// back, parked or riding, kept across restarts. Core owns the tap and
   /// holds the area to at least `DashTouch.min` wide and `DashTouch.control`
   /// tall; wrap only what is drawn, so nothing invisible takes a tap.
-  Widget temps(Widget Function(BuildContext context, TempsView t, Widget Function(Widget child) tap) place);
+  Widget temps(
+    Widget Function(
+      BuildContext context,
+      TempsView t,
+      Widget Function(Widget child) tap,
+    )
+    place,
+  );
+
   /// Whether the rider has the temperatures as all four ([TempsView.all]):
   /// for what makes room beside them. The figures and the tap are [temps].
   Widget tempsAll(Widget Function(BuildContext, bool all) builder);
@@ -778,7 +899,9 @@ abstract class ClusterKit {
 
   /// The live palette and the accent the dash wears now (mode, charging,
   /// parked, reverse).
-  Widget look(Widget Function(BuildContext, DashPalette palette, Color accent) builder);
+  Widget look(
+    Widget Function(BuildContext, DashPalette palette, Color accent) builder,
+  );
 
   /// One of core's moving backdrops by name (`pulse`, `ember`, `blades`,
   /// `ribbon`, `terrain`), drawn over the whole canvas from the hero, the
@@ -794,12 +917,16 @@ abstract class ClusterKit {
   Widget moving(Widget Function(BuildContext, bool) builder);
 
   /// A picture OpenDash decoded and stored itself, as a still layer in the
-  /// room it is given; 30 % black over it while riding, as over a
-  /// background picture.
+  /// room it is given. Wallpaper stays visible while parked and riding; the
+  /// theme's contrast regions receive small frosted surfaces where needed.
   Widget picture(String path, {BoxFit fit = BoxFit.fill, double opacity = 1});
 
   /// The in-memory form of [picture], used by the developer preview.
-  Widget pictureBytes(Uint8List bytes, {BoxFit fit = BoxFit.fill, double opacity = 1});
+  Widget pictureBytes(
+    Uint8List bytes, {
+    BoxFit fit = BoxFit.fill,
+    double opacity = 1,
+  });
 
   /// The cluster's entrance, 0 to 1 over 1.2 s, then 1: at start and at
   /// each unlock, standing still only, never on a way back from a page.
@@ -814,7 +941,9 @@ abstract class ClusterKit {
 
   /// The theme draws the badge; a tap opens core's mode picker where a mode
   /// may change, and refuses with a reason where it may not.
-  Widget modeBadge(Widget Function(BuildContext, ModeView, bool pickerOpen) draw);
+  Widget modeBadge(
+    Widget Function(BuildContext, ModeView, bool pickerOpen) draw,
+  );
 
   /// Core's mode picker, shown while the badge has it open. Rows are at
   /// least `DashTouch.min` tall; [size] is the room the theme gives it.
@@ -829,7 +958,15 @@ abstract class ClusterKit {
   /// Classic's strip does. Core holds each to at least `DashTouch.min` wide
   /// and `DashTouch.control` tall: lay them side by side, never one inside
   /// the other.
-  Widget trip(Widget Function(BuildContext context, TripView t, Widget Function(Widget child) tap, Widget Function(Widget mark)? reset) place);
+  Widget trip(
+    Widget Function(
+      BuildContext context,
+      TripView t,
+      Widget Function(Widget child) tap,
+      Widget Function(Widget mark)? reset,
+    )
+    place,
+  );
 
   /// Battery and range for the trip's row ([BatteryAsideView]). Core
   /// decides when: [BatteryAsideView.shown] only while the panel the theme
@@ -848,25 +985,43 @@ abstract class ClusterKit {
   /// ("GET MAPS" while it is not installed: Apps on its tile at a stop).
   /// [place] lays the key out, and is given null when the rider chose none,
   /// so the theme closes up the room.
-  Widget shortcutKey(Widget Function(BuildContext context, Widget? key) place, {Size size, ControlStyle? style});
+  Widget shortcutKey(
+    Widget Function(BuildContext context, Widget? key) place, {
+    Size size,
+    ControlStyle? style,
+  });
   Widget settingsKey({Size size, ControlStyle? style});
   Widget trunkKey({Size size, ControlStyle? style});
 
   /// Previous, play / pause, next.
-  Widget mediaTransport({double keySize, ControlStyle? style, ControlStyle? primary});
+  Widget mediaTransport({
+    double keySize,
+    ControlStyle? style,
+    ControlStyle? primary,
+  });
 
   /// Ends navigation, for a theme with `NavPlacement.cluster`.
   Widget navClose({Size size, ControlStyle? style});
 
   /// The turn's arrow, drawn by core from the instruction.
-  Widget turnArrow(String instruction, {double size, Color? color, Color? hole});
+  Widget turnArrow(
+    String instruction, {
+    double size,
+    Color? color,
+    Color? hole,
+  });
 
   /// Swipeable pages in [size], turned by a swipe (on the move as well) or
   /// a tap on a dot. The dots sit in a row of `DashTouch.min` square cells
   /// at the foot, keyed `<id>-dot-<n>`; the theme draws each dot. The pages
   /// start on the first each time they are shown. Nothing on a page should
   /// take a tap but a kit control.
-  Widget pages({required String id, required Size size, required List<Widget> children, required Widget Function(BuildContext, bool active) dot});
+  Widget pages({
+    required String id,
+    required Size size,
+    required List<Widget> children,
+    required Widget Function(BuildContext, bool active) dot,
+  });
 
   /// One of core's glyphs by name (`lock`, `bolt`, `reset`), [size] square.
   Widget glyph(String name, {required double size, required Color color});
@@ -901,7 +1056,11 @@ abstract class LockKit {
   Widget picture(String path, {BoxFit fit = BoxFit.fill, double opacity = 1});
 
   /// The in-memory form of [picture], used by the developer preview.
-  Widget pictureBytes(Uint8List bytes, {BoxFit fit = BoxFit.fill, double opacity = 1});
+  Widget pictureBytes(
+    Uint8List bytes, {
+    BoxFit fit = BoxFit.fill,
+    double opacity = 1,
+  });
 
   /// One of core's glyphs by name, as [ClusterKit.glyph].
   Widget glyph(String name, {required double size, required Color color});
@@ -909,7 +1068,12 @@ abstract class LockKit {
 
 /// How one of core's lists ([ClusterKit.block]) is drawn.
 class BlockStyle {
-  const BlockStyle({this.fontFamily, this.slanted = false, this.accent, this.keys});
+  const BlockStyle({
+    this.fontFamily,
+    this.slanted = false,
+    this.accent,
+    this.keys,
+  });
 
   /// What each row's key starts with (`<keys>-eco`, `<keys>-0`); null
   /// keeps core's (`block-mode-eco`, `block-range-eco`, `block-history-0`).
@@ -964,7 +1128,6 @@ class ControlStyle {
   /// core's, always beside the key's word: a key is never a glyph alone.
   final Widget Function(Color color)? customGlyph;
 }
-
 
 /// Classic's parts. Core widgets: Classic places them, nothing more.
 abstract class ClassicParts {

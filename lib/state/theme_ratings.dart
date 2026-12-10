@@ -27,7 +27,13 @@ final _raterPattern = RegExp(r'^[0-9a-f]{64}$');
 bool get themeRatingsEnabled => _ratingsEndpoint('ratings') != null;
 
 Uri? _ratingsEndpoint(String endpoint) {
-  if (endpoint != 'ratings' && endpoint != 'rating') return null;
+  if (!const {
+    'ratings',
+    'rating',
+    'my-ratings',
+    'rating/pair',
+  }.contains(endpoint))
+    return null;
   final ping = Uri.tryParse(usagePingUrl);
   const suffix = '/v1/ping';
   if (ping == null ||
@@ -134,6 +140,7 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
         loading: false,
         clearError: true,
       );
+      await _refreshPrivateVotes();
     } catch (_) {
       if (!ref.mounted) return;
       state = state.copyWith(
@@ -155,8 +162,9 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
       return 'A rating is already being sent.';
     }
     state = state.copyWith(submitting: true, clearError: true);
+    String? voter;
     try {
-      final voter = await _raterId();
+      voter = await _raterId();
       final vote = jsonEncode({'theme': theme, 'stars': stars, 'voter': voter});
       final nonce = await Isolate.run(() => _proofOfWork(vote));
       final body = jsonEncode({'vote': vote, 'n': nonce});
@@ -179,9 +187,73 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
       unawaited(refresh());
       return null;
     } catch (_) {
+      if (voter != null) {
+        await _refreshPrivateVotes(voter: voter);
+        if (ref.mounted && state.votes[theme] == stars) return null;
+      }
       return 'Could not send the rating. Check your connection and try again.';
     } finally {
       if (ref.mounted) state = state.copyWith(submitting: false);
+    }
+  }
+
+  Future<void> _refreshPrivateVotes({String? voter}) async {
+    final endpoint = _ratingsEndpoint('my-ratings');
+    if (endpoint == null) return;
+    try {
+      final id = voter ?? await _raterId();
+      await _mergePreviousIdentity(id);
+      final response = await ref
+          .read(platformServiceProvider)
+          .fetchText(
+            endpoint.toString(),
+            headers: {'Authorization': 'Bearer $id'},
+          )
+          .timeout(const Duration(seconds: 12));
+      if (response.status != 200 || response.body == null) return;
+      final body = jsonDecode(response.body!);
+      if (body is! Map || body['votes'] is! Map) return;
+      final votes = <String, int>{};
+      for (final entry in (body['votes'] as Map).entries) {
+        if (entry.key is String &&
+            ratedThemeIds.contains(entry.key) &&
+            entry.value is int &&
+            entry.value >= 1 &&
+            entry.value <= 5) {
+          votes[entry.key as String] = entry.value as int;
+        }
+      }
+      if (!ref.mounted) return;
+      await PrefsService.setString(
+        PrefsKeys.themeRatingVotes,
+        jsonEncode(votes),
+      );
+      if (ref.mounted) state = state.copyWith(votes: votes);
+    } catch (_) {
+      // Keep the local copy when the private endpoint is unavailable.
+    }
+  }
+
+  Future<void> _mergePreviousIdentity(String current) async {
+    final previous = PrefsService.getString(PrefsKeys.themeRaterPreviousId, '');
+    if (!_raterPattern.hasMatch(previous) || previous == current) return;
+    final endpoint = _ratingsEndpoint('rating/pair');
+    if (endpoint == null) return;
+    try {
+      final pair = jsonEncode({'voter': current, 'previous': previous});
+      final nonce = await Isolate.run(() => _proofOfWork(pair));
+      final status = await ref
+          .read(platformServiceProvider)
+          .usagePingStaged(
+            endpoint.toString(),
+            jsonEncode({'pair': pair, 'n': nonce}),
+          )
+          .timeout(const Duration(seconds: 25));
+      if (status == 204) {
+        await PrefsService.remove(PrefsKeys.themeRaterPreviousId);
+      }
+    } catch (_) {
+      // Retry on the next ratings refresh; both identities remain available.
     }
   }
 

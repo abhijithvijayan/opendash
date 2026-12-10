@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -19,7 +20,6 @@ import '../../../state/theme_state.dart';
 import '../../../state/theme_states.dart';
 import '../../../state/theme_trial.dart';
 import '../../../state/theme_ratings.dart';
-import '../../../state/toast_state.dart';
 import '../../../themes/engine/theme_api.dart' show DashSkin;
 import '../../../theme/colors.dart';
 import '../../../theme/dash_theme.dart';
@@ -81,28 +81,41 @@ class ThemeList extends ConsumerWidget {
               tooltip: 'Theme options',
               padding: EdgeInsets.zero,
               color: DashColors.inkLift,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(DashRadius.card)),
-              icon: Icon(Icons.more_horiz_rounded, color: DashColors.bone, size: 30),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(DashRadius.card),
+              ),
+              icon: Icon(
+                Icons.more_horiz_rounded,
+                color: DashColors.bone,
+                size: 30,
+              ),
               itemBuilder: (_) => [
                 if (update != null)
                   PopupMenuItem(
                     key: ValueKey('pack-update-${t.id}'),
                     value: 'update',
                     height: DashTouch.control,
-                    child: Text('Update', style: DashText.caption(20, color: DashColors.bone)),
+                    child: Text(
+                      'Update',
+                      style: DashText.caption(20, color: DashColors.bone),
+                    ),
                   ),
                 PopupMenuItem(
                   key: ValueKey('pack-remove-${t.id}'),
                   value: 'remove',
                   height: DashTouch.control,
-                  child: Text('Remove', style: DashText.caption(20, color: DashColors.bone)),
+                  child: Text(
+                    'Remove',
+                    style: DashText.caption(20, color: DashColors.bone),
+                  ),
                 ),
               ],
               onSelected: (action) async {
                 if (action == 'update' && update != null) {
                   await ref.read(galleryProvider.notifier).get(update);
                   if (!context.mounted) return;
-                  if (ref.read(themeTrialProvider) != null) ref.read(settingsScreenOpenProvider.notifier).close();
+                  if (ref.read(themeTrialProvider) != null)
+                    ref.read(settingsScreenOpenProvider.notifier).close();
                 } else {
                   ref.read(packInboxProvider.notifier).remove(t.id);
                 }
@@ -288,7 +301,17 @@ class ThemeGroundRows extends ConsumerWidget {
       ])
         if (grounds[part] is Map) (part, label),
     ];
-    if (names.length < 2 && own.isEmpty) return const SizedBox.shrink();
+    final archivedRaw = grounds['archivedPictures'];
+    final archived = [
+      for (final (part, label) in const [
+        ('dash', 'Previous dashboard picture'),
+        ('lock', 'Previous lock-screen picture'),
+      ])
+        if (archivedRaw is Map && archivedRaw[part] is Map) (part, label),
+    ];
+    if (names.length < 2 && own.isEmpty && archived.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -327,8 +350,8 @@ class ThemeGroundRows extends ConsumerWidget {
                       const SizedBox(height: 2),
                       Text(
                         part == 'dash'
-                            ? 'EARLY ACCESS · Hidden while moving'
-                            : 'EARLY ACCESS',
+                            ? 'Shown parked and while riding'
+                            : 'Shown on the lock screen',
                         style: DashText.caption(14, color: DashColors.ash),
                       ),
                     ],
@@ -338,6 +361,36 @@ class ThemeGroundRows extends ConsumerWidget {
                   'own-picture-$part-remove',
                   'Remove',
                   () => inbox.removeOwnPicture(skin.id, part),
+                ),
+              ],
+            ),
+          ),
+        for (final (part, label) in archived)
+          Padding(
+            key: ValueKey('archived-picture-$part'),
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: DashText.caption(22, color: DashColors.bone),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Saved from Classic. Restore it here to use it again.',
+                        style: DashText.caption(14, color: DashColors.ash),
+                      ),
+                    ],
+                  ),
+                ),
+                _Key(
+                  'archived-picture-$part-restore',
+                  'Restore',
+                  () => unawaited(inbox.restoreOwnPicture(skin.id, part)),
                 ),
               ],
             ),
@@ -468,7 +521,10 @@ class ThemeStyleControls extends ConsumerWidget {
           const SectionHeader('Light style'),
           StyleCards(
             key: const ValueKey('styles-day'),
-            styles: [for (final p in skin.palettes) if (p.palette.isLight) p.palette],
+            styles: [
+              for (final p in skin.palettes)
+                if (p.palette.isLight) p.palette,
+            ],
             selected: styles.day.name,
             onScreen: chosen.isLight ? chosen.name : null,
             onPick: ref.read(dayNightStylesProvider.notifier).setDay,
@@ -477,7 +533,10 @@ class ThemeStyleControls extends ConsumerWidget {
           const SectionHeader('Dark style'),
           StyleCards(
             key: const ValueKey('styles-night'),
-            styles: [for (final p in skin.palettes) if (!p.palette.isLight) p.palette],
+            styles: [
+              for (final p in skin.palettes)
+                if (!p.palette.isLight) p.palette,
+            ],
             selected: styles.night.name,
             onScreen: chosen.isLight ? null : chosen.name,
             onPick: ref.read(dayNightStylesProvider.notifier).setNight,
@@ -487,7 +546,10 @@ class ThemeStyleControls extends ConsumerWidget {
         const SectionHeader('Custom accents'),
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: Text('For the style on screen now.', style: DashText.caption(20, color: DashColors.ash)),
+          child: Text(
+            'For the style on screen now.',
+            style: DashText.caption(20, color: DashColors.ash),
+          ),
         ),
         const AccentPicker(),
       ],
@@ -560,14 +622,22 @@ class _Card extends StatelessWidget {
                             right: 8,
                             top: 8,
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: DashColors.bone,
-                                borderRadius: BorderRadius.circular(DashRadius.chip),
+                                borderRadius: BorderRadius.circular(
+                                  DashRadius.chip,
+                                ),
                               ),
                               child: Text(
                                 'BETA',
-                                style: DashText.title(18, color: DashColors.ink).copyWith(letterSpacing: 1),
+                                style: DashText.title(
+                                  18,
+                                  color: DashColors.ink,
+                                ).copyWith(letterSpacing: 1),
                               ),
                             ),
                           ),
@@ -615,10 +685,7 @@ class _Card extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: DashText.caption(20, color: DashColors.bone),
                 ),
-              if (details != null) ...[
-                const SizedBox(height: 6),
-                details!,
-              ],
+              if (details != null) ...[const SizedBox(height: 6), details!],
             ],
           ),
         ),
@@ -637,10 +704,23 @@ class _ThemeRating extends ConsumerStatefulWidget {
 
 class _ThemeRatingState extends ConsumerState<_ThemeRating> {
   int _draft = 0;
+  String? _status;
+  bool _statusIsError = false;
+
+  @override
+  void didUpdateWidget(covariant _ThemeRating oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.themeId != widget.themeId) {
+      _draft = 0;
+      _status = null;
+      _statusIsError = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (!themeRatingsEnabled || !ratedThemeIds.contains(widget.themeId)) return const SizedBox.shrink();
+    if (!themeRatingsEnabled || !ratedThemeIds.contains(widget.themeId))
+      return const SizedBox.shrink();
     final ratings = ref.watch(themeRatingsProvider);
     final previous = ratings.votes[widget.themeId];
     final selected = _draft == 0 ? previous ?? 0 : _draft;
@@ -655,10 +735,10 @@ class _ThemeRatingState extends ConsumerState<_ThemeRating> {
             Text(
               summary == null
                   ? ratings.loading
-                      ? 'Loading ratings…'
-                      : ratings.error != null
-                          ? 'Ratings unavailable'
-                          : 'No ratings yet'
+                        ? 'Loading ratings…'
+                        : ratings.error != null
+                        ? 'Ratings unavailable'
+                        : 'No ratings yet'
                   : '${summary.average.toStringAsFixed(1)} · ${summary.count} ratings',
               style: DashText.caption(18, color: DashColors.ash),
             ),
@@ -668,23 +748,43 @@ class _ThemeRatingState extends ConsumerState<_ThemeRating> {
                 onPressed: ratings.loading
                     ? null
                     : ref.read(themeRatingsProvider.notifier).refresh,
-                icon: Icon(Icons.refresh_rounded, size: 19, color: DashColors.ash),
+                icon: Icon(
+                  Icons.refresh_rounded,
+                  size: 19,
+                  color: DashColors.ash,
+                ),
               ),
           ],
         ),
-        Row(
+        Text(
+          previous == null ? 'Rate this theme' : 'Your rating',
+          style: DashText.caption(17, color: DashColors.ash),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
           children: [
-            Text(previous == null ? 'Rate this theme' : 'Your rating', style: DashText.caption(17, color: DashColors.ash)),
-            const SizedBox(width: 3),
             for (var star = 1; star <= 5; star++)
               SizedBox(
-                width: 28,
-                height: 34,
+                width: DashTouch.control,
+                height: DashTouch.control,
                 child: IconButton(
-                  padding: EdgeInsets.zero,
                   tooltip: '$star star${star == 1 ? '' : 's'}',
-                  onPressed: ratings.submitting ? null : () => setState(() => _draft = star),
-                  icon: Icon(star <= selected ? Icons.star_rounded : Icons.star_outline_rounded, size: 21, color: DashColors.warning),
+                  onPressed: ratings.submitting
+                      ? null
+                      : () => setState(() {
+                          _draft = star;
+                          _status = null;
+                          _statusIsError = false;
+                        }),
+                  icon: Icon(
+                    star <= selected
+                        ? Icons.star_rounded
+                        : Icons.star_outline_rounded,
+                    size: 32,
+                    color: DashColors.warning,
+                  ),
                 ),
               ),
           ],
@@ -694,17 +794,41 @@ class _ThemeRatingState extends ConsumerState<_ThemeRating> {
             onPressed: ratings.submitting
                 ? null
                 : () async {
-                    final error = await ref.read(themeRatingsProvider.notifier).rate(widget.themeId, _draft);
+                    final error = await ref
+                        .read(themeRatingsProvider.notifier)
+                        .rate(widget.themeId, _draft);
                     if (!mounted) return;
-                    if (error != null) {
-                      ref.read(toastProvider.notifier).show(error, type: ToastType.warning);
-                    } else {
-                      setState(() => _draft = 0);
-                    }
+                    setState(() {
+                      _statusIsError = error != null;
+                      _status = error ?? 'Rating saved.';
+                      if (error == null) _draft = 0;
+                    });
                   },
-            child: Text(ratings.submitting ? 'Sending…' : previous == null ? 'Submit rating' : 'Update rating'),
+            child: Text(
+              ratings.submitting
+                  ? 'Sending…'
+                  : previous == null
+                  ? 'Submit rating'
+                  : 'Update rating',
+            ),
           ),
-        Text('One editable vote; no scooter details are sent.', style: DashText.caption(16, color: DashColors.ash)),
+        if (ratings.submitting)
+          Text(
+            'Sending your rating…',
+            style: DashText.caption(16, color: DashColors.ash),
+          ),
+        if (_status != null)
+          Text(
+            _status!,
+            style: DashText.caption(
+              16,
+              color: _statusIsError ? DashColors.warning : DashColors.eco,
+            ),
+          ),
+        Text(
+          'One editable vote, shared with Companion after pairing. No scooter details are sent.',
+          style: DashText.caption(16, color: DashColors.ash),
+        ),
       ],
     );
   }

@@ -39,7 +39,9 @@ class MockPlatformService implements PlatformService {
   @override
   Future<String> appState(String packageName) async =>
       appStates[packageName] ??
-      (packageName == stockDashboardPackage || _installed.contains(packageName) ? 'ok' : 'uninstalled');
+      (packageName == stockDashboardPackage || _installed.contains(packageName)
+          ? 'ok'
+          : 'uninstalled');
 
   @override
   Future<bool> launchApp(String packageName) async {
@@ -141,10 +143,12 @@ class MockPlatformService implements PlatformService {
   Future<bool> requestUninstall(String packageName) async {
     uninstallRequests.add(packageName);
     if (uninstallConfirms && !uninstallHangs) {
-      unawaited(Future<void>.delayed(uninstallTakes, () {
-        _installed.remove(packageName);
-        installedInfos.remove(packageName);
-      }));
+      unawaited(
+        Future<void>.delayed(uninstallTakes, () {
+          _installed.remove(packageName);
+          installedInfos.remove(packageName);
+        }),
+      );
     }
     return true;
   }
@@ -169,7 +173,12 @@ class MockPlatformService implements PlatformService {
     return [
       ...launchable,
       for (final p in _installed)
-        if (!listed.contains(p)) InstalledApp(package: p, label: p, signers: [?installedInfos[p]?.signer]),
+        if (!listed.contains(p))
+          InstalledApp(
+            package: p,
+            label: p,
+            signers: [?installedInfos[p]?.signer],
+          ),
     ];
   }
 
@@ -177,8 +186,11 @@ class MockPlatformService implements PlatformService {
   Duration iconDelay = Duration.zero;
 
   /// A 1x1 PNG.
-  static final iconPng = Uint8List.fromList(base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
+  static final iconPng = Uint8List.fromList(
+    base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    ),
+  );
 
   @override
   Future<Uint8List?> appIconSized(String package) async {
@@ -190,26 +202,34 @@ class MockPlatformService implements PlatformService {
   final _packageChanges = StreamController<PackageChange>.broadcast();
   @override
   Stream<PackageChange> get packageChanges => _packageChanges.stream;
-  void emitPackage(String package, String action) => _packageChanges.add(PackageChange(package, action));
+  void emitPackage(String package, String action) =>
+      _packageChanges.add(PackageChange(package, action));
 
   String scooterModeValue = 'cust';
 
   @override
   Future<String> scooterMode() async => scooterModeValue;
 
-  ({String? path, String? text, bool denied, bool missing}) techPackConfig =
-      (path: null, text: null, denied: false, missing: true);
+  ({String? path, String? text, bool denied, bool missing}) techPackConfig = (
+    path: null,
+    text: null,
+    denied: false,
+    missing: true,
+  );
 
   @override
-  Future<({String? path, String? text, bool denied, bool missing})> readTechPackConfig() async => techPackConfig;
+  Future<({String? path, String? text, bool denied, bool missing})>
+  readTechPackConfig() async => techPackConfig;
 
   final stockConfigs = <String, String>{};
 
   @override
-  Future<({String? path, String? text, bool denied, bool missing})> readStockConfig(List<String> paths) async {
+  Future<({String? path, String? text, bool denied, bool missing})>
+  readStockConfig(List<String> paths) async {
     for (final p in paths) {
       final text = stockConfigs[p];
-      if (text != null) return (path: p, text: text, denied: false, missing: false);
+      if (text != null)
+        return (path: p, text: text, denied: false, missing: false);
     }
     return (path: null, text: null, denied: false, missing: true);
   }
@@ -293,6 +313,7 @@ class MockPlatformService implements PlatformService {
   }
 
   int helperInstalls = 0;
+
   /// Android's answer; [neverAnswer] plays the confirmation hidden behind
   /// the dashboard (seen on a scooter 2026-12-05), whose call only Dart's
   /// own limit ends.
@@ -303,7 +324,9 @@ class MockPlatformService implements PlatformService {
   Future<HelperInstall> installHelper() async {
     helperInstalls++;
     if (neverAnswer) return Completer<HelperInstall>().future;
-    return onInstallHelper != null ? await onInstallHelper!() : HelperInstall.installed;
+    return onInstallHelper != null
+        ? await onInstallHelper!()
+        : HelperInstall.installed;
   }
 
   @override
@@ -437,8 +460,16 @@ class MockPlatformService implements PlatformService {
     if (list != null) return list.take(count).toList();
     final set = latest[url];
     final app = appCatalog.where((a) => a.releaseUrl == url).firstOrNull;
-    final version = set?.version ?? installedInfos[app?.package]?.versionName ?? 'mock';
-    return [Release(version: version, title: version, prerelease: app?.previews ?? false, asset: set?.asset ?? 'mock.apk')];
+    final version =
+        set?.version ?? installedInfos[app?.package]?.versionName ?? 'mock';
+    return [
+      Release(
+        version: version,
+        title: version,
+        prerelease: app?.previews ?? false,
+        asset: set?.asset ?? 'mock.apk',
+      ),
+    ];
   }
 
   /// Unless a test says otherwise, a catalog app's download is that app,
@@ -516,12 +547,37 @@ class MockPlatformService implements PlatformService {
       'cloudflare': {'ok': true, 'addresses': 2, 'took_ms': 120, 'dot': true},
       'resolvers': [
         {'name': 'cloudflare', 'ok': true, 'addresses': 1, 'took_ms': 95},
-        {'name': 'google', 'ok': false, 'error': 'SocketTimeoutException: timeout', 'took_ms': 4001},
+        {
+          'name': 'google',
+          'ok': false,
+          'error': 'SocketTimeoutException: timeout',
+          'took_ms': 4001,
+        },
       ],
-      'direct': {'host': 'api.github.com', 'stage': 'done', 'dns_ms': 90, 'status': 200, 'https_ms': 280},
+      'direct': {
+        'host': 'api.github.com',
+        'stage': 'done',
+        'dns_ms': 90,
+        'status': 200,
+        'https_ms': 280,
+      },
       'volume': [
-        {'what': 'github_by_address', 'status': 200, 'headers_ms': 300, 'bytes': 52340, 'done': true, 'ms': 640},
-        {'what': 'mirror', 'status': 200, 'headers_ms': 280, 'bytes': 52900, 'done': true, 'ms': 700},
+        {
+          'what': 'github_by_address',
+          'status': 200,
+          'headers_ms': 300,
+          'bytes': 52340,
+          'done': true,
+          'ms': 640,
+        },
+        {
+          'what': 'mirror',
+          'status': 200,
+          'headers_ms': 280,
+          'bytes': 52900,
+          'done': true,
+          'ms': 700,
+        },
       ],
       'hosts': [
         {
@@ -692,12 +748,18 @@ class MockPlatformService implements PlatformService {
   final fetchedCerts = <String?>[];
 
   @override
-  Future<({int status, String? etag, String? body})> fetchText(String url, {String? etag, String? cert}) async {
+  Future<({int status, String? etag, String? body})> fetchText(
+    String url, {
+    String? etag,
+    String? cert,
+    Map<String, String> headers = const {},
+  }) async {
     fetched.add(url);
     fetchedCerts.add(cert);
     final a = fetchAnswers[url];
     if (a == null) return (status: 0, etag: null, body: null);
-    if (a.status == 200 && etag != null && etag == a.etag) return (status: 304, etag: etag, body: null);
+    if (a.status == 200 && etag != null && etag == a.etag)
+      return (status: 304, etag: etag, body: null);
     return a;
   }
 
@@ -706,7 +768,11 @@ class MockPlatformService implements PlatformService {
   final fetchedBytes = <String>[];
 
   @override
-  Future<({int status, Uint8List? body})> fetchBytes(String url, {required int max, String? cert}) async {
+  Future<({int status, Uint8List? body})> fetchBytes(
+    String url, {
+    required int max,
+    String? cert,
+  }) async {
     fetchedBytes.add(url);
     final a = byteAnswers[url];
     if (a == null) return (status: 0, body: null);
@@ -765,7 +831,11 @@ class MockPlatformService implements PlatformService {
   }
 
   @override
-  Future<String?> selfUpdateInstall(String filePath, int build, {bool withHelper = false}) async {
+  Future<String?> selfUpdateInstall(
+    String filePath,
+    int build, {
+    bool withHelper = false,
+  }) async {
     selfInstalls.add((filePath, build));
     selfInstallsWithHelper.add(withHelper);
     if (installError != null) return installError;
@@ -788,7 +858,8 @@ class MockPlatformService implements PlatformService {
   @override
   Future<({bool ok, int? level})> setChimeStream(int level) async {
     chimeStreamSets.add(level);
-    if (!chimeStreamRefused && streams.containsKey('chime')) streams = {...streams, 'chime': level};
+    if (!chimeStreamRefused && streams.containsKey('chime'))
+      streams = {...streams, 'chime': level};
     return (ok: !chimeStreamRefused, level: streams['chime']);
   }
 
@@ -889,11 +960,19 @@ class MockPlatformService implements PlatformService {
   Future<List<Map<String, Object?>>> lanUpdateOffers() async => lanOffers;
 
   @override
-  Future<({String path, String release})?> lanUpdateFetch(String host, int port, int build, int maxBytes) async {
+  Future<({String path, String release})?> lanUpdateFetch(
+    String host,
+    int port,
+    int build,
+    int maxBytes,
+  ) async {
     lanFetches.add((host, port, build));
     for (final o in lanOffers) {
       if (o['host'] == host && o['port'] == port && o['release'] is String) {
-        return (path: incomingCopyPathFor(build), release: o['release'] as String);
+        return (
+          path: incomingCopyPathFor(build),
+          release: o['release'] as String,
+        );
       }
     }
     return null;
@@ -930,7 +1009,8 @@ class MockPlatformService implements PlatformService {
   Future<void> companionNoticesPendingClear() async => noticesPending = null;
 
   @override
-  Future<void> companionNoticesHandledPublish(String json) async => noticesHandled.add(json);
+  Future<void> companionNoticesHandledPublish(String json) async =>
+      noticesHandled.add(json);
 
   String? termsPending;
   int termsPendingCleared = 0;

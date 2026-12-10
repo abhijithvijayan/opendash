@@ -62,8 +62,15 @@ abstract final class PrefsKeys {
   static const autoBrightnessDay = 'autoBrightnessDay';
   static const autoBrightnessNight = 'autoBrightnessNight';
   static const theme = 'theme';
-  /// Random app-private id for one editable, theme-scoped rating.
+
+  /// Random id for one editable, theme-scoped rating, shared with Companion
+  /// after the verified ADB pairing handoff.
   static const themeRaterId = 'theme.ratingId';
+
+  /// OpenDash's prior private rating id, queued for a one-time merge after a
+  /// Companion identity is paired over ADB.
+  static const themeRaterPreviousId = 'theme.ratingPreviousId';
+
   /// This installation's last submitted star for each rated theme.
   static const themeRatingVotes = 'theme.ratingVotes';
   static const customAccent = 'customAccent';
