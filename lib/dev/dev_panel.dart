@@ -34,6 +34,7 @@ import '../theme/dash_theme.dart';
 import '../theme/colors.dart';
 import '../theme/typography.dart';
 import '../widgets/debug/bookmark_gesture.dart';
+import 'theme_author_preview.dart';
 
 const _dark = DashTheme.dark;
 
@@ -141,6 +142,7 @@ class _PanelBodyState extends ConsumerState<_PanelBody> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(28, 28, 28, 40),
           children: [
+            const ThemeAuthorPreview(),
             Text('Mock data', style: DashText.title(24, color: _dark.bone)),
             const SizedBox(height: 4),
             Text('Drives the dashboard until the AIDL bridge lands.', style: DashText.caption(DashType.floor, color: _dark.ash)),

@@ -310,8 +310,11 @@ void main() {
       });
     });
 
-    test('a locked scooter unlocks with stale, disconnected or contradictory data', () {
-      for (final breakIt in <void Function(_Live)>[(v) => v.stale(true), (v) => v.setConnected(false), (v) => v.rpm(9)]) {
+    test('a locked scooter waits for fresh HHMIS before accepting a PIN', () {
+      for (final breakIt in <void Function(_Live)>[
+        (v) => v.stale(true),
+        (v) => v.setConnected(false),
+      ]) {
         live((async, c, v) {
           c.listen(passcodeProvider, (_, _) {});
           v.setLocked(true);
@@ -322,9 +325,29 @@ void main() {
             c.read(passcodeProvider.notifier).enterDigit(d);
           }
           async.flushMicrotasks();
+          expect(c.read(passcodeProvider).enteredDigits, isEmpty);
+          expect(c.read(vehicleProvider).locked, isTrue);
+
+          v.stale(false);
+          v.setConnected(true);
+          for (final d in [1, 2, 3, 4, 5, 6]) {
+            c.read(passcodeProvider.notifier).enterDigit(d);
+          }
+          async.flushMicrotasks();
           expect(c.read(vehicleProvider).locked, isFalse);
         });
       }
+
+      live((async, c, v) {
+        c.listen(passcodeProvider, (_, _) {});
+        v.setLocked(true);
+        v.rpm(9);
+        for (final d in [1, 2, 3, 4, 5, 6]) {
+          c.read(passcodeProvider.notifier).enterDigit(d);
+        }
+        async.flushMicrotasks();
+        expect(c.read(vehicleProvider).locked, isFalse);
+      });
     });
 
     test('Restart scooter stays reachable with no data: the gate survives, the rider vouches', () {

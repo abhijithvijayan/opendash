@@ -123,6 +123,9 @@ class PasscodeNotifier extends Notifier<PasscodeState> {
         state = state.copyWith(enteredDigits: const [], lastResult: () => null);
       }
     });
+    ref.listen(vehicleProvider.select((v) => v.passcodeReady), (was, ready) {
+      if (was == true && !ready) clear('connection_lost');
+    });
     // A true -> false transition of
     // the head-unit-power flag blanks any in-progress passcode entry so
     // a dead screen does not re-submit stale digits when touch returns.
@@ -194,6 +197,10 @@ class PasscodeNotifier extends Notifier<PasscodeState> {
   void enterDigit(int digit) {
     if (state.lockedOut || state.lastResult == PasscodeResult.success) {
       logEvent('ui', 'keypad_ignored', {'screen': 'lock', 'reason': state.lockedOut ? 'locked_out' : 'already_unlocking'});
+      return;
+    }
+    if (!ref.read(vehicleProvider).passcodeReady) {
+      logEvent('ui', 'keypad_ignored', {'screen': 'lock', 'reason': 'waiting_for_scooter'});
       return;
     }
     if (state.lastResult == PasscodeResult.failure) {

@@ -62,6 +62,10 @@ abstract final class PrefsKeys {
   static const autoBrightnessDay = 'autoBrightnessDay';
   static const autoBrightnessNight = 'autoBrightnessNight';
   static const theme = 'theme';
+  /// Random app-private id for one editable, theme-scoped rating.
+  static const themeRaterId = 'theme.ratingId';
+  /// This installation's last submitted star for each rated theme.
+  static const themeRatingVotes = 'theme.ratingVotes';
   static const customAccent = 'customAccent';
 
   /// The rider's theme, palettes and accents as one JSON value

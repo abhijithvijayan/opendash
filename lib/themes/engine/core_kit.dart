@@ -156,6 +156,21 @@ class CoreKit implements ClusterKit {
       );
 
   @override
+  Widget pictureBytes(Uint8List bytes, {BoxFit fit = BoxFit.fill, double opacity = 1}) => RepaintBoundary(
+        child: Consumer(
+          builder: (context, ref, _) => Image.memory(
+            bytes,
+            fit: fit,
+            opacity: AlwaysStoppedAnimation(opacity.clamp(0.0, 1.0)),
+            color: ref.watch(ridingLockoutProvider) ? const Color(0x4D000000) : null,
+            colorBlendMode: BlendMode.srcATop,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        ),
+      );
+
+  @override
   Widget power(Widget Function(BuildContext, PowerView) builder) => _read('power', powerViewProvider, builder);
   @override
   Widget mode(Widget Function(BuildContext, ModeView) builder) => _read('mode', modeViewProvider, builder);
@@ -1728,7 +1743,10 @@ class _PictureGround extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           ColoredBox(key: const ValueKey('ground-ink'), color: image.ink),
-          Image.file(File(image.path), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+          if (image.bytes case final bytes?)
+            Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink())
+          else
+            Image.file(File(image.path), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
           for (final (i, s) in image.scrims.indexed)
             Positioned.fromRect(
               key: ValueKey('scrim-$i'),

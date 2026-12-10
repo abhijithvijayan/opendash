@@ -1050,12 +1050,15 @@ class _Interpreter {
 
   Widget image(PackImageElement e) {
     final path = theme.pictures[e.asset];
-    if (path == null) return const SizedBox.shrink();
+    final bytes = theme.pictureBytes[e.asset];
+    if (path == null && bytes == null) return const SizedBox.shrink();
     final fit = e.fit == 'contain' ? BoxFit.contain : BoxFit.fill;
     return IgnorePointer(
-      child:
-          kit?.picture(path, fit: fit, opacity: e.opacity) ??
-          lock!.picture(path, fit: fit, opacity: e.opacity),
+      child: bytes != null
+          ? kit?.pictureBytes(bytes, fit: fit, opacity: e.opacity) ??
+                lock!.pictureBytes(bytes, fit: fit, opacity: e.opacity)
+          : kit?.picture(path!, fit: fit, opacity: e.opacity) ??
+                lock!.picture(path!, fit: fit, opacity: e.opacity),
     );
   }
 

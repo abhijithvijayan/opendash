@@ -1,4 +1,5 @@
 import 'dart:io' show File;
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,6 +64,15 @@ class CoreLockKit implements LockKit {
   @override
   Widget picture(String path, {BoxFit fit = BoxFit.fill, double opacity = 1}) => Image.file(
         File(path),
+        fit: fit,
+        opacity: AlwaysStoppedAnimation(opacity.clamp(0.0, 1.0)),
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+      );
+
+  @override
+  Widget pictureBytes(Uint8List bytes, {BoxFit fit = BoxFit.fill, double opacity = 1}) => Image.memory(
+        bytes,
         fit: fit,
         opacity: AlwaysStoppedAnimation(opacity.clamp(0.0, 1.0)),
         gaplessPlayback: true,

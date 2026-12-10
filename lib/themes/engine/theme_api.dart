@@ -4,6 +4,8 @@
 /// or a notifier, so it cannot read past its model or send a command.
 library;
 
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/widgets.dart';
 
@@ -189,8 +191,9 @@ class GradientBackground extends BackgroundSpec {
 /// measured, a panel of [ink] at the opacity it found keeps the reading clear.
 /// While riding, [ridingFallback] is shown instead of the photo.
 class ImageBackground extends BackgroundSpec {
-  const ImageBackground(this.path, {this.ink = const Color(0xFF000000), this.scrims = const [], this.ridingFallback});
+  const ImageBackground(this.path, {this.bytes, this.ink = const Color(0xFF000000), this.scrims = const [], this.ridingFallback});
   final String path;
+  final Uint8List? bytes;
   final Color ink;
   final List<ScrimRegion> scrims;
   final BackgroundSpec? ridingFallback;
@@ -795,6 +798,9 @@ abstract class ClusterKit {
   /// background picture.
   Widget picture(String path, {BoxFit fit = BoxFit.fill, double opacity = 1});
 
+  /// The in-memory form of [picture], used by the developer preview.
+  Widget pictureBytes(Uint8List bytes, {BoxFit fit = BoxFit.fill, double opacity = 1});
+
   /// The cluster's entrance, 0 to 1 over 1.2 s, then 1: at start and at
   /// each unlock, standing still only, never on a way back from a page.
   /// Core decides when; the theme decides how its art, arcs and needles
@@ -893,6 +899,9 @@ abstract class LockKit {
 
   /// A picture OpenDash decoded and stored itself, as a still layer.
   Widget picture(String path, {BoxFit fit = BoxFit.fill, double opacity = 1});
+
+  /// The in-memory form of [picture], used by the developer preview.
+  Widget pictureBytes(Uint8List bytes, {BoxFit fit = BoxFit.fill, double opacity = 1});
 
   /// One of core's glyphs by name, as [ClusterKit.glyph].
   Widget glyph(String name, {required double size, required Color color});

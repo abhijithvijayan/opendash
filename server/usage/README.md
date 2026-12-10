@@ -50,19 +50,21 @@ are made easy to see:
 
 ## Theme ratings
 
-Companion reads public averages from `GET /v1/ratings?themes=classic,apex`.
-It submits `POST /v1/rating` with a 1–5 score and a random 256-bit ID stored
-in that app installation. The Worker hashes the ID together with the theme,
-then uses `(theme, voter_hash)` as the unique key. A repeat vote updates that
-row, so it does not add another count; theme-specific hashes prevent votes
-from being linked across different themes. The app creates this ID only when
-the rider submits their first vote. It sends no VIN, MAC address or scooter
+OpenDash and Companion read public averages from
+`GET /v1/ratings?themes=classic,apex`. Either can submit `POST /v1/rating`
+with a 1–5 score and a random 256-bit ID stored in that app installation.
+The Worker hashes the ID together with the theme, then uses
+`(theme, voter_hash)` as the unique key. A repeat vote updates that row, so it
+does not add another count; theme-specific hashes prevent votes from being
+linked across different themes. Each app creates its ID only when the rider
+submits their first vote. The vote sends no VIN, MAC address or scooter
 details. The **Count this install** setting does not control ratings.
 
-The app only offers voting for the theme its connected, verified OpenDash
-reports as active. Since the client is open source, the Worker cannot prove
-that a vote came from a real scooter. It requires the same 22-bit proof of
-work and applies an approximate 30-request-per-minute address limit; the
+Companion only offers voting for the theme its connected, verified OpenDash
+reports as active. OpenDash offers voting for its currently kept theme.
+Since both clients are open source, the Worker cannot prove that a vote came
+from a real scooter. It requires the same 22-bit proof of work and applies an
+approximate 30-request-per-minute address limit; the
 address is handled in memory by Cloudflare's rate limiter and not written to
 D1. Public reads return only the average and count.
 

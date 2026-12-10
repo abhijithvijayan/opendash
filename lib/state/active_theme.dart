@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dev_theme_preview.dart';
 import '../services/analytics_logger.dart';
 import '../themes/engine/theme_api.dart';
 import '../themes/registry.dart';
@@ -22,6 +23,10 @@ class StoredThemeId extends Notifier<String> {
 
 /// The theme meant to be on screen: one on trial, else the kept one.
 final chosenSkinProvider = Provider<DashSkin>((ref) {
+  if (kDebugMode) {
+    final preview = ref.watch(devThemePreviewProvider).theme;
+    if (preview != null) return preview;
+  }
   // An official gallery theme replaces the same public id when installed.
   ref.watch(installedThemesProvider);
   final trial = ref.watch(themeTrialProvider);

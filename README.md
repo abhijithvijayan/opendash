@@ -372,7 +372,7 @@ The log is written so that it can be shared: identifiers such as the VIN, serial
 
 ## Privacy
 
-- OpenDash has no account and no analytics service. The install-count message below is the only report OpenDash itself sends, whether from the scooter or, through OpenDash Companion, from your phone. Companion has a separate community theme-ratings feature; its vote request is described in the [Companion privacy notes](https://github.com/abhijithvijayan/opendash-companion#privacy).
+- OpenDash has no account and no analytics service. The install-count message below is the only report OpenDash itself sends automatically, whether from the scooter or, through OpenDash Companion, from your phone. Theme ratings are optional and separate from install counts. A rating sends the theme ID, stars and a random app ID so that one vote can be edited; it sends no scooter details. See the [Companion privacy notes](https://github.com/abhijithvijayan/opendash-companion#privacy) for the shared rating service.
 - **Anonymous install count.** So we know how many scooters run OpenDash and which versions are still in use, OpenDash sends one small message at most once a week to a server of ours ([`server/usage`](server/usage)). If OpenDash was installed from OpenDash Companion, the companion can send the first message over the phone's connection when the scooter cannot reach the server. This follows the same **Count this install** setting and uses the same request as the scooter, so a later retry cannot count it twice. This is the whole message:
 
   ```json

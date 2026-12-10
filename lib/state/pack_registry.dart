@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/widgets.dart' show Alignment, CustomPainter, Rect;
 
 import '../theme/pack_colors.dart';
@@ -253,6 +255,7 @@ abstract final class PackRegistry {
     Pack pack,
     Map<String, String> pngPaths,
     Map<String, double> scrims, {
+    Map<String, Uint8List> pictureBytes = const {},
     String origin = '',
     CustomPainter? Function(DashPalette)? preview,
   }) {
@@ -282,10 +285,11 @@ abstract final class PackRegistry {
           end: _alignments[end] ?? Alignment.bottomCenter,
         ),
       PackImage(:final asset) =>
-        pngPaths[asset] == null
+        pngPaths[asset] == null && pictureBytes[asset] == null
             ? null
             : ImageBackground(
-                pngPaths[asset]!,
+                pngPaths[asset] ?? '',
+                bytes: pictureBytes[asset],
                 ink: p.colors.ink,
                 ridingFallback: BackgroundSpec.solid(p.colors.ink),
                 scrims: [
@@ -327,7 +331,7 @@ abstract final class PackRegistry {
       }
     }
     for (final asset in _elementPictures(pack)) {
-      if (pngPaths[asset] == null) return null;
+      if (pngPaths[asset] == null && pictureBytes[asset] == null) return null;
     }
     return PackTheme(
       id: storedId,
@@ -336,6 +340,7 @@ abstract final class PackRegistry {
       layout: layout ? pack : null,
       layoutHost: host ?? const HostChoices(),
       pictures: layout ? pngPaths : const {},
+      pictureBytes: layout ? pictureBytes : const {},
       scrims: layout ? scrims : const {},
       ownPicture: pack.ownPicture,
       palettes: [

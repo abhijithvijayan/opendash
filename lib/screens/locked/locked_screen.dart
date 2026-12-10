@@ -96,6 +96,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
     }
     final pass = ref.watch(passcodeProvider);
     final notifier = ref.read(passcodeProvider.notifier);
+    final passcodeReady = ref.watch(vehicleProvider.select((v) => v.passcodeReady));
     // The theme styles the keys and may draw the face beside them; the
     // passcode, its timing and its limits, Emergency and the way out are
     // core's.
@@ -202,7 +203,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
           width: 400,
           top: 48,
           height: 36,
-          child: MessageAway(away: message != null, child: _LockHeading(lockStyle)),
+          child: MessageAway(away: message != null, child: _LockHeading(lockStyle, passcodeReady: passcodeReady)),
         ),
         Positioned(
           left: keypadRect.center.dx - LockedScreen.messageWidth / 2,
@@ -230,7 +231,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
           top: keypadRect.top,
           child: Keypad(
             style: lockStyle,
-            enabled: !pass.lockedOut && pass.lastResult != PasscodeResult.success,
+            enabled: passcodeReady && !pass.lockedOut && pass.lastResult != PasscodeResult.success,
             onDigit: notifier.enterDigit,
             onDelete: notifier.deleteDigit,
           ),
@@ -347,8 +348,8 @@ class _WrongPinHintState extends State<_WrongPinHint> {
 }
 
 /// "Stock Dashboard" beside Emergency, only while OpenDash cannot unlock
-/// the scooter: the vehicle service is not connected, or the last passcode
-/// got no answer. A rider once stood at this screen for the
+/// the scooter: HHMIS is disconnected or not returning fresh data, or the
+/// last passcode got no answer. A rider once stood at this screen for the
 /// length of an outage with the right passcode and no way anywhere else.
 /// It is not there in normal use, so the scooter's finder is offered
 /// nothing more than Emergency; and it is not inside the Emergency sheet,
@@ -361,11 +362,12 @@ class _StockWayOut extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final connected = ref.watch(vehicleProvider.select((v) => v.hhmisConnected));
+    final passcodeReady = ref.watch(vehicleProvider.select((v) => v.passcodeReady));
     final missing = ref.watch(stockMissingProvider);
     return ValueListenableBuilder<bool>(
       valueListenable: ref.read(vehicleProvider.notifier).passcodeUnanswered,
       builder: (context, unanswered, _) {
-        if (connected && !unanswered) return const SizedBox.shrink();
+        if (passcodeReady && !unanswered) return const SizedBox.shrink();
         // Removed or turned off on this scooter: why there is no way out.
         if (missing != null) {
           return Padding(
@@ -386,7 +388,11 @@ class _StockWayOut extends ConsumerWidget {
                 key: const ValueKey('lock-stock'),
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
-                  uiTap('lock-stock', {'connected': connected, 'unanswered': unanswered});
+                  uiTap('lock-stock', {
+                    'connected': connected,
+                    'passcode_ready': passcodeReady,
+                    'unanswered': unanswered,
+                  });
                   ref.read(crashRecoveryProvider.notifier).launchStockApp();
                 },
                 // Drawn 56 tall beside Emergency; the target is the floor.
@@ -504,19 +510,18 @@ class _EmergencyFace extends StatelessWidget {
   }
 }
 
-/// Above the dots while the vehicle service is not connected: a passcode
-/// cannot be checked then, and the screen should say so before six digits
-/// are typed into it.
-class _NotConnectedNote extends ConsumerWidget {
+/// Above the dots while HHMIS is disconnected or stale: a passcode cannot be
+/// checked then, and the screen should say so before six digits are typed.
+class _NotConnectedNote extends StatelessWidget {
   const _NotConnectedNote();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(vehicleProvider.select((v) => v.hhmisConnected))) return const SizedBox.shrink();
-    // At the text floor, never scaled under it.
+  Widget build(BuildContext context) {
+    // The keypad is disabled until a fresh vehicle link arrives. Say how to
+    // get one, so an idle screen is not mistaken for a keypad that is ready.
     return Center(
       child: Text(
-        "Can't reach the scooter. Still trying…",
+        'Wake or connect the scooter',
         key: const ValueKey('lock-not-connected'),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -529,13 +534,14 @@ class _NotConnectedNote extends ConsumerWidget {
 /// What the keys are for, on every theme's lock (Classic's had no words,
 /// Apex's only LOCKED): core's heading over the dots, in the theme's face.
 /// While the scooter cannot be reached, that is said here instead.
-class _LockHeading extends ConsumerWidget {
-  const _LockHeading(this.style);
+class _LockHeading extends StatelessWidget {
+  const _LockHeading(this.style, {required this.passcodeReady});
   final LockStyle style;
+  final bool passcodeReady;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(vehicleProvider.select((v) => v.hhmisConnected))) return const _NotConnectedNote();
+  Widget build(BuildContext context) {
+    if (!passcodeReady) return const _NotConnectedNote();
     final text = style.upperCase ? 'ENTER PASSCODE' : 'Enter passcode';
     return Center(
       child: Text(

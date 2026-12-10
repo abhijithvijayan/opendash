@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:opendash/models/app_catalog.dart';
 import 'package:opendash/providers/mock_provider.dart';
+import 'package:opendash/screens/locked/keypad.dart';
 import 'package:opendash/screens/locked/locked_screen.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/state/passcode_state.dart';
@@ -73,6 +74,7 @@ void main() {
     test('digits wiped by something other than the rider are logged, with how many', () {
       final c = ProviderContainer();
       addTearDown(c.dispose);
+      c.read(vehicleProvider.notifier).setConnected(true);
       final p = c.read(passcodeProvider.notifier);
       p.clear('screen_off');
       expect(AnalyticsLogger.instance.recent('safety', 'passcode_cleared'), isEmpty, reason: 'nothing was entered');
@@ -85,6 +87,7 @@ void main() {
     test('a digit entered while six are waiting for the scooter is logged, never its value', () {
       final c = ProviderContainer();
       addTearDown(c.dispose);
+      c.read(vehicleProvider.notifier).setConnected(true);
       final p = c.read(passcodeProvider.notifier);
       for (var i = 0; i < 6; i++) {
         p.enterDigit(9);
@@ -149,10 +152,12 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final c = await pump(tester);
+      c.read(vehicleProvider.notifier).state = c.read(vehicleProvider).copyWith(hhmisBacked: true);
       c.read(vehicleProvider.notifier).setConnected(false);
       await tester.pump();
       expect(find.byKey(const ValueKey('lock-stock')), findsOneWidget);
-      expect(find.text("Can't reach the scooter. Still trying…"), findsOneWidget);
+      expect(find.text('Wake or connect the scooter'), findsOneWidget);
+      expect(tester.widget<Keypad>(find.byType(Keypad)).enabled, isFalse);
       c.read(vehicleProvider.notifier).setConnected(true);
       await tester.pump();
       expect(find.byKey(const ValueKey('lock-stock')), findsNothing);

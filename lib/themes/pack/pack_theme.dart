@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/widgets.dart';
 
 import '../engine/theme_api.dart';
@@ -25,6 +27,7 @@ class PackTheme extends DashSkin {
     this.origin = '',
     this.layoutHost = const HostChoices(),
     this.pictures = const {},
+    this.pictureBytes = const {},
     this.scrims = const {},
     this.ownPicture = false,
     this.galleryTheme = false,
@@ -66,6 +69,9 @@ class PackTheme extends DashSkin {
 
   /// Each picture of a layout pack, as OpenDash stored it.
   final Map<String, String> pictures;
+
+  /// The checker's in-memory images, used by the local author preview.
+  final Map<String, Uint8List> pictureBytes;
 
   /// Element path: the scrim the check found under it.
   final Map<String, double> scrims;

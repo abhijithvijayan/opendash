@@ -64,6 +64,7 @@ void main() {
         m.group(0)!.trim(),
     ];
     expect(directives('lib/themes/engine/theme_api.dart'), [
+      "import 'dart:typed_data';",
       "import 'package:flutter/foundation.dart' show setEquals;",
       "import 'package:flutter/widgets.dart';",
       "import '../../theme/dash_theme.dart';",

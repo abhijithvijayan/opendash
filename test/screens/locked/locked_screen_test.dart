@@ -11,6 +11,7 @@ import 'package:opendash/screens/locked/locked_screen.dart';
 import 'package:opendash/state/battery_health_state.dart';
 import 'package:opendash/state/format_settings.dart';
 import 'package:opendash/state/last_known.dart';
+import 'package:opendash/state/passcode_state.dart';
 import 'package:opendash/state/range_readout.dart';
 import 'package:opendash/state/riding_settings.dart';
 import 'package:opendash/state/theme_state.dart';
@@ -263,6 +264,41 @@ void main() {
       await settle(tester);
       expect(text(tester, 'lock-soc'), '${container.read(vehicleProvider).batterySoc}');
       expect(text(tester, 'lock-range'), '—', reason: 'range has still not arrived');
+    });
+  });
+
+  group('passcode connection readiness', () {
+    testWidgets('disconnected HHMIS disables the keypad until it reconnects', (tester) async {
+      await pumpLocked(tester);
+      v().put((d) => d.copyWith(hhmisBacked: true, hhmisConnected: false));
+      await settle(tester);
+
+      expect(tester.widget<Keypad>(find.byType(Keypad)).enabled, isFalse);
+      expect(find.text('Wake or connect the scooter'), findsOneWidget);
+
+      v().put((d) => d.copyWith(hhmisConnected: true));
+      await settle(tester);
+      expect(tester.widget<Keypad>(find.byType(Keypad)).enabled, isTrue);
+      expect(find.text('Wake or connect the scooter'), findsNothing);
+    });
+
+    testWidgets('stale HHMIS clears entered digits and disables the keypad', (tester) async {
+      await pumpLocked(tester);
+      v().put((d) => d.copyWith(hhmisBacked: true, hhmisConnected: true));
+      await settle(tester);
+      await tester.tap(find.descendant(of: find.byType(Keypad), matching: find.text('1')));
+      await settle(tester);
+      expect(container.read(passcodeProvider).enteredDigits, [1]);
+
+      v().put((d) => d.copyWith(hhmisStale: true));
+      await settle(tester);
+      expect(tester.widget<Keypad>(find.byType(Keypad)).enabled, isFalse);
+      expect(find.text('Wake or connect the scooter'), findsOneWidget);
+      expect(container.read(passcodeProvider).enteredDigits, isEmpty);
+
+      v().put((d) => d.copyWith(hhmisStale: false));
+      await settle(tester);
+      expect(tester.widget<Keypad>(find.byType(Keypad)).enabled, isTrue);
     });
   });
 
