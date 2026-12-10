@@ -153,10 +153,16 @@ const releaseNotes = <String, ReleaseNotes>{
   '0.6.0-beta.19': ReleaseNotes('0.6.0-beta.19', [
     ReleaseNote('live-pin-connection', 'PIN entry now waits for a live, fresh scooter connection.',
         kind: NoteKind.fixed),
-    ReleaseNote('theme-ratings', 'Rate supported dashboard themes in Settings, Display.',
+    ReleaseNote('theme-ratings', 'Rate supported themes in Settings; your vote syncs with Companion after pairing.',
         kind: NoteKind.added),
-    ReleaseNote('photo-first-wallpaper', 'Companion Photo First themes keep more of the picture visible.',
+    ReleaseNote('photo-first-wallpaper', 'Create a separate wallpaper theme; Classic and Apex stay untouched.',
         kind: NoteKind.added),
+    ReleaseNote('wallpaper-riding', 'Your wallpaper stays visible while riding and on the awake lock screen.',
+        kind: NoteKind.improved),
+    ReleaseNote('wallpaper-glass', 'Frosted contrast appears only behind readings that need it.',
+        kind: NoteKind.improved),
+    ReleaseNote('wallpaper-restore', 'Restore Classic clears old wallpaper overrides and keeps saved pictures.',
+        kind: NoteKind.fixed),
   ]),
   '0.6.0-beta.18': ReleaseNotes('0.6.0-beta.18', [
     ReleaseNote('companion-theme-inbox', 'Themes and wallpapers sent later from the companion now reach the dashboard.',
