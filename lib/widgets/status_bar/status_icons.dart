@@ -141,28 +141,43 @@ class _HotspotPainter extends CustomPainter {
 }
 
 class BluetoothIcon extends StatelessWidget {
-  const BluetoothIcon({super.key, required this.on, this.dot, this.color, this.size = 22});
+  const BluetoothIcon({
+    super.key,
+    required this.on,
+    this.dot,
+    this.color,
+    this.size = 22,
+    this.bold = false,
+    this.verticalInset = 0,
+  });
   final bool on;
   final double size;
+
+  final bool bold;
+  final double verticalInset;
 
   /// Small status dot at the bottom-right: music or call.
   final Color? dot;
   final Color? color;
 
   @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: Size(size * 14 / 22, size), painter: _BtPainter(on, dot, color));
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size(size * 14 / 22, size),
+    painter: _BtPainter(on, dot, color, bold, verticalInset),
+  );
 }
 
 class _BtPainter extends CustomPainter {
-  _BtPainter(this.on, this.dot, this.color);
+  _BtPainter(this.on, this.dot, this.color, this.bold, this.verticalInset);
+  final double verticalInset;
+  final bool bold;
   final bool on;
   final Color? dot;
   final Color? color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
+    final w = size.width, h = size.height - 2 * verticalInset;
     final path = Path()
       ..moveTo(w * 0.15, h * 0.28)
       ..lineTo(w * 0.85, h * 0.72)
@@ -171,22 +186,28 @@ class _BtPainter extends CustomPainter {
       ..lineTo(w * 0.85, h * 0.28)
       ..lineTo(w * 0.15, h * 0.72);
     canvas.drawPath(
-      path,
+      path.shift(Offset(0, verticalInset)),
       Paint()
         ..color = color ?? _tone(on)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = size.height / 10
+        ..strokeWidth = size.height * (bold ? 0.12 : 0.1)
         ..strokeJoin = StrokeJoin.round
         ..strokeCap = StrokeCap.round,
     );
     if (dot != null) {
-      canvas.drawCircle(Offset(w + 1, h - 1), 4.5, Paint()..color = DashColors.ink);
-      canvas.drawCircle(Offset(w + 1, h - 1), 3, Paint()..color = dot!);
+      final dotCenter = Offset(w + 1, verticalInset + h - 1);
+      canvas.drawCircle(dotCenter, 4.5, Paint()..color = DashColors.ink);
+      canvas.drawCircle(dotCenter, 3, Paint()..color = dot!);
     }
   }
 
   @override
-  bool shouldRepaint(_BtPainter old) => old.on != on || old.dot != dot || old.color != color;
+  bool shouldRepaint(_BtPainter old) =>
+      old.on != on ||
+      old.dot != dot ||
+      old.color != color ||
+      old.bold != bold ||
+      old.verticalInset != verticalInset;
 }
 
 class BellIcon extends StatelessWidget {

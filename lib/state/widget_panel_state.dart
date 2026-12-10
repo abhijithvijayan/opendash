@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/vehicle_data.dart';
 import '../providers/mock_provider.dart';
 import '../services/analytics_logger.dart';
+import '../services/prefs_service.dart';
 import 'riding_lockout.dart';
 import 'screen_state.dart';
 
@@ -64,8 +67,7 @@ class ClusterPageRequest extends Notifier<(String, int)?> {
 }
 
 /// The page each of a theme's own pages (`ClusterKit.pages`) shows, by id,
-/// with the pages that show it: absent while none are on screen, and then
-/// they start on the first. Classic's widget pages are [widgetPageProvider].
+/// with the pages that show it: absent while none are on screen. Classic's widget pages are [widgetPageProvider].
 final clusterPageShownProvider = NotifierProvider<ClusterPageShown, Map<String, (Object, int)>>(ClusterPageShown.new);
 
 class ClusterPageShown extends Notifier<Map<String, (Object, int)>> {
@@ -82,5 +84,34 @@ class ClusterPageShown extends Notifier<Map<String, (Object, int)>> {
   void gone(String id, Object owner) {
     if (!ref.mounted || state[id]?.$1 != owner) return;
     state = {...state}..remove(id);
+  }
+}
+
+/// Each rider's last choice, using stable widget ids for pages that opt in.
+final clusterPagePreferencesProvider =
+    NotifierProvider<ClusterPagePreferences, Map<String, String>>(
+      ClusterPagePreferences.new,
+    );
+
+class ClusterPagePreferences extends Notifier<Map<String, String>> {
+  @override
+  Map<String, String> build() {
+    try {
+      final saved = jsonDecode(PrefsService.getString(PrefsKeys.clusterPages, '{}'));
+      if (saved is Map<String, dynamic>) {
+        return {for (final MapEntry(:key, :value) in saved.entries)
+          if (value is String) key: value,
+        };
+      }
+    } on FormatException {
+      // An unreadable preference falls back to the first page.
+    }
+    return const {};
+  }
+
+  void select(String panel, String page) {
+    if (state[panel] == page) return;
+    state = {...state, panel: page};
+    PrefsService.setString(PrefsKeys.clusterPages, jsonEncode(state));
   }
 }

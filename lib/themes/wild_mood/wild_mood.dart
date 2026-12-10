@@ -88,6 +88,10 @@ class WildMood extends DashSkin {
     chargingTrunkInStatus: true,
     transparentStatusFooter: true,
     footerSignals: true,
+    showTrunkOpenIndicator: false,
+    showCruiseStandbyIndicator: false,
+    showRegenIndicators: false,
+    floatingAlertHandlebarAsset: 'assets/themes/wild/handlebar.png',
     footerLampAssets: StatusLampAssets(
       highBeam: 'assets/themes/wild/high-beam.png',
       lowBeam: 'assets/themes/wild/low-beam.png',
@@ -109,12 +113,13 @@ class WildMood extends DashSkin {
   );
 
   @override
-  ThemeTour get tour => const ThemeTour(
+  ThemeTour get tour => ThemeTour(
     mode: 'in the middle of the status strip',
     panel: PanelPages(
-      id: WildCluster.pagesId,
-      names: ['Torque', 'Trip'],
-      trip: 1,
+      id: WildLayout.rightPagesId,
+      names: [for (final page in WildLayout.rightPages) page.label],
+      place: 'either panel',
+      trip: WildLayout.rightPages.indexOf(WildPage.trip),
     ),
   );
 
@@ -129,14 +134,22 @@ class WildMood extends DashSkin {
 
   @override
   List<ProtectedRegion> get protectedRegions => const [
-    ProtectedRegion('speed', Rect.fromLTWH(530, 254, 220, 124)),
-    ProtectedRegion('temperatures', Rect.fromLTWH(100, 263, 204, 156)),
+    ProtectedRegion('speed', WildLayout.rideHero),
     ProtectedRegion(
-      'performance',
+      'left widgets',
       Rect.fromLTWH(
-        WildLayout.performanceLeft,
+        WildLayout.leftPanelLeft,
         WildLayout.sidePanelTop,
-        WildLayout.performanceWidth,
+        WildLayout.panelWidth,
+        WildLayout.sidePanelHeight,
+      ),
+    ),
+    ProtectedRegion(
+      'right widgets',
+      Rect.fromLTWH(
+        WildLayout.rightPanelLeft,
+        WildLayout.sidePanelTop,
+        WildLayout.panelWidth,
         WildLayout.sidePanelHeight,
       ),
     ),
@@ -199,20 +212,22 @@ class WildMood extends DashSkin {
             ),
           ),
         if (v.charge case final charge?)
-          Positioned(
-            left: 310,
-            width: 200,
-            top: 0,
-            bottom: 0,
-            child: Center(
-              child: Text(
-                charge,
-                key: const ValueKey('lock-charge-status'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: wildText(
-                  24,
-                  v.notCharging ? kit.palette.warning : kit.palette.charging,
+          Align(
+            alignment: Alignment.topCenter,
+            // Leave room for the reconnecting badge below the charging line.
+            child: Transform.translate(
+              offset: const Offset(0, -8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Text(
+                  v.soc == null || v.socSeen ? charge : '$charge · ${v.soc}%',
+                  key: const ValueKey('lock-charge-status'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: wildText(
+                    24,
+                    v.notCharging ? kit.palette.warning : kit.palette.charging,
+                  ),
                 ),
               ),
             ),

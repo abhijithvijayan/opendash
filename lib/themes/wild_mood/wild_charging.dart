@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 
+import '../../theme/tokens.dart' show DashTouch;
 import '../engine/theme_api.dart';
 import 'wild_parts.dart';
 
@@ -11,14 +12,25 @@ class WildCharging extends StatelessWidget {
   final ClusterKit kit;
 
   // Compensate for the charging artwork's transparent margins.
-  static const _artwork = Rect.fromLTWH(380, 86, 474, 474);
-  static const _arcCenter = Offset(640, 335);
+  static const _arcX = 640.0;
+  static const _arcY = 335.0;
+  static const _arcCenter = Offset(_arcX, _arcY);
+  static const _artwork = Rect.fromLTWH(
+    _arcX - 260 * WildLayout.heroScale,
+    _arcY - 249 * WildLayout.heroScale,
+    474 * WildLayout.heroScale,
+    474 * WildLayout.heroScale,
+  );
+  static const _arcSize = 446 * WildLayout.heroScale;
 
   @override
   Widget build(BuildContext context) {
     final p = kit.palette;
     return kit.charging((context, c) {
       final soc = c.soc?.clamp(0, 100);
+      final showEstimates = !c.complete && !c.notCharging && !c.stale;
+      // The wider completed readout clears the foliage on the left.
+      final readoutShift = c.complete ? 18.0 : 0.0;
       return Stack(
         key: const ValueKey('wild-charging'),
         children: [
@@ -30,41 +42,65 @@ class WildCharging extends StatelessWidget {
             ),
           ),
           Positioned.fromRect(
-            rect: Rect.fromCenter(center: _arcCenter, width: 446, height: 446),
+            rect: Rect.fromCenter(
+              center: _arcCenter,
+              width: _arcSize,
+              height: _arcSize,
+            ),
             child: CustomPaint(painter: _ChargeArc(soc, p.charging, p.slate)),
           ),
           Positioned.fromRect(
-            rect: WildLayout.hero,
+            rect: Rect.fromLTWH(
+              445 + readoutShift,
+              showEstimates ? 175 : 194,
+              390,
+              114,
+            ),
             child: Center(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
                   soc == null ? '—' : '$soc%',
                   key: const ValueKey('wild-charge-soc'),
-                  style: wildText(120, p.bone),
+                  style: wildText(150, p.bone).copyWith(
+                    height: 0.76,
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
                 ),
               ),
             ),
           ),
           Positioned(
-            left: 98,
+            left: WildLayout.leftPanelLeft,
             width: 238,
-            top: WildLayout.sidePanelTop,
-            child: WildMetricPair(
-              first: WildMetric(
-                label: 'CHARGING POWER',
-                value: c.stale || c.rateKw == null ? '—' : '${c.rateKw} kW',
-                palette: p,
-              ),
-              second: WildMetric(
-                label: 'ENERGY USED',
-                value: c.stale ? '—' : '${c.addedKwh} kWh',
-                palette: p,
-              ),
+            top: WildLayout.chargeLeftMetricsTop,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                WildMetricPair(
+                  first: WildMetric(
+                    label: 'CHARGING POWER',
+                    value: c.stale || c.rateKw == null ? '—' : '${c.rateKw} kW',
+                    palette: p,
+                  ),
+                  second: WildMetric(
+                    label: 'ENERGY USED',
+                    value: c.stale ? '—' : '${c.addedKwh} kWh',
+                    palette: p,
+                  ),
+                ),
+                if (c.balancing && !c.stale) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Cell balancing in progress',
+                    style: wildText(25, p.ash),
+                  ),
+                ],
+              ],
             ),
           ),
           Positioned(
-            left: 925,
+            left: 966,
             width: 260,
             top: WildLayout.chargeRightMetricsTop,
             child: WildMetricPair(
@@ -84,28 +120,35 @@ class WildCharging extends StatelessWidget {
             ),
           ),
           Positioned(
-            left: 386,
-            right: 386,
-            top: 544,
+            left: 386 + readoutShift,
+            right: 386 - readoutShift,
+            // Keep the readouts above the animals and foliage at the bottom.
+            top: showEstimates ? 250 : 297,
             child: Column(
               children: [
                 kit.chargeLimitKey(
-                  Center(
-                    child: Text(
-                      c.stale ? 'Charge status unavailable' : c.status,
-                      key: const ValueKey('wild-charge-label'),
-                      style: wildText(
-                        29,
-                        c.stale || c.notCharging ? p.warning : p.charging,
+                  SizedBox(
+                    height: DashTouch.min,
+                    child: Align(
+                      alignment: showEstimates
+                          ? Alignment.bottomCenter
+                          : Alignment.center,
+                      child: Text(
+                        c.stale ? 'Charge status unavailable' : c.status,
+                        key: const ValueKey('wild-charge-label'),
+                        style: wildText(
+                          36.25,
+                          c.stale || c.notCharging ? p.warning : p.charging,
+                        ),
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
                       ),
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
                     ),
                   ),
                 ),
                 if (c.notCharging && !c.stale)
-                  Text('Check charger connection', style: wildText(20, p.ash)),
-                if (!c.complete && !c.notCharging && !c.stale)
+                  Text('Check charger connection', style: wildText(25, p.ash)),
+                if (showEstimates)
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -113,11 +156,6 @@ class WildCharging extends StatelessWidget {
                         _estimate(p, c.to80At, '80% at'),
                       _estimate(p, c.fullAt, '100% at'),
                     ],
-                  ),
-                if (c.balancing && !c.stale)
-                  Text(
-                    'Cell balancing in progress',
-                    style: wildText(20, p.ash),
                   ),
               ],
             ),
@@ -128,12 +166,15 @@ class WildCharging extends StatelessWidget {
   }
 
   Widget _estimate(DashPalette p, String? value, String label) => SizedBox(
-    width: 190,
+    width: 158,
     child: Column(
       children: [
-        Text(value ?? '—', maxLines: 1, style: wildText(28, p.bone)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(value ?? '—', maxLines: 1, style: wildText(35, p.bone)),
+        ),
         const SizedBox(height: 3),
-        Text(label, style: wildText(20, p.ash)),
+        Text(label, style: wildText(25, p.ash)),
       ],
     ),
   );
@@ -149,7 +190,7 @@ class _ChargeArc extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final circle = Rect.fromCircle(
       center: size.center(Offset.zero),
-      radius: size.shortestSide / 2 - 10,
+      radius: size.shortestSide / 2 - 10 * WildLayout.heroScale,
     );
     final pen = Paint()
       ..style = PaintingStyle.stroke
@@ -159,7 +200,7 @@ class _ChargeArc extends CustomPainter {
       circle.width / 2,
       pen
         ..color = track
-        ..strokeWidth = 2,
+        ..strokeWidth = 2 * WildLayout.heroScale,
     );
     if (soc case final percent? when percent > 0) {
       canvas.drawArc(
@@ -169,7 +210,7 @@ class _ChargeArc extends CustomPainter {
         false,
         pen
           ..color = fill
-          ..strokeWidth = 17,
+          ..strokeWidth = 17 * WildLayout.heroScale,
       );
     }
   }

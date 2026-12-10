@@ -222,6 +222,10 @@ class HostChoices {
     this.transparentStatusFooter = false,
     this.footerSignals = false,
     this.footerLampAssets,
+    this.showTrunkOpenIndicator = true,
+    this.showCruiseStandbyIndicator = true,
+    this.showRegenIndicators = true,
+    this.floatingAlertHandlebarAsset,
     this.quickControls = QuickControlsPull.rightEdge,
     this.appsEntry = const {AppsEntry.swipeUp},
     this.telltales = TelltaleAnchor.belowStatus,
@@ -253,6 +257,12 @@ class HostChoices {
   /// Draw the turn arrows, hill hold and lamps inside the bottom strip.
   final bool footerSignals;
   final StatusLampAssets? footerLampAssets;
+  final bool showTrunkOpenIndicator;
+  final bool showCruiseStandbyIndicator;
+  final bool showRegenIndicators;
+
+  /// Use floating alert bubbles with this mask for the steering unlock notice.
+  final String? floatingAlertHandlebarAsset;
   final QuickControlsPull quickControls;
   final Set<AppsEntry> appsEntry;
   final TelltaleAnchor telltales;
@@ -695,6 +705,9 @@ abstract class ClusterKit {
   /// a long press says the version.
   Widget clock(Widget Function(BuildContext, String) builder);
   Widget ride(Widget Function(BuildContext, RideView) builder);
+
+  /// Distance since the current display session began, in the rider's unit.
+  Widget screenTrip(Widget Function(BuildContext, String? distance) builder);
   Widget nav(Widget Function(BuildContext, NavView) builder);
   Widget media(Widget Function(BuildContext, MediaView) builder);
 
@@ -752,7 +765,10 @@ abstract class ClusterKit {
   /// Classic's strip does. Core holds each to at least `DashTouch.min` wide
   /// and `DashTouch.control` tall: lay them side by side, never one inside
   /// the other.
-  Widget trip(Widget Function(BuildContext context, TripView t, Widget Function(Widget child) tap, Widget Function(Widget mark)? reset) place);
+  Widget trip(
+    Widget Function(BuildContext context, TripView t, Widget Function(Widget child) tap, Widget Function(Widget mark)? reset) place, {
+    int decimalPlaces = 1,
+  });
 
   /// Battery and range for the trip's row ([BatteryAsideView]). Core
   /// decides when: [BatteryAsideView.shown] only while the panel the theme
@@ -787,9 +803,15 @@ abstract class ClusterKit {
   /// Swipeable pages in [size], turned by a swipe (on the move as well) or
   /// a tap on a dot. The dots sit in a row of `DashTouch.min` square cells
   /// at the foot, keyed `<id>-dot-<n>`; the theme draws each dot. The pages
-  /// start on the first each time they are shown. Nothing on a page should
-  /// take a tap but a kit control.
-  Widget pages({required String id, required Size size, required List<Widget> children, Widget Function(BuildContext, bool active)? dot});
+  /// start on the first unless [pageIds] gives each page a stable id to
+  /// remember the rider's selection across sessions. Use kit controls for taps.
+  Widget pages({
+    required String id,
+    required Size size,
+    required List<Widget> children,
+    List<String>? pageIds,
+    Widget Function(BuildContext, bool active)? dot,
+  });
 
   /// [child] opens core's charge-limit popup, only on a charger that stops
   /// at the limit ([ChargingView.limit] not null).

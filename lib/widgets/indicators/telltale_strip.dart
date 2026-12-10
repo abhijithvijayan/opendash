@@ -120,10 +120,19 @@ List<Telltale> telltalesFor(VehicleData v, [DashTheme t = DashTheme.dark, bool u
 /// at the dashboard's 72px margin: a centred row would sit on the dial's
 /// "60" scale numeral. Tapping a symbol names it in a toast.
 class TelltaleStrip extends ConsumerWidget {
-  const TelltaleStrip({super.key, this.cellHeight = height, this.includeHillHold = true, this.includeActiveCruise = true});
+  const TelltaleStrip({
+    super.key,
+    this.cellHeight = height,
+    this.includeHillHold = true,
+    this.includeActiveCruise = true,
+    this.includeCruiseStandby = true,
+    this.includeRegen = true,
+  });
 
   final bool includeHillHold;
   final bool includeActiveCruise;
+  final bool includeCruiseStandby;
+  final bool includeRegen;
 
   static const height = 36.0;
 
@@ -167,11 +176,15 @@ class TelltaleStrip extends ConsumerWidget {
     final limitTelltale = speedLimitTelltale(VehicleData(speed: speed), settings, theme, useMiles);
     final bypassTelltale = standBypassTelltale(settings, theme);
     final items = telltalesFor(VehicleData(
-      cruiseMode: includeActiveCruise || cruise != CruiseMode.active ? cruise : CruiseMode.off,
+      cruiseMode: switch (cruise) {
+        CruiseMode.active when !includeActiveCruise => CruiseMode.off,
+        CruiseMode.standby when !includeCruiseStandby => CruiseMode.off,
+        _ => cruise,
+      },
       cruiseSetSpeed: cruiseSet,
       hillHoldActive: includeHillHold && hill,
       apbActive: apb,
-      regenNotification: regen,
+      regenNotification: includeRegen && regen,
       regenMode: regenMode,
       brakeWorn: brake,
       absLamp: abs,
@@ -185,7 +198,7 @@ class TelltaleStrip extends ConsumerWidget {
       speed: speed,
       regenPowerLimitW: regenLimit,
       regenAvailability: regenAvail,
-      regenAvailabilityKnown: regenKnown,
+      regenAvailabilityKnown: includeRegen && regenKnown,
       vehicleState: vehicleState,
     ), theme, useMiles);
     final byId = {for (final t in items) t.id: t, 'speedLimit': ?limitTelltale, 'standBypass': ?bypassTelltale};

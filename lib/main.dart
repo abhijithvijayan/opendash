@@ -92,6 +92,7 @@ import 'state/strip_edge.dart';
 import 'widgets/controls/apps_swipe_zone.dart';
 import 'state/safety_watchdog.dart';
 import 'state/screen_state.dart';
+import 'state/screen_trip.dart';
 import 'widgets/controls/control_panel.dart';
 import 'widgets/controls/edge_handle.dart';
 import 'widgets/controls/edge_swipe.dart';
@@ -321,6 +322,7 @@ Future<void> _startAnalytics() async {
         return;
       }
       _foreground = true;
+      _currentContainer?.read(dashboardForegroundProvider.notifier).set(true);
       _aidlVehicle()?.onLifecycleResume();
       if (useAidlVehicle) _currentContainer?.read(batteryDiagnosticsProvider.notifier).onLifecycleResume();
       // The mock has no HHMIS link to say it: without this the island never
@@ -340,6 +342,7 @@ Future<void> _startAnalytics() async {
         return;
       }
       _foreground = false;
+      _currentContainer?.read(dashboardForegroundProvider.notifier).set(false);
       _aidlVehicle()?.onLifecyclePause();
       if (useAidlVehicle) _currentContainer?.read(batteryDiagnosticsProvider.notifier).onLifecyclePause();
       if (!useAidlVehicle) _currentContainer?.read(promptSurfaceVisibleProvider.notifier).screenShown(false);
@@ -834,6 +837,8 @@ class _Root extends ConsumerWidget {
     if (useAidlVehicle) ref.listen(batteryDiagnosticsProvider, (_, _) {});
     // Kept alive so a method the diagnostics server lacks is remembered.
     ref.listen(diagnosticsAbsentProvider, (_, _) {});
+    // The trip starts when the display comes on, even on another widget page.
+    ref.listen(screenTripProvider, (_, _) {});
     // "kWh used" is integrated while riding, whether or not its page is up.
     if (useAidlVehicle) ref.listen(energyUsedProvider, (_, _) {});
     // The last SoC, range and odometer are kept whichever screen is up.

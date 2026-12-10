@@ -3,26 +3,23 @@ import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../engine/theme_api.dart';
 import 'wild_parts.dart';
+import 'wild_progress.dart';
 
 class WildMusic extends StatelessWidget {
   const WildMusic(this.kit, {super.key});
 
-  static const _topInset = 12.0;
-  static const height = 232.0 + _topInset;
   final ClusterKit kit;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: _topInset),
-    child: kit.media(_buildPage),
-  );
+  Widget build(BuildContext context) =>
+      SizedBox(width: double.infinity, child: kit.media(_buildPage));
 
   Widget _buildPage(BuildContext context, MediaView media) {
     final palette = kit.palette;
     if (!media.connected) {
       return Column(
         key: const ValueKey('wild-music-unpaired'),
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
           _MusicTile(
             color: palette.inkLift,
@@ -41,7 +38,7 @@ class WildMusic extends StatelessWidget {
 
     return Column(
       key: const ValueKey('wild-music-player'),
-      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
         _MusicTile(
           color: palette.inkLift,
@@ -72,23 +69,15 @@ class WildMusic extends StatelessWidget {
           style: wildText(18, palette.ash),
         ),
         const SizedBox(height: 6),
-        SizedBox(
-          width: 224,
-          height: 20,
-          child: Semantics(
-            label: 'Playback progress',
-            value: media.hasProgress
-                ? '${(media.progress * 100).round()}%'
-                : 'Unavailable',
-            child: CustomPaint(
-              key: const ValueKey('wild-music-progress'),
-              painter: _PlaybackTrack(
-                fraction: media.hasProgress ? media.progress : null,
-                fill: palette.bone,
-                track: palette.slate,
-              ),
-            ),
-          ),
+        WildProgress(
+          key: const ValueKey('wild-music-progress'),
+          fraction: media.hasProgress ? media.progress : null,
+          fill: palette.bone,
+          track: palette.slate,
+          label: 'Playback progress',
+          value: media.hasProgress
+              ? '${(media.progress * 100).round()}%'
+              : 'Unavailable',
         ),
         kit.mediaTransport(
           style: ControlStyle(
@@ -128,56 +117,4 @@ class _MusicTile extends StatelessWidget {
       child: ColoredBox(color: color, child: child),
     ),
   );
-}
-
-class _PlaybackTrack extends CustomPainter {
-  const _PlaybackTrack({
-    required this.fraction,
-    required this.fill,
-    required this.track,
-  });
-
-  final double? fraction;
-  final Color fill;
-  final Color track;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final y = size.height / 2;
-
-    void segment(double from, double to, Color color) {
-      if (to <= from) return;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTRB(from, y - 4, to, y + 4),
-          const Radius.circular(4),
-        ),
-        Paint()..color = color,
-      );
-    }
-
-    final position = fraction;
-    if (position == null) {
-      segment(0, size.width, track);
-      return;
-    }
-
-    final x = 2 + (size.width - 4) * position;
-    segment(0, x - 6, fill);
-    segment(x + 6, size.width, track);
-    if (x + 6 < size.width - 8) {
-      canvas.drawCircle(Offset(size.width - 5, y), 1.6, Paint()..color = fill);
-    }
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(x, y), width: 3.5, height: 18),
-        const Radius.circular(2),
-      ),
-      Paint()..color = fill,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_PlaybackTrack old) =>
-      fraction != old.fraction || fill != old.fill || track != old.track;
 }

@@ -105,9 +105,11 @@ class StatusBar extends ConsumerWidget {
     );
     final sideStand = ref.watch(vehicleProvider.select((v) => v.sideStand));
     final derated = ref.watch(vehicleProvider.select((v) => v.deratingActive));
-    final trunkOpen = ref.watch(
-      vehicleProvider.select((v) => v.trunkOpen && v.trunkStateKnown),
-    );
+    final trunkOpen =
+        skin.host.showTrunkOpenIndicator &&
+        ref.watch(
+          vehicleProvider.select((v) => v.trunkOpen && v.trunkStateKnown),
+        );
     final time = ref.watch(vehicleProvider.select((v) => v.time));
     final bars = ref.watch(vehicleProvider.select((v) => v.shownSignalBars));
     final wifi = ref.watch(vehicleProvider.select((v) => v.wifiConnected));
@@ -548,20 +550,26 @@ class StatusBar extends ConsumerWidget {
                           width: DashTouch.control,
                           height: height,
                           child: Center(
-                            child: BluetoothIcon(on: bt, dot: btDot),
+                            child: Transform.translate(
+                              // Match the gap to Wi-Fi despite the narrower glyph.
+                              offset: Offset(hasCenter ? -22 : 0, 0),
+                              child: BluetoothIcon(
+                                on: bt,
+                                dot: btDot,
+                                bold: hasCenter,
+                                verticalInset: hasCenter ? 2 : 0,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                       if (clockOnRight)
                         if (hasCenter && footerSignals)
                           Flexible(
-                            child: MessageAway(
-                              away: message != null,
-                              child: _StripClock(
-                                key: const ValueKey('strip-clock'),
-                                time: time,
-                                color: theme.bone,
-                              ),
+                            child: _StripClock(
+                              key: const ValueKey('strip-clock'),
+                              time: time,
+                              color: theme.bone,
                             ),
                           )
                         else
@@ -621,7 +629,7 @@ class _StripLayout extends MultiChildLayoutDelegate {
         _Slot.leading,
         BoxConstraints.tight(const Size(133, StatusBar.height)),
       );
-      positionChild(_Slot.leading, Offset(83, rowTop));
+      positionChild(_Slot.leading, Offset(58, rowTop));
     }
     final leftStart = hasLeading ? 232.0 : leftAt;
     final left = layoutChild(_Slot.left, BoxConstraints.loose(size));

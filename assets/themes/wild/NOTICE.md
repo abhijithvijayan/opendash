@@ -7,6 +7,7 @@ The battery and lamp icons are bundled as tinted masks. The battery interior was
 - [Battery by Scarlab](https://www.svgrepo.com/svg/507937/battery/) is available under the MIT License below.
 - [High beam](https://www.svgrepo.com/svg/253090/car-lights-car/), [low beam](https://www.svgrepo.com/svg/252761/car-lights/), and [daytime running lights](https://www.svgrepo.com/svg/198271/car-lights/) use the [SVG Repo License](https://www.svgrepo.com/page/licensing/#SVG%20Repo).
 - Side Stand by Pham Duy Phuong Hung, from [Noun Project](https://thenounproject.com/icon/side-stand-1416061/), [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Cropped and tinted for the dashboard.
+- Handlebar by Sergey Demushkin, from the Noun Project (icon 2486474). Cropped and tinted for the dashboard.
 
 ## Battery icon MIT License
 

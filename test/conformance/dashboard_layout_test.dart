@@ -1802,10 +1802,9 @@ void noticesAndLock() {
     }
 
     // 2026-12-06 audit R1: on the Motion themes a toast on the move lay on
-    // the nav card's turn instruction. Since 2026-12-06 a toast takes the
-    // clock's place in the status strip. Every theme, light and dark, both
-    // panels: riding with nav, a toast inside the strip, on nothing the
-    // theme draws, the nav card or the banner, short and long.
+    // The toast uses the center of the strip, where most themes show
+    // their clock. Check short and long messages alongside navigation and
+    // a banner in both palettes on each display.
     for (final theme in conformanceThemes) {
       for (final palette in theme.id == classicTheme.id ? [null] : [theme.defaultNight, theme.defaultDay!]) {
         for (final profile in profiles) {
@@ -1832,7 +1831,13 @@ void noticesAndLock() {
               final toast = d.rect('toast');
               expect(toast, isNotNull);
               expect(strip.inflate(0.5).contains(toast!.topLeft) && strip.inflate(0.5).contains(toast.bottomRight), isTrue, reason: 'toast $toast outside the strip $strip');
-              expect(d.rect('strip-clock'), isNull, reason: 'the toast takes the clock\'s place');
+              if (theme.host.hasStatusCenter && theme.host.footerSignals) {
+                final clock = d.rect('status-clock');
+                expect(clock, isNotNull);
+                expect(toast.overlaps(clock!), isFalse);
+              } else {
+                expect(d.rect('strip-clock'), isNull, reason: 'the toast takes the clock\'s place');
+              }
               final cards = [for (final id in const ['nav-bar', 'motion-nav', 'apex-nav', 'cockpit-nav', 'wild-nav', 'test-nav']) if (d.rect(id) case final r?) (id, r)];
               expect(cards, isNotEmpty, reason: 'a nav card on the dash');
               for (final (id, r) in cards) {

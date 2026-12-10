@@ -21,6 +21,8 @@ import '../state/prompt_surface.dart';
 import '../state/riding_lockout.dart';
 import '../state/riding_settings.dart';
 import '../state/scooter_capabilities.dart';
+import '../state/screen_state.dart' show headUnitDisplayProvider;
+import '../state/weather_area.dart';
 import '../state/settings_state.dart';
 import '../state/sound_settings.dart';
 import '../state/firmware_state.dart';
@@ -1839,6 +1841,12 @@ class AidlVehicleNotifier extends VehicleNotifier {
     final readied = next.vehicleState == VehicleState.ready && state.vehicleState != VehicleState.ready;
     _part(5);
     state = next;
+    if (rawHeadUnitPower is bool && _sawHeadUnitPowerTrue) {
+      ref.read(headUnitDisplayProvider.notifier).set(rawHeadUnitPower);
+    }
+    if (delta['STR_LOCATION_UPDATE'] case final String location) {
+      ref.read(weatherAreaProvider.notifier).report(location);
+    }
     _part(6);
     if (_hazardCheck != null && (next.turnLeft || next.turnRight)) {
       _hazardFlashed = true;

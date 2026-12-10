@@ -19,14 +19,62 @@ TextStyle wildText(
 String wildTemp(String? value, String unit) =>
     value == null ? '—' : '$value$unit';
 
+enum WildPage {
+  temperatures('Temperatures'),
+  music('Music'),
+  power('Power'),
+  torque('Torque'),
+  trip('Trip'),
+  thisTrip('This Trip'),
+  weather('Weather');
+
+  const WildPage(this.label);
+  final String label;
+}
+
 abstract final class WildLayout {
-  static const artwork = Rect.fromLTWH(381, 92, 518, 468);
-  static const hero = Rect.fromLTWH(484, 230, 312, 191);
-  static const sidePanelTop = 260.0;
-  static const sidePanelHeight = 164.0;
-  static const performanceLeft = 1012.0;
-  static const performanceWidth = 200.0;
-  static const chargeRightMetricsTop = 309.0;
+  static const leftPagesId = 'wild-mood-left';
+  static const rightPagesId = 'wild-mood-data';
+  static const leftPages = [
+    WildPage.temperatures,
+    WildPage.music,
+    WildPage.power,
+    WildPage.torque,
+    WildPage.trip,
+    WildPage.thisTrip,
+    WildPage.weather,
+  ];
+  static const rightPages = [
+    WildPage.torque,
+    WildPage.trip,
+    WildPage.temperatures,
+    WildPage.music,
+    WildPage.power,
+    WildPage.thisTrip,
+    WildPage.weather,
+  ];
+  static const heroScale = 1.25;
+  static const rideArtwork = Rect.fromLTWH(
+    640 - 518 * heroScale / 2,
+    326 - 468 * heroScale / 2,
+    518 * heroScale,
+    468 * heroScale,
+  );
+  static const rideDisc = Rect.fromLTWH(
+    640 - 294 * heroScale / 2,
+    321 - 294 * heroScale / 2,
+    294 * heroScale,
+    294 * heroScale,
+  );
+  static const rideHero = Rect.fromLTWH(445, 166, 390, 270);
+  static const sidePanelCenterY = 337.0;
+  static const sidePanelHeight = 244.0;
+  static const sidePanelTop = sidePanelCenterY - sidePanelHeight / 2;
+  static const panelWidth = 256.0;
+  static const leftPanelLeft = 54.0;
+  static const rightPanelLeft = 970.0;
+  static const chargeLeftMetricsTop = 260.0;
+  static const chargeRightMetricsTop = sidePanelCenterY - 33;
 }
 
 class WildArtwork extends StatelessWidget {
@@ -157,6 +205,7 @@ class WildMetric extends StatelessWidget {
     this.icon,
     this.battery = false,
     this.level = Level.normal,
+    this.fitValue = false,
   });
 
   final String label;
@@ -165,41 +214,52 @@ class WildMetric extends StatelessWidget {
   final IconData? icon;
   final bool battery;
   final Level level;
+  final bool fitValue;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      if (battery || icon != null) ...[
-        if (battery)
-          WildBatteryIcon(color: palette.brand ?? palette.bone, size: 36)
-        else
-          Icon(icon, size: 36, color: palette.brand),
-        const SizedBox(width: 12),
-      ],
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              value,
-              key: ValueKey('wild-value-$label'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: wildText(35, levelColor(level, palette, palette.bone)),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: wildText(20, palette.ash, weight: FontWeight.w500),
-            ),
-          ],
+  Widget build(BuildContext context) {
+    final readout = Text(
+      value,
+      key: ValueKey('wild-value-$label'),
+      maxLines: 1,
+      overflow: fitValue ? TextOverflow.visible : TextOverflow.ellipsis,
+      style: wildText(35, levelColor(level, palette, palette.bone)),
+    );
+    return Row(
+      children: [
+        if (battery || icon != null) ...[
+          if (battery)
+            WildBatteryIcon(color: palette.brand ?? palette.bone, size: 36)
+          else
+            Icon(icon, size: 36, color: palette.brand),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (fitValue)
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: readout,
+                )
+              else
+                readout,
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: wildText(20, palette.ash, weight: FontWeight.w500),
+              ),
+            ],
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class WildMetricPair extends StatelessWidget {

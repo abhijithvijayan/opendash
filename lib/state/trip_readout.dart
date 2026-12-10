@@ -21,13 +21,15 @@ class TripShowsRide extends Notifier<bool> {
   }
 }
 
-final tripViewProvider = Provider<TripView>((ref) {
+final tripViewProvider = tripViewPrecisionProvider(1);
+
+final tripViewPrecisionProvider = Provider.family<TripView, int>((ref, decimalPlaces) {
   final useMiles = ref.watch(useMilesProvider);
   final ride = ref.watch(tripShowsRideProvider);
   final km = ref.watch(vehicleProvider.select((v) => ride ? (v.rideDistanceKnown ? v.rideDistanceKm : null) : v.tripMeter));
   return TripView(
     ride: ride,
-    value: km == null ? null : toDisplayDistanceD(km, useMiles).toStringAsFixed(1),
+    value: km == null ? null : toDisplayDistanceD(km, useMiles).toStringAsFixed(decimalPlaces),
     distanceUnit: distanceUnit(useMiles).toUpperCase(),
   );
 });

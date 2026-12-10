@@ -20,9 +20,10 @@ import '../../state/format_settings.dart';
 import '../../state/hints.dart';
 import '../../state/riding_lockout.dart';
 import '../../state/scooter_capabilities.dart';
+import '../../state/screen_trip.dart';
 import '../../state/theme_state.dart';
 import '../../state/whats_new.dart' show whatsNewReturnProvider, whatsNewTurnProvider;
-import '../../state/widget_panel_state.dart' show ClusterPageShown, clusterPageRequestProvider, clusterPageShownProvider, widgetPageProvider;
+import '../../state/widget_panel_state.dart' show ClusterPageShown, clusterPagePreferencesProvider, clusterPageRequestProvider, clusterPageShownProvider, widgetPageProvider;
 import '../../widgets/overlays/whats_new_card.dart' show whatsNewReturnAtProvider;
 import '../../theme/colors.dart';
 import '../../theme/tokens.dart';
@@ -123,6 +124,9 @@ class CoreKit implements ClusterKit {
   @override
   Widget ride(Widget Function(BuildContext, RideView) builder) => _read('ride', rideViewProvider, builder);
   @override
+  Widget screenTrip(Widget Function(BuildContext, String?) builder) =>
+      _read('screenTrip', _screenTripReadoutProvider, builder);
+  @override
   Widget nav(Widget Function(BuildContext, NavView) builder) => _read('nav', navViewProvider, builder);
   @override
   Widget media(Widget Function(BuildContext, MediaView) builder) => _read('media', mediaViewProvider, builder);
@@ -157,11 +161,14 @@ class CoreKit implements ClusterKit {
       _ModePicker(size: size, shape: shape, style: style ?? const ControlStyle());
 
   @override
-  Widget trip(Widget Function(BuildContext, TripView, Widget Function(Widget), Widget Function(Widget)?) place) {
+  Widget trip(
+    Widget Function(BuildContext, TripView, Widget Function(Widget), Widget Function(Widget)?) place, {
+    int decimalPlaces = 1,
+  }) {
     placed.add('trip');
     return Consumer(
       builder: (context, ref, _) {
-        final t = ref.watch(tripViewProvider);
+        final t = ref.watch(tripViewPrecisionProvider(decimalPlaces));
         final offered = !t.ride && !ref.watch(ridingLockoutProvider);
         return place(
           context,
@@ -239,9 +246,10 @@ class CoreKit implements ClusterKit {
   Widget chargeHistory(Widget Function(BuildContext, List<ChargeRow>) builder) => _read('chargeHistory', chargeRowsProvider, builder);
 
   @override
-  Widget pages({required String id, required Size size, required List<Widget> children, Widget Function(BuildContext, bool)? dot}) {
+  Widget pages({required String id, required Size size, required List<Widget> children, List<String>? pageIds, Widget Function(BuildContext, bool)? dot}) {
     placed.add('pages');
-    return _Pages(id: id, size: size, pages: children, dot: dot);
+    assert(pageIds == null || pageIds.length == children.length);
+    return _Pages(id: id, size: size, pages: children, pageIds: pageIds, dot: dot);
   }
 
   @override
@@ -377,6 +385,15 @@ final batteryAsideViewProvider = Provider<BatteryAsideView>((ref) {
 });
 
 Level _tempLevel(int t, {required int warn, required int danger}) => t > danger ? Level.critical : (t > warn ? Level.warning : Level.normal);
+
+final _screenTripReadoutProvider = Provider<String?>((ref) {
+  final meters = ref.watch(screenTripProvider);
+  final useMiles = ref.watch(useMilesProvider);
+  if (meters == null) return null;
+  final distance = toDisplayDistanceD(meters / 1000, useMiles);
+  final rounded = distance.toStringAsFixed(1);
+  return rounded.endsWith('.0') ? rounded.substring(0, rounded.length - 2) : rounded;
+});
 
 final rideViewProvider = Provider<RideView>((ref) {
   final useMiles = ref.watch(useMilesProvider);
@@ -599,10 +616,11 @@ final chargeRowsProvider = Provider<List<ChargeRow>>((ref) => chargeRowsFor(ref.
 /// Pages a theme draws, swiped as Classic's widget pages are; local to the
 /// screen that shows them, so each showing starts on the first.
 class _Pages extends ConsumerStatefulWidget {
-  const _Pages({required this.id, required this.size, required this.pages, required this.dot});
+  const _Pages({required this.id, required this.size, required this.pages, required this.pageIds, required this.dot});
   final String id;
   final Size size;
   final List<Widget> pages;
+  final List<String>? pageIds;
   final Widget Function(BuildContext, bool)? dot;
 
   @override
@@ -617,6 +635,7 @@ class _PagesState extends ConsumerState<_Pages> {
   /// page lands on the first and one back from the first on the last.
   late final int _cycle = widget.pages.length * 1000;
   int _page = 0;
+  bool _userSelecting = false;
 
   // The finger on the pages, in their own pixels and by the events' clock,
   // and the page it went down on.
@@ -631,13 +650,16 @@ class _PagesState extends ConsumerState<_Pages> {
   @override
   void initState() {
     super.initState();
+    if (widget.pageIds != null) {
+      _page = _savedPage(ref.read(clusterPagePreferencesProvider)[widget.id]);
+    }
     if (ref.read(clusterPageRequestProvider) case (final id, final page) when id == widget.id) {
       _page = page.clamp(0, _n - 1);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) ref.read(clusterPageRequestProvider.notifier).taken();
       });
     }
-    _controller = PageController(initialPage: _cycle + _page);
+    _controller = PageController(initialPage: _cycle + _page, keepPage: widget.pageIds == null);
     _shown = ref.read(clusterPageShownProvider.notifier);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _shown.show(widget.id, this, _page);
@@ -653,6 +675,11 @@ class _PagesState extends ConsumerState<_Pages> {
     super.dispose();
   }
 
+  int _savedPage(String? id) {
+    final index = id == null ? -1 : widget.pageIds!.indexOf(id);
+    return index < 0 ? 0 : index;
+  }
+
   /// The nearest copy of [page] from where the view is now.
   void _goTo(int page) {
     if (!_controller.hasClients) return;
@@ -665,6 +692,7 @@ class _PagesState extends ConsumerState<_Pages> {
   void _onDown(PointerDownEvent e) {
     if (_pointer != null) return;
     _pointer = e.pointer;
+    _userSelecting = true;
     _down = e.localPosition;
     _downTime = e.timeStamp;
     _fromIndex = _index;
@@ -702,8 +730,18 @@ class _PagesState extends ConsumerState<_Pages> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.pageIds != null) {
+      ref.listen(clusterPagePreferencesProvider.select((pages) => pages[widget.id]), (_, id) {
+        final page = _savedPage(id);
+        if (page != _index % _n) {
+          _userSelecting = false;
+          _goTo(page);
+        }
+      });
+    }
     ref.listen(clusterPageRequestProvider, (_, r) {
       if (r == null || r.$1 != widget.id) return;
+      _userSelecting = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) ref.read(clusterPageRequestProvider.notifier).taken();
       });
@@ -736,6 +774,13 @@ class _PagesState extends ConsumerState<_Pages> {
                     hintUsed(ref, Hint.widgetPages);
                     setState(() => _page = p);
                     _shown.show(widget.id, this, p);
+                    if (widget.pageIds case final ids? when _userSelecting) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted && _userSelecting && _page == p) {
+                          ref.read(clusterPagePreferencesProvider.notifier).select(widget.id, ids[p]);
+                        }
+                      });
+                    }
                   },
                   itemBuilder: (context, i) => RepaintBoundary(child: widget.pages[i % n]),
                 ),

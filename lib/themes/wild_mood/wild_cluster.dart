@@ -1,28 +1,51 @@
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 
 import '../engine/theme_api.dart';
-import 'wild_parts.dart';
+import 'wild_meter.dart';
 import 'wild_music.dart';
+import 'wild_parts.dart';
+import 'wild_temperatures.dart';
+import 'wild_trip.dart';
+import 'wild_weather.dart';
 
 class WildCluster extends StatelessWidget {
   const WildCluster(this.kit, {super.key});
 
-  static const pagesId = 'wild-mood-data';
-  static const leftPagesId = 'wild-mood-left';
   final ClusterKit kit;
 
   @override
   Widget build(BuildContext context) {
     final p = kit.palette;
+    // Center each page's visible content on the same line.
+    Widget centerPage(Widget child) =>
+        Align(alignment: Alignment.centerLeft, child: child);
+
+    final temperatures = WildTemperatures(kit);
+    final music = centerPage(WildMusic(kit));
+    final power = centerPage(WildPower(kit));
+    final torque = centerPage(WildTorque(kit));
+    final trip = WildTrip(kit);
+    final pages = {
+      WildPage.temperatures: temperatures,
+      WildPage.music: music,
+      WildPage.power: power,
+      WildPage.torque: torque,
+      WildPage.trip: trip,
+      WildPage.thisTrip: centerPage(WildThisTrip(kit)),
+      WildPage.weather: centerPage(WildWeather(p)),
+    };
+    Widget panel(String id, List<WildPage> order) => kit.pages(
+      id: id,
+      size: const Size(WildLayout.panelWidth, WildLayout.sidePanelHeight),
+      pageIds: [for (final page in order) page.name],
+      children: [for (final page in order) pages[page]!],
+    );
+
     return Stack(
       key: const ValueKey('wild-cluster'),
       children: [
-        Positioned(
-          left: 493,
-          top: 174,
-          width: 294,
-          height: 294,
+        Positioned.fromRect(
+          rect: WildLayout.rideDisc,
           child: DecoratedBox(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -38,11 +61,11 @@ class WildCluster extends StatelessWidget {
           ),
         ),
         Positioned.fromRect(
-          rect: WildLayout.artwork,
+          rect: WildLayout.rideArtwork,
           child: const WildArtwork('ride', key: ValueKey('wild-ride-art')),
         ),
         Positioned.fromRect(
-          rect: WildLayout.hero,
+          rect: WildLayout.rideHero,
           child: kit.hero((context, hero) {
             final unavailable = hero.speed == null;
             final color = hero.kind == HeroKind.reverse || unavailable
@@ -64,7 +87,7 @@ class WildCluster extends StatelessWidget {
                     child: Text(
                       unavailable ? '—' : hero.text,
                       key: const ValueKey('wild-speed'),
-                      style: wildText(148, color),
+                      style: wildText(185, color),
                     ),
                   ),
                 ),
@@ -72,7 +95,7 @@ class WildCluster extends StatelessWidget {
                   sub,
                   key: const ValueKey('wild-speed-unit'),
                   maxLines: 1,
-                  style: wildText(24, unavailable ? p.bone : p.ash),
+                  style: wildText(30, unavailable ? p.bone : p.ash),
                 ),
                 if (hero.kind == HeroKind.speed &&
                     !unavailable &&
@@ -80,129 +103,27 @@ class WildCluster extends StatelessWidget {
                   Text(
                     hero.wordText!,
                     maxLines: 1,
-                    style: wildText(20, p.bone),
+                    style: wildText(25, p.bone),
                   ),
               ],
             );
           }),
         ),
         Positioned(
-          left: 93,
+          left: WildLayout.leftPanelLeft,
           top: WildLayout.sidePanelTop,
-          child: kit.pages(
-            id: leftPagesId,
-            size: const Size(256, WildMusic.height),
-            children: [
-              Align(
-                alignment: Alignment.topLeft,
-                child: SizedBox(
-                  width: 232,
-                  child: kit.temps(
-                    (context, v, _) => WildMetricPair(
-                      first: WildMetric(
-                        label: 'MOTOR',
-                        value: wildTemp(v.motor.text, v.unit),
-                        palette: p,
-                        icon: Icons.memory_outlined,
-                        level: v.motor.level,
-                      ),
-                      second: WildMetric(
-                        label: 'BATTERY',
-                        value: wildTemp(v.pack.text, v.unit),
-                        palette: p,
-                        battery: true,
-                        level: v.pack.level,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              WildMusic(kit),
-              Align(
-                alignment: Alignment.topCenter,
-                child: SizedBox(
-                  height: WildLayout.sidePanelHeight,
-                  child: kit.hero(
-                    (context, hero) => kit.power(
-                      (context, power) => Center(
-                        child: WildMetric(
-                          label: power.limited ? 'POWER LIMITED' : 'POWER',
-                          value: hero.speed == null
-                              ? '—'
-                              : '${power.kw.toStringAsFixed(1)} kW',
-                          palette: p,
-                          icon: Icons.bolt_outlined,
-                          level: power.limited ? Level.warning : Level.normal,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          child: panel(WildLayout.leftPagesId, WildLayout.leftPages),
         ),
         Positioned(
-          left: WildLayout.performanceLeft,
+          left: WildLayout.rightPanelLeft,
           top: WildLayout.sidePanelTop,
-          child: kit.pages(
-            id: pagesId,
-            size: const Size(
-              WildLayout.performanceWidth,
-              WildLayout.sidePanelHeight,
-            ),
-            children: [
-              kit.hero(
-                (context, h) => kit.motor(
-                  (context, v) => Center(
-                    child: WildMetric(
-                      label: 'TORQUE',
-                      value: h.speed == null ? '—' : '${v.torque} Nm',
-                      palette: p,
-                      icon: Icons.bolt_outlined,
-                    ),
-                  ),
-                ),
-              ),
-              kit.ride(
-                (context, v) => Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    kit.trip(
-                      (context, trip, tap, reset) => Row(
-                        children: [
-                          Expanded(
-                            child: tap(
-                              WildMetric(
-                                label: trip.ride ? 'THIS RIDE' : 'TRIP',
-                                value: trip.value == null
-                                    ? '—'
-                                    : '${trip.value} ${trip.distanceUnit}',
-                                palette: p,
-                              ),
-                            ),
-                          ),
-                          if (reset != null)
-                            reset(Icon(Icons.refresh, color: p.ash)),
-                        ],
-                      ),
-                    ),
-                    WildMetric(
-                      label: 'ODOMETER',
-                      value: v.odo == null ? '—' : '${v.odo} ${v.distanceUnit}',
-                      palette: p,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          child: panel(WildLayout.rightPagesId, WildLayout.rightPages),
         ),
         Positioned(left: 92, top: 502, child: kit.classic.resumeProjection()),
         Positioned(
-          left: 930,
-          width: 266,
-          top: 468,
+          left: WildLayout.rightPanelLeft,
+          width: WildLayout.panelWidth,
+          top: 514,
           height: 80,
           child: kit.nav(
             (context, nav) => nav.active

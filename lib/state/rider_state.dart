@@ -25,6 +25,7 @@ import 'theme_offer.dart';
 import 'theme_state.dart';
 import 'toast_state.dart';
 import 'trip_readout.dart';
+import 'widget_panel_state.dart' show clusterPagePreferencesProvider;
 
 /// True while the dash waits on the lock screen for the rider who just
 /// unlocked to be known (`screenStateProvider`).
@@ -167,6 +168,7 @@ class RiderNotifier extends Notifier<bool> {
       shortcutChoiceProvider,
       tempsAllProvider,
       tripShowsRideProvider,
+      clusterPagePreferencesProvider,
       islandGuideProvider,
       hintsOnProvider,
       welcomeTourProvider,

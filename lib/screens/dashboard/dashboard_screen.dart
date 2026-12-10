@@ -95,6 +95,8 @@ class HostTelltales extends ConsumerWidget {
       child: RepaintBoundary(child: TelltaleStrip(
         includeHillHold: !footer,
         includeActiveCruise: !footer,
+        includeCruiseStandby: skin.host.showCruiseStandbyIndicator,
+        includeRegen: skin.host.showRegenIndicators,
       )),
     );
   }

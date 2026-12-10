@@ -1,17 +1,36 @@
 import 'dart:convert';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
+import 'package:opendash/providers/vehicle_commands.dart';
+import 'package:opendash/screens/locked/keypad.dart';
+import 'package:opendash/services/trusted_clock.dart';
+import 'package:opendash/services/prefs_service.dart';
+import 'package:opendash/services/weather_service.dart';
+import 'package:opendash/state/screen_state.dart';
+import 'package:opendash/state/screen_trip.dart';
+import 'package:opendash/state/settings_state.dart' show tripResetProvider;
+import 'package:opendash/state/terms.dart' show kTermsVersion;
+import 'package:opendash/state/weather_area.dart';
+import 'package:opendash/state/widget_panel_state.dart';
 import 'package:opendash/state/alert_state.dart';
+import 'package:opendash/state/qr_card.dart';
 import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/themes/engine/core_kit.dart';
 import 'package:opendash/themes/engine/theme_api.dart' show AssetBackground;
 import 'package:opendash/themes/registry.dart';
 import 'package:opendash/themes/wild_mood/wild_mood.dart';
+import 'package:opendash/themes/wild_mood/wild_parts.dart';
+import 'package:opendash/themes/wild_mood/wild_progress.dart';
+import 'package:opendash/themes/wild_mood/wild_weather_state.dart';
+import 'package:opendash/widgets/status_bar/status_icons.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../conformance/support.dart';
 
@@ -84,16 +103,292 @@ void main() {
     expect(dash.container.read(vehicleProvider).mediaPlaying, isFalse);
     await swipe('wild-mood-left');
     expect(find.text('4.5 kW'), findsOneWidget);
-    final torque = dash.rect('wild-value-TORQUE')!;
-    expect(
-      torque.center.dy,
-      closeTo(dash.rect('wild-value-POWER')!.center.dy, 0.5),
-    );
+    final torque = dash.rect('wild-torque')!;
+    expect(torque.center.dy, closeTo(dash.rect('wild-power')!.center.dy, 0.5));
     final art = dash.rect('wild-ride-art')!;
-    expect(dash.rect('wild-mood-data')!.left - art.right, greaterThan(110));
+    expect(art.width, closeTo(518 * 1.25, 0.5));
+    expect(art.height, closeTo(468 * 1.25, 0.5));
+    expect(dash.rect('wild-mood-left')!.right, lessThan(art.left));
+    expect(dash.rect('wild-mood-data')!.left, greaterThan(art.right));
     await swipe('wild-mood-data');
     expect(key('wild-value-ODOMETER').hitTestable(), findsOneWidget);
   });
+
+  for (final palette in [WildMood.night, WildMood.day]) {
+    testWidgets(
+      '${palette.name} has independent widget pages and a persistent clock',
+      (tester) async {
+        final dash = await Dash.boot(tester, profiles.first, theme: wild);
+        dash.container.read(themeProvider.notifier).setTheme(palette);
+        dash.vehicle
+          ..setVehicleState(VehicleState.parked)
+          ..setTrunkOpen(true)
+          ..setPower(4.5)
+          ..setMediaPlaying(true);
+        await dash.settle();
+        expect(find.byType(TrunkOpenIcon), findsNothing);
+        expect(key('dash-trunk'), findsOneWidget);
+        expect(tester.widget<Text>(key('wild-speed')).style!.fontSize, 185);
+        expect(tester.widget<Text>(key('wild-speed-unit')).style!.fontSize, 30);
+
+        final signal = tester.getRect(find.byType(SignalIcon));
+        final wifi = tester.getRect(find.byType(WifiIcon));
+        final bluetoothFinder = find.byType(BluetoothIcon);
+        final bluetooth = tester.getRect(bluetoothFinder);
+        expect(tester.widget<BluetoothIcon>(bluetoothFinder).verticalInset, 2);
+        expect(bluetooth.center.dy, closeTo(wifi.center.dy, 0.2));
+        final thinnerStroke =
+            (Paint()..strokeWidth = 22 * 0.16 * 0.75).strokeWidth;
+        expect(bluetoothFinder, paints..path(strokeWidth: thinnerStroke));
+        expect(
+          bluetooth.left - wifi.right,
+          closeTo(wifi.left - signal.right, 0.2),
+        );
+
+        final clock = dash.rect('status-clock');
+        expect(clock, isNotNull);
+        void showToast() {
+          dash.container.read(toastProvider.notifier).show('Bookmark 1 saved');
+        }
+
+        showToast();
+        await dash.settle();
+        expect(find.text('Bookmark 1 saved'), findsOneWidget);
+        expect(dash.rect('status-clock'), clock);
+        expect(dash.overlaps(['status-clock', 'toast-text']), isEmpty);
+
+        final left = key('wild-mood-left');
+        final right = key('wild-mood-data');
+        Future<void> swipe(Finder panel, {bool forward = true}) async {
+          await tester.fling(panel, Offset(forward ? -110 : 110, 0), 700);
+          await dash.settle();
+        }
+
+        Finder inPanel(Finder panel, String id) =>
+            find.descendant(of: panel, matching: key(id)).hitTestable();
+
+        final temperatures = inPanel(left, 'wild-temperatures');
+        final centerY = tester.getCenter(temperatures).dy;
+        expect(
+          tester.getCenter(temperatures).dx,
+          closeTo(tester.getCenter(left).dx, 0.5),
+        );
+        void expectCentered(Finder panel, String id) {
+          final widget = inPanel(panel, id);
+          expect(widget, findsOneWidget);
+          expect(
+            tester.getCenter(widget).dy,
+            closeTo(centerY, 0.5),
+            reason: id,
+          );
+          if (id == 'wild-trip') {
+            expect(
+              tester.getCenter(widget).dx,
+              closeTo(tester.getCenter(panel).dx, 0.5),
+            );
+          }
+        }
+
+        expectCentered(right, 'wild-torque');
+
+        await swipe(right, forward: false);
+        expectCentered(right, 'wild-weather');
+        await swipe(right, forward: false);
+        expectCentered(right, 'wild-this-trip');
+        await swipe(right, forward: false);
+        expectCentered(right, 'wild-power');
+        WildProgress powerProgress() =>
+            tester.widget(inPanel(right, 'wild-power-progress'));
+        expect(powerProgress().neutral, 0.5);
+        expect(powerProgress().fraction, greaterThan(0.5));
+        dash.vehicle.setPower(-2);
+        await dash.settle();
+        expect(find.text('-2.0 kW'), findsOneWidget);
+        expect(find.text('REGEN'), findsOneWidget);
+        expect(powerProgress().fraction, lessThan(0.5));
+        dash.vehicle.setPower(0);
+        await dash.settle();
+        expect(powerProgress().fraction, 0.5);
+        dash.vehicle.setPower(4.5);
+        await dash.settle();
+        expect(inPanel(left, 'wild-value-MOTOR'), findsOneWidget);
+        expect(inPanel(left, 'wild-value-POWER'), findsNothing);
+        await swipe(left);
+        await swipe(left);
+        expectCentered(left, 'wild-power');
+        expectCentered(right, 'wild-power');
+        await swipe(right, forward: false);
+        expectCentered(right, 'wild-music-player');
+        await swipe(left, forward: false);
+        expectCentered(left, 'wild-music-player');
+        expectCentered(right, 'wild-music-player');
+        await swipe(left);
+        await swipe(left);
+        expectCentered(left, 'wild-torque');
+        expectCentered(right, 'wild-music-player');
+        await swipe(left);
+        expectCentered(left, 'wild-trip');
+        await swipe(left);
+        expectCentered(left, 'wild-this-trip');
+        await swipe(left);
+        expectCentered(left, 'wild-weather');
+        await swipe(right, forward: false);
+        expectCentered(right, 'wild-temperatures');
+        expect(
+          tester.getCenter(inPanel(right, 'wild-temperatures')).dx,
+          closeTo(tester.getCenter(right).dx, 0.5),
+        );
+        await swipe(right, forward: false);
+        expectCentered(right, 'wild-trip');
+
+        dash.vehicle
+          ..setVehicleState(VehicleState.ready)
+          ..setSpeed(92)
+          ..setCruise(CruiseMode.standby)
+          ..setRegenNotification(true);
+        await dash.settle();
+        expect(key('tt-cruise'), findsNothing);
+        expect(key('tt-regen'), findsNothing);
+        expect(key('tt-speedLimit'), findsOneWidget);
+
+        dash.vehicle
+          ..setSpeed(0)
+          ..setBattery(54)
+          ..setCharging(true);
+        await dash.settle();
+        expect(find.byType(TrunkOpenIcon), findsNothing);
+        expect(
+          tester.widget<Text>(key('wild-charge-soc')).style!.fontSize,
+          150,
+        );
+        expect(
+          tester.widget<Text>(key('wild-charge-label')).style!.fontSize,
+          36.25,
+        );
+        expect(dash.rect('wild-charge-art')!.width, closeTo(474 * 1.25, 0.5));
+        expect(dash.rect('wild-charge-art')!.height, closeTo(474 * 1.25, 0.5));
+        showToast();
+        await dash.settle();
+        expect(find.text('Bookmark 1 saved'), findsOneWidget);
+        expect(dash.rect('status-clock'), isNotNull);
+        expect(
+          dash.overlaps([
+            'wild-charge-soc',
+            'wild-charge-label',
+            'toast-text',
+            'status-clock',
+          ]),
+          isEmpty,
+        );
+      },
+    );
+  }
+
+  for (final palette in [WildMood.night, WildMood.day]) {
+    testWidgets(
+      '${palette.name} shows floating alerts with event-specific icons',
+      (tester) async {
+        final dash = await Dash.boot(tester, profiles.first, theme: wild);
+        dash.container.read(themeProvider.notifier).setTheme(palette);
+        dash.vehicle.setNotice(handlebarPrompt.notice(handlebarNoticeId));
+        await dash.settle();
+
+        final icon = key('floating-alert-icon');
+        final badge =
+            tester.widget<Container>(icon).decoration! as BoxDecoration;
+        expect(badge.shape, BoxShape.circle);
+        expect(badge.color!.g, greaterThan(badge.color!.r));
+        final mask = tester.widget<Image>(
+          find.descendant(of: icon, matching: find.byType(Image)),
+        );
+        expect(
+          (mask.image as AssetImage).assetName,
+          'assets/themes/wild/handlebar.png',
+        );
+        expect(
+          mask.color,
+          palette.isLight ? const Color(0xFF000000) : const Color(0xFFFFFFFF),
+        );
+        expect(find.text('Steering unlocked'), findsOneWidget);
+
+        final banner = dash.rect('alert-banner')!;
+        expect(banner.width, lessThan(640));
+        expect(banner.center.dx, closeTo(640, 0.5));
+        final bubble =
+            tester.widget<Container>(key('alert-banner')).decoration!
+                as BoxDecoration;
+        expect(bubble.borderRadius, isNotNull);
+
+        dash.vehicle
+          ..setNotice(null)
+          ..setVehicleState(VehicleState.ready)
+          ..setSpeed(92);
+        await dash.settle();
+        Icon alertGlyph() => tester.widget<Icon>(
+          find.descendant(of: icon, matching: find.byType(Icon)),
+        );
+        expect(alertGlyph().icon, Icons.priority_high_rounded);
+        expect(alertGlyph().color, const Color(0xFFFFCF55));
+        expect(key('alert-dismiss'), findsOneWidget);
+
+        dash.vehicle
+          ..setSpeed(0)
+          ..setBattery(100)
+          ..setChargerState(ChargingState.complete);
+        await dash.settle();
+        expect(alertGlyph().icon, Icons.check_rounded);
+        expect(find.text('Charging complete'), findsOneWidget);
+        expect(dash.overlaps(['alert-banner', 'wild-charge-soc']), isEmpty);
+      },
+    );
+  }
+
+  for (final (index, palette) in [WildMood.night, WildMood.day].indexed) {
+    testWidgets('${palette.name} shows live charge under the lock keypad', (
+      tester,
+    ) async {
+      TrustedClock.wall = () => DateTime(2026, 12, 9, 9, 41);
+      addTearDown(TrustedClock.resetForTest);
+      final dash = await Dash.boot(tester, profiles[index], theme: wild);
+      dash.container.read(themeProvider.notifier).setTheme(palette);
+      dash.vehicle
+        ..setBattery(54)
+        ..setCharging(true)
+        ..setLocked(true);
+      await dash.settle();
+
+      final keypad = find.byType(Keypad);
+      final zero = find.descendant(of: keypad, matching: find.text('0'));
+      final charge = key('lock-charge-status');
+      expect(tester.widget<Text>(charge).data, 'Charging · 54%');
+      final chargeRect = tester.getRect(charge);
+      expect(chargeRect.center.dx, closeTo(tester.getCenter(zero).dx, 0.5));
+      expect(chargeRect.top, greaterThan(tester.getRect(keypad).bottom));
+      expect(
+        dash.overlaps(['lock-date', 'lock-charge-status', 'lock-time']),
+        isEmpty,
+      );
+
+      dash.vehicle.setBattery(55);
+      await dash.settle();
+      expect(tester.widget<Text>(charge).data, 'Charging · 55%');
+
+      dash.vehicle.setBattery(100);
+      await dash.settle();
+      expect(
+        tester.widget<Text>(charge).data,
+        'Charged. Safe to unplug · 100%',
+      );
+      expect(
+        dash.overlaps(['lock-date', 'lock-charge-status', 'lock-time']),
+        isEmpty,
+      );
+
+      dash.vehicle.setCharging(false);
+      await dash.settle();
+      expect(charge, findsNothing);
+    });
+  }
 
   testWidgets(
     'music page centers artwork and metadata and reacts to Bluetooth',
@@ -105,8 +400,8 @@ void main() {
       expect(key('np-play'), findsNothing);
       final pairingPanel = dash.rect('wild-music-unpaired')!;
       expect(
-        pairingPanel.top - dash.rect('wild-mood-left')!.top,
-        closeTo(12, 0.5),
+        pairingPanel.center.dy,
+        closeTo(dash.rect('wild-mood-left')!.center.dy, 0.5),
       );
 
       final bytes = await rootBundle.load('assets/themes/wild/battery.png');
@@ -121,8 +416,8 @@ void main() {
       expect(key('wild-music-unpaired'), findsNothing);
       final player = key('wild-music-player');
       expect(
-        dash.rect('wild-music-player')!.top,
-        closeTo(pairingPanel.top, 0.5),
+        dash.rect('wild-music-player')!.center.dy,
+        closeTo(pairingPanel.center.dy, 0.5),
       );
       final art = find.descendant(of: player, matching: find.byType(Image));
       expect(tester.widget<Image>(art).image, isA<MemoryImage>());
@@ -264,6 +559,84 @@ void main() {
     expect(key('wild-drive-mode'), findsNothing);
   });
 
+  testWidgets(
+    'temperature rows stay centered with matching bubbles and live warning colours',
+    (tester) async {
+      final dash = await Dash.boot(tester, profiles.last, theme: wild);
+      final motorIcon = key('wild-temperature-icon-MOTOR');
+      final batteryIcon = key('wild-temperature-icon-BATTERY');
+      final motor = key('wild-value-MOTOR');
+      final battery = key('wild-value-BATTERY');
+      final group = key('wild-temperatures');
+      final divider = key('wild-temperature-divider');
+      final panel = key(WildLayout.leftPagesId);
+
+      BoxDecoration bubble(Finder icon) =>
+          tester
+                  .widget<DecoratedBox>(
+                    find.descendant(
+                      of: icon,
+                      matching: find.byType(DecoratedBox),
+                    ),
+                  )
+                  .decoration
+              as BoxDecoration;
+
+      for (final palette in [WildMood.night, WildMood.day]) {
+        dash.container.read(themeProvider.notifier).setTheme(palette);
+        dash.vehicle
+          ..setMotorTemp(41)
+          ..setBatteryTemp(33);
+        await dash.settle();
+
+        final center = tester.getCenter(group);
+        expect((center - tester.getCenter(panel)).distance, lessThan(0.5));
+        expect(
+          tester.getRect(motorIcon).size,
+          tester.getRect(batteryIcon).size,
+        );
+        expect(bubble(motorIcon), bubble(batteryIcon));
+        expect(
+          tester.getRect(motorIcon).left,
+          closeTo(tester.getRect(batteryIcon).left, 0.5),
+        );
+        expect(
+          tester.getRect(motor).left,
+          closeTo(tester.getRect(battery).left, 0.5),
+        );
+        expect(
+          tester.getRect(motor).bottom,
+          lessThan(tester.getRect(find.text('MOTOR')).top),
+        );
+        expect(
+          tester.getRect(battery).bottom,
+          lessThan(tester.getRect(find.text('BATTERY')).top),
+        );
+        expect(
+          tester.getRect(divider).width,
+          lessThan(tester.getRect(group).width),
+        );
+        expect(tester.getCenter(divider).dx, closeTo(center.dx, 0.5));
+        expect(tester.widget<Text>(motor).style!.fontFamily, 'Archivo');
+        expect(tester.widget<Text>(motor).style!.color, palette.bone);
+        expect(
+          tester.widget<Text>(find.text('MOTOR')).style!.color,
+          palette.ash,
+        );
+
+        dash.vehicle
+          ..setMotorTemp(150)
+          ..setBatteryTemp(70);
+        await dash.settle();
+        expect(tester.widget<Text>(motor).data, '150°C');
+        expect(tester.widget<Text>(motor).style!.color, palette.warning);
+        expect(tester.widget<Text>(battery).data, '70°C');
+        expect(tester.widget<Text>(battery).style!.color, palette.critical);
+        expect((tester.getCenter(group) - center).distance, lessThan(0.5));
+      }
+    },
+  );
+
   testWidgets('charging keeps the day background and core status controls', (
     tester,
   ) async {
@@ -285,19 +658,7 @@ void main() {
 
     final rideGround = ground();
     final motorY = dash.rect('wild-value-MOTOR')!.center.dy;
-    final torqueY = dash.rect('wild-value-TORQUE')!.center.dy;
-    final rideBattery = find
-        .descendant(of: key('wild-cluster'), matching: find.byType(Image))
-        .evaluate()
-        .map((e) => e.widget)
-        .whereType<Image>()
-        .singleWhere(
-          (image) =>
-              (image.image as AssetImage).assetName ==
-              'assets/themes/wild/battery.png',
-        );
-    expect(rideBattery.width, 45);
-
+    final torqueY = dash.rect('wild-torque')!.center.dy;
     dash.vehicle
       ..setBattery(54)
       ..setCharging(true);
@@ -308,7 +669,16 @@ void main() {
       closeTo(motorY, 1),
     );
     expect(
-      dash.rect('wild-value-BATTERY TEMP')!.center.dy,
+      tester
+              .getCenter(
+                find.ancestor(
+                  of: key('wild-value-BATTERY TEMP'),
+                  matching: find.byType(WildMetric),
+                ),
+              )
+              .dy *
+          1280 /
+          (dash.profile.pixels.width / (dash.profile.dpi / 160)),
       closeTo(torqueY, 2),
     );
     final chargeBattery = find
@@ -338,6 +708,361 @@ void main() {
     await expectFooter(tester, dash, trunk: true);
     expect(ground().asset, rideGround.asset);
   });
+
+  testWidgets('remembers independently swiped widgets after lock and restart', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      PrefsKeys.termsAccepted: kTermsVersion,
+      PrefsKeys.accessWelcomed: true,
+      PrefsKeys.welcomeTourSeen: true,
+    });
+    await PrefsService.init();
+    addTearDown(PrefsService.resetForTest);
+    var dash = await Dash.boot(tester, profiles.first, theme: wild);
+    final left = key(WildLayout.leftPagesId);
+    final right = key(WildLayout.rightPagesId);
+    await tester.fling(left, const Offset(-110, 0), 700);
+    await dash.settle();
+
+    // The last page wraps from the right panel's default Torque page.
+    await tester.fling(right, const Offset(110, 0), 700);
+    await dash.settle();
+    expect(dash.container.read(clusterPagePreferencesProvider), {
+      WildLayout.leftPagesId: WildPage.music.name,
+      WildLayout.rightPagesId: WildPage.weather.name,
+    });
+
+    void expectSelections() {
+      final shown = dash.container.read(clusterPageShownProvider);
+      expect(
+        shown[WildLayout.leftPagesId]?.$2,
+        WildLayout.leftPages.indexOf(WildPage.music),
+      );
+      expect(
+        shown[WildLayout.rightPagesId]?.$2,
+        WildLayout.rightPages.indexOf(WildPage.weather),
+      );
+      expect(
+        find.descendant(of: left, matching: key('wild-music-unpaired')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: right, matching: key('wild-weather')),
+        findsOneWidget,
+      );
+    }
+
+    dash.vehicle.setLocked(true);
+    await dash.settle();
+    dash.vehicle.setLocked(false);
+    await dash.settle();
+    expectSelections();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await PrefsService.init();
+    dash = await Dash.boot(tester, profiles.first, theme: wild);
+    expectSelections();
+  });
+
+  testWidgets(
+    'This Trip follows display sessions and Torque follows telemetry',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await PrefsService.init();
+      addTearDown(PrefsService.resetForTest);
+      final dash = await Dash.boot(
+        tester,
+        profiles.first,
+        theme: wild,
+        overrides: [vehicleProvider.overrideWith(_WidgetVehicle.new)],
+      );
+      final vehicle = dash.vehicle as _WidgetVehicle;
+      final display = dash.container.read(headUnitDisplayProvider.notifier);
+
+      vehicle.update((v) => v.copyWith(odometer: 1256, odometerM: 1256000));
+      display.set(false);
+      await dash.settle();
+      display.set(true);
+      await dash.settle();
+      vehicle.update((v) => v.copyWith(odometerM: 1257200, torque: 21));
+      await dash.settle();
+      expect(
+        tester.widget<WildProgress>(key('wild-torque-progress')).fraction,
+        closeTo(0.3, 0.12),
+      );
+      expect(find.text('21 Nm'), findsOneWidget);
+
+      final show = dash.container
+          .read(clusterPageRequestProvider.notifier)
+          .show;
+      show(
+        WildLayout.leftPagesId,
+        WildLayout.leftPages.indexOf(WildPage.thisTrip),
+      );
+      await dash.settle();
+      expect(find.text('THIS TRIP'), findsOneWidget);
+      expect(find.text('1.2 km'), findsOneWidget);
+      final road = find.descendant(
+        of: key('wild-this-trip'),
+        matching: find.byType(CustomPaint),
+      );
+      expect(tester.widget<CustomPaint>(road).size.width, 150);
+
+      expect(
+        tester
+            .widget<Text>(key('wild-this-trip-total'))
+            .textSpan!
+            .toPlainText(),
+        '1 256 km  ALL TIME',
+      );
+
+      display.set(false);
+      expect(PrefsService.getDouble(PrefsKeys.lastScreenTripMeters, 0), 1200);
+      vehicle.update((v) => v.copyWith(odometerM: 1257300));
+      expect(dash.container.read(screenTripProvider), 1200);
+      display.set(true);
+      await dash.settle();
+      expect(find.text('0 km'), findsOneWidget);
+      vehicle.update((v) => v.copyWith(odometerM: 1257600));
+      await dash.settle();
+      expect(find.text('0.3 km'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Trip keeps its readouts centered with or without Reset', (
+    tester,
+  ) async {
+    final dash = await Dash.boot(tester, profiles.last, theme: wild);
+    dash.vehicle
+      ..setVehicleState(VehicleState.parked)
+      ..setOdometer(1256)
+      ..setTrip(23.15);
+    dash.container
+        .read(clusterPageRequestProvider.notifier)
+        .show(
+          WildLayout.rightPagesId,
+          WildLayout.rightPages.indexOf(WildPage.trip),
+        );
+    await dash.settle();
+
+    final trip = key('wild-value-TRIP');
+    final odometer = key('wild-value-ODOMETER');
+    final tripUnit = key('wild-unit-TRIP');
+    final odoUnit = key('wild-unit-ODOMETER');
+    final tripLabel = find.text('TRIP');
+    final odoLabel = find.text('ODOMETER');
+    final reset = key('trip-reset');
+    final resetIcon = key('wild-trip-reset-icon');
+    final group = key('wild-trip');
+    final panel = key(WildLayout.rightPagesId);
+    final divider = key('wild-trip-divider');
+
+    void expectAligned() {
+      final tripBounds = tester.getRect(trip);
+      final odoBounds = tester.getRect(odometer);
+      final tripUnitBounds = tester.getRect(tripUnit);
+      final odoUnitBounds = tester.getRect(odoUnit);
+      expect(tripBounds.left, closeTo(odoBounds.left, 0.5));
+      expect(tripUnitBounds.left, closeTo(odoUnitBounds.left, 0.5));
+      expect(
+        tester.getCenter(tripLabel).dx,
+        closeTo((tripBounds.left + tripUnitBounds.right) / 2, 0.5),
+      );
+      expect(
+        tester.getCenter(odoLabel).dx,
+        closeTo((odoBounds.left + odoUnitBounds.right) / 2, 0.5),
+      );
+      expect(
+        tester.getRect(tripLabel).top - tripUnitBounds.bottom,
+        closeTo(tester.getRect(odoLabel).top - odoUnitBounds.bottom, 0.5),
+      );
+    }
+
+    for (final palette in [WildMood.night, WildMood.day]) {
+      dash.container.read(themeProvider.notifier).setTheme(palette);
+      await dash.settle();
+      final bounds = tester.getRect(group);
+      final line = tester.getRect(divider);
+      expect((bounds.center - tester.getCenter(panel)).distance, lessThan(0.5));
+      expect(line.center.dx, closeTo(bounds.center.dx, 0.5));
+      expect(line.width, closeTo(bounds.width * 0.8, 0.5));
+      expect(tester.widget<Text>(trip).data, '23.15');
+      expect(tester.widget<Text>(odometer).data, '1 256');
+      expect(tester.widget<Text>(tripUnit).data, 'KM');
+      expect(tester.widget<Text>(odoUnit).data, 'KM');
+      expectAligned();
+      expect(tester.widget<Text>(trip).style!.color, palette.bone);
+      expect(tester.widget<Text>(find.text('TRIP')).style!.color, palette.ash);
+      expect(
+        tester.renderObject<RenderParagraph>(trip).didExceedMaxLines,
+        isFalse,
+      );
+      expect(
+        tester.getRect(resetIcon).left,
+        greaterThan(tester.getRect(tripUnit).right),
+      );
+      expect(
+        tester.getCenter(resetIcon).dy,
+        closeTo(tester.getCenter(trip).dy, 0.5),
+      );
+      expect(reset.hitTestable(), findsOneWidget);
+      expect(dash.rect('trip-reset')!.width, closeTo(80, 0.5));
+
+      final tripIcon = tester.getRect(key('wild-trip-icon'));
+      final odometerIcon = tester.getRect(key('wild-odometer-icon'));
+      expect(tripIcon.width, closeTo(odometerIcon.width, 0.5));
+      expect(tripIcon.height, closeTo(odometerIcon.height, 0.5));
+      final temperatureIcon = key('wild-temperature-icon-MOTOR');
+      expect(
+        tripIcon.width,
+        closeTo(tester.getRect(temperatureIcon).width, 0.5),
+      );
+      expect(
+        tripIcon.height,
+        closeTo(tester.getRect(temperatureIcon).height, 0.5),
+      );
+      final tripTile = tester.widget<DecoratedBox>(
+        find.descendant(
+          of: key('wild-trip-icon'),
+          matching: find.byType(DecoratedBox),
+        ),
+      );
+      final temperatureTile = tester.widget<DecoratedBox>(
+        find.descendant(
+          of: temperatureIcon,
+          matching: find.byType(DecoratedBox),
+        ),
+      );
+      expect(tripTile.decoration, temperatureTile.decoration);
+      expect(tripIcon.left, closeTo(odometerIcon.left, 0.5));
+      final icons = find.descendant(of: group, matching: find.byType(Icon));
+      expect(
+        tester.widgetList<Icon>(icons).map((icon) => icon.icon),
+        containsAll([Icons.route_rounded, Icons.speed_rounded]),
+      );
+    }
+
+    final parked = tester.getRect(group);
+    final initialTripUnit = tester.getRect(tripUnit);
+    await tester.tap(reset);
+    await dash.settle();
+    expect(dash.container.read(tripResetProvider), isTrue);
+    dash.container.read(tripResetProvider.notifier).confirm();
+    await dash.settle();
+    expect(tester.widget<Text>(trip).data, '0.00');
+    expect(tester.getRect(tripUnit), initialTripUnit);
+    expectAligned();
+
+    dash.vehicle
+      ..setVehicleState(VehicleState.ready)
+      ..setSpeed(42);
+    await dash.settle();
+    expect(reset, findsNothing);
+    expect(tester.getRect(group), parked);
+    expect(tester.widget<Text>(trip).data, '0.00');
+    expectAligned();
+
+    dash.vehicle.setOdometer(1234567);
+    await dash.settle();
+    expect(tester.widget<Text>(odometer).data, '1 234 567');
+    expect(tester.getRect(tripUnit), initialTripUnit);
+    expectAligned();
+    expect(
+      tester.renderObject<RenderParagraph>(odometer).didExceedMaxLines,
+      isFalse,
+    );
+    expect(
+      tester.getRect(odometer).right,
+      lessThanOrEqualTo(tester.getRect(panel).right),
+    );
+    expect(
+      (tester.getCenter(group) - tester.getCenter(panel)).distance,
+      lessThan(0.5),
+    );
+  });
+
+  testWidgets('weather fetches only while selected and honors retry-after', (
+    tester,
+  ) async {
+    var calls = 0;
+    final clock = tester.binding.clock;
+    final start = clock.now();
+    final dash = await Dash.boot(
+      tester,
+      profiles.first,
+      theme: wild,
+      overrides: [
+        weatherClockProvider.overrideWithValue(
+          () => clock.now().difference(start),
+        ),
+        fetchWeatherProvider.overrideWithValue((client, area) async {
+          expect(area, (latitude: 130, longitude: 776));
+          calls++;
+          if (calls == 1) {
+            throw const WeatherRequestException(429, Duration(minutes: 30));
+          }
+          return (celsius: 23.0, conditions: 2, day: true, aqi: 225);
+        }),
+      ],
+    );
+    dash.container.read(weatherAreaProvider.notifier).report('12.976 77.594');
+    final show = dash.container.read(clusterPageRequestProvider.notifier).show;
+    await dash.settle();
+    expect(calls, 0);
+    show(
+      WildLayout.leftPagesId,
+      WildLayout.leftPages.indexOf(WildPage.weather),
+    );
+    await dash.settle();
+    expect(calls, 1);
+    await tester.pump(const Duration(minutes: 29));
+    expect(calls, 1);
+    await tester.pump(const Duration(minutes: 1));
+    await dash.settle();
+    expect(calls, 2);
+    expect(find.text('23°C'), findsOneWidget);
+    expect(find.text('PARTLY CLOUDY'), findsOneWidget);
+    expect(find.text('AQI - 225'), findsOneWidget);
+    expect(find.text('Open-Meteo · CAMS'), findsNothing);
+    await tester.tap(key('wild-weather-sources'));
+    await dash.settle();
+    final card = dash.container.read(qrCardProvider)!;
+    expect(card.caption, contains('CAMS ENSEMBLE'));
+    expect(card.url, 'https://open-meteo.com/en/licence');
+    dash.container.read(qrCardProvider.notifier).close();
+    await dash.settle();
+    expect(
+      tester.widget<WildProgress>(key('wild-weather-aqi-bar')).fraction,
+      0.45,
+    );
+    show(
+      WildLayout.rightPagesId,
+      WildLayout.rightPages.indexOf(WildPage.weather),
+    );
+    await dash.settle();
+    expect(calls, 2);
+
+    final display = dash.container.read(headUnitDisplayProvider.notifier);
+    display.set(false);
+    await tester.pump(const Duration(minutes: 20));
+    expect(calls, 2);
+    display.set(true);
+    await dash.settle();
+    expect(calls, 3);
+    show(
+      WildLayout.leftPagesId,
+      WildLayout.leftPages.indexOf(WildPage.temperatures),
+    );
+    await dash.settle();
+    show(
+      WildLayout.rightPagesId,
+      WildLayout.rightPages.indexOf(WildPage.torque),
+    );
+    await dash.settle();
+    await tester.pump(const Duration(minutes: 20));
+    expect(calls, 3);
+  });
 }
 
 Finder expectLamp(String id, String asset, WidgetTester tester) {
@@ -353,7 +1078,11 @@ Finder expectLamp(String id, String asset, WidgetTester tester) {
   return finder;
 }
 
-Future<void> expectFooter(WidgetTester tester, Dash dash, {required bool trunk}) async {
+Future<void> expectFooter(
+  WidgetTester tester,
+  Dash dash, {
+  required bool trunk,
+}) async {
   dash.container.read(toastProvider.notifier).dismiss();
   await dash.settle();
   Finder key(String id) => find.byKey(ValueKey(id));
@@ -366,7 +1095,7 @@ Future<void> expectFooter(WidgetTester tester, Dash dash, {required bool trunk})
   final wifi = dash.rect('status-wifi')!;
   final battery = dash.rect('wild-battery')!;
   final status = dash.rect('status-clock')!;
-  expect(battery.left, closeTo(83, 0.5));
+  expect(battery.left, closeTo(58, 0.5));
   expect(battery.center.dy, closeTo(wifi.center.dy, 0.5));
   expect(status.center.dy, closeTo(bt.center.dy, 0.5));
   expect(status.left, greaterThanOrEqualTo(bt.right - 0.5));
@@ -403,4 +1132,9 @@ Future<void> expectFooter(WidgetTester tester, Dash dash, {required bool trunk})
       expect(signal.center.dy, closeTo(status.center.dy, 0.5), reason: id);
     }
   }
+}
+
+class _WidgetVehicle extends VehicleNotifier {
+  void update(VehicleData Function(VehicleData) change) =>
+      state = change(state);
 }

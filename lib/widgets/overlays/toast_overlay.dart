@@ -22,10 +22,10 @@ import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
 
 /// Where a message (a toast, the touch notice, the memory notice) shows.
-/// On the dashboard and the charging screen it takes the clock's place in
-/// the status strip, in Settings and the other menus the toolbar's title:
-/// it never covers what a theme or a page draws, and a theme has nothing
-/// to decide for it. On the lock screen it takes the "Enter passcode"
+/// The dashboard and charging screen use the status strip. A centered
+/// clock gives its spot to the message, while a right-aligned clock can
+/// share the strip with it. In Settings and other menus the message takes
+/// the toolbar title's place. On the lock screen it takes the "Enter passcode"
 /// heading's place over the keypad. Where none of these is up (a
 /// full-screen cover such as the error screen) it is a pill of its own.
 enum MessageSpot { strip, toolbar, lock, lane }

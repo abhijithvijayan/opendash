@@ -185,6 +185,8 @@ abstract final class PrefsKeys {
   static const standBypassIgnored = 'standBypassIgnored';
   static const analyticsEnabled = 'analyticsEnabled';
   static const rideSeq = 'rideSeq';
+  static const lastScreenTripMeters = 'lastScreenTripMeters';
+  static const clusterPages = 'clusterPages';
 
   /// `<local date>|<Wh>`: pack energy drawn so far today.
   static const energyUsedToday = 'energyUsedToday';
