@@ -237,6 +237,10 @@ class DevicePlatformService implements PlatformService {
       await _invoke<bool>('bringToFront') ?? false;
 
   @override
+  Future<bool> setHeadunitWirelessAllowed(bool allowed) async =>
+      await _invoke<bool>('headunitWirelessAllowed', allowed) ?? false;
+
+  @override
   Future<bool> sendKeyboardTheme({required bool dark}) async =>
       await _invoke<bool>('keyboardTheme', dark) ?? false;
 

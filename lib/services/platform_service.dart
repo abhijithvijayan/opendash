@@ -262,6 +262,11 @@ abstract class PlatformService {
   Future<HelperInstall> installHelper();
   Future<bool> bringToFront();
 
+  /// Stops Open Headunit's wireless search while the scooter is locked, and
+  /// resumes its configured wireless mode after unlock. Older releases or
+  /// other projection apps simply ignore this.
+  Future<bool> setHeadunitWirelessAllowed(bool allowed);
+
   /// Tells Android's keyboard whether the dash is dark, as stock does on
   /// every theme change (`com.android.inputmethod.latin.DARKMODE_ENABLED`).
   Future<bool> sendKeyboardTheme({required bool dark});

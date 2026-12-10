@@ -196,6 +196,9 @@ class PlatformPlugin private constructor(
                     false
                 },
             )
+            "headunitWirelessAllowed" -> result.success(
+                HeadunitWireless.setAllowed(activity, call.arguments == true),
+            )
             "downloadFile" -> {
                 val url = call.argument<String>("url")!!
                 val filename = call.argument<String>("filename")!!

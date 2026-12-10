@@ -347,6 +347,12 @@ class MockPlatformService implements PlatformService {
     return true;
   }
 
+  @override
+  Future<bool> setHeadunitWirelessAllowed(bool allowed) async {
+    callOrder.add(allowed ? 'headunitWirelessOn' : 'headunitWirelessOff');
+    return true;
+  }
+
   final keyboardThemes = <bool>[];
 
   @override

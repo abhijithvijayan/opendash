@@ -254,10 +254,18 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     ref.listen(safetyScreenProvider.select((s) => s.screen), (_, screen) {
       if (screen != null) _emergencyReturn({screen.name}, screen: true);
     }, fireImmediately: true);
-    ref.listen(vehicleProvider.select((v) => v.locked), (_, locked) {
+    ref.listen(vehicleProvider.select((v) => v.locked), (previous, locked) {
       _returnedFromLockedProjection = false;
+      // Open Headunit's Headunit Server Auto mode searches the phone's
+      // Android Auto server on every shared network. Stop that search when
+      // the scooter locks; let the app resume its configured mode on unlock.
+      if (locked || previous == true) {
+        unawaited(
+          ref.read(platformServiceProvider).setHeadunitWirelessAllowed(!locked),
+        );
+      }
       if (locked) _lockReturn();
-    });
+    }, fireImmediately: true);
     ref.listen(vehicleProvider.select(_awaitingAnswer), (_, _) => _answerReturn());
     ref.listen(promptSurfaceVisibleProvider, (_, _) => _answerReturn());
     // Listened, not watched: a rebuild would drop the downloads in flight.
