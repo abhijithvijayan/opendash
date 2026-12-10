@@ -765,6 +765,9 @@ class AidlVehicleNotifier extends VehicleNotifier {
   }
 
   final _power = HhmisPower();
+
+  /// HHMIS readings kept separately from the CAN stream's last sample.
+  (double?, double?) get hhmisPackReadings => _power.packReadings;
   StreamSubscription<dynamic>? _sub;
   Completer<(bool, int)>? _pendingPasscode;
   Timer? _passcodeTimer;
@@ -1469,6 +1472,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
     }
     // What was heard on the last connection says nothing about this one.
     if (state.hhmisConnected && !next.hhmisConnected) {
+      _power.clearPackReadings();
       next = next.copyWith(speedSeen: false, rpmSeen: false);
     }
     if (delta['_unlocked'] == true) {

@@ -770,6 +770,7 @@ class CanLink {
     _retry?.cancel();
     _retry = null;
     _closeSession();
+    _bms.forgetChargingStatus();
     _emitHealth();
   }
 

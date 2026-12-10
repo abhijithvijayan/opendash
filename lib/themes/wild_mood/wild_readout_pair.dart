@@ -71,6 +71,7 @@ class WildReadoutRow extends StatelessWidget {
     required this.iconKey,
     required this.icon,
     this.level = Level.normal,
+    this.maxValueWidth,
   });
 
   final String label;
@@ -79,9 +80,16 @@ class WildReadoutRow extends StatelessWidget {
   final Key iconKey;
   final Widget Function(Color ink, Color tint) icon;
   final Level level;
+  final double? maxValueWidth;
 
   @override
   Widget build(BuildContext context) {
+    final reading = Text(
+      value,
+      key: ValueKey('wild-value-$label'),
+      maxLines: 1,
+      style: wildText(35, levelColor(level, palette, palette.bone)),
+    );
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -91,12 +99,17 @@ class WildReadoutRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              value,
-              key: ValueKey('wild-value-$label'),
-              maxLines: 1,
-              style: wildText(35, levelColor(level, palette, palette.bone)),
-            ),
+            if (maxValueWidth case final maxWidth?)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxWidth),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: reading,
+                ),
+              )
+            else
+              reading,
             const SizedBox(height: 4),
             Text(
               label,

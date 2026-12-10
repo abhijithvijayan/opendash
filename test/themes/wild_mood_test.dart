@@ -1,11 +1,14 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/models/battery_diagnostics.dart';
 import 'package:opendash/models/vehicle_data.dart';
+import 'package:opendash/providers/battery_diagnostics_provider.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/providers/vehicle_commands.dart';
 import 'package:opendash/screens/locked/keypad.dart';
@@ -36,6 +39,10 @@ import '../conformance/support.dart';
 
 void main() {
   setUpAll(loadDashFonts);
+  setUp(() {
+    TrustedClock.wall = () => DateTime(2026, 12, 10, 9, 36);
+    addTearDown(TrustedClock.resetForTest);
+  });
 
   const wild = WildMood();
   Finder key(String id) => find.byKey(ValueKey(id));
@@ -259,14 +266,14 @@ void main() {
         expect(find.byType(TrunkOpenIcon), findsNothing);
         expect(
           tester.widget<Text>(key('wild-charge-soc')).style!.fontSize,
-          150,
+          130,
         );
         expect(
           tester.widget<Text>(key('wild-charge-label')).style!.fontSize,
-          36.25,
+          35,
         );
-        expect(dash.rect('wild-charge-art')!.width, closeTo(474 * 1.25, 0.5));
-        expect(dash.rect('wild-charge-art')!.height, closeTo(474 * 1.25, 0.5));
+        expect(dash.rect('wild-charge-art')!.width, closeTo(590, 0.5));
+        expect(dash.rect('wild-charge-art')!.height, closeTo(590, 0.5));
         showToast();
         await dash.settle();
         expect(find.text('Bookmark 1 saved'), findsOneWidget);
@@ -637,6 +644,141 @@ void main() {
     },
   );
 
+  testWidgets('charging vine and wildlife follow the live percentage', (
+    tester,
+  ) async {
+    final dash = await Dash.boot(tester, profiles.first, theme: wild);
+    final vehicle = dash.vehicle;
+    final track = key('wild-charge-track');
+    final vine = key('wild-charge-vine');
+    final particle = key('wild-charge-particle');
+    const start = 5 * math.pi / 6;
+    const sweep = 4 * math.pi / 3;
+
+    List<Invocation> drawCalls(Finder finder, Symbol method) {
+      final canvas = TestRecordingCanvas();
+      tester
+          .widget<CustomPaint>(finder)
+          .painter!
+          .paint(canvas, const Size(590, 590));
+      return [
+        for (final call in canvas.invocations)
+          if (call.invocation.memberName == method) call.invocation,
+      ];
+    }
+
+    Offset particleAt() =>
+        drawCalls(particle, #drawCircle).last.positionalArguments.first
+            as Offset;
+    Offset point(double fraction) {
+      final angle = start + sweep * fraction;
+      return const Offset(295, 318) +
+          Offset(math.cos(angle), math.sin(angle)) * 237;
+    }
+
+    bool visible(String sprite) =>
+        tester
+            .widget<AnimatedOpacity>(key('wild-charge-sprite-$sprite'))
+            .opacity ==
+        1;
+    Future<void> chargeTo(int soc) async {
+      vehicle.setBattery(soc);
+      await dash.settle();
+      expect(tester.widget<Text>(key('wild-charge-soc')).data, '$soc%');
+      final baseArc = drawCalls(track, #drawArc).single;
+      expect(baseArc.positionalArguments[1], closeTo(start, 1e-8));
+      expect(baseArc.positionalArguments[2], closeTo(sweep, 1e-8));
+      final activeArc = drawCalls(vine, #drawArc);
+      expect(activeArc.length, soc == 0 ? 0 : 1);
+      if (soc > 0) {
+        expect(activeArc.single.positionalArguments[1], closeTo(start, 1e-8));
+        expect(
+          activeArc.single.positionalArguments[2],
+          closeTo(sweep * soc / 100, 1e-8),
+        );
+      }
+      expect(visible('kingfisher'), soc > 0);
+      expect(visible('monkey'), soc >= 45);
+      expect(visible('tiger'), soc >= 90);
+    }
+
+    vehicle
+      ..setBattery(0)
+      ..setCharging(true);
+    await chargeTo(0);
+    expect(particle, findsNothing);
+    expect(visible('leaf-0'), isFalse);
+    expect(
+      tester
+          .widget<AnimatedOpacity>(key('wild-charge-sprite-fallen-0'))
+          .opacity,
+      0,
+    );
+    vehicle.setBattery(50);
+    await tester.pump();
+    await tester.pump();
+    for (final expected in [0.125, 0.375, 0.5, 0.375, 0.125, 0.0]) {
+      await tester.pump(const Duration(milliseconds: 500));
+      expect((particleAt() - point(expected)).distance, lessThan(0.01));
+    }
+    await tester.pump(const Duration(milliseconds: 500));
+    final beforeChange = particleAt();
+    vehicle.setBattery(66);
+    await tester.pump();
+    expect((particleAt() - beforeChange).distance, lessThan(0.01));
+    vehicle.setBattery(8);
+    await tester.pump();
+    expect((particleAt() - point(0.08)).distance, lessThan(0.01));
+
+    for (final percent in [1, 25, 44, 45, 54, 79, 80, 89, 90, 95, 89, 100]) {
+      await chargeTo(percent);
+      final eta80 = tester.widget<Text>(key('wild-charge-eta-80')).data;
+      expect(eta80 == 'Reached', percent >= 80);
+      expect(visible('leaf-0'), percent >= 2);
+      expect(visible('leaf-14'), percent >= 97);
+      final fallenCount = List.generate(
+        13,
+        (index) => tester
+            .widget<AnimatedOpacity>(key('wild-charge-sprite-fallen-$index'))
+            .opacity,
+      ).where((opacity) => opacity > 0).length;
+      expect(
+        fallenCount,
+        percent >= 90
+            ? 13
+            : percent >= 45
+            ? 6
+            : 2,
+      );
+    }
+    expect(particle, findsNothing);
+    await chargeTo(54);
+    vehicle.setChargerState(ChargingState.notCharging);
+    await dash.settle();
+    expect(particle, findsNothing);
+    expect(find.text('Check charger connection'), findsOneWidget);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(reduceMotion: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    vehicle.setChargerState(ChargingState.charging);
+    await dash.settle();
+    expect((particleAt() - point(0)).distance, lessThan(0.01));
+    await tester.pump(const Duration(seconds: 1));
+    expect((particleAt() - point(0)).distance, lessThan(0.01));
+
+    vehicle.setCharging(false);
+    await dash.settle();
+    vehicle
+      ..setBattery(90)
+      ..setCharging(true)
+      ..setHyperCharger(true);
+    await tester.pump();
+    expect(visible('tiger'), isTrue);
+    await tester.tap(key('wild-charge-label'));
+    await dash.settle();
+    expect(key('charge-limit-popup'), findsOneWidget);
+  });
+
   testWidgets('charging keeps the day background and core status controls', (
     tester,
   ) async {
@@ -657,41 +799,18 @@ void main() {
     }
 
     final rideGround = ground();
-    final motorY = dash.rect('wild-value-MOTOR')!.center.dy;
     final torqueY = dash.rect('wild-torque')!.center.dy;
     dash.vehicle
       ..setBattery(54)
       ..setCharging(true);
     await dash.settle();
     expect(tester.widget<Text>(key('wild-charge-soc')).data, '54%');
+    expect(dash.rect('wild-charge-power')!.center.dy, closeTo(torqueY, 1));
     expect(
-      dash.rect('wild-value-CHARGING POWER')!.center.dy,
-      closeTo(motorY, 1),
+      dash.rect('wild-charge-details-slot')!.topLeft,
+      const Offset(966, WildLayout.chargeRightMetricsTop),
     );
-    expect(
-      tester
-              .getCenter(
-                find.ancestor(
-                  of: key('wild-value-BATTERY TEMP'),
-                  matching: find.byType(WildMetric),
-                ),
-              )
-              .dy *
-          1280 /
-          (dash.profile.pixels.width / (dash.profile.dpi / 160)),
-      closeTo(torqueY, 2),
-    );
-    final chargeBattery = find
-        .descendant(of: key('wild-charging'), matching: find.byType(Image))
-        .evaluate()
-        .map((e) => e.widget)
-        .whereType<Image>()
-        .singleWhere(
-          (image) =>
-              (image.image as AssetImage).assetName ==
-              'assets/themes/wild/battery.png',
-        );
-    expect(chargeBattery.width, 45);
+    expect(dash.rect('wild-charge-details-slot')!.size, const Size(260, 154));
     await expectFooter(tester, dash, trunk: true);
     expect(dash.container.read(shownThemeProvider), WildMood.day);
     final chargeGround = ground();
@@ -708,6 +827,155 @@ void main() {
     await expectFooter(tester, dash, trunk: true);
     expect(ground().asset, rideGround.asset);
   });
+
+  for (final palette in [WildMood.night, WildMood.day]) {
+    testWidgets(
+      '${palette.name} charging power follows pack telemetry and BMS status',
+      (tester) async {
+        final dash = await Dash.boot(
+          tester,
+          profiles.last,
+          theme: wild,
+          overrides: [
+            vehicleProvider.overrideWith(_WidgetVehicle.new),
+            batteryDiagnosticsProvider.overrideWith(_ChargingBms.new),
+          ],
+        );
+        final vehicle = dash.vehicle as _WidgetVehicle;
+        final bms = dash.container.read(
+          batteryDiagnosticsProvider.notifier,
+        ) as _ChargingBms;
+        dash.container.read(themeProvider.notifier).setTheme(palette);
+        await dash.settle();
+        expect(key('wild-charge-power'), findsNothing);
+        vehicle.setCharging(true);
+        vehicle
+          ..setBatteryTemp(33)
+          ..update((v) => v.copyWith(chargeStartTime: '9:25 PM'));
+
+        void report(double amps) => vehicle.update(
+          (v) => v.copyWith(packVoltage: 52, packCurrent: amps),
+        );
+        double? fraction() => tester
+            .widget<WildProgress>(key('wild-charge-power-progress'))
+            .fraction;
+
+        report(10);
+        await dash.settle();
+        expect(
+          tester.widget<Text>(key('wild-value-BATTERY TEMP')).data,
+          '33°C',
+        );
+        expect(
+          tester.widget<Text>(key('wild-value-CHARGE STARTED')).data,
+          '9:25 PM',
+        );
+        final details = dash.rect('wild-charge-details')!;
+        final detailsSlot = dash.rect('wild-charge-details-slot')!;
+        final battery = dash.rect('wild-charge-details-battery')!;
+        final clock = dash.rect('wild-charge-details-clock')!;
+        final divider = dash.rect('wild-charge-details-divider')!;
+        expect((details.center - detailsSlot.center).distance, lessThan(0.5));
+        expect(battery.width, closeTo(54, 0.5));
+        expect(battery.size, clock.size);
+        expect(battery.left, closeTo(clock.left, 0.5));
+        expect(
+          dash.rect('wild-value-BATTERY TEMP')!.left,
+          closeTo(dash.rect('wild-value-CHARGE STARTED')!.left, 0.5),
+        );
+        expect(divider.width / details.width, closeTo(0.8, 0.01));
+        expect(divider.center.dx, closeTo(details.center.dx, 0.5));
+        vehicle.update((v) => v.copyWith(chargeStartTime: 'before 11:59 PM'));
+        await dash.settle();
+        final earlierStart = key('wild-value-CHARGE STARTED');
+        expect(tester.widget<Text>(earlierStart).data, 'before 11:59 PM');
+        expect(
+          tester.renderObject<RenderParagraph>(earlierStart).didExceedMaxLines,
+          isFalse,
+        );
+        expect(
+          dash.rect('wild-value-CHARGE STARTED')!.right,
+          lessThanOrEqualTo(detailsSlot.right + 0.5),
+        );
+        expect(find.text('0.52 kW'), findsOneWidget);
+        expect(fraction(), closeTo(520 / 750, 1e-6));
+        expect(find.text('ENERGY USED'), findsNothing);
+        expect(find.text('Cell Balancing Unavailable'), findsOneWidget);
+        expect(
+          tester
+              .renderObject<RenderParagraph>(
+                find.text('Cell Balancing Unavailable'),
+              )
+              .didExceedMaxLines,
+          isFalse,
+        );
+        final pill = dash.rect('wild-charge-balancing');
+        final slot = dash.rect('wild-charge-power')!;
+        expect(pill!.center.dx, closeTo(slot.center.dx, 0.5));
+
+        bms.report(false);
+        await dash.settle();
+        expect(find.text('Cell Balancing Inactive'), findsOneWidget);
+        expect(
+          tester
+              .renderObject<RenderParagraph>(
+                find.text('Cell Balancing Inactive'),
+              )
+              .didExceedMaxLines,
+          isFalse,
+        );
+        expect(dash.rect('wild-charge-balancing'), pill);
+        bms.report(true, limitW: 600);
+        await dash.settle();
+        expect(find.text('Cell Balancing Active'), findsOneWidget);
+        expect(dash.rect('wild-charge-balancing'), pill);
+        expect(fraction(), closeTo(520 / 600, 1e-6));
+
+        report(4);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 70));
+        final animated = tester
+            .widget<Text>(key('wild-value-CHARGING POWER'))
+            .data!;
+        final reading = double.parse(animated.split(' ').first);
+        expect(fraction(), closeTo((reading / 0.6).clamp(0, 1), 0.01));
+        await dash.settle();
+        expect(find.text('0.21 kW'), findsOneWidget);
+        report(30);
+        await dash.settle();
+        expect(find.text('1.56 kW'), findsOneWidget);
+        expect(fraction(), 1);
+
+        report(0);
+        await dash.settle();
+        expect(find.text('0.00 kW'), findsOneWidget);
+        expect(fraction(), 0);
+        vehicle.update((v) => v.copyWith(packVoltage: 0, busVoltage: 0));
+        bms.report(null);
+        await dash.settle();
+        expect(tester.widget<Text>(key('wild-value-CHARGING POWER')).data, '—');
+        expect(fraction(), isNull);
+        expect(find.text('Cell Balancing Unavailable'), findsOneWidget);
+        expect(dash.rect('wild-charge-balancing'), pill);
+
+        vehicle.setHyperCharger(true);
+        await dash.settle();
+        expect(fraction(), isNull);
+        bms.report(null, limitW: 2000);
+        await dash.settle();
+        final liveReading = tester
+            .widget<Text>(key('wild-value-CHARGING POWER'))
+            .data!;
+        expect(
+          fraction(),
+          closeTo(double.parse(liveReading.split(' ').first) / 2, 0.005),
+        );
+        vehicle.setCharging(false);
+        await dash.settle();
+        expect(key('wild-charge-power'), findsNothing);
+      },
+    );
+  }
 
   testWidgets('remembers independently swiped widgets after lock and restart', (
     tester,
@@ -1137,4 +1405,13 @@ Future<void> expectFooter(
 class _WidgetVehicle extends VehicleNotifier {
   void update(VehicleData Function(VehicleData) change) =>
       state = change(state);
+}
+
+class _ChargingBms extends BatteryDiagnosticsNotifier {
+  @override
+  BatteryDiagnostics build() => const BatteryDiagnostics();
+
+  void report(bool? status, {double? limitW}) {
+    state = BatteryDiagnostics(balancingActive: status, chargeLimitW: limitW);
+  }
 }

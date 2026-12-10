@@ -27,19 +27,6 @@ class WildWeather extends ConsumerWidget {
     shown: 'open-meteo.com/en/licence',
   );
 
-  static const _aqiGradient = LinearGradient(
-    colors: [
-      Color(0xFF398A53),
-      Color(0xFF81BA53),
-      Color(0xFFE8C248),
-      Color(0xFFF28546),
-      Color(0xFFD74E52),
-      Color(0xFF9C579F),
-      Color(0xFF8C3C55),
-    ],
-    stops: [0, 0.1, 0.2, 0.3, 0.4, 0.6, 1],
-  );
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final area = ref.watch(wildWeatherAreaProvider);
@@ -137,7 +124,7 @@ class WildWeather extends ConsumerWidget {
                 fraction: aqi == null ? null : aqi.clamp(0, 500) / 500,
                 fill: palette.bone,
                 track: palette.slate,
-                gradient: aqi == null ? null : _aqiGradient,
+                gradient: aqi == null ? null : wildSpectrum,
                 label: 'Air Quality Index',
                 value: aqi == null ? 'Unavailable' : '$aqi',
               ),

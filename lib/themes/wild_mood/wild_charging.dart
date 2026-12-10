@@ -1,221 +1,121 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show Icons;
 
-import '../../theme/tokens.dart' show DashTouch;
 import '../engine/theme_api.dart';
+import 'wild_charge_hero.dart';
+import 'wild_charge_power.dart';
 import 'wild_parts.dart';
+import 'wild_readout_pair.dart';
 
 class WildCharging extends StatelessWidget {
   const WildCharging(this.kit, {super.key});
   final ClusterKit kit;
 
-  // Compensate for the charging artwork's transparent margins.
-  static const _arcX = 640.0;
-  static const _arcY = 335.0;
-  static const _arcCenter = Offset(_arcX, _arcY);
-  static const _artwork = Rect.fromLTWH(
-    _arcX - 260 * WildLayout.heroScale,
-    _arcY - 249 * WildLayout.heroScale,
-    474 * WildLayout.heroScale,
-    474 * WildLayout.heroScale,
+  static const _details = Rect.fromLTWH(
+    966,
+    WildLayout.chargeRightMetricsTop,
+    260,
+    154,
   );
-  static const _arcSize = 446 * WildLayout.heroScale;
 
   @override
   Widget build(BuildContext context) {
     final p = kit.palette;
     return kit.charging((context, c) {
-      final soc = c.soc?.clamp(0, 100);
-      final showEstimates = !c.complete && !c.notCharging && !c.stale;
-      // The wider completed readout clears the foliage on the left.
-      final readoutShift = c.complete ? 18.0 : 0.0;
       return Stack(
         key: const ValueKey('wild-charging'),
         children: [
           Positioned.fromRect(
-            rect: _artwork,
-            child: const WildArtwork(
-              'charge',
-              key: ValueKey('wild-charge-art'),
-            ),
-          ),
-          Positioned.fromRect(
-            rect: Rect.fromCenter(
-              center: _arcCenter,
-              width: _arcSize,
-              height: _arcSize,
-            ),
-            child: CustomPaint(painter: _ChargeArc(soc, p.charging, p.slate)),
-          ),
-          Positioned.fromRect(
-            rect: Rect.fromLTWH(
-              445 + readoutShift,
-              showEstimates ? 175 : 194,
-              390,
-              114,
-            ),
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  soc == null ? '—' : '$soc%',
-                  key: const ValueKey('wild-charge-soc'),
-                  style: wildText(150, p.bone).copyWith(
-                    height: 0.76,
-                    leadingDistribution: TextLeadingDistribution.even,
-                  ),
-                ),
-              ),
-            ),
+            rect: WildChargeHero.bounds,
+            child: WildChargeHero(kit, c),
           ),
           Positioned(
             left: WildLayout.leftPanelLeft,
             width: 238,
             top: WildLayout.chargeLeftMetricsTop,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                WildMetricPair(
-                  first: WildMetric(
-                    label: 'CHARGING POWER',
-                    value: c.stale || c.rateKw == null ? '—' : '${c.rateKw} kW',
-                    palette: p,
-                  ),
-                  second: WildMetric(
-                    label: 'ENERGY USED',
-                    value: c.stale ? '—' : '${c.addedKwh} kWh',
-                    palette: p,
-                  ),
-                ),
-                if (c.balancing && !c.stale) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    'Cell balancing in progress',
-                    style: wildText(25, p.ash),
-                  ),
-                ],
-              ],
-            ),
+            height: 154,
+            child: WildChargePower(p, c.charger),
           ),
-          Positioned(
-            left: 966,
-            width: 260,
-            top: WildLayout.chargeRightMetricsTop,
-            child: WildMetricPair(
-              first: WildMetric(
+          Positioned.fromRect(
+            rect: _details,
+            child: WildReadoutPair(
+              key: const ValueKey('wild-charge-details-slot'),
+              width: _details.width,
+              palette: p,
+              readoutsKey: const ValueKey('wild-charge-details'),
+              dividerKey: const ValueKey('wild-charge-details-divider'),
+              dividerFraction: 0.8,
+              first: WildReadoutRow(
                 label: 'BATTERY TEMP',
                 value: wildTemp(c.pack.text, c.tempUnit),
                 palette: p,
-                battery: true,
                 level: c.pack.level,
+                iconKey: const ValueKey('wild-charge-details-battery'),
+                icon: (ink, _) =>
+                    CustomPaint(painter: _ChargeDetailIcon(ink, clock: false)),
               ),
-              second: WildMetric(
+              second: WildReadoutRow(
                 label: 'CHARGE STARTED',
                 value: c.stale ? '—' : c.started ?? '—',
                 palette: p,
-                icon: Icons.schedule_outlined,
+                maxValueWidth:
+                    _details.width -
+                    WildReadoutIcon.width -
+                    WildReadoutIcon.gap,
+                iconKey: const ValueKey('wild-charge-details-clock'),
+                icon: (ink, _) =>
+                    CustomPaint(painter: _ChargeDetailIcon(ink, clock: true)),
               ),
-            ),
-          ),
-          Positioned(
-            left: 386 + readoutShift,
-            right: 386 - readoutShift,
-            // Keep the readouts above the animals and foliage at the bottom.
-            top: showEstimates ? 250 : 297,
-            child: Column(
-              children: [
-                kit.chargeLimitKey(
-                  SizedBox(
-                    height: DashTouch.min,
-                    child: Align(
-                      alignment: showEstimates
-                          ? Alignment.bottomCenter
-                          : Alignment.center,
-                      child: Text(
-                        c.stale ? 'Charge status unavailable' : c.status,
-                        key: const ValueKey('wild-charge-label'),
-                        style: wildText(
-                          36.25,
-                          c.stale || c.notCharging ? p.warning : p.charging,
-                        ),
-                        maxLines: 2,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                ),
-                if (c.notCharging && !c.stale)
-                  Text('Check charger connection', style: wildText(25, p.ash)),
-                if (showEstimates)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (soc == null || soc < 80)
-                        _estimate(p, c.to80At, '80% at'),
-                      _estimate(p, c.fullAt, '100% at'),
-                    ],
-                  ),
-              ],
             ),
           ),
         ],
       );
     });
   }
-
-  Widget _estimate(DashPalette p, String? value, String label) => SizedBox(
-    width: 158,
-    child: Column(
-      children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(value ?? '—', maxLines: 1, style: wildText(35, p.bone)),
-        ),
-        const SizedBox(height: 3),
-        Text(label, style: wildText(25, p.ash)),
-      ],
-    ),
-  );
 }
 
-class _ChargeArc extends CustomPainter {
-  const _ChargeArc(this.soc, this.fill, this.track);
-  final int? soc;
-  final Color fill;
-  final Color track;
+class _ChargeDetailIcon extends CustomPainter {
+  const _ChargeDetailIcon(this.ink, {required this.clock});
+
+  final Color ink;
+  final bool clock;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final circle = Rect.fromCircle(
-      center: size.center(Offset.zero),
-      radius: size.shortestSide / 2 - 10 * WildLayout.heroScale,
-    );
-    final pen = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    canvas.drawCircle(
-      circle.center,
-      circle.width / 2,
-      pen
-        ..color = track
-        ..strokeWidth = 2 * WildLayout.heroScale,
-    );
-    if (soc case final percent? when percent > 0) {
-      canvas.drawArc(
-        circle,
-        2 * math.pi / 3,
-        2 * math.pi * percent / 100,
-        false,
-        pen
-          ..color = fill
-          ..strokeWidth = 17 * WildLayout.heroScale,
+    canvas.scale(size.width / 40, size.height / 40);
+    final paint = Paint()..color = ink;
+    if (!clock) {
+      canvas.drawRRect(
+        RRect.fromLTRBR(1, 11, 33, 29, const Radius.circular(4)),
+        paint,
       );
+      canvas.drawRRect(
+        RRect.fromLTRBR(35, 16, 39, 24, const Radius.circular(2)),
+        paint,
+      );
+      return;
     }
+    const center = Offset(20, 20);
+    canvas.drawCircle(
+      center,
+      14.5,
+      paint
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3,
+    );
+    final hands = Path()
+      ..moveTo(20, 12)
+      ..lineTo(20, 21)
+      ..lineTo(26, 25);
+    canvas.drawPath(
+      hands,
+      paint
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
   }
 
   @override
-  bool shouldRepaint(_ChargeArc old) =>
-      old.soc != soc || old.fill != fill || old.track != track;
+  bool shouldRepaint(_ChargeDetailIcon old) =>
+      old.ink != ink || old.clock != clock;
 }

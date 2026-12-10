@@ -35,8 +35,9 @@ class BatteryDiagnostics {
     this.cellMinV,
     this.cellMaxV,
     this.dischargeLimitW,
+    this.chargeLimitW,
     this.regenLimitW,
-    this.balancingActive = false,
+    bool? balancingActive,
     this.balancingNeeded = false,
     this.balancingCells = const [],
     this.cellsInSeries,
@@ -50,7 +51,7 @@ class BatteryDiagnostics {
     this.etaFastToFullMin,
     this.etaSlowTo80Min,
     this.etaFastTo80Min,
-  });
+  }) : balancingStatus = balancingActive;
 
   /// Cells further than this from the average are uneven.
   static const balanceThresholdMv = 20.0;
@@ -86,8 +87,11 @@ class BatteryDiagnostics {
   final double? cellMinV;
   final double? cellMaxV;
   final double? dischargeLimitW;
+  final double? chargeLimitW;
   final double? regenLimitW;
-  final bool balancingActive;
+  /// The BMS's 0x160 flag. Null until the frame has been received.
+  final bool? balancingStatus;
+  bool get balancingActive => balancingStatus == true;
   final bool balancingNeeded;
 
   /// 1-indexed cells the BMS reports as balancing (0x170).
@@ -151,8 +155,9 @@ class BatteryDiagnostics {
     double? packVoltage,
     double? batteryCurrent,
     double? dischargeLimitW,
+    double? chargeLimitW,
     double? regenLimitW,
-    bool balancingActive = false,
+    bool? balancingActive,
     List<int> balancingCells = const [],
     int? cellsInSeries,
     int? cellsInParallel,
@@ -208,6 +213,7 @@ class BatteryDiagnostics {
       cellMinV: min,
       cellMaxV: max,
       dischargeLimitW: dischargeLimitW,
+      chargeLimitW: chargeLimitW,
       regenLimitW: regenLimitW,
       balancingActive: balancingActive,
       balancingNeeded: uneven,

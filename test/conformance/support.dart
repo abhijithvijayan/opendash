@@ -34,6 +34,7 @@ class DisplayProfile {
 Future<void> loadDashFonts() async {
   for (final (family, files) in const [
     ('Archivo', ['Archivo-Variable.ttf']),
+    ('Inter', ['Inter-SemiBold.ttf']),
     ('Barlow Condensed', ['BarlowCondensed-Regular.ttf', 'BarlowCondensed-SemiBold.ttf']),
     ('Chakra Petch', ['ChakraPetch-Bold.ttf']),
   ]) {

@@ -623,8 +623,9 @@ final regionsFor = {
     ...bottomStripRegions,
     'wild-speed', 'wild-speed-unit', 'wild-battery', 'dash-trunk', 'wild-drive-mode',
     'footer-hill-hold', 'footer-high-beam', 'footer-low-beam', 'footer-drl', 'footer-cruise', 'footer-side-stand',
-    'wild-charge-soc', 'wild-charge-label', 'wild-nav',
-    for (final label in ['MOTOR', 'BATTERY', 'TORQUE', 'CHARGING POWER', 'ENERGY USED', 'BATTERY TEMP', 'CHARGE STARTED'])
+    'wild-charge-soc', 'wild-charge-label', 'wild-charge-eta-80', 'wild-charge-eta-100',
+    'wild-charge-power-progress', 'wild-charge-balancing', 'wild-nav',
+    for (final label in ['MOTOR', 'BATTERY', 'TORQUE', 'CHARGING POWER', 'BATTERY TEMP', 'CHARGE STARTED'])
       'wild-value-$label',
   ],
   'test-bottom-strip': bottomStripRegions,

@@ -1,6 +1,19 @@
 import 'package:flutter/widgets.dart';
 
-/// The same track and cursor for media, torque and air quality.
+const wildSpectrum = LinearGradient(
+  colors: [
+    Color(0xFF398A53),
+    Color(0xFF81BA53),
+    Color(0xFFE8C248),
+    Color(0xFFF28546),
+    Color(0xFFD74E52),
+    Color(0xFF9C579F),
+    Color(0xFF8C3C55),
+  ],
+  stops: [0, 0.1, 0.2, 0.3, 0.4, 0.6, 1],
+);
+
+/// The same track and cursor for media, meters and air quality.
 class WildProgress extends StatelessWidget {
   const WildProgress({
     super.key,

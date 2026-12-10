@@ -18,6 +18,19 @@ final batteryDiagnosticsProvider = NotifierProvider<BatteryDiagnosticsNotifier, 
   useAidlVehicle ? GrpcDiagnosticsNotifier.new : BatteryDiagnosticsNotifier.new,
 );
 
+/// Whether the real CAN stream is publishing. Diagnostics retain their last
+/// snapshot on a disconnect so the diagnostic charts can still be inspected.
+final batteryCanLiveProvider = NotifierProvider<BatteryCanLive, bool>(BatteryCanLive.new);
+
+class BatteryCanLive extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool live) {
+    if (state != live) state = live;
+  }
+}
+
 /// Mock BMS telemetry, shaped on CAN bus captures from this scooter. Ticks
 /// every few seconds with tiny jitter so the screen feels live without
 /// being distracting. On the head unit `GrpcDiagnosticsNotifier` reads the
