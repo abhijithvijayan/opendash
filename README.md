@@ -343,7 +343,7 @@ OpenDash can also open the stock dashboard from **Settings → Developer**.
 
 ## Android Auto troubleshooting
 
-- On Open Headunit 3.4.0 and later, OpenDash pauses its wireless search when the scooter locks and resumes the configured mode after unlock. On older versions, open the head unit app's Wi-Fi settings and set **Server Mode** to **Manual**; after unlocking, select the phone from the network list or enter its address. In Auto mode the head unit searches for the phone's server whenever they share a network.
+- On Open Headunit 3.4.0 and later, OpenDash pauses **Headunit Server Auto** mode when the scooter locks and resumes it after unlock. Native, Helper and Manual modes are unaffected. On older versions, open the head unit app's Wi-Fi settings and set **Server Mode** to **Manual**; after unlocking, select the phone from the network list or enter its address. In Auto mode the head unit searches for the phone's server whenever they share a network.
 - If apps immediately close in **Map & Media**, try **150 DPI** in the head unit's display settings. On an S1 Pro Gen 1 running MoveOS 5.0.0, the rider saw this at 165 DPI and confirmed that 150 DPI worked. Compact and One App also worked on that scooter. [Issue #15](https://github.com/abhijithvijayan/opendash/issues/15)
 
 ## Pulling Logs for a Bug Report
