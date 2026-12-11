@@ -1681,16 +1681,18 @@ void noticesAndLock() {
           d.vehicle.setLocked(true);
           await tester.pump(const Duration(seconds: 6));
           await d.settle();
-          final emergency = d.rect('lock-emergency')!;
+          final emergency = d.rect('lock-emergency');
+          expect(emergency == null, theme.host.lock.emergencySharesChargingSpace);
           d.vehicle.debugSetHandlebarFree(true);
           await d.settle();
           expect(tester.takeException(), isNull);
-          // Emergency never moves; Lock handlebar stands beside it, at its
-          // height and on its line, with the words above the key.
+          // Lock handlebar holds the side-control position while charging.
           expect(d.rect('lock-emergency'), emergency);
           final key = d.rect('lock-handlebar-key')!;
-          expect(key.top, closeTo(emergency.top, 0.5));
-          expect(key.bottom, closeTo(emergency.bottom, 0.5));
+          if (emergency != null) {
+            expect(key.top, closeTo(emergency.top, 0.5));
+            expect(key.bottom, closeTo(emergency.bottom, 0.5));
+          }
           expect(d.rect('lock-handlebar')!.bottom, lessThanOrEqualTo(key.top + 0.5));
           expect(d.rect('lock-handlebar'), isNotNull);
           expect(tester.renderObject<RenderParagraph>(find.byKey(const ValueKey('lock-handlebar'))).didExceedMaxLines, isFalse);

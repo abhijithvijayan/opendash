@@ -514,7 +514,7 @@ class _CanvasMetricsLog with WidgetsBindingObserver {
 void _logLockTouch(WidgetRef ref, PointerDownEvent e) {
   if (ref.read(screenStateProvider) != ScreenState.locked) return;
   final p = e.localPosition;
-  final inPad = LockedScreen.keypadRectFor(ref.read(activeSkinProvider).host.lock).contains(p);
+  final inPad = LockedScreen.keypadRectFor(ref.read(activeLockStyleProvider)).contains(p);
   logEvent('ui', 'lock_touch', {
     'in_keypad': inPad,
     if (!inPad) 'x': (p.dx / 40).floor() * 40,
@@ -565,9 +565,12 @@ class DesignCanvas extends ConsumerWidget {
     // `IKanziView.setTouchDisabled(true)` in that grace window; we do the
     // same so a trailing tap doesn't fire a stale action.
     final touchDisabled = ref.watch(vehicleProvider.select((v) => v.touchDisabled));
-    final lockGround = ref.watch(screenStateProvider.select((s) => s == ScreenState.locked))
-        ? ref.watch(activeSkinProvider.select((s) => s.host.lock.keyPalette?.ink))
-        : null;
+    final locked = ref.watch(screenStateProvider.select((s) => s == ScreenState.locked));
+    final lockGround = !locked
+        ? null
+        : ref.watch(vehicleProvider.select((v) => v.scooterAsleep))
+            ? ref.watch(activeSkinProvider.select((s) => s.host.lock.keyPalette?.ink))
+            : ref.watch(activeLockStyleProvider.select((s) => s.keyPalette?.ink));
     return ColoredBox(
       color: lockGround ?? ref.watch(uiThemeProvider).ink,
       child: LayoutBuilder(

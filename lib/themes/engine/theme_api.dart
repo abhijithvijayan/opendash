@@ -69,6 +69,9 @@ abstract class DashSkin {
   /// (Classic's). Never a name: the view carries none.
   Widget? buildLockFace(LockKit kit) => null;
 
+  /// The scooter's passcode screen can adapt to the selected palette.
+  LockStyle lockStyleFor(DashPalette palette) => host.lock;
+
   /// A small true picture of this theme in [p], for its card in Settings →
   /// Display and the offer card: drawn at any size in the proportions of a
   /// 190x114 card (scale the canvas by `size.width / 190`), on the
@@ -529,8 +532,8 @@ enum PaletteRole {
 }
 
 /// The lock screen's look. Core keeps the passcode, its timing and limits,
-/// the keypad's rules, the standby view, Emergency (a 112 px target, always
-/// there), the way out to the stock dashboard, the brightness key and what
+/// the keypad's rules, the standby view, Emergency (a 112 px target),
+/// the way out to the stock dashboard, the brightness key and what
 /// may open over the lock. A theme's face ([DashSkin.buildLockFace]) is
 /// drawn in [faceRect], which stays [keypadClearance] clear of the keys.
 class LockStyle {
@@ -545,9 +548,11 @@ class LockStyle {
     this.filledButtons = false,
     this.upperCase = false,
     this.emergencyHeight = 56,
+    this.emergencySharesChargingSpace = false,
     this.footerFace = false,
     this.keyPalette,
     this.showBrightness = true,
+    this.showVersion = true,
   });
   final KeyShape keyShape;
   final bool slantedSlots;
@@ -576,12 +581,17 @@ class LockStyle {
   /// What Emergency draws; its target is `DashTouch.critical` (112) tall
   /// whatever this is.
   final double emergencyHeight;
+
+  /// Center Emergency below the keypad when there is no charging status.
+  final bool emergencySharesChargingSpace;
+
   /// Use the band below the keypad for the date and time.
   final bool footerFace;
 
   /// Optional lock-only colours for the background, keys and PIN dots.
   final DashPalette? keyPalette;
   final bool showBrightness;
+  final bool showVersion;
 
   static const keypadSize = Size(376, 496);
   static const keypadTop = 160.0;

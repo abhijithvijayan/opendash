@@ -72,6 +72,32 @@ class WildMood extends DashSkin {
     warning: Color(0xFFFFCC68),
   );
 
+  static final _nightLock = _makeLockStyle(_lockKeys);
+  static final _dayLock = _makeLockStyle(
+    day.copyWith(
+      ink: const Color(0xFFFFFFFF),
+      inkLift: const Color(0xFFF8F8F8),
+      bone: const Color(0xFF000000),
+      ash: const Color(0xFF000000),
+      slate: const Color(0xFFC6C6C6),
+      parked: const Color(0xFF000000),
+    ),
+  );
+
+  static LockStyle _makeLockStyle(DashPalette palette) => LockStyle(
+    keypadCentreX: 640,
+    faceLeft: 40,
+    footerFace: true,
+    emergencySharesChargingSpace: true,
+    keyPalette: palette,
+    showBrightness: false,
+    showVersion: false,
+  );
+
+  @override
+  LockStyle lockStyleFor(DashPalette palette) =>
+      palette.isLight ? _dayLock : _nightLock;
+
   @override
   List<PaletteSpec> get palettes => const [
     PaletteSpec('wild-mood', night),
@@ -79,7 +105,9 @@ class WildMood extends DashSkin {
   ];
 
   @override
-  HostChoices get host => const HostChoices(
+  HostChoices get host => _host;
+
+  static final _host = HostChoices(
     statusStrip: StripEdge.bottom,
     statusOnCharging: true,
     statusClockOnRight: true,
@@ -92,7 +120,7 @@ class WildMood extends DashSkin {
     showCruiseStandbyIndicator: false,
     showRegenIndicators: false,
     floatingAlertHandlebarAsset: 'assets/themes/wild/handlebar.png',
-    footerLampAssets: StatusLampAssets(
+    footerLampAssets: const StatusLampAssets(
       highBeam: 'assets/themes/wild/high-beam.png',
       lowBeam: 'assets/themes/wild/low-beam.png',
       drl: 'assets/themes/wild/drl.png',
@@ -100,16 +128,10 @@ class WildMood extends DashSkin {
       sideStand: 'assets/themes/wild/side-stand.png',
     ),
     nav: NavPlacement.cluster,
-    lock: LockStyle(
-      keypadCentreX: 640,
-      faceLeft: 40,
-      footerFace: true,
-      keyPalette: _lockKeys,
-      showBrightness: false,
-    ),
-    badge: BadgePlace(top: 157, onCharging: true),
-    shade: ShadeStyle(radius: 20),
-    noticeAt: Offset(90, 495),
+    lock: _nightLock,
+    badge: const BadgePlace(top: 157, onCharging: true),
+    shade: const ShadeStyle(radius: 20),
+    noticeAt: const Offset(90, 495),
   );
 
   @override

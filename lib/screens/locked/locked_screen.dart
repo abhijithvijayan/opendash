@@ -98,7 +98,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
     // passcode, its timing and its limits, Emergency and the way out are
     // core's.
     final skin = ref.watch(activeSkinProvider);
-    final lockStyle = skin.host.lock;
+    final lockStyle = ref.watch(activeLockStyleProvider);
     final keypadRect = LockedScreen.keypadRectFor(lockStyle);
     final faceRect = lockStyle.faceRect;
     final palette = ref.watch(uiThemeProvider);
@@ -106,6 +106,19 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
     final face = skin.buildLockFace(CoreLockKit(keyPalette, faceRect.size));
     _syncCountdown(pass.lockedOut);
 
+    final centerEmergency = lockStyle.emergencySharesChargingSpace;
+    final emergencyButton = GestureDetector(
+      key: const ValueKey('lock-emergency'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _emergency = true),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: DashTouch.critical),
+        child: SizedBox(
+          height: DashTouch.critical,
+          child: Center(widthFactor: 1, child: _EmergencyFace(lockStyle)),
+        ),
+      ),
+    );
     final message = ref.watch(messageSpotProvider) == MessageSpot.lock ? ref.watch(shownMessageProvider) : null;
     final handlebarFree = ref.watch(vehicleProvider.select((v) => v.handlebarFree && v.hhmisConnected)) && ref.watch(handlebarLockCheckProvider);
 
@@ -141,16 +154,14 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
 
     return Stack(
       children: [
-        if (lockStyle.keyPalette != null) Positioned.fill(child: ColoredBox(color: keyPalette.ink)),
+        if (lockStyle.keyPalette != null)
+          Positioned.fill(child: ColoredBox(key: const ValueKey('lock-background'), color: keyPalette.ink)),
         if (face != null)
           Positioned.fromRect(rect: faceRect, child: KeyedSubtree(key: const ValueKey('lock-face'), child: face))
         else
           Positioned.fromRect(rect: faceRect, child: _ClassicLockFace(now: widget.now)),
-        // Emergency is a safety action: a 112 px target whatever is drawn,
-        // on every lock screen, under no theme's face. It never moves: the
-        // row's bottom is its bottom. Lock handlebar, when the handlebar is
-        // free, stands beside it at its height, with the line saying why
-        // above the key.
+        // Lock handlebar sits at the bottom of the side controls, with its
+        // explanation above the key when the handlebar is free.
         Positioned(
           left: lockStyle.faceLeft,
           right: lockStyle.footerFace ? 1280 - keypadRect.left + 24 : 1280 - faceRect.right,
@@ -158,18 +169,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              GestureDetector(
-                key: const ValueKey('lock-emergency'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _emergency = true),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: DashTouch.critical),
-                  child: SizedBox(
-                    height: DashTouch.critical,
-                    child: Center(widthFactor: 1, child: _EmergencyFace(lockStyle)),
-                  ),
-                ),
-              ),
+              if (!centerEmergency) emergencyButton,
               // Never wider than this: the handlebar line beside it keeps its room.
               if (!lockStyle.footerFace) ...[
                 ConstrainedBox(
@@ -195,6 +195,16 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
             child: handlebarAction,
           ),
         ],
+        if (centerEmergency && ref.watch(lockViewProvider.select((v) => v.charge == null)))
+          Positioned(
+            left: keypadRect.left,
+            width: keypadRect.width,
+            top: keypadRect.bottom,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [emergencyButton],
+            ),
+          ),
         Positioned(
           left: keypadRect.center.dx - 200,
           width: 400,
@@ -271,15 +281,16 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
             child: SunIcon(color: keyPalette.ash, size: 28),
           ),
         ),
-        Positioned(
-          left: 24,
-          bottom: lockStyle.footerFace ? 0 : 16,
-          child: Text(
-            'v$appVersion',
-            key: const ValueKey('lock-version'),
-            style: DashText.caption(DashType.floor, color: keyPalette.ash.withValues(alpha: 0.3)),
+        if (lockStyle.showVersion)
+          Positioned(
+            left: 24,
+            bottom: lockStyle.footerFace ? 0 : 16,
+            child: Text(
+              'v$appVersion',
+              key: const ValueKey('lock-version'),
+              style: DashText.caption(DashType.floor, color: keyPalette.ash.withValues(alpha: 0.3)),
+            ),
           ),
-        ),
         if (_emergency)
           Positioned.fill(
             child: EmergencySheet(onClose: () => setState(() => _emergency = false)),

@@ -367,7 +367,20 @@ void main() {
       final keypad = find.byType(Keypad);
       final zero = find.descendant(of: keypad, matching: find.text('0'));
       final charge = key('lock-charge-status');
+      final emergency = key('lock-emergency');
+      final foreground = palette.isLight
+          ? const Color(0xFF000000)
+          : const Color(0xFFF3F5EB);
+      expect(
+        tester.widget<ColoredBox>(key('lock-background')).color,
+        palette.isLight ? const Color(0xFFFFFFFF) : const Color(0xFF000000),
+      );
+      expect(tester.widget<Text>(zero).style!.color, foreground);
+      expect(tester.widget<PinDots>(find.byType(PinDots)).outline, foreground);
+      expect(tester.widget<Text>(key('lock-time')).style!.color, foreground);
+      expect(key('lock-version'), findsNothing);
       expect(tester.widget<Text>(charge).data, 'Charging · 54%');
+      expect(emergency, findsNothing);
       final chargeRect = tester.getRect(charge);
       expect(chargeRect.center.dx, closeTo(tester.getCenter(zero).dx, 0.5));
       expect(chargeRect.top, greaterThan(tester.getRect(keypad).bottom));
@@ -386,6 +399,7 @@ void main() {
         tester.widget<Text>(charge).data,
         'Charged. Safe to unplug · 100%',
       );
+      expect(emergency, findsNothing);
       expect(
         dash.overlaps(['lock-date', 'lock-charge-status', 'lock-time']),
         isEmpty,
@@ -394,6 +408,14 @@ void main() {
       dash.vehicle.setCharging(false);
       await dash.settle();
       expect(charge, findsNothing);
+      expect(emergency.hitTestable(), findsOneWidget);
+      final emergencyRect = tester.getRect(emergency);
+      expect(emergencyRect.center.dx, closeTo(tester.getCenter(zero).dx, 0.5));
+      expect(emergencyRect.top, closeTo(tester.getRect(keypad).bottom, 0.5));
+      expect(
+        dash.overlaps(['lock-date', 'lock-emergency', 'lock-time']),
+        isEmpty,
+      );
     });
   }
 

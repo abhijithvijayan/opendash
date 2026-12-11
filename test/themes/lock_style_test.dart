@@ -103,7 +103,15 @@ void main() {
         expect(e.width, greaterThanOrEqualTo(DashTouch.critical - 0.5));
         expect(const Rect.fromLTWH(0, 0, 1280, 768).contains(e.topLeft) && e.bottom <= 768.5 && e.right <= 1280.5, isTrue, reason: '$e');
         expect(e.overlaps(s.keypadRect), isFalse);
-        expect(e.overlaps(s.faceRect.deflate(0.5)), isFalse);
+        if (s.emergencySharesChargingSpace) {
+          expect(e.center.dx, closeTo(s.keypadRect.center.dx, 0.5));
+          expect(e.top, closeTo(s.keypadRect.bottom, 0.5));
+          for (final label in [k('lock-date'), k('lock-time')]) {
+            if (label.evaluate().isNotEmpty) expect(e.overlaps(rect(tester, label)), isFalse);
+          }
+        } else {
+          expect(e.overlaps(s.faceRect.deflate(0.5)), isFalse);
+        }
         expect(find.byKey(const ValueKey('lock-emergency')).hitTestable(), findsOneWidget);
 
         for (var i = 0; i < VehicleNotifier.maxPasscodeAttempts; i++) {

@@ -139,6 +139,9 @@ final keyboardThemeProvider = Provider<void>((ref) {
 /// (2026-12-07).
 final shownThemeProvider = Provider<DashTheme>((ref) => ref.watch(activePaletteProvider));
 
+final activeLockStyleProvider = Provider((ref) =>
+    ref.watch(activeSkinProvider).lockStyleFor(ref.watch(shownThemeProvider)));
+
 final uiThemeProvider = NotifierProvider<UiThemeNotifier, DashTheme>(UiThemeNotifier.new);
 
 /// Eases every colour toward [themeProvider] over 500ms on a 16ms timer,
