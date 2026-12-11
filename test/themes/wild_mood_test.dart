@@ -679,8 +679,8 @@ void main() {
     bool visible(String sprite) =>
         tester
             .widget<AnimatedOpacity>(key('wild-charge-sprite-$sprite'))
-            .opacity ==
-        1;
+            .opacity >
+        0;
     Future<void> chargeTo(int soc) async {
       vehicle.setBattery(soc);
       await dash.settle();
@@ -697,9 +697,10 @@ void main() {
           closeTo(sweep * soc / 100, 1e-8),
         );
       }
-      expect(visible('kingfisher'), soc > 0);
-      expect(visible('monkey'), soc >= 45);
+      expect(visible('kingfisher'), soc >= 20);
+      expect(visible('monkey'), soc >= 40);
       expect(visible('tiger'), soc >= 90);
+      expect(key('wild-charge-wood'), findsOneWidget);
     }
 
     vehicle
@@ -707,13 +708,6 @@ void main() {
       ..setCharging(true);
     await chargeTo(0);
     expect(particle, findsNothing);
-    expect(visible('leaf-0'), isFalse);
-    expect(
-      tester
-          .widget<AnimatedOpacity>(key('wild-charge-sprite-fallen-0'))
-          .opacity,
-      0,
-    );
     vehicle.setBattery(50);
     await tester.pump();
     await tester.pump();
@@ -730,26 +724,10 @@ void main() {
     await tester.pump();
     expect((particleAt() - point(0.08)).distance, lessThan(0.01));
 
-    for (final percent in [1, 25, 44, 45, 54, 79, 80, 89, 90, 95, 89, 100]) {
+    for (final percent in [19, 20, 39, 40, 79, 80, 89, 90, 95, 89, 100]) {
       await chargeTo(percent);
       final eta80 = tester.widget<Text>(key('wild-charge-eta-80')).data;
       expect(eta80 == 'Reached', percent >= 80);
-      expect(visible('leaf-0'), percent >= 2);
-      expect(visible('leaf-14'), percent >= 97);
-      final fallenCount = List.generate(
-        13,
-        (index) => tester
-            .widget<AnimatedOpacity>(key('wild-charge-sprite-fallen-$index'))
-            .opacity,
-      ).where((opacity) => opacity > 0).length;
-      expect(
-        fallenCount,
-        percent >= 90
-            ? 13
-            : percent >= 45
-            ? 6
-            : 2,
-      );
     }
     expect(particle, findsNothing);
     await chargeTo(54);

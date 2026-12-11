@@ -30,17 +30,10 @@ class WildChargeHero extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Positioned.fill(
-          child: RepaintBoundary(
-            child: CustomPaint(
-              key: const ValueKey('wild-charge-track'),
-              painter: _VineTrack(palette.slate),
-            ),
-          ),
-        ),
-        Positioned.fill(
           child: _ChargingBotany(
             fraction: fraction,
             motion: motion,
+            palette: palette,
             vine: RepaintBoundary(
               child: CustomPaint(
                 key: const ValueKey('wild-charge-vine'),
@@ -187,207 +180,162 @@ class _ChargingBotany extends StatelessWidget {
   const _ChargingBotany({
     required this.fraction,
     required this.motion,
+    required this.palette,
     required this.vine,
     required this.particle,
   });
 
   final double fraction;
   final bool motion;
+  final DashPalette palette;
   final Widget vine, particle;
 
-  // A cluster's anchor is also its reveal threshold. Rotations tip the
-  // cutouts relative to the vine's outward normal at that position.
-  static const _arcLeaves = [
-    // Kingfisher perch.
-    _ArcLeaf(
-      'perch',
-      0.018,
-      74,
-      64,
-      49,
-      pin: Alignment(0.17, 0.98),
-      behind: true,
-    ),
-    _ArcLeaf(
-      'pointed',
-      0.064,
-      16,
-      50,
-      69,
-      pin: Alignment(-0.12, 1),
-      behind: true,
-    ),
-    _ArcLeaf('layered', 0.097, 58, 54, 21, pin: Alignment(0.32, 0.99)),
-    // The smaller shoots give the left-hand slope some breathing room.
-    _ArcLeaf(
-      'paired',
-      0.179,
-      35,
-      24,
-      31,
-      pin: Alignment(-0.04, 1),
-      behind: true,
-    ),
-    _ArcLeaf('emerging', 0.196, 8, 26, 57, pin: Alignment(-0.20, 1)),
-    _ArcLeaf(
-      'oval',
-      0.268,
-      36,
-      43,
-      -19,
-      pin: Alignment(-0.68, 1),
-      behind: true,
-    ),
-    // Stems beyond the monkey's hands, with nothing beneath the seat.
-    _ArcLeaf(
-      'sprig',
-      0.435,
-      63,
-      43,
-      -16,
-      pin: Alignment(0.05, 1),
-      behind: true,
-    ),
-    _ArcLeaf('emerging', 0.481, 8, 27, 10, pin: Alignment(-0.20, 1)),
-    _ArcLeaf('paired', 0.565, 33, 23, 150, pin: Alignment(-0.04, 1)),
-    _ArcLeaf(
-      'pointed',
-      0.601,
-      15,
-      48,
-      36,
-      pin: Alignment(-0.12, 1),
-      behind: true,
-    ),
-    // Layered crown and lighter foliage approaching the right endpoint.
-    _ArcLeaf('fan', 0.652, 71, 60, -17, pin: Alignment(0.03, 1), behind: true),
-    _ArcLeaf('branching', 0.691, 50, 51, 16, pin: Alignment(0.07, 1)),
-    _ArcLeaf(
-      'curved',
-      0.795,
-      30,
-      41,
-      18,
-      pin: Alignment(0.45, 1),
-      behind: true,
-    ),
-    _ArcLeaf('oval', 0.893, 21, 25, -27, pin: Alignment(-0.68, 1)),
-    _ArcLeaf(
-      'emerging',
-      0.962,
-      8,
-      29,
-      -20,
-      pin: Alignment(-0.20, 1),
-      behind: true,
-    ),
+  // The local positions correspond to actual points on the winding stems.
+  // Buds hang down in screen space while shoots fan out from the ring.
+  static const _ornaments = [
+    _VineOrnament('broad', 0, 0.19, Size(70, 73), -91),
+    _VineOrnament('buds', 0, 0.36, Size(24, 42), 167, front: true),
+    _VineOrnament('curl', 0, 0.55, Size(34, 42), -74, front: true),
+    _VineOrnament('paired', 0, 0.83, Size(68, 56), -68),
+    _VineOrnament('tropical', 0, 0.92, Size(51, 45), -133),
+    _VineOrnament('buds', 1, 0.12, Size(24, 36), 172),
+    _VineOrnament('sprout', 1, 0.35, Size(35, 43), -28, front: true),
+    _VineOrnament('tropical', 1, 0.68, Size(71, 57), -37),
+    _VineOrnament('buds', 1, 0.83, Size(25, 35), 183, front: true),
+    _VineOrnament('curl', 2, 0.15, Size(34, 40), 21),
+    _VineOrnament('broad', 2, 0.29, Size(50, 47), 113),
+    _VineOrnament('paired', 2, 0.48, Size(70, 62), 51),
+    _VineOrnament('sprout', 2, 0.67, Size(36, 49), 42, front: true),
+    _VineOrnament('buds', 2, 0.79, Size(24, 37), 165, front: true),
+    _VineOrnament('broad', 3, 0.21, Size(67, 63), 74),
+    _VineOrnament('tropical', 3, 0.41, Size(47, 42), 212),
+    _VineOrnament('sprout', 3, 0.51, Size(32, 43), 88, front: true),
+    _VineOrnament('paired', 3, 0.80, Size(50, 51), 105),
   ];
 
-  // The fallen leaves trace the open section in three wildlife stages,
-  // with some radial variation and overlap where they meet the tiger.
-  static const _fallen = [
-    _FallenLeaf('oval', 140, -2, Size(23, 28), -56, 0, 0.81),
-    _FallenLeaf('paired', 133, -12, Size(27, 19), -63, 0, 0.66),
-    _FallenLeaf('curved', 127, -2, Size(22, 31), -59, 0.45, 0.79),
-    _FallenLeaf('pointed', 119, -13, Size(10, 31), -65, 0.45, 0.62),
-    _FallenLeaf('oval', 111, -6, Size(25, 30), -52, 0.45, 0.83),
-    _FallenLeaf('curved', 103, -7, Size(23, 32), -77, 0.45, 0.74),
-    _FallenLeaf('paired', 96, -2, Size(34, 24), 79, 0.90, 0.79),
-    _FallenLeaf('oval', 89, 2, Size(25, 30), 59, 0.90, 0.64),
-    _FallenLeaf('pointed', 83, 9, Size(13, 38), 60, 0.90, 0.91),
-    _FallenLeaf('curved', 78, 0, Size(26, 36), 68, 0.90, 0.86),
-    _FallenLeaf('paired', 73, 8, Size(40, 28), 63, 0.90, 0.80),
-    _FallenLeaf('fan', 68, 13, Size(43, 36), 48, 0.90, 0.96),
-    _FallenLeaf('oval', 62, 7, Size(33, 39), 39, 0.90, 0.93),
-  ];
-
-  static const _birdContact = 0.018;
-  static const _monkeyContact = 0.378;
+  static const _birdContact = 0.022;
+  static const _monkeyContact = 0.352;
 
   @override
   Widget build(BuildContext context) => Stack(
     clipBehavior: Clip.none,
     children: [
-      for (final (index, leaf) in _arcLeaves.indexed)
-        if (leaf.behind) _growing(index, leaf),
-      for (final (index, leaf) in _fallen.indexed)
-        _sprite(
-          id: 'fallen-$index',
-          name: 'leaf-${leaf.name}',
-          position: _Vine.atAngle(_radians(leaf.angle), leaf.radial),
-          size: leaf.size,
-          visible: fraction > 0 && fraction >= leaf.stage,
-          turn: _radians(leaf.turn),
-          strength: leaf.strength,
+      Positioned.fromRect(
+        rect: const Rect.fromLTWH(74, 431, 442, 170),
+        child: _BotanicalArt(
+          'woven-branch',
+          key: const ValueKey('wild-charge-wood'),
         ),
-      // Behind the tiger's shoulder, separate from the foreground cutout.
-      _sprite(
-        name: 'leaf-monstera-cluster',
-        position: _Vine.atAngle(_radians(50), 38) + const Offset(12, 17),
-        size: const Size(76, 72),
-        pin: Alignment.bottomCenter,
-        turn: _radians(-13),
-        visible: fraction >= 0.90,
+      ),
+      Positioned.fill(child: _weave(front: false)),
+      for (final leaf in _ornaments)
+        if (!leaf.front) _ornament(leaf),
+      Positioned.fill(
+        child: RepaintBoundary(
+          child: CustomPaint(
+            key: const ValueKey('wild-charge-track'),
+            painter: _VineTrack(palette),
+          ),
+        ),
       ),
       Positioned.fill(child: vine),
-      for (final (index, leaf) in _arcLeaves.indexed)
-        if (!leaf.behind) _growing(index, leaf),
       Positioned.fill(child: particle),
+      Positioned.fill(child: _weave(front: true)),
+      for (final leaf in _ornaments)
+        if (leaf.front) _ornament(leaf),
       _sprite(
-        name: 'kingfisher',
-        position: _Vine.point(_birdContact),
-        size: const Size(91, 112),
-        // Midpoint between the two hooks of the claws.
-        pin: const Alignment(-0.13, 0.41),
-        turn: _Vine.angle(_birdContact) - _radians(162),
-        visible: fraction > 0,
-      ),
-      _sprite(
-        name: 'monkey',
-        position: _Vine.point(_monkeyContact, 3.5),
-        size: const Size(172, 115),
-        // Between the planted foot and wrist, on the arc's tangent.
-        pin: const Alignment(0.43, 0.87),
-        turn: _Vine.angle(_monkeyContact) + math.pi / 2,
-        visible: fraction >= 0.45,
-      ),
-      _sprite(
-        name: 'tiger',
-        position: _Vine.point(1) + const Offset(9, 11),
-        size: const Size(219, 154),
-        pin: const Alignment(0.38, -0.88),
+        id: 'tiger',
+        name: 'scene-tiger',
+        position: _Vine.point(1) + const Offset(-48, -43),
+        size: const Size(172, 229),
+        pin: const Alignment(-0.16, -0.96),
         visible: fraction >= 0.90,
+        artworkClip: _tigerSilhouette,
       ),
       _sprite(
+        id: 'foreground-monstera',
         name: 'leaf-monstera',
-        position: _Vine.atAngle(_radians(60), 24) + const Offset(26, 20),
-        size: const Size(57, 58),
-        pin: const Alignment(-0.22, 0.98),
-        turn: _radians(-43),
+        position: const Offset(438, 574),
+        size: const Size(69, 66),
+        pin: Alignment.bottomCenter,
+        turn: _radians(-38),
         visible: fraction >= 0.90,
+      ),
+      _sprite(
+        id: 'kingfisher',
+        name: 'scene-kingfisher',
+        position: _Vine.point(_birdContact),
+        size: const Size(122, 157),
+        // The closed hooks are woven into the painted leaf stems.
+        pin: const Alignment(0.27, 0.35),
+        turn: _radians(-6),
+        visible: fraction >= 0.20,
+      ),
+      _sprite(
+        id: 'monkey',
+        name: 'scene-monkey',
+        position: _Vine.point(_monkeyContact, 2),
+        size: const Size(183, 123),
+        // The planted back foot anchors the cutout. The wrists already
+        // rise diagonally in the artwork, so the head stays upright.
+        pin: const Alignment(0.22, 0.44),
+        turn: _radians(4),
+        visible: fraction >= 0.40,
+        artworkClip: _monkeySilhouette,
       ),
     ],
   );
 
-  Widget _growing(int index, _ArcLeaf leaf) => _sprite(
-    id: 'leaf-$index',
-    name: leaf.name == 'sprig' ? 'leaves' : 'leaf-${leaf.name}',
-    position: _Vine.point(leaf.progress, -2),
-    size: Size(leaf.width, leaf.height),
-    pin: leaf.pin,
-    turn: _Vine.angle(leaf.progress) + math.pi / 2 + _radians(leaf.turn),
-    visible: fraction >= leaf.progress,
+  Widget _weave({required bool front}) => RepaintBoundary(
+    child: CustomPaint(painter: _VineWeave(palette, front: front)),
   );
 
+  Widget _ornament(_VineOrnament leaf) {
+    final stem = _VineWeave.runs[leaf.run].point(leaf.along);
+    const root = Alignment.bottomCenter;
+    return Positioned.fromRect(
+      rect: (stem - root.alongSize(leaf.size)) & leaf.size,
+      child: Transform.rotate(
+        alignment: root,
+        angle: _radians(leaf.turn),
+        child: _BotanicalArt('woven-${leaf.name}'),
+      ),
+    );
+  }
+
+  // Trim background leaves out of the existing cutouts. The coordinates
+  // follow the animal outlines in the source artwork's unit rectangle.
+  static Path _monkeySilhouette() => Path()
+    ..moveTo(0.52, 0)
+    ..cubicTo(0.455, 0.06, 0.448, 0.197, 0.406, 0.263)
+    ..cubicTo(0.351, 0.339, 0.321, 0.435, 0.291, 0.537)
+    ..lineTo(0.20, 0.44)
+    ..lineTo(0, 0.44)
+    ..lineTo(0, 1)
+    ..lineTo(1, 1)
+    ..lineTo(1, 0)
+    ..close();
+
+  static Path _tigerSilhouette() => Path()
+    ..lineTo(1, 0)
+    ..lineTo(1, 0.25)
+    ..lineTo(0.868, 0.25)
+    ..cubicTo(0.888, 0.367, 0.885, 0.502, 0.905, 0.594)
+    ..cubicTo(0.928, 0.67, 0.971, 0.724, 0.976, 0.795)
+    ..lineTo(1, 0.795)
+    ..lineTo(1, 1)
+    ..lineTo(0, 1)
+    ..close();
+
   Widget _sprite({
-    String? id,
+    required String id,
     required String name,
     required Offset position,
     required Size size,
     required bool visible,
     Alignment pin = Alignment.center,
     double turn = 0,
-    double strength = 1,
+    Path Function()? artworkClip,
   }) {
     // The pin describes a point on the artwork, such as toes or a stem,
     // so entrance scaling and rotation keep that point on the vine.
@@ -402,71 +350,86 @@ class _ChargingBotany extends StatelessWidget {
           visible: visible,
           motion: motion,
           anchor: pin,
-          strength: strength,
+          artworkClip: artworkClip,
         ),
       ),
     );
   }
 }
 
+class _ArtworkClipper extends CustomClipper<Path> {
+  const _ArtworkClipper(this.silhouette);
+
+  final Path Function() silhouette;
+
+  @override
+  Path getClip(Size size) => silhouette().transform(
+    Matrix4.diagonal3Values(size.width, size.height, 1).storage,
+  );
+
+  @override
+  bool shouldReclip(_ArtworkClipper oldClipper) =>
+      oldClipper.silhouette != silhouette;
+}
+
 double _radians(double degrees) => degrees * math.pi / 180;
 
-class _ArcLeaf {
-  const _ArcLeaf(
+class _VineOrnament {
+  const _VineOrnament(
     this.name,
-    this.progress,
-    this.width,
-    this.height,
+    this.run,
+    this.along,
+    this.size,
     this.turn, {
-    this.pin = Alignment.bottomCenter,
-    this.behind = false,
+    this.front = false,
   });
 
   final String name;
-  final double progress, width, height, turn;
-  final Alignment pin;
-  final bool behind;
+  final int run;
+  final double along, turn;
+  final Size size;
+  final bool front;
 }
 
-class _FallenLeaf {
-  const _FallenLeaf(
-    this.name,
-    this.angle,
-    this.radial,
-    this.size,
-    this.turn,
-    this.stage,
-    this.strength,
-  );
+class _BotanicalArt extends StatelessWidget {
+  const _BotanicalArt(this.name, {super.key});
 
   final String name;
-  final Size size;
-  final double angle, radial, turn, stage, strength;
+
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/themes/wild/charging/$name.webp',
+    fit: BoxFit.contain,
+    alignment: Alignment.bottomCenter,
+    excludeFromSemantics: true,
+  );
 }
 
 class _ChargeSprite extends StatelessWidget {
   const _ChargeSprite({
     required this.name,
-    this.id,
+    required this.id,
     required this.visible,
     required this.motion,
     required this.anchor,
-    required this.strength,
+    this.artworkClip,
   });
 
   final String name;
-  final String? id;
+  final String id;
   final bool visible, motion;
   final Alignment anchor;
-  final double strength;
+  final Path Function()? artworkClip;
 
   @override
   Widget build(BuildContext context) {
     final duration = motion ? const Duration(milliseconds: 360) : Duration.zero;
+    final clip = artworkClip;
+    final image = _BotanicalArt(name);
     return IgnorePointer(
       child: AnimatedOpacity(
-        key: ValueKey('wild-charge-sprite-${id ?? name}'),
-        opacity: visible ? strength : 0,
+        key: ValueKey('wild-charge-sprite-$id'),
+        opacity: visible ? 1 : 0,
         duration: duration,
         curve: Curves.easeOut,
         child: AnimatedScale(
@@ -474,11 +437,9 @@ class _ChargeSprite extends StatelessWidget {
           alignment: anchor,
           duration: duration,
           curve: Curves.easeOutCubic,
-          child: Image.asset(
-            'assets/themes/wild/charging/$name.webp',
-            fit: BoxFit.contain,
-            excludeFromSemantics: true,
-          ),
+          child: clip == null
+              ? image
+              : ClipPath(clipper: _ArtworkClipper(clip), child: image),
         ),
       ),
     );
@@ -488,7 +449,7 @@ class _ChargeSprite extends StatelessWidget {
 abstract final class _Vine {
   static const center = Offset(295, 318);
   static const radius = 237.0;
-  static const stroke = 15.0;
+  static const stroke = 18.0;
   static const start = 5 * math.pi / 6;
   static const sweep = 4 * math.pi / 3;
   static final circle = Rect.fromCircle(center: center, radius: radius);
@@ -500,29 +461,130 @@ abstract final class _Vine {
 
   static Offset atAngle(double angle, [double radial = 0]) =>
       center + Offset(math.cos(angle), math.sin(angle)) * (radius + radial);
+
+  static Paint tube(double width, Color body, Color edge, Color highlight) {
+    final outside = radius + width / 2;
+    final inside = (radius - width / 2) / outside;
+    return Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round
+      ..shader = RadialGradient(
+        colors: [edge, body, highlight, edge],
+        stops: [
+          inside,
+          inside + (1 - inside) * 0.32,
+          inside + (1 - inside) * 0.62,
+          1,
+        ],
+      ).createShader(Rect.fromCircle(center: center, radius: outside));
+  }
 }
 
-class _VineTrack extends CustomPainter {
-  const _VineTrack(this.color);
-  final Color color;
+class _VineRun {
+  const _VineRun(this.start, this.end, this.crossings, this.reach, this.width);
+
+  final double start, end, reach, width;
+  final int crossings;
+
+  Offset point(double along) {
+    final taper = math.sin(math.pi * along);
+    final spread = reach * (0.40 + 0.60 * math.sqrt(taper)) + 2.5 * taper;
+    final radial = spread * math.cos(along * crossings * math.pi);
+    final travel = along + 0.026 * math.sin(along * 4 * math.pi);
+    return _Vine.point(start + (end - start) * travel, radial);
+  }
+}
+
+class _VineWeave extends CustomPainter {
+  const _VineWeave(this.palette, {required this.front});
+
+  final DashPalette palette;
+  final bool front;
+
+  static const runs = [
+    _VineRun(0, 0.28, 5, 12, 3.8),
+    _VineRun(0.245, 0.54, 6, 12, 3.3),
+    _VineRun(0.505, 0.76, 5, 11, 3.1),
+    _VineRun(0.725, 1, 5, 12, 3.6),
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
+    final green = Color.lerp(palette.eco, palette.brand, 0.40)!;
+    final leaf = Color.lerp(green, const Color(0xFF7D8E40), 0.48)!;
+    final edge = Color.lerp(leaf, palette.ink, palette.isLight ? 0.26 : 0.62)!;
+    final body = Color.lerp(leaf, edge, front ? 0.35 : 0.48)!;
+    final gleam = Color.lerp(body, palette.charging, 0.30)!;
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    for (final run in runs) {
+      // One half-turn is behind the charging stem and the next is in front.
+      for (
+        var crossing = front ? 0 : 1;
+        crossing < run.crossings;
+        crossing += 2
+      ) {
+        final start = run.point(crossing / run.crossings);
+        final strand = Path()..moveTo(start.dx, start.dy);
+        const samples = 18;
+        for (var step = 1; step <= samples; step++) {
+          final point = run.point((crossing + step / samples) / run.crossings);
+          strand.lineTo(point.dx, point.dy);
+        }
+        canvas.drawPath(
+          strand,
+          stroke
+            ..color = edge
+            ..strokeWidth = run.width + 1.3,
+        );
+        canvas.drawPath(
+          strand,
+          stroke
+            ..color = body
+            ..strokeWidth = run.width,
+        );
+        canvas.drawPath(
+          strand.shift(const Offset(-0.45, -0.55)),
+          stroke
+            ..color = gleam
+            ..strokeWidth = 0.85,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_VineWeave old) =>
+      old.palette != palette || old.front != front;
+}
+
+class _VineTrack extends CustomPainter {
+  const _VineTrack(this.palette);
+  final DashPalette palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final muted = Color.lerp(palette.slate, palette.ink, 0.20)!;
     canvas.drawArc(
       _Vine.circle,
       _Vine.start,
       _Vine.sweep,
       false,
-      Paint()
-        ..color = color.withValues(alpha: 0.8)
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = 6,
+      _Vine.tube(
+        12,
+        muted,
+        Color.lerp(muted, palette.ink, 0.27)!,
+        Color.lerp(muted, palette.bone, 0.17)!,
+      ),
     );
   }
 
   @override
-  bool shouldRepaint(_VineTrack old) => old.color != color;
+  bool shouldRepaint(_VineTrack old) => old.palette != palette;
 }
 
 class _VinePainter extends CustomPainter {
@@ -534,27 +596,24 @@ class _VinePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (fraction <= 0) return;
-    final p = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
     final eco = HSLColor.fromColor(palette.eco);
     final green = eco
-        .withHue(eco.hue - 13)
-        .withSaturation(eco.saturation * 0.93)
-        .withLightness(eco.lightness * (palette.isLight ? 0.94 : 0.80))
+        .withHue(eco.hue - 17)
+        .withSaturation(eco.saturation * (palette.isLight ? 0.86 : 0.73))
+        .withLightness(eco.lightness * (palette.isLight ? 1.04 : 0.80))
         .toColor();
-    p
-      ..strokeWidth = _Vine.stroke
-      ..shader = SweepGradient(
-        transform: const GradientRotation(_Vine.start),
-        endAngle: _Vine.sweep,
-        colors: [
-          Color.lerp(green, palette.ink, 0.12)!,
-          Color.lerp(green, palette.brand ?? palette.charging, 0.10)!,
-          green,
-        ],
-      ).createShader(_Vine.circle);
-    canvas.drawArc(_Vine.circle, _Vine.start, _Vine.sweep * fraction, false, p);
+    canvas.drawArc(
+      _Vine.circle,
+      _Vine.start,
+      _Vine.sweep * fraction,
+      false,
+      _Vine.tube(
+        _Vine.stroke,
+        green,
+        Color.lerp(green, const Color(0xFF000000), 0.21)!,
+        Color.lerp(green, palette.charging, 0.23)!,
+      ),
+    );
   }
 
   @override

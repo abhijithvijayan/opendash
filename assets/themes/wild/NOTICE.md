@@ -6,6 +6,10 @@ The charging face uses four transparent ImageGen cutouts in `charging/`, made fr
 
 The composition refinement adds eleven WebP cutouts from two ImageGen atlases. The reference guided the realistic veins, green stems, single pointed and oval blades, paired leaves, branching and layered sprigs, curved and emerging leaves, and split-leaf monstera foliage.
 
+The wildlife uses three `scene-*.webp` ImageGen cutouts. Separate prompts describe the kingfisher in its broad-leaf perch, a seated macaque with contact points on a rising diagonal, and a prominent Bengal tiger framed by lower monstera.
+
+The tangled charging wreath uses seven `woven-*.webp` assets made with built-in ImageGen. The first prompt uses the parked wreath for texture and the charging references for an animal-free, transparent 120-degree lower branch with brown bark, intertwined creepers, hanging buds, and monstera on the right. The second prompt requests a transparent atlas with six separate stalks holding paired leaves, a corkscrew tendril, hanging buds, pointed leaves, a curled shoot, and overlapping tropical leaves. Flutter wraps separate foreground and background strands around the live charging track and reuses the wildlife cutouts.
+
 The battery and lamp icons are bundled as tinted masks. The battery interior was filled and the low-beam rays were angled.
 
 - [Battery by Scarlab](https://www.svgrepo.com/svg/507937/battery/) is available under the MIT License below.
