@@ -32,7 +32,8 @@ final licensePackagesProvider = FutureProvider<List<(String, List<String>)>>((re
 /// Who made each theme and under which licence: the theme cards no longer
 /// say it, so it is here.
 List<(String, List<String>)> themeCredits() => [
-      for (final t in themeRegistry)
+      // Installed packs too: a pack's artwork may ask to be credited.
+      for (final t in [...themeRegistry, ...installedThemes])
         if (t.credits case final c?)
           (
             '${t.name} theme',

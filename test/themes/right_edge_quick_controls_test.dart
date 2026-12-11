@@ -7,7 +7,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:opendash/state/passcode_gate.dart';
 import 'package:opendash/main.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
@@ -130,10 +129,6 @@ void main() {
       final c = await boot(tester, platform: platform);
       await open(tester);
       await tester.tap(k('shade-wifi'));
-      await settle(tester);
-      for (final d in [1, 2, 3, 4, 5, 6]) {
-        c.read(passcodeGateProvider.notifier).enterDigit(d);
-      }
       await settle(tester);
       expect(platform.systemPages, ['wifi']);
       expect(c.read(controlPanelOpenProvider), isFalse);

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../theme/tokens.dart' show DashTouch;
 import '../engine/theme_api.dart';
 import 'wild_parts.dart';
 
@@ -57,7 +56,7 @@ class WildChargeHero extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                soc == null ? '—' : '$soc%',
+                soc == null ? '—' : '${charge.shownSoc}${charge.tenth ?? ''}%',
                 key: const ValueKey('wild-charge-soc'),
                 style: wildText(
                   130,

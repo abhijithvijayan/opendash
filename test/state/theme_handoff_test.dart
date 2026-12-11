@@ -11,11 +11,15 @@ import 'package:opendash/services/build_info.dart';
 import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/prefs_service.dart';
+import 'package:opendash/services/trusted_clock.dart';
 import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/ota_state.dart';
 import 'package:opendash/state/riding_lockout.dart';
+import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/theme_choice.dart';
+import 'package:opendash/state/theme_state.dart';
+import 'package:opendash/theme/dash_theme.dart';
 import 'package:opendash/themes/registry.dart';
 import 'package:opendash/state/theme_handoff.dart';
 import 'package:opendash/state/theme_offer.dart';
@@ -72,6 +76,24 @@ void main() {
     platform = MockPlatformService();
   });
   tearDown(PrefsService.resetForTest);
+
+  testWidgets('a theme handoff restores Auto to the current dark side', (tester) async {
+    final now = DateTime(2026, 1, 1, 22);
+    TrustedClock.wall = () => now;
+    AutoThemeScheduler.clock = () => now;
+    addTearDown(TrustedClock.resetForTest);
+    addTearDown(() => AutoThemeScheduler.clock = DateTime.now);
+    final c = await boot(tester);
+    c.read(autoDarkModeProvider.notifier).setMode(AutoThemeMode.timeBased);
+    c.read(themeProvider.notifier).setTheme(DashTheme.light);
+    expect(c.read(themeProvider).isLight, isTrue);
+
+    platform.themePending = handoff('apex');
+    await tester.pump(ThemeHandoff.lookEvery);
+
+    expect(c.read(storedThemeIdProvider), 'apex');
+    expect(c.read(themeProvider).isLight, isFalse);
+  });
 
   testWidgets('Apex picked on the phone is kept at start, acknowledged, and no card offers it again', (tester) async {
     platform.themePending = handoff('apex');

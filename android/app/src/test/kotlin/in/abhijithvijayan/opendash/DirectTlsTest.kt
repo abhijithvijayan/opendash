@@ -59,15 +59,38 @@ class DirectTlsTest {
         val cert = HeldCertificate.Builder().signedBy(root).apply { names.forEach { addSubjectAlternativeName(it) } }.build()
         val s = MockWebServer()
         s.useHttps(recording(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory()), false)
+        // The probe (HEAD /) is answered apart from what a test queues.
+        val queue = java.util.concurrent.LinkedBlockingQueue<MockResponse>()
+        queues[s] = queue
+        s.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest) =
+                if (request.method == "HEAD") MockResponse() else queue.poll() ?: MockResponse().setResponseCode(500)
+        }
         s.start()
         servers += s
         return s
     }
 
+    private val queues = HashMap<MockWebServer, java.util.concurrent.LinkedBlockingQueue<MockResponse>>()
+    private fun answers(s: MockWebServer) = queues[s]!!
+
+    /// The next request that was not a probe.
+    private fun taken(s: MockWebServer): okhttp3.mockwebserver.RecordedRequest {
+        while (true) s.takeRequest().let { if (it.method != "HEAD") return it }
+    }
+
+    private val dead = listOf(InetAddress.getByName("192.0.2.1"))
+    private val picks = mutableListOf<Map<String, Any?>>()
+
+    private fun direct(vararg sources: Pair<String, (String) -> List<InetAddress>>, first: Boolean = false) =
+        DirectTls(trusting, sources.toList(), directFirst = { first }, now = { clock }, log = { logs += it }, picked = { picks += it }, probeMs = 300, graceMs = 100)
+
+    private fun through(d: DirectTls) = OkHttpClient.Builder().dns(object : okhttp3.Dns { override fun lookup(hostname: String) = loopback }).addInterceptor(d).build()
+
     /// The normal path does not trust the test root, so its handshake fails
     /// as the scooter's stalls: an SSLException, which counts as stalled.
     private fun client(resolve: (String) -> List<InetAddress> = { loopback }): OkHttpClient {
-        val direct = DirectTls(trusting, resolve, now = { clock }, log = { logs += it })
+        val direct = direct("test" to resolve)
         return OkHttpClient.Builder().dns(object : okhttp3.Dns { override fun lookup(hostname: String) = resolve(hostname) }).addInterceptor(direct).build()
     }
 
@@ -76,23 +99,23 @@ class DirectTlsTest {
     @Test
     fun aStalledGithubRequestIsMadeAgainByAddressWithTheNameOnlyInTheHostHeader() {
         val s = server("api.github.com")
-        s.enqueue(MockResponse().setBody("{\"tag_name\":\"v0.6.0\"}"))
+        answers(s).add(MockResponse().setBody("{\"tag_name\":\"v0.6.0\"}"))
         val c = client()
         get(c, "https://api.github.com:${s.port}/repos/x/y/releases/latest").use {
             assertEquals(200, it.code)
             assertEquals("{\"tag_name\":\"v0.6.0\"}", it.body!!.string())
         }
-        val r = s.takeRequest()
+        val r = taken(s)
         assertEquals("api.github.com:${s.port}", r.getHeader("Host"))
         assertEquals("/repos/x/y/releases/latest", r.path)
-        assertEquals("no SNI was sent", listOf(emptyList<String>()), sni.toList())
+        assertTrue("no SNI was sent", sni.isNotEmpty() && sni.all { it.isEmpty() })
         assertEquals(true, logs.single()["ok"])
     }
 
     @Test
     fun aHostThatAnsweredSoIsAskedThatWayFirstForHalfAnHour() {
         val s = server("api.github.com")
-        repeat(3) { s.enqueue(MockResponse().setBody("ok")) }
+        repeat(3) { answers(s).add(MockResponse().setBody("ok")) }
         val c = client()
         val url = "https://api.github.com:${s.port}/a"
         get(c, url).close()
@@ -107,7 +130,7 @@ class DirectTlsTest {
     @Test
     fun aCertificateForAnotherNameIsRefusedAndTheFirstErrorStands() {
         val s = server("evil.example")
-        s.enqueue(MockResponse().setBody("x"))
+        answers(s).add(MockResponse().setBody("x"))
         try {
             get(client(), "https://api.github.com:${s.port}/a").close()
             fail("an impostor's certificate was accepted")
@@ -119,13 +142,13 @@ class DirectTlsTest {
     @Test
     fun redirectsAreFollowedHereEachHopByAddress() {
         val s = server("github.com", "release-assets.githubusercontent.com")
-        s.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "https://release-assets.githubusercontent.com:${s.port}/file?t=1"))
-        s.enqueue(MockResponse().setBody("APK"))
+        answers(s).add(MockResponse().setResponseCode(302).setHeader("Location", "https://release-assets.githubusercontent.com:${s.port}/file?t=1"))
+        answers(s).add(MockResponse().setBody("APK"))
         get(client(), "https://github.com:${s.port}/o/r/releases/download/v1/a.apk").use {
             assertEquals("APK", it.body!!.string())
         }
-        assertEquals("github.com:${s.port}", s.takeRequest().getHeader("Host"))
-        val hop = s.takeRequest()
+        assertEquals("github.com:${s.port}", taken(s).getHeader("Host"))
+        val hop = taken(s)
         assertEquals("release-assets.githubusercontent.com:${s.port}", hop.getHeader("Host"))
         assertEquals("/file?t=1", hop.path)
     }
@@ -158,25 +181,74 @@ class DirectTlsTest {
     @Test
     fun onMobileDataGithubGoesByAddressFirstAndByNameIfThatFails() {
         val s = server("api.github.com")
-        repeat(3) { s.enqueue(MockResponse().setBody("ok")) }
+        repeat(3) { answers(s).add(MockResponse().setBody("ok")) }
         val url = "https://api.github.com:${s.port}/a"
         // Asked by address first: nothing failed, nothing logged, and no SNI.
-        val first = DirectTls(trusting, { loopback }, directFirst = { true }, now = { clock }, log = { logs += it })
-        val c = OkHttpClient.Builder().dns(object : okhttp3.Dns { override fun lookup(hostname: String) = loopback }).addInterceptor(first).build()
+        val c = through(direct("test" to { loopback }, first = true))
         get(c, url).use { assertEquals("ok", it.body!!.string()) }
         assertTrue(logs.isEmpty())
-        assertEquals(listOf(emptyList<String>()), sni.toList())
+        assertTrue(sni.isNotEmpty() && sni.all { it.isEmpty() })
 
         // By address fails (nothing answers there): by name, and by address
         // is not tried first again for half an hour.
         val nowhere = listOf(InetAddress.getByName("127.0.0.1"))
         var directAddress = listOf(InetAddress.getByName("192.0.2.1"))
-        val failing = DirectTls(trusting.newBuilder().connectTimeout(300, java.util.concurrent.TimeUnit.MILLISECONDS).build(), { directAddress }, directFirst = { true }, now = { clock }, log = { logs += it })
+        val failing = direct("test" to { directAddress }, first = true)
         val c2 = trusting.newBuilder().dns(object : okhttp3.Dns { override fun lookup(hostname: String) = nowhere })
             .connectTimeout(300, java.util.concurrent.TimeUnit.MILLISECONDS).addInterceptor(failing).build()
         get(c2, url).use { assertEquals("ok", it.body!!.string()) }
         assertEquals(true, logs.single()["first"])
+        assertEquals("the address was found and did not answer", "probe", logs.single()["stage"])
+        assertTrue(logs.single().containsKey("took_ms") && logs.single().containsKey("lookup_ms"))
         get(c2, url).close()
         assertEquals("not tried by address again", 1, logs.size)
+    }
+
+    @Test
+    fun ofTwoSourcesTheOneWhoseAddressAnswersIsUsed() {
+        // The scooter's mobile data, 2026-12-07: by address worked with one
+        // source's address and timed out with the other's.
+        val s = server("api.github.com")
+        answers(s).add(MockResponse().setBody("ok"))
+        val c = through(direct("network" to { dead }, "doh" to { loopback }, first = true))
+        get(c, "https://api.github.com:${s.port}/a").use { assertEquals("ok", it.body!!.string()) }
+        assertTrue(logs.isEmpty())
+        assertEquals("doh", picks.single()["source"])
+        assertEquals(2, picks.single()["candidates"])
+    }
+
+    @Test
+    fun aSourceThatAnswersLateIsStillAskedWhenTheFirstOnesAddressIsDead() {
+        val s = server("api.github.com")
+        answers(s).add(MockResponse().setBody("ok"))
+        val late: (String) -> List<InetAddress> = { Thread.sleep(600); loopback }
+        val c = through(direct("network" to { dead }, "doh" to late, first = true))
+        get(c, "https://api.github.com:${s.port}/a").use { assertEquals("ok", it.body!!.string()) }
+        assertEquals("doh", picks.single()["source"])
+    }
+
+    @Test
+    fun oneSourceFailingLeavesTheOther() {
+        val s = server("api.github.com")
+        answers(s).add(MockResponse().setBody("ok"))
+        val c = through(direct("network" to { throw UnknownHostException(it) }, "doh" to { loopback }, first = true))
+        get(c, "https://api.github.com:${s.port}/a").use { assertEquals("ok", it.body!!.string()) }
+        assertEquals("doh", picks.single()["source"])
+    }
+
+    @Test
+    fun anAddressThatAnsweredIsUsedAgainWithoutAskingForHalfAnHour() {
+        val s = server("api.github.com")
+        repeat(3) { answers(s).add(MockResponse().setBody("ok")) }
+        var asked = 0
+        val c = through(direct("test" to { asked++; loopback }, first = true))
+        val url = "https://api.github.com:${s.port}/a"
+        get(c, url).close()
+        get(c, url).close()
+        assertEquals(1, asked)
+        assertEquals(1, picks.size)
+        clock += DirectTls.PREFER_FOR_MS + 1
+        get(c, url).close()
+        assertEquals(2, asked)
     }
 }

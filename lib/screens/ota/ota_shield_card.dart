@@ -37,7 +37,9 @@ class OtaShieldCard extends ConsumerWidget {
         ? (busy ? 'Installing OTA Shield' : 'Not installed', DashColors.ash)
         : report == null
             ? ('Checking', DashColors.ash)
-            : report.running
+            : report.foreign
+                ? ('Not the OTA Shield OpenDash knows', DashColors.critical)
+                : report.running
                 ? ('Blocking firmware updates', DashColors.eco)
                 : report.failsafe
                     ? ('Fail-safe on: cut off from Ola\'s cloud', DashColors.critical)
@@ -89,6 +91,12 @@ class OtaShieldCard extends ConsumerWidget {
           if (!installed)
             Text(
               'Install it from Apps, open it and tap Activate. Its status then shows here.',
+              style: DashText.caption(DashType.floor),
+            )
+          else if (report != null && report.foreign)
+            Text(
+              "The app called OTA Shield on the scooter is not signed by its developer, so OpenDash does not trust what it reports and asks nothing of it. Ola can send updates. Remove it from Apps; OTA Shield's own releases are on Codeberg.",
+              key: const ValueKey('shield-foreign-hint'),
               style: DashText.caption(DashType.floor),
             )
           else if (report != null && report.running) ...[
@@ -146,6 +154,15 @@ class OtaShieldCard extends ConsumerWidget {
                   ),
                 TextButtonLink('Open OTA Shield', key: const ValueKey('shield-open'), onTap: open),
               ],
+            )
+          else if (report != null && report.foreign)
+            PrimaryButton(
+              'Open Apps',
+              key: const ValueKey('shield-foreign-apps'),
+              onTap: () {
+                uiTap('shield-foreign-apps');
+                ref.read(appLauncherOpenProvider.notifier).open();
+              },
             )
           else
             PrimaryButton(

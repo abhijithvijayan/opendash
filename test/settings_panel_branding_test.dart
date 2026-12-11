@@ -220,15 +220,16 @@ void main() {
       expect(container.read(settingsSectionProvider), SettingsSection.display);
     });
 
-    testWidgets('display puts the screen group first and the theme under a divider', (tester) async {
+    testWidgets('display puts the screen group first and Appearance under a divider', (tester) async {
       await pumpApp(tester);
       await openSettings(tester, 'display');
       final screen = tester.getRect(find.text('SCREEN'));
-      final theme = tester.getRect(find.text('THEME', skipOffstage: false));
-      expect(screen.top, lessThan(theme.top));
+      final appearance = tester.getRect(find.text('APPEARANCE', skipOffstage: false));
+      expect(screen.top, lessThan(appearance.top));
       final divider = find.byType(SettingsDivider, skipOffstage: false);
       expect(tester.getRect(divider.first).top, greaterThan(screen.bottom));
-      expect(tester.getRect(divider.first).top, lessThan(theme.top));
+      expect(tester.getRect(divider.first).top, lessThan(appearance.top));
+      expect(find.byKey(const ValueKey('theme-library-link')), findsOneWidget);
     });
 
     test('date order chips show an example date', () {

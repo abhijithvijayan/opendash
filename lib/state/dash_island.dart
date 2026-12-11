@@ -172,6 +172,8 @@ class DashIsland extends Notifier<IslandModel?> {
 
   /// For the first [tuckHintsShown] idle tucks, the last [tuckHintFor] also
   /// say how to bring the island back, after [tuckWarning] of "Tucking away".
+  /// After the rider untucks it, the hint comes on top of [tuckAfter] less
+  /// [tuckWarning] of quiet, as without one.
   static const tuckHintFor = Duration(seconds: 3);
   static const tuckHintsShown = 3;
 
@@ -268,12 +270,31 @@ class DashIsland extends Notifier<IslandModel?> {
   /// to the app: a Gen 3 rider's Apps sheet opened there and was never seen
   /// (log 2026-12-07). The island is drawn by the helper and stays. Over such
   /// a page Apps brings the dash forward with the sheet instead.
+  ///
+  /// What Android says is in front decides when it has said: the app last
+  /// opened from Apps can be long gone (a Wi-Fi page left for an app opened
+  /// another way), and then every Apps tap brought the dash forward. Only
+  /// without usage access does the app opened last stand in for it.
   bool get _overAndroidPage {
+    final sdk = ref.read(androidSdkProvider);
+    if (sdk != null && sdk < 31) return false;
+    final front = _front;
+    if (front != null) return androidPagePackages.contains(front);
     final app = ref.read(outsideAppProvider);
-    return _front == androidSettingsPackage || (app != null && (app.id == CatalogApp.androidSettingsId || app.id.startsWith('system-')));
+    return app != null && (app.id == CatalogApp.androidSettingsId || app.id.startsWith('system-'));
   }
 
   static const androidSettingsPackage = 'com.android.settings';
+
+  /// Android's own pages that hide other apps' overlays: Settings, and the
+  /// installer and permission screens OpenDash sends the rider to.
+  static const androidPagePackages = {
+    androidSettingsPackage,
+    'com.android.packageinstaller',
+    'com.google.android.packageinstaller',
+    'com.android.permissioncontroller',
+    'com.google.android.permissioncontroller',
+  };
 
   /// The rider has opened the panel at least once (kept in prefs): until
   /// then a parked island says it opens.
@@ -457,7 +478,7 @@ class DashIsland extends Notifier<IslandModel?> {
     if (next == _front) return;
     _front = next;
     _present();
-    logEvent('island', 'front', {'app': ref.read(outsideAppProvider)?.id, 'same': !_elsewhere(ref.read(outsideAppProvider))});
+    logEvent('island', 'front', {'app': ref.read(outsideAppProvider)?.id, 'package': _front, 'same': !_elsewhere(ref.read(outsideAppProvider))});
     _sync('front');
   }
 
@@ -1272,6 +1293,10 @@ class DashIsland extends Notifier<IslandModel?> {
         // The finger lands on an island holding an alert or a countdown:
         // the touch wakes it, but the pull it becomes acts on nothing.
         _touchedHeld = _held;
+        // On "Tucking away" the touch is what brings the island back, and
+        // that is all the gesture does: the tap it ended in once opened the
+        // trunk under the finger (api29_test, 2026-12-07).
+        _waking = _tuckPhase > 0 && !_tucked;
         _resetTuck(_tucked);
         if (_panelOpen) _armPanelClose();
         // A finger on the island that is not (yet) a tap: a drag, say.
@@ -1292,6 +1317,13 @@ class DashIsland extends Notifier<IslandModel?> {
         final before = model.content['guide'] != null;
         final heldAtTouch = _touchedHeld;
         _touchedHeld = false;
+        // A pull up still tucks: that is where the island was going.
+        if (_waking && kind == 'pull_down') {
+          _waking = false;
+          logEvent('island', 'gesture', {'kind': kind, 'from': model.state, 'to': 'ignored', 'why': 'waking', 'bottom': _atBottom});
+          return;
+        }
+        _waking = false;
         _gesture(kind, model, heldAtTouch: heldAtTouch);
         if (before) ref.read(islandGuideProvider.notifier).heard(kind);
       case 'edge':
@@ -1308,6 +1340,14 @@ class DashIsland extends Notifier<IslandModel?> {
         }
       case 'tap':
         _present();
+        // The helper's row keys (Apps) are no part of the island's
+        // gesture: the row steps aside while it says "Tucking away". Nor
+        // is the tucked tab's.
+        if (_waking && !const {'more', 'apps', 'untuck'}.contains(args['id'])) {
+          _waking = false;
+          logEvent('island', 'tap_ignored', {'id': args['id'], 'why': 'waking'});
+          return;
+        }
         if (model != null && !ref.read(vehicleProvider).locked) {
           islandTapInHand = true;
           try {
@@ -1354,6 +1394,7 @@ class DashIsland extends Notifier<IslandModel?> {
     switch (id) {
       case 'untuck' when model.content['tucked'] == true:
         _resetTuck(false);
+        _untucked = true;
         uiTap('island-untuck');
         _sync('untuck');
       case 'row' when model.content['pill'] == true:
@@ -1503,6 +1544,7 @@ class DashIsland extends Notifier<IslandModel?> {
       // Away from the edge it is tucked to.
       case ('pull_down', 'tucked'):
         _resetTuck(false);
+        _untucked = true;
         uiTap('island-untuck', {'from': 'pull'});
         _sync('untuck');
       case ('pull_down', 'compact'):
@@ -1555,7 +1597,7 @@ class DashIsland extends Notifier<IslandModel?> {
       'index': step.index + 1,
       'of': GuideStep.values.length,
       'text': step.textFor(row: row, bottom: _atBottom),
-      'next': 'Next',
+      'next': step.index == GuideStep.values.length - 1 ? 'Done' : 'Next',
       'skip': 'Skip',
     };
   }
@@ -1584,6 +1626,14 @@ class DashIsland extends Notifier<IslandModel?> {
 
   bool _touchedHeld = false;
 
+  /// The finger now down came down on "Tucking away": its gesture only
+  /// brings the island back.
+  bool _waking = false;
+
+  /// The rider brought the tucked island back; cleared when the next tuck
+  /// starts to say so.
+  bool _untucked = false;
+
   void _resetTuck(bool tucked) {
     _tuckTimer?.cancel();
     _tuckTimer = null;
@@ -1599,7 +1649,10 @@ class DashIsland extends Notifier<IslandModel?> {
     } else if (waiting) {
       _resetTuck(_tucked);
     } else if (!_tucked) {
-      _tuckTimer ??= Timer(tuckAfter - (_tuckHint ? tuckHintFor : tuckWarning), () => _tuckStep(1));
+      // After the rider untucked it, the hint comes on top of the quiet
+      // time: taken from it, the row was up only ~2 s, too short to reach
+      // Apps (2026-12-07).
+      _tuckTimer ??= Timer(tuckAfter - (_tuckHint && !_untucked ? tuckHintFor : tuckWarning), () => _tuckStep(1));
     }
     return _tucked;
   }
@@ -1608,7 +1661,9 @@ class DashIsland extends Notifier<IslandModel?> {
   /// back (2), then the tuck.
   void _tuckStep(int phase) {
     final hint = _tuckHint;
+    _waking = false;
     if (phase == 1) {
+      _untucked = false;
       _tuckSpanMs = (hint ? tuckHintFor : tuckWarning).inMilliseconds;
       _tuckEndsMs = nowMs + _tuckSpanMs;
     }

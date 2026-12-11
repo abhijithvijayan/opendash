@@ -232,7 +232,9 @@ class WildMood extends DashSkin {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
                 child: Text(
-                  v.soc == null || v.socSeen ? charge : '$charge · ${v.soc}%',
+                  v.soc == null || v.socSeen
+                      ? charge
+                      : '$charge · ${v.soc}${v.tenth ?? ''}%',
                   key: const ValueKey('lock-charge-status'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

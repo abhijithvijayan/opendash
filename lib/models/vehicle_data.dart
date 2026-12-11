@@ -1408,6 +1408,11 @@ class VehicleData {
   /// Render '—' when false.
   bool get hhmisKnown => hhmisConnected && !hhmisStale;
 
+  /// A live vehicle link is always required before the lock screen can submit
+  /// a PIN. The local mock does not need HHMIS freshness; real HHMIS data does.
+  bool get passcodeReady =>
+      hhmisConnected && (!hhmisBacked || (!hhmisStale && !hhmisSilent));
+
   /// [rpm] is stored as HHMIS sends it (about 100 rpm a unit). If the stored
   /// unit changes, this is the one number to change with it.
   static const rpmStoredPerRaw = 1;

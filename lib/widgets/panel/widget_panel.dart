@@ -87,7 +87,7 @@ class _ContentClip extends CustomClipper<Rect> {
 
 class _WidgetPanelState extends ConsumerState<WidgetPanel> {
   static const _pageCycle = WidgetPage.count * 1000;
-  final _controller = PageController(initialPage: _pageCycle);
+  late final PageController _controller;
 
   // Where and when a finger went down on the panel, in the panel's own
   // (design) pixels and by the events' clock, and the page it was on.
@@ -100,6 +100,13 @@ class _WidgetPanelState extends ConsumerState<WidgetPanel> {
   /// one a finger made: no `ui.swipe`, and no page set on the way through.
   bool _driven = false;
 
+  @override
+  void initState() {
+    super.initState();
+    final page = ref.read(widgetPageProvider);
+    _controller = PageController(initialPage: _pageCycle + page);
+    _fromPage = _pageCycle + page;
+  }
 
   void _onDown(PointerDownEvent e) {
     if (_pointer != null) return;
@@ -221,6 +228,7 @@ class _WidgetPanelState extends ConsumerState<WidgetPanel> {
                   onPageChanged: (page) {
                     if (_driven) return;
                     final visiblePage = page % WidgetPage.count;
+                    if (visiblePage == ref.read(widgetPageProvider)) return;
                     uiSwipe('widget-panel', {
                       'from': ref.read(widgetPageProvider),
                       'to': visiblePage,

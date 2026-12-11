@@ -28,18 +28,21 @@ import 'package:opendash/state/whats_new.dart';
 import 'package:opendash/state/widget_panel_state.dart';
 import 'package:opendash/theme/tokens.dart';
 import 'package:opendash/theme/typography.dart';
-import 'package:opendash/themes/classic/classic_theme.dart';
 import 'package:opendash/themes/engine/core_kit.dart' show modePickerOpenProvider;
+import 'package:opendash/themes/pack/pack_theme.dart';
 import 'package:opendash/themes/registry.dart';
 import 'package:opendash/widgets/gauges/battery_ring.dart';
 import 'package:opendash/widgets/gauges/speed_dial.dart';
 import 'package:opendash/widgets/panel/widget_panel.dart' show PageDots;
 import 'package:opendash/widgets/status_bar/status_bar.dart';
+import 'package:opendash/widgets/status_bar/wild_mood_status_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../theme_pack/fixture_packs.dart';
 import '../themes/host_test_themes.dart';
 import 'support.dart';
 import 'package:opendash/state/backup_controls.dart';
+import '../themes/classic_layout_fixture.dart';
 
 /// What the dashboard puts on the glass, by key, with Classic's cluster and
 /// the right edge's panel (the host test themes'). Nothing in this list may
@@ -614,6 +617,72 @@ final cockpitTaps = {
   ...hintTaps,
 };
 
+/// A layout pack: core's strip, banner and the parts its host choices bring,
+/// every element it places that a rider reads, and core's keys for each
+/// control it places. Nothing for its author to list.
+List<String> packRegions(PackTheme t) {
+  final p = t.layout!;
+  final faces = [(p.dash as PackElements).elements, ...?(p.charging == null ? null : [p.charging!])];
+  return [
+    'status-clock',
+    'apps-handle',
+    'pull-handle',
+    'status-apps',
+    'status-settings',
+    'status-wifi',
+    'status-bt',
+    'status-bell',
+    'status-beam-auto',
+    'status-position-light',
+    'status-temp',
+    'status-service',
+    'status-cell-warning',
+    'telltale-strip-position',
+    'turn-left',
+    'turn-right',
+    'alert-banner',
+    for (final f in faces) ...packRegionKeys(f),
+    for (final f in faces)
+      for (final c in packControls(f)) ...?controlKeys[c.name],
+    ..._packDots(t).keys,
+    if (t.host.shade != null) ...shadeRegions,
+    if (p.charging == null) ...chargingRegions,
+    ...whatsNewRegions,
+    'whats-new-return',
+    ...hintRegions,
+  ];
+}
+
+Map<String, (double, double)> _packDots(PackTheme t) => {
+      for (final e in (t.layout!.dash as PackElements).elements)
+        if (e is PackPages)
+          for (var i = 0; i < e.pages.length; i++) 'pack-${e.id}-dot-$i': (DashTouch.min, DashTouch.min),
+    };
+
+Map<String, (double, double)> packTaps(PackTheme t) {
+  final p = t.layout!;
+  final controls = [...packControls((p.dash as PackElements).elements), ...packControls(p.charging ?? const [])];
+  // Each held to the floor the pack check holds its control to.
+  (double, double) floor(String name, String key) {
+    if (key.startsWith('np-')) return (DashTouch.min, DashTouch.min);
+    if (key.startsWith('trip-')) return (DashTouch.min, DashTouch.control);
+    final s = PackCore.controlFloors[name]!;
+    return (s.width, s.height);
+  }
+
+  return {
+    'status-apps': (DashTouch.control, DashTouch.control),
+    'status-settings': (DashTouch.control, DashTouch.control),
+    for (final c in controls)
+      for (final k in controlKeys[c.name] ?? const <String>[]) k: floor(c.name, k),
+    ..._packDots(t),
+    if (t.host.shade != null) ...shadeTaps,
+    if (p.charging == null) ...chargingTaps,
+    ...whatsNewTaps,
+    ...hintTaps,
+  };
+}
+
 /// Every registered theme has its lists here, or this test fails.
 final regionsFor = {
   'classic': classicRegions,
@@ -632,6 +701,7 @@ final regionsFor = {
   'test-top-right-pull': topRightPullRegions,
   'test-right-edge': regions,
   for (final id in motionThemeIds) id: motionRegions,
+  for (final t in packFixtureThemes) t.id: packRegions(t),
 };
 final tapsFor = {
   'classic': classicTaps,
@@ -646,6 +716,7 @@ final tapsFor = {
   'test-top-right-pull': taps,
   'test-right-edge': taps,
   for (final id in motionThemeIds) id: motionTaps,
+  for (final t in packFixtureThemes) t.id: packTaps(t),
 };
 
 typedef Scene = Future<void> Function(Dash d);
@@ -1025,7 +1096,11 @@ final choiceOnly = <String, bool Function(DashSkin)>{
 
 /// The themes conformance runs: every registered one, and a test theme for
 /// each host choice none of them uses yet.
-final conformanceThemes = [...themeRegistry, ...hostTestThemes];
+List<DashSkin> get conformanceThemes => [
+  ...themeRegistry,
+  ...hostTestThemes,
+  ...packFixtureThemes,
+];
 
 void main() {
   // These tests are about the beam key, a backup control that is off by default.
@@ -1035,6 +1110,7 @@ void main() {
   setUp(() => whatsNewVersion = '0.4.0');
   tearDown(() => whatsNewVersion = appVersion);
   noticesAndLock();
+  packLockFaces();
 
   testWidgets('a theme with text under the status strip is caught, with nothing listed for it', (tester) async {
     final d = await Dash.boot(tester, profiles.first, theme: const _UnderTheStrip());
@@ -1473,8 +1549,9 @@ void main() {
       for (final MapEntry(key: name, value: scene) in scenes.entries) {
         if (themeOnly[name] case final only? when only != theme.id) continue;
         if (choiceOnly[name] case final only? when !only(theme)) continue;
-        // Core's charging screen is Classic's: run on the registered themes.
-        if (chargingScenes.contains(name) && !themeRegistry.contains(theme)) continue;
+        // Core's charging screen is Classic's: run on the registered themes
+        // and the packs, which may draw their own.
+        if (chargingScenes.contains(name) && hostTestThemes.contains(theme)) continue;
         testWidgets('${theme.id}: $name at ${profile.name}${palette == null ? '' : ' on ${palette.id}'}', (tester) async {
           final d = await Dash.boot(tester, profile, theme: theme);
           if (palette != null) {
@@ -1604,6 +1681,45 @@ const lockTaps = {
   'lock-stock': (DashTouch.min, DashTouch.min),
   'lock-brightness': (DashTouch.min, DashTouch.min),
 };
+
+/// Classic's face on the lock screen; a pack's face is its own elements.
+const _classicLockFace = {'lock-time', 'lock-date', 'lock-soc', 'lock-range', 'lock-range-caption', 'lock-battery-bar', 'lock-charge-status'};
+
+/// A layout pack's lock face beside core's keys, held as a built-in face is.
+void packLockFaces() {
+  group('a layout pack\'s lock face', () {
+    // A pack with no lock face of its own has core's, held with the code themes.
+    for (final theme in packFixtureThemes.where((t) => t.layout!.lock?.elements.isNotEmpty ?? false)) {
+      final face = packRegionKeys(theme.layout!.lock?.elements ?? const []);
+      final regions = [...lockRegions.where((r) => !_classicLockFace.contains(r)), ...face];
+      for (final profile in profiles) {
+        for (final (connected, free) in [(true, false), (false, false), (true, true)]) {
+          testWidgets('${theme.id}: locked${connected ? '' : ', not connected'}${free ? ', the handlebar free' : ''} at ${profile.name}', (tester) async {
+            final d = await Dash.boot(tester, profile, theme: theme);
+            d.vehicle.setCharging(true);
+            await d.settle();
+            d.vehicle.setLocked(true);
+            await tester.pump(const Duration(seconds: 6));
+            if (!connected) d.vehicle.setConnected(false);
+            if (free) d.vehicle.debugSetHandlebarFree(true);
+            await d.settle();
+            expect(tester.takeException(), isNull);
+            expect(face.where((k) => d.rect(k) != null), isNotEmpty);
+            expect(d.overlaps(regions), isEmpty);
+            expect(d.offCanvas(regions), isEmpty);
+            expect(d.textUnder(DashType.floor), isEmpty);
+            for (final MapEntry(key: id, value: (w, h)) in lockTaps.entries) {
+              final r = d.rect(id);
+              if (r == null) continue;
+              expect(r.width, greaterThanOrEqualTo(w - 1), reason: '$id width');
+              expect(r.height, greaterThanOrEqualTo(h - 1), reason: '$id height');
+            }
+          });
+        }
+      }
+    }
+  });
+}
 
 /// 2026-12-06: on the lock screen a message takes the heading's place over
 /// the keypad column, 24 px clear of the dots, every word shown, on nothing
@@ -1778,7 +1894,9 @@ void noticesAndLock() {
             }
             d.container.read(toastProvider.notifier).dismiss();
             await d.settle();
-            final box = tester.renderObject<RenderBox>(find.byType(StatusBar));
+            final box = tester.renderObject<RenderBox>(find.byWidgetPredicate(
+              (widget) => widget is StatusBar || widget is WildMoodStatusBar,
+            ));
             final scale = 1280 / (profile.pixels.width / (profile.dpi / 160));
             final strip = Rect.fromPoints(box.localToGlobal(Offset.zero) * scale, box.localToGlobal(box.size.bottomRight(Offset.zero)) * scale).inflate(0.5);
             for (final (id, raise) in [
@@ -1824,7 +1942,9 @@ void noticesAndLock() {
               ..setFaultCode('P0A1F');
             await d.settle();
             await tester.pump(const Duration(seconds: 2));
-            final box = tester.renderObject<RenderBox>(find.byType(StatusBar));
+            final box = tester.renderObject<RenderBox>(find.byWidgetPredicate(
+              (widget) => widget is StatusBar || widget is WildMoodStatusBar,
+            ));
             final scale = 1280 / (profile.pixels.width / (profile.dpi / 160));
             final strip = Rect.fromPoints(box.localToGlobal(Offset.zero) * scale, box.localToGlobal(box.size.bottomRight(Offset.zero)) * scale);
             for (final message in const ['Hazard lights on', 'Park on level ground to turn on hill hold', "The scooter didn't unlock. Wake it and try again"]) {
@@ -1841,7 +1961,10 @@ void noticesAndLock() {
               } else {
                 expect(d.rect('strip-clock'), isNull, reason: 'the toast takes the clock\'s place');
               }
-              final cards = [for (final id in const ['nav-bar', 'motion-nav', 'apex-nav', 'cockpit-nav', 'wild-nav', 'test-nav']) if (d.rect(id) case final r?) (id, r)];
+              final cards = [
+                for (final id in ['nav-bar', 'motion-nav', 'apex-nav', 'cockpit-nav', 'wild-nav', 'test-nav', if (theme is PackTheme) ...packNavKeys(theme)])
+                  if (d.rect(id) case final r?) (id, r),
+              ];
               expect(cards, isNotEmpty, reason: 'a nav card on the dash');
               for (final (id, r) in cards) {
                 expect(toast.overlaps(r.deflate(0.5)), isFalse, reason: 'toast $toast on $id $r');

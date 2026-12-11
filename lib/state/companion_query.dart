@@ -10,6 +10,7 @@ import '../services/analytics_logger.dart';
 import 'companion_setup.dart';
 import 'ota_state.dart';
 import 'scooter_restart.dart';
+import 'theme_handoff.dart';
 
 /// OpenDash's answer when the companion phone app asks, before restarting the
 /// scooter, whether it may: the same rule as the dashboard's own Restart
@@ -45,6 +46,10 @@ final companionQueryProvider = Provider<void>((ref) {
         case 'lookInbox':
           logEvent('selfupdate', 'look_asked', {});
           unawaited(ref.read(otaProvider.notifier).checkIncoming());
+          // A companion send asks OpenDash to check the inbox now. The boot
+          // timer only polls briefly, so later picture and pack sends must
+          // explicitly start the theme inbox lookup too.
+          unawaited(ref.read(themeHandoffProvider.notifier).look());
           return jsonEncode({'v': 1, 'ok': true});
         case 'updating':
           return jsonEncode({'v': 1, 'shown': ref.read(companionUpdatingProvider.notifier).show()});

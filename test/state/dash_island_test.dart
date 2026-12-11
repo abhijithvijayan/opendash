@@ -1,6 +1,7 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/constants.dart';
 import 'package:opendash/models/app_catalog.dart';
 import 'package:opendash/models/catalog_format.dart';
 import 'package:opendash/models/vehicle_data.dart';
@@ -274,6 +275,7 @@ void main() {
 
     test('over Android\'s own screens More opens the panel; it is not the way back', () {
       island((async, c, b, platform, v) {
+        platform.sdk = '33';
         platform.notificationAccess = false;
         helper(b);
         c.read(appManagerProvider.notifier).launch(auto);
@@ -986,6 +988,7 @@ void main() {
 
     test('over Android\'s own screens the tucked row untucks on a pull down', () {
       island((async, c, b, platform, v) {
+        platform.sdk = '33';
         platform.notificationAccess = false;
         helper5(b);
         c.read(appManagerProvider.notifier).launch(auto);
@@ -1055,6 +1058,7 @@ void main() {
 
     test('over Android\'s own page the Apps key brings the dash forward with the sheet on it', () {
       island((async, c, b, platform, v) {
+        platform.sdk = '33';
         platform.notificationAccess = false;
         helper5(b);
         c.listen(appLauncherOpenProvider, (_, _) {});
@@ -1071,8 +1075,27 @@ void main() {
       });
     });
 
+    test('Android 10 keeps the Apps sheet over Settings when overlays are allowed', () {
+      island((async, c, b, platform, v) {
+        platform.sdk = '29';
+        platform.notificationAccess = false;
+        helper5(b);
+        c.listen(appLauncherOpenProvider, (_, _) {});
+        c.read(appManagerProvider.notifier).launch(auto);
+        async.flushMicrotasks();
+        c.read(promptSurfaceVisibleProvider.notifier).screenShown(false);
+        async.flushMicrotasks();
+        expect(c.read(outsideAppProvider)?.id, 'system-notification_access');
+        b.emit('tap', {'id': 'apps'});
+        async.flushMicrotasks();
+        expect(c.read(overlaySheetProvider), SheetOrigin.nav);
+        expect(platform.broughtToFront, 0);
+      });
+    });
+
     test('an app\'s own settings page counts too, once Android says Settings is in front', () {
       island((async, c, b, platform, v) {
+        platform.sdk = '33';
         v.setVehicleState(VehicleState.parked);
         platform.setInstalled(weather.package);
         helper5(b);
@@ -1084,6 +1107,24 @@ void main() {
         async.flushMicrotasks();
         expect(c.read(overlaySheetProvider), isNull);
         expect(c.read(appLauncherOpenProvider), isTrue);
+      });
+    });
+
+    test('a system page left behind does not hold the sheet back: what Android says is in front decides', () {
+      island((async, c, b, platform, v) {
+        v.setVehicleState(VehicleState.parked);
+        platform.setInstalled(weather.package);
+        helper5(b);
+        c.listen(appLauncherOpenProvider, (_, _) {});
+        open(async, c, weather);
+        // The app opened last was a system page; the rider is in Weather now.
+        c.read(outsideAppProvider.notifier).set(const CatalogApp(id: 'system-wifi', name: 'Wi-Fi', package: '', description: '', releaseUrl: '', license: ''));
+        platform.frontPackage = weather.package;
+        async.elapse(const Duration(seconds: 2));
+        b.emit('tap', {'id': 'apps'});
+        async.flushMicrotasks();
+        expect(c.read(overlaySheetProvider), SheetOrigin.nav, reason: 'over Weather the sheet opens over it');
+        expect(c.read(appLauncherOpenProvider), isFalse);
       });
     });
 
@@ -1481,6 +1522,20 @@ void main() {
         expect(guide(b)!['text'], 'Pull it down to tuck it away');
         b.emit('gesture', {'kind': 'pull_down', 'up': 1, 'edge': 'bottom'});
         expect(c.read(islandGuideProvider), GuideStep.hold);
+      });
+    });
+
+    test('the last step closes with Done, the others go on with Next', () {
+      island((async, c, b, platform, v) {
+        helper5(b);
+        open(async, c, auto);
+        for (var i = 1; i < GuideStep.values.length; i++) {
+          expect(guide(b)!['index'], i);
+          expect(guide(b)!['next'], 'Next');
+          b.emit('guide', {'choice': 'next'});
+        }
+        expect(guide(b)!['index'], GuideStep.values.length);
+        expect(guide(b)!['next'], 'Done');
       });
     });
 
@@ -2930,7 +2985,7 @@ void main() {
       island((async, c, b, platform, v) {
         clock(async);
         open(async, c, auto);
-        final quiet = DashIsland.tuckAfter - DashIsland.tuckHintFor;
+        var quiet = DashIsland.tuckAfter - DashIsland.tuckHintFor;
         for (var i = 0; i < DashIsland.tuckHintsShown; i++) {
           async.elapse(quiet - ms);
           expect(subText(b.sets.last), isNot(DashIsland.tuckingText));
@@ -2946,6 +3001,10 @@ void main() {
           expect(b.sets.last.containsKey('ends_at'), isFalse);
           b.emit('tap', {'id': 'untuck'});
           expect(b.sets.last['state'], 'compact');
+          // Untucked by the rider, the hint comes on top of the whole quiet
+          // time: taken from it, the row was up ~2 s, too short to reach
+          // Apps (2026-12-07).
+          quiet = DashIsland.tuckAfter - DashIsland.tuckWarning;
         }
         // From the fourth on, only the last second says anything.
         async.elapse(DashIsland.tuckAfter - DashIsland.tuckWarning - ms);
@@ -2992,6 +3051,13 @@ void main() {
           expect(b.sets.last['tucking'], isFalse);
           b.emit('tap', {'id': 'untuck'});
           expect(b.sets.last['ghost'], isTrue, reason: 'back to the row alone');
+          // Untucked by the rider, the row stays its whole quiet time
+          // before the tuck starts again, hint or not.
+          async.elapse(DashIsland.tuckAfter - DashIsland.tuckWarning - ms);
+          expect(b.sets.last['ghost'], isTrue);
+          expect(b.sets.last['tucking'], isFalse);
+          async.elapse(ms);
+          expect(b.sets.last['tucking'], isTrue);
         });
       });
     }
@@ -3026,6 +3092,54 @@ void main() {
         async.elapse(DashIsland.tuckAfter - ms);
         expect(b.sets.last['state'], 'compact');
         async.elapse(ms);
+        expect(b.sets.last['state'], 'tucked');
+      });
+    });
+
+    for (final id in ['trunk', 'row']) {
+      test('a touch on "Tucking away" only brings it back: the tap it ends in on $id does nothing else', () {
+        island((async, c, b, platform, v) {
+          clock(async);
+          v.setVehicleState(VehicleState.parked);
+          final weather = appCatalog.firstWhere((a) => a.id == 'weather');
+          platform.setInstalled(weather.package);
+          b.emit('helper', {'drawsIsland': true, 'connected': true, 'a11y': true});
+          open(async, c, weather);
+          async.elapse(DashIsland.tuckAfter - DashIsland.tuckWarning);
+          expect(b.sets.last['tucking'], isTrue);
+          expect(b.sets.last['trunk'], isTrue);
+          b.emit('touch');
+          expect(b.sets.last['state'], 'controls');
+          b.emit('tap', {'id': id});
+          expect(c.read(vehicleProvider).trunkOpen, isFalse);
+          expect(b.sets.last['state'], 'controls', reason: 'no panel either');
+          expect(_logged('ui', 'tap'), isEmpty);
+          // The next tap acts.
+          b.emit('touch');
+          b.emit('tap', {'id': id});
+          expect(_logged('ui', 'tap'), hasLength(1));
+        });
+      });
+    }
+
+    test('a pull down that begins on "Tucking away" only brings it back too; a pull up still tucks', () {
+      island((async, c, b, platform, v) {
+        clock(async);
+        open(async, c, auto);
+        async.elapse(DashIsland.tuckAfter - DashIsland.tuckWarning);
+        expect(b.sets.last['tucking'], isTrue);
+        b.emit('touch');
+        expect(b.sets.last['pulls'], isTrue);
+        b.emit('gesture', {'kind': 'pull_down', 'up': 1});
+        expect(b.sets.last['state'], 'compact');
+        expect(b.sets.last['tucking'], isFalse);
+        b.emit('gesture', {'kind': 'pull_down', 'up': 2});
+        expect(b.sets.last['state'], 'panel', reason: 'the next pull acts');
+        async.elapse(DashIsland.panelAutoClose);
+        async.elapse(DashIsland.tuckAfter - DashIsland.tuckWarning);
+        expect(b.sets.last['tucking'], isTrue);
+        b.emit('touch');
+        b.emit('gesture', {'kind': 'pull_up', 'up': 3});
         expect(b.sets.last['state'], 'tucked');
       });
     });
@@ -3084,6 +3198,173 @@ void main() {
         async.elapse(DashIsland.tuckAfter * 2);
         expect(b.sets.length, sent);
         expect(c.read(dashIslandProvider), isNull);
+      });
+    });
+  });
+  group('an app OpenDash did not open, in front of it (FAIL-6, FAIL-4, 2026-12-07)', () {
+    const newPipe = InstalledApp(package: 'org.example.clips', label: 'Clips');
+
+    /// Another app (a notification, Android's app info, another app) puts
+    /// [front] in front of the dashboard.
+    void coveredBy(FakeAsync async, ProviderContainer c, MockPlatformService platform, String? front) {
+      platform.frontPackage = front;
+      c.read(promptSurfaceVisibleProvider.notifier).screenShown(false);
+      async.elapse(AppManagerNotifier.frontEvery * 3);
+    }
+
+    test('an unknown app is adopted as Apps would open it: the island over it, then riding off brings the dashboard back', () {
+      island((async, c, b, platform, v) {
+        platform.addLaunchable(newPipe);
+        async.flushMicrotasks();
+        coveredBy(async, c, platform, newPipe.package);
+        final app = c.read(outsideAppProvider);
+        expect(app?.id, 'other');
+        expect(app?.package, newPipe.package);
+        expect(app?.usableWhileRiding, isFalse);
+        expect(_logged('apps', 'adopted').single, {'id': 'other', 'auto_return': true});
+        expect(c.read(dashIslandProvider), isNotNull, reason: 'the island, with its Apps key, over every app');
+        v.setVehicleState(VehicleState.ready);
+        async.elapse(const Duration(milliseconds: 50));
+        expect((b.sets.last['att'] as Map?)?['title'], 'Shift to Park');
+        ride(v, 12);
+        async.elapse(const Duration(milliseconds: 50));
+        expect(_logged('apps', 'auto_return').single['id'], 'other');
+        expect(c.read(toastProvider)?.message, "Clips closed: it isn't for riding");
+        expect(platform.broughtToFront, 1);
+        async.elapse(AppManagerNotifier.frontEvery * 4);
+        expect(_logged('apps', 'adopted'), hasLength(1), reason: 'once, not again every read');
+        expect(platform.broughtToFront, 1);
+      });
+    });
+
+    test('started on the move: the dashboard comes back at once', () {
+      island((async, c, b, platform, v) {
+        platform.addLaunchable(newPipe);
+        ride(v, 30);
+        async.flushMicrotasks();
+        coveredBy(async, c, platform, newPipe.package);
+        expect(_logged('apps', 'auto_return').single, {'id': 'other', 'reason': 'moving'});
+        expect(platform.broughtToFront, 1);
+      });
+    });
+
+    test('a catalogue app is adopted as itself: NewPipe, as in the report, closed on the move', () {
+      island((async, c, b, platform, v) {
+        final pipe = appCatalog.firstWhere((a) => a.package == 'org.schabi.newpipe');
+        platform.setInstalled(pipe.package);
+        ride(v, 30);
+        async.flushMicrotasks();
+        coveredBy(async, c, platform, pipe.package);
+        expect(c.read(outsideAppProvider)?.id, pipe.id);
+        expect(_logged('apps', 'auto_return').single, {'id': pipe.id, 'reason': 'moving'});
+        expect(c.read(toastProvider)?.message, "${pipe.name} closed: it isn't for riding");
+      });
+    });
+
+    test('an app for the ride is adopted as itself and stays on the move', () {
+      island((async, c, b, platform, v) {
+        ride(v, 30);
+        async.flushMicrotasks();
+        coveredBy(async, c, platform, auto.package);
+        expect(c.read(outsideAppProvider)?.id, auto.id);
+        expect(_logged('apps', 'adopted').single, {'id': auto.id, 'auto_return': false});
+        expect(_logged('apps', 'auto_return'), isEmpty);
+        expect(platform.broughtToFront, 0);
+      });
+    });
+
+    test('Android Auto starting after lock returns to the lock screen once per appearance', () {
+      island((async, c, b, platform, v) {
+        v.setLocked(true);
+        coveredBy(async, c, platform, '');
+        expect(platform.broughtToFront, 0, reason: 'display off or no foreground package yet');
+        platform.frontPackage = auto.package;
+        async.elapse(AppManagerNotifier.frontEvery);
+        expect(platform.broughtToFront, 0, reason: 'wait for a stable foreground package');
+        async.elapse(AppManagerNotifier.frontEvery * 4);
+        expect(platform.broughtToFront, 1);
+        expect(c.read(outsideAppProvider), isNull);
+        expect(c.read(projectionResumeProvider), isNull);
+
+        c.read(promptSurfaceVisibleProvider.notifier).screenShown(true);
+        coveredBy(async, c, platform, auto.package);
+        expect(platform.broughtToFront, 2);
+        v.setLocked(false);
+        async.elapse(AppManagerNotifier.frontEvery * 2);
+        expect(c.read(outsideAppProvider)?.id, auto.id);
+        expect(platform.broughtToFront, 2);
+      });
+    });
+
+    test('one outside app giving way to another, while covered, adopts the new one', () {
+      island((async, c, b, platform, v) {
+        platform.addLaunchable(newPipe);
+        open(async, c, auto);
+        ride(v, 30);
+        async.flushMicrotasks();
+        platform.frontPackage = auto.package;
+        async.elapse(AppManagerNotifier.frontEvery * 3);
+        expect(c.read(outsideAppProvider)?.id, auto.id);
+        expect(_logged('apps', 'adopted'), isEmpty);
+        platform.frontPackage = newPipe.package;
+        async.elapse(AppManagerNotifier.frontEvery * 3);
+        expect(c.read(outsideAppProvider)?.id, 'other');
+        expect(_logged('apps', 'adopted').single, {'id': 'other', 'auto_return': true, 'replaced': auto.id});
+        expect(_logged('apps', 'auto_return').single['id'], 'other');
+      });
+    });
+
+    test('never adopted: OpenDash, its helper, Android\'s own screens, the stock dashboard, the scooter\'s software, an app nobody can launch', () {
+      for (final front in [
+        DashIsland.ownPackage,
+        '${DashIsland.ownPackage}.helper',
+        'com.android.systemui',
+        'android',
+        'com.android.settings',
+        'com.android.permissioncontroller',
+        'com.google.android.permissioncontroller',
+        'com.android.packageinstaller',
+        'com.google.android.packageinstaller',
+        'com.android.intentresolver',
+        stockDashboardPackage,
+        'com.olaelectric.service',
+        'com.example.notlaunchable',
+      ]) {
+        island((async, c, b, platform, v) {
+          if (front != 'com.example.notlaunchable') platform.addLaunchable(InstalledApp(package: front, label: front, system: true));
+          async.flushMicrotasks();
+          coveredBy(async, c, platform, front);
+          expect(c.read(outsideAppProvider), isNull, reason: front);
+          expect(_logged('apps', 'adopted'), isEmpty, reason: front);
+        });
+      }
+    });
+
+    test('what the stock dashboard opens stays its own: the way back still stops it', () {
+      island((async, c, b, platform, v) {
+        platform.addLaunchable(newPipe);
+        async.flushMicrotasks();
+        c.read(appManagerProvider.notifier).trackOutsideStock();
+        coveredBy(async, c, platform, newPipe.package);
+        expect(c.read(outsideAppProvider)?.id, CatalogApp.stockDashboardId);
+        expect(_logged('apps', 'adopted'), isEmpty);
+      });
+    });
+
+    test('nothing while locked, without usage access, or with the dashboard in front', () {
+      island((async, c, b, platform, v) {
+        platform.addLaunchable(newPipe);
+        async.flushMicrotasks();
+        coveredBy(async, c, platform, null);
+        expect(c.read(outsideAppProvider), isNull, reason: 'front unknown: as before');
+        v.setLocked(true);
+        coveredBy(async, c, platform, newPipe.package);
+        expect(c.read(outsideAppProvider), isNull, reason: 'locked');
+        v.setLocked(false);
+        c.read(promptSurfaceVisibleProvider.notifier).screenShown(true);
+        async.elapse(AppManagerNotifier.frontEvery * 3);
+        expect(c.read(outsideAppProvider), isNull, reason: 'the dashboard is in front');
+        expect(_logged('apps', 'adopted'), isEmpty);
       });
     });
   });

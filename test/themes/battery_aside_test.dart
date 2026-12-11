@@ -11,13 +11,13 @@ import 'package:opendash/state/range_readout.dart';
 import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/state/trip_readout.dart';
 import 'package:opendash/state/widget_panel_state.dart';
-import 'package:opendash/themes/apex/apex_pages.dart';
 import 'package:opendash/themes/engine/core_kit.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../conformance/support.dart';
+import '../helpers/apex.dart';
 
 // Classic and Apex show battery and range only on their panel's first page,
 // which goes back there only on lock: off it, both ride beside the trip

@@ -24,8 +24,8 @@ import okhttp3.dnsoverhttps.DnsOverHttps
 /// Every request OpenDash makes goes through [quick] or [download]. On a
 /// scooter away from Wi-Fi, the mobile network's own DNS could not resolve
 /// api.github.com and took 40 s to say so, so names are asked of resolvers
-/// over HTTPS first, several operators at their own addresses
-/// (`ResolverChain`), and the network's DNS after them. This is for OpenDash
+/// of the network's DNS first and then of resolvers over HTTPS, several
+/// operators at their own addresses (`ResolverChain`). This is for OpenDash
 /// alone: the rest of the head unit resolves names as before.
 ///
 /// TODO(private-dns): move the whole head unit to Cloudflare with Android's
@@ -42,11 +42,16 @@ object Net {
     /// 1.1.1.1 and its alternates, IPv4 then IPv6, as listed at
     /// https://one.one.one.one/dns/.
     val CLOUDFLARE_DNS = listOf("1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001")
-    private const val RESOLVER_WITHIN_MS = 5_000L
+    private const val RESOLVER_WITHIN_MS = 3_000L
     private const val SYSTEM_DNS_WITHIN_MS = 6_000L
 
     private val lookups = Executors.newCachedThreadPool { Thread(it, "opendash-dns").apply { isDaemon = true } }
-    private val base = OkHttpClient()
+    /// HTTP/1.1 only: on the scooter's mobile data every HTTP/1.1 request the
+    /// connection check made answered (GitHub at its address, the mirror,
+    /// 1.1.1.1), while OkHttp's default HTTP/2 requests to the same hosts
+    /// (resolvers over HTTPS, the mirror's release list) timed out
+    /// (2026-12-07). Every client below is built from this one.
+    private val base = OkHttpClient.Builder().protocols(listOf(okhttp3.Protocol.HTTP_1_1)).build()
 
     /// Cloudflare's resolver over HTTPS; [sockets] ties it to one network,
     /// for the connection check.
@@ -88,7 +93,7 @@ object Net {
     /// One of [RESOLVERS] over HTTPS; [sockets] ties it to one network, for
     /// the connection check.
     fun resolverAt(address: String, sockets: SocketFactory? = null): DnsOverHttps {
-        val client = base.newBuilder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(4, TimeUnit.SECONDS)
+        val client = base.newBuilder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(3, TimeUnit.SECONDS)
         if (sockets != null) client.socketFactory(sockets)
         return DnsOverHttps.Builder().client(client.build()).url("https://$address/dns-query".toHttpUrl()).build()
     }
@@ -113,22 +118,33 @@ object Net {
         }
     }
 
+    private val resolvers by lazy { RESOLVERS.map { (name, address) -> name to overHttps(address) } }
+    private val networkDns = object : Dns {
+        override fun lookup(hostname: String) = within(SYSTEM_DNS_WITHIN_MS) { Dns.SYSTEM.lookup(hostname) }
+    }
+
     private val dns: Dns by lazy {
         ResolverChain(
-            RESOLVERS.map { (name, address) -> name to overHttps(address) },
-            object : Dns {
-                override fun lookup(hostname: String) = within(SYSTEM_DNS_WITHIN_MS) { Dns.SYSTEM.lookup(hostname) }
-            },
-            systemFirst = { !onMobile },
+            resolvers,
+            networkDns,
+            // The network's DNS first everywhere: on mobile data it answered
+            // in 84 ms with an address GitHub answered at, while resolvers
+            // over HTTPS took 4 to 5 s each to time out (2026-12-07).
+            systemFirst = { true },
+            budgetMs = 6_000,
         )
     }
 
     /// A GitHub request that stalls is made again without SNI (`DirectTls`).
-    private val direct by lazy { DirectTls(base, { dns.lookup(it) }, directFirst = { onMobile }) }
+    /// Its addresses come from the network's DNS and from the resolvers over
+    /// HTTPS, asked together: whichever gives an address that answers.
+    private val direct by lazy {
+        val overHttpsOnly = ResolverChain(resolvers, null, budgetMs = 6_000)
+        DirectTls(base, listOf("network" to { networkDns.lookup(it) }, "doh" to { overHttpsOnly.lookup(it) }), directFirst = { onMobile })
+    }
 
     /// The default network is mobile data ([watch] keeps it): the network
-    /// there drops HTTPS by name, so GitHub goes by address first and names
-    /// are asked of the resolvers over HTTPS before the network's DNS.
+    /// there drops HTTPS by name, so GitHub goes by address first.
     @Volatile var onMobile = false
         private set
 

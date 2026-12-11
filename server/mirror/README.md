@@ -13,6 +13,16 @@ can reorder or replace that list without an app update).
   apps try their next source.
 - `GET /gh/asset/{owner}/{repo}/{tag}/{name}`: the release asset, streamed from
   GitHub and cached at Cloudflare's edge for a day. `.apk` and `.json` only.
+- `GET /catalog/v1/catalog.json` and `…/catalog.json.sig`: the signed app
+  catalogue, from GitHub Pages, cached 10 minutes.
+- `GET /themes/v1/index.json`, `…/index.json.sig`, `…/packs/<id>-<n>.odtheme`
+  and `…/previews/<id>-<n>.png`: the theme gallery (`opendash-themes`) as its
+  GitHub Pages publishes it. The index and its signature are cached 10
+  minutes; a pack or preview, whose name changes with every version, a day.
+  Any other name is a 404, a file over its size (index 1 MB, signature 1 KB,
+  pack 3 MB, preview 512 KB) a 502. The apps take the index only if its
+  Ed25519 signature verifies, and each file only if it hashes to what the
+  index says.
 - Only `abhijithvijayan/opendash` and `abhijithvijayan/opendash-companion`.
   Nothing is logged or stored about who asks.
 

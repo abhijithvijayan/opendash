@@ -77,6 +77,7 @@ void main() {
     expect(c.read(use24HourProvider), isTrue);
     expect(c.read(useMilesProvider), isTrue);
     expect(c.read(useFahrenheitProvider), isTrue);
+    expect(c.read(chargingPercentDecimalProvider), isFalse);
     expect(c.read(dateOrderProvider), DateOrder.monthDay);
     final auto = c.read(autoDarkModeProvider);
     expect(auto.enabled, isTrue);
@@ -103,6 +104,7 @@ void main() {
     c.read(use24HourProvider.notifier).set(true);
     c.read(useMilesProvider.notifier).set(true);
     c.read(useFahrenheitProvider.notifier).set(true);
+    c.read(chargingPercentDecimalProvider.notifier).set(true);
     c.read(dateOrderProvider.notifier).set(DateOrder.monthDay);
     c.read(autoDarkModeProvider.notifier).setEnabled(true);
     c.read(autoDarkModeProvider.notifier).setDarkAfter(const TimeOfDay(hour: 20, minute: 0));
@@ -120,6 +122,7 @@ void main() {
     expect(p.getBool(at('use24h')), isTrue);
     expect(p.getBool(at('useMiles')), isTrue);
     expect(p.getBool(at('useFahrenheit')), isTrue);
+    expect(p.getBool(at('chargingPercentDecimal')), isTrue);
     expect(p.getString(at('lockDate')), 'monthDay');
     expect(jsonDecode(p.getString(at('autoDark'))!), {'mode': 'timeBased', 'darkAfter': '20:00', 'lightAfter': '06:30', 'followSun': false});
     expect(p.getInt(at('volume')), 12);

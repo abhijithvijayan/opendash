@@ -59,7 +59,12 @@ class EmergencySosNotifier extends Notifier<EmergencySos> {
     ref.listen(ownScreenVisibleProvider, (_, _) => _schedule());
     ref.listen(safetyScreenProvider.select((s) => s.screen == SafetyScreen.accident), (_, _) => _schedule());
     final v = ref.read(vehicleProvider);
-    if (v.accidentDetected) Future.microtask(() => _onAccident(null, (true, v.accidentEmergencyWindow)));
+    if (v.accidentDetected) {
+      Future.microtask(() async {
+        if (!ref.mounted) return;
+        await _onAccident(null, (true, v.accidentEmergencyWindow));
+      });
+    }
     return const EmergencySos();
   }
 
@@ -67,6 +72,7 @@ class EmergencySosNotifier extends Notifier<EmergencySos> {
       ref.read(ownScreenVisibleProvider) && ref.read(safetyScreenProvider).screen == SafetyScreen.accident;
 
   Future<void> _onAccident((bool, bool)? prev, (bool, bool) next) async {
+    if (!ref.mounted) return;
     final (accident, window) = next;
     final (wasAccident, wasWindow) = prev ?? (false, false);
     if (!accident) {
@@ -80,6 +86,7 @@ class EmergencySosNotifier extends Notifier<EmergencySos> {
     if (wasAccident || !ref.read(scooterCapabilitiesProvider).emergencySos) return;
     final accidentId = ++_accident;
     final on = await _hpms('getEmergencySOSSetting') == true;
+    if (!ref.mounted) return;
     final v = ref.read(vehicleProvider);
     if (accidentId != _accident || !v.accidentDetected) return;
     _on = on;

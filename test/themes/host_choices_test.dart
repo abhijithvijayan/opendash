@@ -1,3 +1,4 @@
+import 'package:opendash/themes/engine/core_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:opendash/state/toast_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -71,6 +72,29 @@ Future<void> settle(WidgetTester tester) async {
 void main() {
   group('validation', () {
     test("Classic's choices are valid", () => expect(const HostChoices().validate(), isEmpty));
+
+    test('the strip\'s slots, a clear strip and the strip on charging need it at the bottom', () {
+      for (final strip in const [
+        StripStyle(slots: {StripSlot.leading}),
+        StripStyle(clear: true),
+        StripStyle(onCharging: true),
+      ]) {
+        expect(HostChoices(strip: strip).validate(), [StripStyle.needsBottom]);
+        expect(HostChoices(statusStrip: StripEdge.bottom, strip: strip).validate(), isEmpty);
+      }
+    });
+
+    test('the centred lock keeps its keys in the middle and its face in a band under them', () {
+      const lock = LockStyle(layout: LockLayout.centre, keypadCentreX: 900, faceLeft: 300);
+      expect(lock.validate(), isEmpty);
+      expect(lock.keypadRect.center.dx, 640);
+      expect(lock.faceRect, LockStyle.centreFace);
+      expect(lock.faceRect.top, greaterThanOrEqualTo(lock.keypadRect.bottom + 16));
+      expect(lock.emergencyRoom.right, lessThanOrEqualTo(lock.keypadRect.left - 24));
+      expect(lock.wayOutRoom.left, greaterThanOrEqualTo(lock.keypadRect.right + 24));
+      expect(lock.emergencyRoom.height, 112);
+      expect(const LockStyle().emergencyRoom.top, LockStyle.faceBottom);
+    });
     test('no way into Apps is refused', () {
       expect(const HostChoices(appsEntry: {}).validate(), ['no way into Apps']);
     });
@@ -411,6 +435,9 @@ void main() {
     for (final t in themeRegistry) {
       expect(t.host.appsEntry, isNotEmpty, reason: t.id);
       expect(t.host.validate(), isEmpty, reason: t.id);
+      if (t.host.lock.palette case final id?) expect(t.palette(id), isNotNull, reason: '${t.id}: its lock palette is one of its own');
+      // Core's own charging screen keeps its strip at the top.
+      if (t.host.strip.onCharging) expect(t.buildChargingFace(CoreKit(t.defaultNight.palette)), isNotNull, reason: t.id);
     }
   });
 }

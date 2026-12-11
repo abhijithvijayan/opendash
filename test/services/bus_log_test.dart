@@ -134,7 +134,7 @@ void main() {
     final dir = await Directory.systemTemp.createTemp('bus_log_test');
     addTearDown(() => dir.delete(recursive: true));
     var n = 0;
-    log.fileLimit = 2000;
+    log.fileLimit = 12000;
     log.start(header: const {}, directory: dir, stamp: () => '${n++}'.padLeft(4, '0'));
     for (var i = 0; i < 2000; i++) {
       log.frame(frame(0x100 + (i % 50), [i & 0xff, i >> 8, 0, 0, 0, 0, 0, 0]));
@@ -145,7 +145,11 @@ void main() {
     final busFiles = names.where((f) => f.startsWith('bus-')).toList();
     // The cap is what matters; the exact count can tie on file mtime under
     // parallel test load, so assert it is never exceeded rather than ==.
-    expect(busFiles.length, inInclusiveRange(1, BusLog.generations));
+    expect(
+      busFiles.length,
+      inInclusiveRange(1, BusLog.generations),
+      reason: 'files=$names; frames=${log.frames}; changed=${log.changed}; bursts=${log.bursts}',
+    );
     expect(names.where((f) => f.startsWith('burst-')).single, endsWith('-command.jsonl'));
     // Every surviving bus file starts with its header, and the ones with
     // any frames carry a keyframe so they can be read alone. (Checked over

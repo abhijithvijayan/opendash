@@ -20,6 +20,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,6 +37,8 @@ class PlatformPlugin private constructor(
     companion object {
         /// The host the connection check asks at its address (`reachByAddress`).
         private const val DIRECT_HOST = "api.github.com"
+        private const val MIRROR_HOST = "opendash-releases.abhijithvijayan.workers.dev"
+        private const val LARGE_PATH = "/repos/abhijithvijayan/opendash/releases?per_page=30"
         private val STOCK_PREFIXES = listOf("com.olaelectric", "com.ola.", "com.android.hmiserverapp")
 
         /// Read for the scooter survey, and nothing else is: what the head
@@ -54,6 +57,9 @@ class PlatformPlugin private constructor(
         private const val SCOOTER_MODE = "persist.ola.security.scootermode"
         private const val CHANNEL = "in.abhijithvijayan.opendash.platform"
         private const val FETCH_TEXT_CAP = 1L shl 20
+        /// A theme pack is at most 3 MB (`PackCore.maxBytes`); nothing
+        /// fetched as bytes is larger.
+        private const val FETCH_BYTES_CAP = 3L shl 20
 
         // Both: on Android 9 and 10 an APK file read with the newer flag
         // alone can come back with no signing info.
@@ -210,8 +216,18 @@ class PlatformPlugin private constructor(
                 val url = call.argument<String>("url")!!
                 val etag = call.argument<String>("etag")
                 val cert = call.argument<String>("cert")
+                val headers = call.argument<Map<String, String>>("headers") ?: emptyMap()
                 Thread {
-                    val answer = fetchText(url, etag, cert)
+                    val answer = fetchText(url, etag, cert, headers)
+                    activity.runOnUiThread { result.success(answer) }
+                }.start()
+            }
+            "fetchBytes" -> {
+                val url = call.argument<String>("url")!!
+                val max = (call.argument<Int>("max") ?: 0).toLong().coerceIn(0, FETCH_BYTES_CAP)
+                val cert = call.argument<String>("cert")
+                Thread {
+                    val answer = fetchBytes(url, max, cert)
                     activity.runOnUiThread { result.success(answer) }
                 }.start()
             }
@@ -483,6 +499,14 @@ class PlatformPlugin private constructor(
         (external ?: activity.filesDir)?.absolutePath
     }.also { Thread(it, "opendash-external-dir").apply { isDaemon = true }.start() }
 
+    // Already made by Android when the process starts: no wait, unlike the
+    // external folder above.
+    override fun internalFilesDir(): String? = try {
+        activity.filesDir?.absolutePath
+    } catch (_: Exception) {
+        null
+    }
+
     override fun externalFilesDir(): String? = try {
         externalDir.get(400, java.util.concurrent.TimeUnit.MILLISECONDS)
     } catch (_: Exception) {
@@ -657,6 +681,9 @@ class PlatformPlugin private constructor(
         @Suppress("DEPRECATION")
         val mode = ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), activity.packageName)
         if (mode != android.app.AppOpsManager.MODE_ALLOWED) return null
+        // The last resumed package can outlive the lit screen. It must
+        // not trigger a return from projection while the display is off.
+        if (activity.getSystemService(android.os.PowerManager::class.java)?.isInteractive == false) return ""
         val usage = activity.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return null
         val now = System.currentTimeMillis()
         // The clock is set from the network after boot and can jump.
@@ -788,15 +815,32 @@ class PlatformPlugin private constructor(
     /// `etag`, and `body` on a 200. Status 0 for no answer, or for a body
     /// over [FETCH_TEXT_CAP], which no catalogue comes near. [cert]: the
     /// host is an update source pinned to that certificate ([PinnedSource.client]).
-    private fun fetchText(url: String, etag: String?, cert: String? = null): Map<String, Any?> = try {
+    private fun fetchText(url: String, etag: String?, cert: String? = null, headers: Map<String, String> = emptyMap()): Map<String, Any?> = try {
         val builder = request(url)
         if (etag != null) builder.header("If-None-Match", etag)
+        headers.forEach { (name, value) -> builder.header(name, value) }
         (if (cert.isNullOrEmpty()) Net.quick else PinnedSource.client(Net.quick, cert)).newCall(builder.build()).execute().use { response ->
             val tag = response.header("ETag")
             if (response.code != 200) return@use mapOf<String, Any?>("status" to response.code, "etag" to tag)
             val body = response.body!!
             if (body.source().request(FETCH_TEXT_CAP + 1)) return@use mapOf<String, Any?>("status" to 0, "error" to "too-large")
             mapOf<String, Any?>("status" to 200, "etag" to tag, "body" to body.string())
+        }
+    } catch (e: Exception) {
+        mapOf<String, Any?>("status" to 0, "error" to e.javaClass.simpleName)
+    }
+
+    /// A small binary file (a theme pack or its preview from the gallery):
+    /// `status` and `body` on a 200. Status 0 for no answer, or for a body
+    /// over [max] bytes. Through [Net.download]: a pack is a few MB on a
+    /// slow link, and its read timeout is per read.
+    private fun fetchBytes(url: String, max: Long, cert: String?): Map<String, Any?> = try {
+        if (!url.startsWith("https://")) throw IllegalArgumentException("https only")
+        (if (cert.isNullOrEmpty()) Net.download else PinnedSource.client(Net.download, cert)).newCall(request(url).build()).execute().use { response ->
+            if (response.code != 200) return@use mapOf<String, Any?>("status" to response.code)
+            val source = response.body!!.source()
+            if (source.request(max + 1)) return@use mapOf<String, Any?>("status" to 0, "error" to "too-large")
+            mapOf<String, Any?>("status" to 200, "body" to source.readByteArray())
         }
     } catch (e: Exception) {
         mapOf<String, Any?>("status" to 0, "error" to e.javaClass.simpleName)
@@ -1154,7 +1198,14 @@ class PlatformPlugin private constructor(
                     }.also { it.isDaemon = true; it.start() }
                     row
                 }
-                rows += (facts + ("cloudflare" to fallback) + ("direct" to direct) + ("resolvers" to resolvers)) to checks
+                // The release list asked whole, each way OpenDash asks for
+                // it: how much of a large answer this network lets through.
+                val volume = listOf("github_by_address", "mirror").map { what ->
+                    val row = java.util.concurrent.ConcurrentHashMap<String, Any>(mapOf("what" to what))
+                    threads += Thread { largeAnswer(network, what == "github_by_address", row) }.also { it.isDaemon = true; it.start() }
+                    row
+                }
+                rows += (facts + ("cloudflare" to fallback) + ("direct" to direct) + ("resolvers" to resolvers) + ("volume" to volume)) to checks
             }
             // A name lookup has no timeout of its own: what has not answered
             // by now is reported as stuck at the stage it reached.
@@ -1164,6 +1215,7 @@ class PlatformPlugin private constructor(
                 facts + ("cloudflare" to HashMap(facts["cloudflare"] as Map<*, *>)) +
                     ("direct" to HashMap(facts["direct"] as Map<*, *>)) +
                     ("resolvers" to (facts["resolvers"] as List<*>).map { HashMap(it as Map<*, *>) }) +
+                    ("volume" to (facts["volume"] as List<*>).map { HashMap(it as Map<*, *>) }) +
                     ("hosts" to checks.map { HashMap(it) })
             }
             return found
@@ -1196,6 +1248,59 @@ class PlatformPlugin private constructor(
             row["error"] = LogText.error(e, 80)
             row["failed_ms"] = now() - t
         }
+    }
+
+    /// OpenDash's release list read to its end over one network, from GitHub
+    /// at its address ([byAddress], as `DirectTls`) or from the update mirror
+    /// by name, uncompressed so the count is the size: `bytes` is how much
+    /// had arrived when it ended or stopped. On the scooter's mobile data
+    /// (2026-12-07) the small requests of this check all answered while the
+    /// same list, asked for an update, never arrived whole.
+    private fun largeAnswer(network: android.net.Network, byAddress: Boolean, row: MutableMap<String, Any>) {
+        fun now() = android.os.SystemClock.elapsedRealtime()
+        val t = now()
+        row["bytes"] = 0
+        row["done"] = false
+        try {
+            val body: java.io.InputStream
+            val closing: java.io.Closeable
+            if (byAddress) {
+                val addresses = network.getAllByName(DIRECT_HOST)
+                val address = addresses.firstOrNull { it is java.net.Inet4Address } ?: addresses.first()
+                val url = "https://$DIRECT_HOST$LARGE_PATH".toHttpUrl().newBuilder().host(address.hostAddress!!).build()
+                val response = Net.byAddressClient(DIRECT_HOST, network.socketFactory).newCall(
+                    okhttp3.Request.Builder().url(url).header("Host", DIRECT_HOST).header("User-Agent", "OpenDash")
+                        .header("Accept", "application/vnd.github+json").header("Accept-Encoding", "identity").build(),
+                ).execute()
+                row["status"] = response.code
+                body = response.body!!.byteStream()
+                closing = response
+            } else {
+                val conn = network.openConnection(URL("https://$MIRROR_HOST/gh$LARGE_PATH")) as HttpURLConnection
+                conn.connectTimeout = 8_000
+                conn.readTimeout = 8_000
+                conn.setRequestProperty("User-Agent", "OpenDash")
+                conn.setRequestProperty("Accept-Encoding", "identity")
+                row["status"] = conn.responseCode
+                body = if (conn.responseCode < 400) conn.inputStream else (conn.errorStream ?: java.io.ByteArrayInputStream(ByteArray(0)))
+                closing = java.io.Closeable { conn.disconnect() }
+            }
+            row["headers_ms"] = now() - t
+            closing.use {
+                val buffer = ByteArray(4096)
+                var total = 0
+                while (true) {
+                    val n = body.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    row["bytes"] = total
+                }
+            }
+            row["done"] = true
+        } catch (e: Exception) {
+            row["error"] = LogText.error(e, 80)
+        }
+        row["ms"] = now() - t
     }
 
     /// One host over one network. `stage` is where it is, or where it

@@ -15,13 +15,18 @@ object Rules {
     /// An app in full screen, untouched this long, gets the object tucked.
     const val TUCK_AFTER_MS = 5_000L
 
-    /// OpenDash brings the dash forward from a sheet untouched for 8 s; the
-    /// helper's own way back follows if it did not.
-    const val SHEET_UNSEEN_MS = 10_000L
+    /// OpenDash brings the dash forward from a sheet untouched for 15 s
+    /// (`OverlaySheet.unseenAfter`); the helper's own way back follows if it
+    /// did not.
+    const val SHEET_UNSEEN_MS = 18_000L
 
     /// How long OpenDash's "my screen is in front" outweighs another app
     /// Android has named since.
     const val OWN_FRONT_TRUST_MS = 3_000L
+
+    /// After the head unit starts, how long a helper that has not seen
+    /// OpenDash link yet stays quiet.
+    const val BOOT_GRACE_MS = 90_000L
 
     /// This many failed opens put the stock dashboard first.
     const val FAILED_OPENS = 3
@@ -78,8 +83,20 @@ object Rules {
         val moving: Boolean = false,
         val ownFront: Boolean = false,
         /// How long ago Android named another app in front, after OpenDash
-        /// last said its own screen was; 0 when OpenDash's word is newer.
+        /// last said its own screen was; 0 when OpenDash's word is newer
+        /// ([otherFrontMs]).
         val otherFrontMs: Long = 0L,
+        /// OpenDash's activity is the top resumed one, as Android told it
+        /// (`onTopResumedActivityChanged`, [HelperContract.K_OWN_TOP]):
+        /// Android's word, passed on. It stands even where Android named
+        /// no window for it: coming back to the dashboard with the row's
+        /// Back or Dashboard, the last app named stayed "in front" and the
+        /// row sat over the dashboard (api33 and api29, 2026-12-07).
+        val openDashTop: Boolean = false,
+        /// OpenDash has linked at least once since the head unit started.
+        val linkedSinceBoot: Boolean = true,
+        /// Since the head unit started (elapsed realtime).
+        val sinceBootMs: Long = Long.MAX_VALUE,
         val islandShowing: Boolean = false,
         val attention: Boolean = false,
         /// The rider is carrying the island, or it is gliding to its snap.
@@ -154,6 +171,13 @@ object Rules {
     /// island window is no app.
     fun cameToFront(pkg: String, className: String?) = pkg != HelperContract.OPENDASH || className == HelperContract.OPENDASH_ACTIVITY
 
+    /// How long ago Android named another app in front ([frontAt]), if it
+    /// did so after OpenDash's screen last came forward ([ownSince]: the
+    /// newer of OpenDash's own stamp, [HelperContract.K_OWN_FRONT_AT], and
+    /// when the helper saw it start saying so); 0 when OpenDash's word is
+    /// the newer one. All elapsed realtime, one clock in both processes.
+    fun otherFrontMs(now: Long, frontAt: Long, ownSince: Long) = if (frontAt > ownSince) now - frontAt else 0L
+
     fun decide(i: Inputs): Out {
         val front = i.front
         if (i.keyguard || front == null) return Out(Shown.Nothing, false)
@@ -161,6 +185,10 @@ object Rules {
         // not: an OpenDash that cannot link (an older build) is still the
         // dashboard, and Android restarts a home app that died in front.
         if (ours(front) || !i.openDashKnowsHelper) return Out(Shown.Nothing, false)
+        // Starting up, OpenDash has not linked yet and Android's boot screen
+        // (FallbackHome) is in front: nothing has gone wrong. The helper drew
+        // its row over the boot on a Gen 1 (2026-12-07).
+        if (!i.linked && !i.linkedSinceBoot && i.sinceBootMs < BOOT_GRACE_MS) return Out(Shown.Nothing, false)
         val lock = true
         val stock = front == HelperContract.STOCK
         return Out(if (i.linked) alive(i, stock) else gone(i, stock), lock && !stock)
@@ -171,7 +199,7 @@ object Rules {
         // what Android named (a window passing over it), then Android's word
         // wins: a stale "in front" would leave the rider nothing to tap over
         // another app, as a hidden Apps sheet did on a Gen 3 (2026-12-07).
-        if (i.locked || (i.ownFront && i.otherFrontMs < OWN_FRONT_TRUST_MS)) return Shown.Nothing
+        if (i.locked || i.openDashTop || (i.ownFront && i.otherFrontMs < OWN_FRONT_TRUST_MS)) return Shown.Nothing
         // The sheet covers the app and carries its own way out, so nothing is
         // drawn over it. But a sheet nobody has touched may not be on screen:
         // Android hides app overlays over some of its pages without a word,

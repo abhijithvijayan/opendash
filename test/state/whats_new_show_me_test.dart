@@ -102,6 +102,25 @@ List<String>? target(String id, {required String theme, required bool trueRange}
       // 0.6.0-beta.9: none has a Show me.
       'update-card' || 'update-wifi-nudge' || 'charging-tenth' || 'backup-controls' || 'chime-slider' || 'wifi-page' || 'apps-over-android' => null,
       'store-needs-you' => ['apps-sheet'],
+      // 0.6.0-beta.10: none has a Show me.
+      'themes-from-phone' || 'bt-dot' || 'true-range-rider' || 'keys-on-the-move' || 'slider-steps' || 'settings-crash' => null,
+      // 0.6.0-beta.11: none has a Show me.
+      'theme-updates' || 'theme-update-try' || 'theme-back-to-built-in' || 'cockpit-pack' || 'cockpit-charge-light' => null,
+      // 0.6.0-beta.12: none has a Show me.
+      'apps-front-window' || 'theme-handoff-restart' || 'auto-theme-restored' || 'theme-recovery' => null,
+      // 0.6.0-beta.13: none has a Show me.
+      'themes-carry-over' || 'theme-choices' || 'remove-gallery-theme' || 'classic-fallback' => null,
+      // 0.6.0-beta.14: none has a Show me.
+      'classic-offline' => null,
+      // 0.6.0-beta.15: none has a Show me.
+      'dim-beam-telltale' || 'charging-decimal-style' || 'theme-handoff-result' => null,
+      // 0.6.0-beta.16
+      'themes-library' => theme == 'apex' ? null : ['theme-library-body', 'theme-family-classic'],
+      'theme-preview-artwork' || 'theme-preview-return' => null,
+      // 0.6.0-beta.19: none has a Show me.
+      'live-pin-connection' || 'theme-ratings' || 'photo-first-wallpaper' => null,
+      // 0.6.0-beta.18 and .17: neither line has a Show me.
+      'companion-theme-inbox' || 'classic-system-removal' || 'waze-ride-allowlist' => null,
       _ => throw StateError('no Show me audit entry for "$id"'),
     };
 
@@ -135,7 +154,24 @@ void main() {
   });
 
   // Each version's own notes, as a rider updating to it sees them.
-  const versions = ['0.4.0', '0.5.0-beta.1', '0.5.0-beta.2', '0.5.0-beta.3', '0.5.0-beta.4', '0.5.0-beta.5', '0.5.0-beta.6', '0.5.0-beta.7', '0.5.0-beta.8', '0.5.0', '0.6.0-beta.1', '0.6.0-beta.2', '0.6.0-beta.3', '0.6.0-beta.4', '0.6.0-beta.5', '0.6.0-beta.6', '0.6.0-beta.7', '0.6.0-beta.8', '0.6.0-beta.9'];
+  const versions = ['0.4.0', '0.5.0-beta.1', '0.5.0-beta.2', '0.5.0-beta.3', '0.5.0-beta.4', '0.5.0-beta.5', '0.5.0-beta.6', '0.5.0-beta.7', '0.5.0-beta.8', '0.5.0', '0.6.0-beta.1', '0.6.0-beta.2', '0.6.0-beta.3', '0.6.0-beta.4', '0.6.0-beta.5', '0.6.0-beta.6', '0.6.0-beta.7', '0.6.0-beta.8', '0.6.0-beta.9', '0.6.0-beta.10', '0.6.0-beta.11', '0.6.0-beta.12', '0.6.0-beta.13', '0.6.0-beta.14', '0.6.0-beta.15', '0.6.0-beta.16', '0.6.0-beta.17', '0.6.0-beta.18', '0.6.0-beta.19'];
+
+  String previousNotesVersion(String version) => switch (version) {
+    '0.5.0' => '0.4.0',
+    // Beta riders see their preceding release, including after the guide began.
+    '0.6.0-beta.9' => '0.6.0-beta.8',
+    '0.6.0-beta.10' => '0.6.0-beta.9',
+    '0.6.0-beta.11' => '0.6.0-beta.10',
+    '0.6.0-beta.12' => '0.6.0-beta.11',
+    '0.6.0-beta.13' => '0.6.0-beta.12',
+    '0.6.0-beta.14' => '0.6.0-beta.13',
+    '0.6.0-beta.15' => '0.6.0-beta.14',
+    '0.6.0-beta.16' => '0.6.0-beta.15',
+    '0.6.0-beta.17' => '0.6.0-beta.16',
+    '0.6.0-beta.18' => '0.6.0-beta.17',
+    '0.6.0-beta.19' => '0.6.0-beta.18',
+    _ => '0',
+  };
 
   test('every line of every audited version is in the audit, and the newest notes are audited', () {
     expect(versions, contains(releaseNotes.keys.reduce((a, b) => compareVersions(a, b) >= 0 ? a : b)));
@@ -157,11 +193,7 @@ void main() {
           SharedPreferences.setMockInitialValues({...acceptedTerms, 
             // From 0.6.0-beta.9 a rider who saw no 0.6 notes gets the guide
             // (its own tests): here a beta rider coming from the beta before.
-            PrefsKeys.whatsNewSeen: version == '0.5.0'
-                ? '0.4.0'
-                : version == '0.6.0-beta.9'
-                    ? '0.6.0-beta.8'
-                    : '0',
+            PrefsKeys.whatsNewSeen: previousNotesVersion(version),
             PrefsKeys.usagePingCounted: true,
             // A 0.4.0 rider could already have tried Classic and Apex.
             PrefsKeys.themeSeen: version == '0.5.0' ? 'classic,apex' : themeRegistry.map((t) => t.id).join(','),
@@ -179,7 +211,7 @@ void main() {
           await tester.pump(const Duration(seconds: 1));
           final notes = c.read(whatsNewPendingProvider)!;
           final lines = c.read(whatsNewLinesProvider(notes));
-          expect(lines.length, inInclusiveRange(4, 7));
+          expect(lines.length, inInclusiveRange(1, 7));
 
           for (final (i, n) in lines.indexed) {
             c.read(whatsNewListProvider.notifier).open(via: 'about');

@@ -11,6 +11,7 @@ import 'package:opendash/state/widget_panel_state.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
 
+import '../theme_pack/fixture_packs.dart';
 import '../themes/host_test_themes.dart';
 import 'support.dart';
 
@@ -176,7 +177,7 @@ final charging = <String, Extreme>{
 void main() {
   setUpAll(loadDashFonts);
 
-  for (final theme in <DashSkin>[...themeRegistry, ...hostTestThemes]) {
+  for (final theme in <DashSkin>[...themeRegistry, ...hostTestThemes, ...packFixtureThemes]) {
     final palettes = [theme.defaultNight, ?theme.defaultDay];
     for (final palette in palettes) {
       for (final profile in profiles) {

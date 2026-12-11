@@ -44,7 +44,7 @@ enum Hint {
           QuickControlsPull.topRightPull => 'Pull down on the right of the top bar for the quick controls.',
           QuickControlsPull.rightEdge => 'Swipe in from the right edge for the quick controls.',
         },
-      Hint.widgetPages => 'Swipe ${skin.tour!.panel!.place} for ${_and(skin.tour!.panel!.names)}.',
+      Hint.widgetPages => _widgetPageHint(skin.tour!.panel!),
       Hint.appsSheet => 'Swipe up from the bottom edge for your apps.',
       Hint.shadeHold => 'Hold the Wi-Fi icon to open Wi-Fi settings.',
       Hint.alertSwipe => 'Two warnings or more? Swipe the warning bar to see each.',
@@ -58,6 +58,13 @@ enum Hint {
         Hint.appsSheet => ShowMe.apps,
         Hint.shadeHold || Hint.alertSwipe => null,
       };
+}
+
+String _widgetPageHint(PanelPages panel) {
+  final detailed = 'Swipe ${panel.place} for ${_and(panel.names)}.';
+  return detailed.length <= 64
+      ? detailed
+      : 'Swipe ${panel.place} to switch widgets.';
 }
 
 String _and(List<String> names) =>

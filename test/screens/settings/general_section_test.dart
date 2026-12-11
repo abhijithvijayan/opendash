@@ -7,6 +7,7 @@ import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/dash_island.dart';
 import 'package:opendash/state/island_guide.dart';
+import 'package:opendash/state/format_settings.dart';
 import 'package:opendash/state/toast_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -55,6 +56,20 @@ void main() {
     bridge.emit('helper', {'connected': draws, 'a11y': draws, 'drawsIsland': draws, 'version': version, 'installed': installed});
     await tester.pump();
   }
+
+  testWidgets('charging battery decimals are an opt-in setting', (tester) async {
+    await pump(tester);
+    final row = k('charging-percent-decimal');
+    await tester.ensureVisible(row);
+    expect(c.read(chargingPercentDecimalProvider), isFalse);
+    expect(find.text('Show tenths of a percent on the charging and lock screens.'), findsOneWidget);
+
+    final rect = tester.getRect(row);
+    await tester.tapAt(Offset(rect.right - 20, rect.center.dy));
+    await tester.pump();
+    expect(c.read(chargingPercentDecimalProvider), isTrue);
+    expect(PrefsService.getBool(PrefsKeys.chargingPercentDecimal, false), isTrue);
+  });
 
 
   testWidgets('with OpenDash Helper drawing, Replay starts the island guide again', (tester) async {

@@ -22,18 +22,23 @@ import 'telltale_strip.dart';
 /// current mode stays at full strength. A mode the VCU reports as unavailable
 /// is dimmed further and says so when tapped.
 class ModeLadder extends ConsumerWidget {
-  const ModeLadder({super.key, this.rowHeight = maxRowHeight});
+  const ModeLadder({
+    super.key,
+    this.rowHeight = maxRowHeight,
+    this.wallpaper = false,
+  });
 
   final double rowHeight;
+  final bool wallpaper;
 
   /// HYPER is left out on a scooter without it ([ScooterCapabilities.hyper]),
   /// unless the scooter says it is in it.
   static List<DriveMode> rowsFor({required bool hyper, DriveMode? active}) => [
-        if (hyper || active == DriveMode.hyper) DriveMode.hyper,
-        DriveMode.sport,
-        DriveMode.normal,
-        DriveMode.eco,
-      ];
+    if (hyper || active == DriveMode.hyper) DriveMode.hyper,
+    DriveMode.sport,
+    DriveMode.normal,
+    DriveMode.eco,
+  ];
   static const readOnlyOpacity = 0.4;
   static const unavailableOpacity = 0.2;
   static const maxRowHeight = DashTouch.min;
@@ -51,7 +56,10 @@ class ModeLadder extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final active = ref.watch(vehicleProvider.select((v) => v.driveMode));
-    final rows = rowsFor(hyper: ref.watch(scooterCapabilitiesProvider.select((c) => c.hyper)), active: active);
+    final rows = rowsFor(
+      hyper: ref.watch(scooterCapabilitiesProvider.select((c) => c.hyper)),
+      active: active,
+    );
     final modesAvailable = ref.watch(
       vehicleProvider.select((v) => v.modesAvailable),
     );
@@ -90,6 +98,7 @@ class ModeLadder extends ConsumerWidget {
             accent: theme.diy,
             idle: idle,
             height: height,
+            wallpaper: wallpaper,
             // Like the stock modes on the scooter, it is chosen on the
             // handlebar; OpenDash never sends the custom mode.
             onTap: () {
@@ -111,11 +120,17 @@ class ModeLadder extends ConsumerWidget {
             accent: theme.accentFor(mode),
             idle: idle,
             height: height,
+            wallpaper: wallpaper,
             onTap: () {
               final vehicle = ref.read(vehicleProvider.notifier);
-              uiTap('mode-ladder', {'mode': mode.name, 'allowed': vehicle.selectsDriveMode});
+              uiTap('mode-ladder', {
+                'mode': mode.name,
+                'allowed': vehicle.selectsDriveMode,
+              });
               if (!vehicle.selectsDriveMode) {
-                ref.read(toastProvider.notifier).show('Mode is on the handlebar switch');
+                ref
+                    .read(toastProvider.notifier)
+                    .show('Mode is on the handlebar switch');
                 return;
               }
               vehicle.selectDriveMode(mode);
@@ -135,8 +150,10 @@ class ModeLadder extends ConsumerWidget {
     required Color accent,
     required Color idle,
     required double height,
+    required bool wallpaper,
     required VoidCallback onTap,
   }) {
+    final ink = ref.watch(uiThemeProvider).ink;
     void refused(String reason) =>
         uiTap('mode-ladder', {'mode': key, 'allowed': false, 'reason': reason});
     return Listener(
@@ -199,9 +216,23 @@ class ModeLadder extends ConsumerWidget {
                 AnimatedDefaultTextStyle(
                   duration: DashMotion.slow,
                   curve: Curves.easeOut,
-                  style: active
-                      ? DashText.mode(accent)
-                      : DashText.mode(idle.withValues(alpha: 0.8), size: 24),
+                  style:
+                      (active
+                              ? DashText.mode(accent)
+                              : DashText.mode(
+                                  idle.withValues(alpha: 0.8),
+                                  size: 24,
+                                ))
+                          .copyWith(
+                            shadows: wallpaper
+                                ? [
+                                    Shadow(
+                                      color: ink.withValues(alpha: 0.9),
+                                      blurRadius: 4,
+                                    ),
+                                  ]
+                                : null,
+                          ),
                   child: Text(
                     label,
                     maxLines: 1,

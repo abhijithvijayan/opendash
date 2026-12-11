@@ -120,7 +120,9 @@ class _AppCardState extends ConsumerState<AppCard> {
     // "Not installed" beside an Install button says nothing: the line
     // under the name gets two lines instead, unless a tag needs the row.
     final quiet = status == AppStatus.notInstalled && failure == null && !app.comingSoon && !(app.downloadable && !app.pinned);
-    final statusRow = !quiet || tags.isNotEmpty;
+    // A failure's reason is the status, with Retry beside it: it gets the
+    // two lines rather than a "Download failed" that cut it short.
+    final statusRow = (!quiet || tags.isNotEmpty) && failure == null;
     final Widget? action = app.comingSoon || revoked
         ? null
         : goBack != null
@@ -236,7 +238,6 @@ class _AppCardState extends ConsumerState<AppCard> {
                             child: _StatusLine(
                               status: status,
                               progress: ref.watch(appDownloadProgressProvider.select((m) => m[app.id])),
-                              failed: failure != null,
                               comingSoon: app.comingSoon,
                               unverified: app.downloadable && !app.pinned && !status.present,
                               newerVersion: widget.newerVersion,
@@ -291,14 +292,12 @@ class _Tag extends StatelessWidget {
 
 class _StatusLine extends StatelessWidget {
   const _StatusLine(
-      {required this.status, required this.comingSoon, required this.unverified, this.failed = false, this.newerVersion, this.shield, this.progress});
+      {required this.status, required this.comingSoon, required this.unverified, this.newerVersion, this.shield, this.progress});
   final AppStatus status;
 
   /// How far the download has got, 0 to 1, when its size is known.
   final double? progress;
 
-  /// The last download failed; the reason is on the line above.
-  final bool failed;
   final bool comingSoon;
   final String? newerVersion;
 
@@ -312,7 +311,6 @@ class _StatusLine extends StatelessWidget {
   Widget build(BuildContext context) {
     if (comingSoon) return Text('Coming soon', style: DashText.caption(DashType.floor, color: DashColors.ash));
     if (unverified) return Text('Unverified', style: DashText.caption(DashType.floor, color: DashColors.warning));
-    if (failed) return Text('Download failed', style: DashText.caption(DashType.floor, color: DashColors.warning));
     if (shield case final running?) {
       return Text(running ? 'Blocking updates' : 'Not blocking',
           key: const ValueKey('shield-tile-status'), style: DashText.caption(DashType.floor, color: running ? DashColors.eco : DashColors.warning));

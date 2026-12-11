@@ -320,7 +320,23 @@ class BusLog {
         // object, which holds an open file.
         await Isolate.run(() => _burstToFile(path, header, t0, ids, ns, ts, data));
         written = true;
-      } catch (_) {}
+      } catch (error) {
+        // Isolate startup can fail on constrained runtimes. Keep the file
+        // when possible instead of silently degrading this burst to memory.
+        logEvent('bus', 'burst_isolate_failed', {
+          'error': error.runtimeType.toString(),
+          if (error is FileSystemException) 'os_error': error.osError?.errorCode,
+        });
+        try {
+          _burstToFile(path, header, t0, ids, ns, ts, data);
+          written = true;
+        } catch (fallbackError) {
+          logEvent('bus', 'burst_file_failed', {
+            'error': fallbackError.runtimeType.toString(),
+            if (fallbackError is FileSystemException) 'os_error': fallbackError.osError?.errorCode,
+          });
+        }
+      }
     }
     if (!written) {
       final mem = burstMemory[name] = [header];

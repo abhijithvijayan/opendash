@@ -28,7 +28,8 @@ class BatteryRing extends StatelessWidget {
   /// Null while the vehicle has not reported it: empty ring and '—'.
   final int? soc;
 
-  /// ".4" beside the number, in the unit's size (the charging screen).
+  /// ".4" beside the number in its style; only the percent sign uses the
+  /// unit style.
   final String? tenth;
   final Color accent;
   final double diameter;
@@ -110,9 +111,16 @@ class BatteryRing extends StatelessWidget {
                               color: stale ? theme.ash : theme.bone,
                             ),
                           ),
+                          if (soc != null && tenth != null)
+                            Text(
+                              tenth!,
+                              style: (valueStyle ?? DashText.soc).copyWith(
+                                color: stale ? theme.ash : theme.bone,
+                              ),
+                            ),
                           const SizedBox(width: 2),
                           Text(
-                            '${soc == null ? '' : tenth ?? ''}%',
+                            '%',
                             style: (unitStyle ?? DashText.socUnit).copyWith(
                               color: theme.ash,
                             ),

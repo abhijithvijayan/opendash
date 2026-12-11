@@ -6,6 +6,7 @@ import '../../state/active_theme.dart';
 import '../../state/crash_recovery.dart';
 import '../../state/error_state.dart';
 import '../../state/firmware_state.dart';
+import '../../state/greeting_state.dart';
 import '../../state/memory_guard.dart';
 import '../../state/overlay_state.dart';
 import '../../state/safety_screen.dart';
@@ -91,7 +92,15 @@ final shownMessageProvider = Provider<ToastData?>((ref) {
       duration: Duration.zero,
     );
   }
-  return toast;
+  if (toast != null) return toast;
+  // The welcome after an unlock, in the strip like any message: it no longer
+  // lies over what a theme draws. Anything else that has to be said first
+  // takes its place.
+  final greeting = ref.watch(greetingProvider);
+  if (greeting != null) {
+    return ToastData(id: ToastOverlay.greetingId, message: greeting, type: ToastType.info, duration: Duration.zero);
+  }
+  return null;
 });
 
 /// The idle lock's countdown in seconds (`VehicleNotifier.idleLockIn`).
@@ -124,6 +133,7 @@ class ToastOverlay extends ConsumerWidget {
   static const idleLockDetail = 'touch to stay unlocked';
   static const standUpDetail = 'lower the side stand to lock';
   static const standUpId = -4;
+  static const greetingId = -5;
 
   static String touchLostMessage(TouchLoss loss) => switch (loss) {
         TouchLoss.screenGone => 'The touchscreen stopped working',
@@ -136,6 +146,7 @@ class ToastOverlay extends ConsumerWidget {
         memoryId => 'memory-restart',
         idleLockId => 'idle-lock-warning',
         standUpId => 'stand-up-hint',
+        greetingId => 'greeting',
         _ => 'toast',
       });
 

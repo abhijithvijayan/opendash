@@ -5,8 +5,9 @@ import 'package:flutter/services.dart';
 import '../models/vehicle_data.dart';
 import '../services/analytics_logger.dart';
 
-/// Dart end of `MediaBridge.kt`: the phone's music and calls as the head
-/// unit's Bluetooth stack reports them, and the STREAM_MUSIC step count.
+/// Dart end of `MediaBridge.kt`: music from scooter apps or the Bluetooth
+/// phone session, calls from the head unit's Bluetooth stack, and the
+/// STREAM_MUSIC step count.
 /// Its batches carry only [keys], on their own channel, and are merged into
 /// the vehicle event stream so the notifier has one input.
 abstract final class MediaBridge {

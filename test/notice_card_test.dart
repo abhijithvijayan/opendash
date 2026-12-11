@@ -350,6 +350,16 @@ void main() {
       expect(log('imported').last, {'surface': 'phone', 'count': 1});
     });
 
+    testWidgets('a critical one the companion says it handled is still asked here', (tester) async {
+      final p = MockPlatformService()..noticesPending = jsonEncode({'v': 1, 'handled': ['news']});
+      final c = await start(tester, [{...once, 'kind': 'critical', 'show': 'both'}], platform: p);
+      await c.read(noticesProvider.notifier).takeCompanion();
+      await tester.pump(const Duration(seconds: 1));
+      expect(card, findsOneWidget);
+      expect(c.read(noticesProvider).seen, isNot(contains('news')));
+      expect(log('imported').last, {'surface': 'phone', 'count': 0, 'kept_critical': 1});
+    });
+
     testWidgets('ifFlagged: not without the app', (tester) async {
       await start(tester, const [modNotice], flagged: const [mod]);
       expect(card, findsNothing);

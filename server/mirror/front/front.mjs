@@ -2,7 +2,7 @@
 // and not to names (the scooter's mobile data stalled every named host it was
 // tried on, and 1.1.1.1 by address answered). The apps trust this server's
 // self-signed certificate only by its SHA-256, which the signed catalogue
-// carries with the address. It forwards /gh/* and /catalog/v1/* to the Worker and nothing else,
+// carries with the address. It forwards /gh/*, /catalog/v1/* and /themes/v1/* to the Worker and nothing else,
 // passes on no address or header of the caller but If-None-Match, logs nothing.
 //
 //   ORIGIN=https://203.0.113.5 CERT=cert.pem KEY=key.pem node front.mjs
@@ -15,7 +15,7 @@ const PASS_BACK = ['content-type', 'content-length', 'etag', 'cache-control'];
 
 export function handler(origin, upstream = UPSTREAM, fetchFn = fetch) {
   return async (req, res) => {
-    if (req.method !== 'GET' || !(req.url.startsWith('/gh/') || req.url.startsWith('/catalog/v1/'))) {
+    if (req.method !== 'GET' || !(req.url.startsWith('/gh/') || req.url.startsWith('/catalog/v1/') || req.url.startsWith('/themes/v1/'))) {
       res.writeHead(404).end('not found');
       return;
     }

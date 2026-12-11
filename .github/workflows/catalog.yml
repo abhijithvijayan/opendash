@@ -67,6 +67,19 @@ jobs:
           flutter-version: '3.50.0'
           cache: true
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: abhijithvijayan/opendash-themes
+          path: opendash-themes
+          persist-credentials: false
+
+      - name: Assemble theme gallery packs
+        working-directory: opendash-themes/tool
+        run: dart pub get && dart run bin/gallery.dart assemble
+
+      - name: Prepare Classic and offline migration packs
+        run: scripts/prepare-theme-migrations.sh "$GITHUB_WORKSPACE/opendash-themes"
+
       - run: flutter pub get
       - run: dart run tool/catalog_embed.dart --check
       # The file's rules only. No other test reads it (they run against a

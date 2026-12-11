@@ -118,6 +118,18 @@ object HelperContract {
     /// [K_ISLAND] is false). Absent from an older OpenDash: read as false.
     const val K_ISLAND_UP = "island_up"
 
+    /// OpenDash's activity is the top resumed activity
+    /// (`onTopResumedActivityChanged`): Android's word on what is in front,
+    /// which it does not always give the helper as a window event (back to
+    /// a dashboard that was only stopped). Absent from an older OpenDash:
+    /// read as false.
+    const val K_OWN_TOP = "own_top"
+
+    /// When OpenDash's activity last resumed or became the top resumed one,
+    /// in `SystemClock.elapsedRealtime()` (the same clock in both
+    /// processes). Absent from an older OpenDash: read as 0.
+    const val K_OWN_FRONT_AT = "own_front_at"
+
     // MSG_TAP
     const val K_ID = "id"
 

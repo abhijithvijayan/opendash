@@ -7,6 +7,10 @@ import 'package:opendash/state/media_state.dart';
 import 'package:opendash/widgets/indicators/telltale_strip.dart';
 import 'package:opendash/widgets/media/now_playing_bar.dart';
 
+import 'package:opendash/widgets/status_bar/status_icons.dart';
+
+import 'package:opendash/theme/colors.dart';
+
 import 'conformance/support.dart';
 
 void main() {
@@ -132,6 +136,23 @@ void main() {
     v().endCall();
     await settle(tester);
     expect(strip().top, 72);
+  });
+
+  testWidgets('the Bluetooth icon carries a dot while a phone is connected, coloured for music or a call', (tester) async {
+    await pumpApp(tester);
+    BluetoothIcon icon() => tester.widget<BluetoothIcon>(find.descendant(of: k('status-bt'), matching: find.byType(BluetoothIcon)));
+    v().setBtConnected(false);
+    await settle(tester);
+    expect(icon().dot, isNull);
+    v().setBtConnected(true, name: 'Galaxy S24');
+    await settle(tester);
+    expect(icon().dot, DashColors.bone);
+    v().setCallActive(true);
+    await settle(tester);
+    expect(icon().dot, DashColors.normal);
+    v().endCall();
+    await settle(tester);
+    expect(icon().dot, isNot(isNull));
   });
 
   testWidgets('BT screen opens from the status bar, not while riding', (tester) async {

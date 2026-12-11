@@ -9,6 +9,7 @@ import 'package:opendash/state/shortcut_key.dart';
 import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/state/control_panel.dart';
 import 'package:opendash/state/settings_state.dart';
+import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
@@ -81,12 +82,28 @@ void main() {
   // 2026-12-06 audit R6: one rule on every theme. Apps, Settings and the
   // trunk are not there on the move (Classic's strip never showed them);
   // the way back to an app for the ride is.
-  group("the kit's keys that wait for a stop are not there on the move", () {
+  group("the kit's keys that wait for a stop stay on the move, dimmed, and say when they work", () {
+    const refusals = {
+      'apps-key': 'Apps open when the scooter is stopped',
+      'settings-key': 'Settings open when the scooter is stopped',
+      'dash-trunk': 'The trunk opens when the scooter is stopped',
+    };
     for (final theme in themeRegistry) {
-      testWidgets('${theme.id}: no Apps, Settings or trunk key riding, all back at a stop', (tester) async {
+      testWidgets('${theme.id}: Apps, Settings and trunk keys dimmed riding, a tap explains, all usable at a stop', (tester) async {
         final c = await boot(tester, theme);
-        for (final key in ['apps-key', 'settings-key', 'dash-trunk', 'status-apps', 'status-settings']) {
-          expect(k(key), findsNothing, reason: key);
+        for (final key in ['status-apps', 'status-settings']) {
+          expect(k(key), findsNothing, reason: '$key: the strip keeps its own rule');
+        }
+        final placed = [for (final key in refusals.keys) if (k(key).evaluate().isNotEmpty) key];
+        for (final key in placed) {
+          expect(keyStrength(tester, k(key)), lessThan(1), reason: '$key dimmed on the move');
+          await tester.tap(k(key), warnIfMissed: false);
+          await tester.pump();
+          expect(c.read(toastProvider)?.message, refusals[key], reason: key);
+          expect(c.read(settingsScreenOpenProvider), isFalse);
+          expect(c.read(appLauncherOpenProvider), isFalse);
+          c.read(toastProvider.notifier).dismiss();
+          await tester.pump(const Duration(milliseconds: 400));
         }
         c.read(vehicleProvider.notifier).setSpeed(0);
         await tester.pump(const Duration(seconds: 3));

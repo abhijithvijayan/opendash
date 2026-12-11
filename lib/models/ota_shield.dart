@@ -10,10 +10,10 @@ class OtaShieldOffer {
   final List<OtaShieldUpgrade> upgrades;
 
   static OtaShieldOffer fromMap(Map<Object?, Object?> m) => OtaShieldOffer(
-        atMs: (m['at'] as num?)?.toInt() ?? 0,
+        atMs: _int(m['at']) ?? 0,
         reminder: m['reminder'] == true,
         upgrades: [
-          for (final u in m['upgrades'] as List? ?? const [])
+          for (final u in _list(m['upgrades']))
             if (u is Map) OtaShieldUpgrade.fromMap(u),
         ],
       );
@@ -27,10 +27,10 @@ class OtaShieldUpgrade {
   final int bytes;
 
   static OtaShieldUpgrade fromMap(Map<Object?, Object?> m) => OtaShieldUpgrade(
-        component: m['component'] as String? ?? '',
-        from: m['from'] as String? ?? '',
-        to: m['to'] as String? ?? '',
-        bytes: (m['size'] as num?)?.toInt() ?? 0,
+        component: _str(m['component']) ?? '',
+        from: _str(m['from']) ?? '',
+        to: _str(m['to']) ?? '',
+        bytes: _int(m['size']) ?? 0,
       );
 }
 
@@ -74,10 +74,10 @@ class OtaShieldService {
     return OtaShieldService(
       activated: m['activated'] == true,
       failsafe: m['failsafe'] == true,
-      step: m['step'] as String?,
-      activation: a is Map ? a['phase'] as String? : null,
-      activationStep: a is Map ? a['step'] as String? : null,
-      activationError: a is Map ? a['error'] as String? : null,
+      step: _str(m['step']),
+      activation: a is Map ? _str(a['phase']) : null,
+      activationStep: a is Map ? _str(a['step']) : null,
+      activationError: a is Map ? _str(a['error']) : null,
     );
   }
 }
@@ -95,8 +95,14 @@ class OtaShieldReport {
     this.offerCount,
     this.offers = const [],
     this.service,
+    this.foreign = false,
   });
   final bool running;
+
+  /// The app named OTA Shield on the head unit is not signed by the key the
+  /// catalog names: its port and service are not listened to, and nothing
+  /// is asked of it.
+  final bool foreign;
 
   /// Firmware messages dropped, as its daemon counts them.
   final int? blocked;
@@ -116,13 +122,15 @@ class OtaShieldReport {
   /// Nothing Ola sends can reach the scooter: blocking, or cut off.
   bool get keepsUpdatesOut => running || failsafe;
 
-  /// Why the rider should look, only for a block they switched on: its
+  /// Why the rider should look: a copy not signed by OTA Shield's
+  /// developer ("foreign"), or, only for a block they switched on, its
   /// fail-safe cut the scooter off ("failsafe"), its activation failed at
   /// power-on or in OTA Shield ("failed"), or it was activated and its
   /// blocker is gone ("stopped"). Never activated, or turned off by the
   /// rider, reads IDLE and is not a problem; nor is an OTA Shield whose
   /// service OpenDash does not use.
   String? get problem {
+    if (foreign) return 'foreign';
     final s = service;
     if (s == null) return null;
     if (s.failsafe) return 'failsafe';
@@ -133,21 +141,28 @@ class OtaShieldReport {
   }
 
   static const notRunning = OtaShieldReport(running: false);
+  static const foreignCopy = OtaShieldReport(running: false, foreign: true);
 
   static OtaShieldReport fromMap(Map<Object?, Object?>? m) {
     final service = OtaShieldService.fromMap(m?['service']);
     if (m == null || m['running'] != true) return OtaShieldReport(running: false, service: service);
     return OtaShieldReport(
       running: true,
-      blocked: (m['blocked'] as num?)?.toInt(),
-      inBytes: (m['inBytes'] as num?)?.toInt(),
-      outBytes: (m['outBytes'] as num?)?.toInt(),
-      offerCount: (m['offerCount'] as num?)?.toInt(),
+      blocked: _int(m['blocked']),
+      inBytes: _int(m['inBytes']),
+      outBytes: _int(m['outBytes']),
+      offerCount: _int(m['offerCount']),
       offers: [
-        for (final o in m['offers'] as List? ?? const [])
+        for (final o in _list(m['offers']))
           if (o is Map) OtaShieldOffer.fromMap(o),
       ],
       service: service,
     );
   }
 }
+
+// What the daemon and the service send is OTA Shield's, not OpenDash's: a
+// field of another type reads as missing.
+int? _int(Object? v) => v is num && v.isFinite ? v.toInt() : null;
+String? _str(Object? v) => v is String ? v : null;
+List<Object?> _list(Object? v) => v is List ? v : const [];

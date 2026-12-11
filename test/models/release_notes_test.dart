@@ -34,7 +34,7 @@ void main() {
 
   test('each list is short enough for a 7-inch screen', () {
     for (final notes in releaseNotes.values) {
-      expect(notes.items.length, inInclusiveRange(4, 7), reason: notes.version);
+      expect(notes.items.length, inInclusiveRange(1, 7), reason: notes.version);
       for (final n in notes.items) {
         expect(n.text.length, lessThanOrEqualTo(90), reason: n.text);
       }

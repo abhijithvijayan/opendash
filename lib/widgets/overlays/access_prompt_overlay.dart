@@ -22,7 +22,10 @@ import '../../theme/modal.dart';
 /// "Open page" link, before Allow). What is needed for the thing asked for
 /// cannot be switched off here; the rest can.
 class AccessPromptOverlay extends ConsumerStatefulWidget {
-  const AccessPromptOverlay({super.key});
+  const AccessPromptOverlay({super.key, this.recoveryOnly = false});
+
+  /// The standalone system-theme recovery shell has no theme prompt queue.
+  final bool recoveryOnly;
 
   @override
   ConsumerState<AccessPromptOverlay> createState() => _AccessPromptOverlayState();
@@ -37,7 +40,10 @@ class _AccessPromptOverlayState extends ConsumerState<AccessPromptOverlay> {
   Widget build(BuildContext context) {
     final view = ref.watch(accessProvider);
     final request = view.request;
-    if (request == null || ref.watch(promptTurnProvider) != DashPrompt.access) return const SizedBox.shrink();
+    if (request == null ||
+        (!widget.recoveryOnly && ref.watch(promptTurnProvider) != DashPrompt.access)) {
+      return const SizedBox.shrink();
+    }
     if (!identical(request, _for)) {
       _for = request;
       _skip

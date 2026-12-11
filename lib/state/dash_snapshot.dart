@@ -20,10 +20,7 @@ class DashSnapshot extends Notifier<ui.Image?> {
   ui.Image? _image;
 
   @override
-  ui.Image? build() {
-    ref.onDispose(() => _image?.dispose());
-    return null;
-  }
+  ui.Image? build() => null;
 
   /// After the next frame, from [dashBoundaryKey] if it is on screen.
   void takeSoon() {
@@ -41,21 +38,32 @@ class DashSnapshot extends Notifier<ui.Image?> {
     });
   }
 
+  /// Only while OpenDash is in front: Flutter's raster thread crashed in a
+  /// texture (SIGSEGV, BGRA8888) a second after the dash went behind
+  /// Android Settings, opened from this sheet (beta.9 on a Gen 1,
+  /// 2026-12-07, twice). Images here are left to the garbage collector,
+  /// never disposed by hand: a quarter-size still is about 250 KB.
+  static bool get _inFront {
+    try {
+      final s = WidgetsBinding.instance.lifecycleState;
+      return s == null || s == AppLifecycleState.resumed;
+    } catch (_) {
+      return true;
+    }
+  }
+
   Future<void> take(RenderRepaintBoundary boundary, [int? ticket]) async {
     final mine = ticket ?? ++_taken;
+    if (!_inFront) return;
     try {
       final still = await boundary.toImage(pixelRatio: scale);
       final w = still.width, h = still.height;
       final recorder = ui.PictureRecorder();
       final paint = ui.Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: ui.TileMode.clamp);
       ui.Canvas(recorder).drawImage(still, ui.Offset.zero, paint);
+      if (!_inFront) return;
       final blurred = await recorder.endRecording().toImage(w, h);
-      still.dispose();
-      if (!ref.mounted || mine != _taken) {
-        blurred.dispose();
-        return;
-      }
-      _image?.dispose();
+      if (!ref.mounted || mine != _taken) return;
       _image = blurred;
       state = blurred;
     } catch (_) {}
@@ -63,10 +71,8 @@ class DashSnapshot extends Notifier<ui.Image?> {
 
   void drop() {
     _taken++;
-    final image = _image;
-    if (image == null) return;
+    if (_image == null) return;
     _image = null;
     state = null;
-    image.dispose();
   }
 }

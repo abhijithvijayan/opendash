@@ -45,7 +45,8 @@ class _Bar extends ConsumerStatefulWidget {
   ConsumerState<_Bar> createState() => _BarState();
 }
 
-class _BarState extends ConsumerState<_Bar> with SingleTickerProviderStateMixin {
+class _BarState extends ConsumerState<_Bar>
+    with SingleTickerProviderStateMixin {
   // The notifier's one-second tick decides when the trial ends; this only
   // draws the time left, smoothly, from where the trial stands.
   late final AnimationController _left;
@@ -54,8 +55,10 @@ class _BarState extends ConsumerState<_Bar> with SingleTickerProviderStateMixin 
   void initState() {
     super.initState();
     final s = widget.trial.secondsLeft;
-    _left = AnimationController(vsync: this, value: s / ThemeTrialNotifier.length)
-      ..animateTo(0, duration: Duration(seconds: s));
+    _left = AnimationController(
+      vsync: this,
+      value: s / ThemeTrialNotifier.length,
+    )..animateTo(0, duration: Duration(seconds: s));
   }
 
   @override
@@ -70,25 +73,36 @@ class _BarState extends ConsumerState<_Bar> with SingleTickerProviderStateMixin 
     final p = ref.watch(uiThemeProvider);
     final accent = ref.watch(modeAccentProvider);
     final trialNotifier = ref.read(themeTrialProvider.notifier);
-    Widget button(String id, String label, VoidCallback onTap, {bool primary = false}) => GestureDetector(
-          key: ValueKey(id),
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            HapticFeedback.lightImpact();
-            uiTap(id);
-            onTap();
-          },
-          child: Container(
-            width: 180,
-            height: DashTouch.min,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: primary ? p.bone : p.slate,
-              borderRadius: BorderRadius.circular(DashRadius.card),
-            ),
-            child: Text(label, style: DashText.value(26, color: primary ? p.ink : p.bone)),
-          ),
-        );
+    final fromThemeLibrary =
+        trial.source == 'picker' || trial.source == 'gallery';
+    Widget button(
+      String id,
+      String label,
+      VoidCallback onTap, {
+      bool primary = false,
+      double width = 180,
+    }) => GestureDetector(
+      key: ValueKey(id),
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.lightImpact();
+        uiTap(id);
+        onTap();
+      },
+      child: Container(
+        width: width,
+        height: DashTouch.min,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: primary ? p.bone : p.slate,
+          borderRadius: BorderRadius.circular(DashRadius.card),
+        ),
+        child: Text(
+          label,
+          style: DashText.value(26, color: primary ? p.ink : p.bone),
+        ),
+      ),
+    );
     return Container(
       key: const ValueKey('theme-trial-bar'),
       clipBehavior: Clip.antiAlias,
@@ -108,16 +122,32 @@ class _BarState extends ConsumerState<_Bar> with SingleTickerProviderStateMixin 
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Trying ${themeById(trial.to).name}', style: DashText.value(28, color: p.bone)),
+                      Text(
+                        'Trying ${themeById(trial.to).name}',
+                        style: DashText.value(28, color: p.bone),
+                      ),
                       const SizedBox(height: 4),
-                      Text('Keep saves it. Otherwise ${themeById(trial.from).name} returns in ${trial.secondsLeft} s.',
-                          key: const ValueKey('theme-trial-countdown'), style: DashText.caption(22, color: p.ash)),
+                      Text(
+                        'Keep saves it. Otherwise ${themeById(trial.from).name} returns in ${trial.secondsLeft} s.',
+                        key: const ValueKey('theme-trial-countdown'),
+                        style: DashText.caption(22, color: p.ash),
+                      ),
                     ],
                   ),
                 ),
-                button('theme-trial-back', 'Go back', trialNotifier.goBack),
+                button(
+                  'theme-trial-back',
+                  fromThemeLibrary ? 'Back to themes' : 'Go back',
+                  trialNotifier.goBack,
+                  width: fromThemeLibrary ? 220 : 180,
+                ),
                 const SizedBox(width: 16),
-                button('theme-trial-keep', 'Keep', trialNotifier.keep, primary: true),
+                button(
+                  'theme-trial-keep',
+                  'Keep',
+                  trialNotifier.keep,
+                  primary: true,
+                ),
               ],
             ),
           ),

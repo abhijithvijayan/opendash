@@ -3,6 +3,7 @@ import '../dashboard/dashboard_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../widgets/status_bar/status_bar.dart';
+import '../../state/strip_edge.dart';
 
 import '../../models/charge_session.dart';
 import '../../models/vehicle_data.dart';
@@ -51,7 +52,9 @@ class _ChargingFaceState extends ConsumerState<ChargingScreen> {
       face = skin.buildChargingFace(kit);
     } catch (e) {
       if (skin.id == 'classic') rethrow;
-      Future.microtask(() => ref.read(themeFailureProvider.notifier).fail(skin, e));
+      Future.microtask(() {
+        if (mounted) ref.read(themeFailureProvider.notifier).fail(skin, e);
+      });
     }
     if (face == null) {
       // Classic's screen has no Apps or Settings key of its own.
@@ -63,7 +66,7 @@ class _ChargingFaceState extends ConsumerState<ChargingScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(chargingFaceKeysProvider.notifier).set(kit.placed);
-      final placed = kit.placed.contains('trunk');
+      final placed = kit.placed.contains('trunk') || ref.read(stripSlotKeysProvider).contains('trunk');
       if (placed != _faceTrunk) setState(() => _faceTrunk = placed);
     });
     final ground = skin.background(palette);
@@ -72,11 +75,15 @@ class _ChargingFaceState extends ConsumerState<ChargingScreen> {
       children: [
         if (!(ground is SolidBackground && ground.color == palette.ink)) Positioned.fill(child: BackgroundLayer(ground)),
         Positioned.fill(child: face),
+        // With the strip along the bottom the turn signals keep the top
+        // corners, as on the dash.
+        if (ref.watch(stripAtBottomProvider) && !skin.host.footerSignals)
+          const Positioned(left: 0, right: 0, top: 0, height: StatusBar.height, child: RepaintBoundary(child: TurnCorners())),
         if (!_faceTrunk && !skin.host.chargingTrunkInStatus)
-          const Positioned(
+          Positioned(
             left: 72,
             top: DashboardScreen.trunkTop,
-            child: RepaintBoundary(child: DashboardTrunkButton()),
+            child: const RepaintBoundary(child: DashboardTrunkButton()),
           ),
         if (limitOpen) ...[
           Positioned.fill(
@@ -276,7 +283,7 @@ class _ChargingScreenState extends ConsumerState<_ClassicCharging> with SingleTi
         ),
         // Stock keeps its Park screen, trunk button included, while
         // charging; the same button in the same place as on the dashboard.
-        const Positioned(
+        Positioned(
           left: 72,
           top: DashboardScreen.trunkTop,
           child: RepaintBoundary(child: DashboardTrunkButton()),

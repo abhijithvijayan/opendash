@@ -17,9 +17,12 @@ import okhttp3.Dns
 ///    [budgetMs] before
 /// 2. the network's own DNS, and when that fails too
 /// 3. the addresses this name last resolved to during this run.
+///
+/// Without [system] it is the resolvers alone (`DirectTls` asks the network's
+/// DNS beside them).
 class ResolverChain(
     private val resolvers: List<Pair<String, Dns>>,
-    private val system: Dns,
+    private val system: Dns?,
     private val systemFirst: () -> Boolean = { false },
     private val now: () -> Long = { SystemClock.elapsedRealtime() },
     private val budgetMs: Long = 12_000,
@@ -31,7 +34,7 @@ class ResolverChain(
 
     override fun lookup(hostname: String): List<InetAddress> {
         val tried = mutableListOf<String>()
-        if (systemFirst()) {
+        if (system != null && systemFirst()) {
             try {
                 return system.lookup(hostname).also { lastGood[hostname] = it }
             } catch (e: Exception) {
@@ -61,14 +64,14 @@ class ResolverChain(
         }
         val systemStarted = now()
         try {
-            if (tried.firstOrNull() == "network") throw UnknownHostException(hostname)
+            if (system == null || tried.firstOrNull() == "network") throw UnknownHostException(hostname)
             return system.lookup(hostname).also {
                 lastGood[hostname] = it
                 log(mapOf("via" to "network", "ok" to true, "host" to hostname, "failed" to tried, "addresses" to it.size, "took_ms" to now() - systemStarted))
             }
         } catch (e: Exception) {
             val kept = lastGood[hostname]
-            log(mapOf("via" to if (kept != null) "kept" else "network", "ok" to (kept != null), "host" to hostname, "failed" to tried, "error" to LogText.error(e)))
+            log(mapOf("via" to if (kept != null) "kept" else if (system == null) "resolvers" else "network", "ok" to (kept != null), "host" to hostname, "failed" to tried, "error" to LogText.error(e)))
             if (kept != null) return kept
             throw UnknownHostException(hostname).apply { initCause(e) }
         }

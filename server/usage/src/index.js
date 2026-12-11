@@ -37,6 +37,10 @@ const LONG = /^[\w .()+-]{0,80}$/;
 // The theme in use, by the id it has in the app's own list (OpenDash 0.4 on):
 // a short lowercase name, never free text.
 const THEME = /^[a-z][a-z0-9-]{0,23}$/;
+const RATING_VOTER = /^[0-9a-f]{64}$/;
+const RATING_BITS = 22;
+// Keep this in step with the built-in themes in catalog/catalog.json.
+const RATING_THEMES = new Set(['classic', 'apex', 'pulse', 'ember', 'cockpit', 'blades', 'ribbon', 'terrain']);
 
 // The head unit's eMMC (OpenDash 0.5 on), to see whether scooters of one age
 // wear out alike: the chip's model, the year it was made, its worse life
@@ -161,7 +165,11 @@ async function ping(request, env) {
   // changed once, after forks had copied the old one.
   const via = text(env.VIA ?? '') ?? '';
   if (row.wcode) {
-    const known = await env.DB.prepare(`SELECT corrections, ${CHANGEABLE.join(', ')} FROM pings WHERE week = ? AND wcode = ?`)
+    // Repeat the partial-index predicate explicitly so SQLite can use
+    // pings_week_wcode for this lookup.
+    const known = await env.DB.prepare(
+      `SELECT corrections, ${CHANGEABLE.join(', ')} FROM pings WHERE week = ? AND wcode = ? AND wcode != ''`,
+    )
       .bind(row.week, row.wcode)
       .first();
     if (known) return new Response(null, { status: await correct(env, row, known) });
@@ -178,6 +186,137 @@ async function ping(request, env) {
     throw e;
   }
   return new Response(null, { status: 204 });
+}
+
+async function ratingHash(theme, voter) {
+  const bytes = new TextEncoder().encode(`opendash-theme-rating-v1:${theme}:${voter}`);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function ratingVote(request, env) {
+  if (Number(request.headers.get('content-length') ?? 0) > 1024) return new Response(null, { status: 413 });
+  const address = request.headers.get('cf-connecting-ip') ?? '';
+  if (env.RATING_LIMIT && !(await env.RATING_LIMIT.limit({ key: address })).success) {
+    return new Response(null, { status: 429 });
+  }
+
+  let outer, vote;
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > 1024) return new Response(null, { status: 413 });
+  try {
+    outer = JSON.parse(raw);
+    if (typeof outer.vote !== 'string' || !Number.isSafeInteger(outer.n) || outer.n < 0) return new Response(null, { status: 400 });
+    vote = JSON.parse(outer.vote);
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+
+  const { theme, stars, voter } = vote ?? {};
+  if (
+    !RATING_THEMES.has(theme) ||
+    !Number.isInteger(stars) || stars < 1 || stars > 5 ||
+    typeof voter !== 'string' || !RATING_VOTER.test(voter)
+  ) {
+    return new Response(null, { status: 400 });
+  }
+  const p = await proof(outer.vote, outer.n);
+  if (p.bits < RATING_BITS) return new Response(null, { status: 400 });
+
+  // Hash a theme-specific token: the same app cannot add another row for this
+  // theme, and the stored hashes cannot link its ratings across themes.
+  const voterHash = await ratingHash(theme, voter);
+  await env.DB.prepare(
+    `INSERT INTO theme_ratings (theme, voter_hash, stars) VALUES (?, ?, ?)
+     ON CONFLICT(theme, voter_hash) DO UPDATE SET stars = excluded.stars, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`,
+  ).bind(theme, voterHash, stars).run();
+  return new Response(null, { status: 204 });
+}
+
+/// An app's private vote list, authenticated by its random 256-bit bearer id.
+/// The raw id is accepted only in memory and never stored or logged.
+async function myRatings(request, env) {
+  const address = request.headers.get('cf-connecting-ip') ?? '';
+  if (env.RATING_LIMIT && !(await env.RATING_LIMIT.limit({ key: address })).success) {
+    return new Response(null, { status: 429 });
+  }
+  const match = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('authorization') ?? '');
+  if (!match) return new Response(null, { status: 401 });
+  const pairs = await Promise.all([...RATING_THEMES].map(async (theme) => [theme, await ratingHash(theme, match[1])]));
+  const rows = await env.DB.prepare(
+    `SELECT theme, stars FROM theme_ratings WHERE voter_hash IN (${pairs.map(() => '?').join(', ')})`,
+  ).bind(...pairs.map(([, hash]) => hash)).all();
+  const votes = Object.fromEntries(rows.results.map(({ theme, stars }) => [theme, stars]));
+  return Response.json({ votes }, { headers: { 'cache-control': 'no-store' } });
+}
+
+/// Merges a prior local app id into the shared paired id. The shared id wins
+/// if both ids already rated a theme; otherwise the prior vote is preserved.
+/// Only theme-scoped hashes are written, so the raw ids remain ephemeral.
+async function pairRatings(request, env) {
+  if (Number(request.headers.get('content-length') ?? 0) > 1024) return new Response(null, { status: 413 });
+  const address = request.headers.get('cf-connecting-ip') ?? '';
+  if (env.RATING_LIMIT && !(await env.RATING_LIMIT.limit({ key: address })).success) {
+    return new Response(null, { status: 429 });
+  }
+  let outer, pair;
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > 1024) return new Response(null, { status: 413 });
+  try {
+    outer = JSON.parse(raw);
+    if (typeof outer.pair !== 'string' || !Number.isSafeInteger(outer.n) || outer.n < 0) return new Response(null, { status: 400 });
+    pair = JSON.parse(outer.pair);
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+  const { voter, previous } = pair ?? {};
+  if (typeof voter !== 'string' || !RATING_VOTER.test(voter) || typeof previous !== 'string' || !RATING_VOTER.test(previous)) {
+    return new Response(null, { status: 400 });
+  }
+  const p = await proof(outer.pair, outer.n);
+  if (p.bits < RATING_BITS) return new Response(null, { status: 400 });
+  if (voter === previous) return new Response(null, { status: 204 });
+
+  const changes = [];
+  for (const theme of RATING_THEMES) {
+    const [target, old] = await Promise.all([
+      ratingHash(theme, voter),
+      ratingHash(theme, previous),
+    ]);
+    const rows = await env.DB.prepare(
+      'SELECT voter_hash, stars FROM theme_ratings WHERE theme = ? AND voter_hash IN (?, ?)',
+    ).bind(theme, target, old).all();
+    const targetRow = rows.results.find((row) => row.voter_hash === target);
+    const oldRow = rows.results.find((row) => row.voter_hash === old);
+    if (targetRow || oldRow) {
+      changes.push(env.DB.prepare(
+        `INSERT INTO theme_ratings (theme, voter_hash, stars) VALUES (?, ?, ?)
+         ON CONFLICT(theme, voter_hash) DO UPDATE SET stars = excluded.stars,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`,
+      ).bind(theme, target, targetRow?.stars ?? oldRow.stars));
+      changes.push(env.DB.prepare(
+        'DELETE FROM theme_ratings WHERE theme = ? AND voter_hash = ?',
+      ).bind(theme, old));
+    }
+  }
+  if (changes.length) await env.DB.batch(changes);
+  return new Response(null, { status: 204 });
+}
+
+async function ratings(request, env) {
+  const address = request.headers.get('cf-connecting-ip') ?? '';
+  if (env.RATING_LIMIT && !(await env.RATING_LIMIT.limit({ key: address })).success) {
+    return new Response(null, { status: 429 });
+  }
+  const requested = new URL(request.url).searchParams.get('themes') ?? '';
+  const themes = [...new Set(requested.split(',').filter((id) => RATING_THEMES.has(id)))];
+  if (themes.length === 0) return Response.json({ ratings: {} }, { headers: { 'cache-control': 'no-store' } });
+  const rows = await env.DB.prepare(
+    `SELECT theme, ROUND(AVG(stars), 2) AS average, COUNT(*) AS count
+     FROM theme_ratings WHERE theme IN (${themes.map(() => '?').join(', ')}) GROUP BY theme`,
+  ).bind(...themes).all();
+  const summary = Object.fromEntries(rows.results.map(({ theme, average, count }) => [theme, { average, count }]));
+  return Response.json({ ratings: summary }, { headers: { 'cache-control': 'no-store' } });
 }
 
 // Every version ever released on GitHub, or null when GitHub did not answer.
@@ -245,6 +384,10 @@ export default {
     const { pathname } = new URL(request.url);
     if (request.method === 'POST' && pathname === '/v1/ping') return ping(request, env);
     if (request.method === 'GET' && pathname === '/v1/stats') return stats(request, env);
+    if (request.method === 'POST' && pathname === '/v1/rating') return ratingVote(request, env);
+    if (request.method === 'POST' && pathname === '/v1/rating/pair') return pairRatings(request, env);
+    if (request.method === 'GET' && pathname === '/v1/ratings') return ratings(request, env);
+    if (request.method === 'GET' && pathname === '/v1/my-ratings') return myRatings(request, env);
     return new Response(null, { status: 404 });
   },
 };

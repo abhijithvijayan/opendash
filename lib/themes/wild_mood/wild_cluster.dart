@@ -32,7 +32,7 @@ class WildCluster extends StatelessWidget {
       WildPage.torque: torque,
       WildPage.trip: trip,
       WildPage.thisTrip: centerPage(WildThisTrip(kit)),
-      WildPage.weather: centerPage(WildWeather(p)),
+      WildPage.weather: centerPage(WildWeather(kit)),
     };
     Widget panel(String id, List<WildPage> order) => kit.pages(
       id: id,

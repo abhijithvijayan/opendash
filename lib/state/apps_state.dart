@@ -241,8 +241,12 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
 
   @override
   Map<String, AppStatus> build() {
-    ref.onDispose(() => _recheck?.cancel());
+    ref.onDispose(() {
+      _recheck?.cancel();
+      _frontTimer?.cancel();
+    });
     ref.listen(ridingLockoutProvider, (_, moving) => _returnIfMoving(moving));
+    ref.listen(ownScreenVisibleProvider, (_, shown) => _watchFront(!shown));
     ref.listen(vehicleProvider.select(_criticalKinds), (prev, next) {
       final fresh = next.difference(prev ?? const {});
       if (fresh.isNotEmpty) _emergencyReturn(fresh);
@@ -251,6 +255,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       if (screen != null) _emergencyReturn({screen.name}, screen: true);
     }, fireImmediately: true);
     ref.listen(vehicleProvider.select((v) => v.locked), (_, locked) {
+      _returnedFromLockedProjection = false;
       if (locked) _lockReturn();
     });
     ref.listen(vehicleProvider.select(_awaitingAnswer), (_, _) => _answerReturn());
@@ -1536,13 +1541,12 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   }
 
   /// Android's Wi-Fi panel, from the status bar's Wi-Fi icon, the quick
-  /// shade or Settings → Connectivity, behind the passcode like Android
-  /// Settings (owner, 2026-12-07): the panel's own Settings button leads into
-  /// Android's settings, where a rider was seen.
+  /// shade or Settings → Connectivity. No passcode: it offers the network list.
   /// From Android 12 (Gen 3's Android 13) the panel is a title with Settings
   /// and Done and no networks (a rider's log, 2026-12-07): Android moved the
   /// list to its own Internet dialog. There the Wi-Fi settings page opens,
-  /// which is where the panel's Settings button leads anyway.
+  /// behind the passcode like Android Settings, since it is a page of
+  /// Android's settings (owner, 2026-12-07).
   Future<void> openWifiPanel(String from) async {
     if (refuseUnlessStopped(
       ref,
@@ -1552,27 +1556,27 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     )) {
       return;
     }
-    ref.read(passcodeGateProvider.notifier).request(
-      purpose: 'Enter passcode to open Wi-Fi',
-      onSuccess: () async {
-        final fullPage = wifiPanelEmpty(ref.read(androidSdkProvider));
-        final ok = await tracedPlatformCall(
-          'openWifiPanel',
-          () => ref.read(platformServiceProvider).openWifiPanel(fullPage: fullPage),
-        );
-        if (!ref.mounted) return;
-        logEvent('apps', 'system_page', {
-          'page': fullPage ? 'wifi_settings' : 'wifi_panel',
-          'from': from,
-          'opened': ok,
-        });
-        if (!ok) {
-          ref.read(toastProvider.notifier).show('Could not open Wi-Fi', type: ToastType.error);
-          return;
-        }
-        _outside = _systemFlow('system-wifi', 'Wi-Fi');
-      },
-    );
+    final fullPage = wifiPanelEmpty(ref.read(androidSdkProvider));
+    Future<void> open() async {
+      final ok = await tracedPlatformCall(
+        'openWifiPanel',
+        () => ref.read(platformServiceProvider).openWifiPanel(fullPage: fullPage),
+      );
+      if (!ref.mounted) return;
+      logEvent('apps', 'system_page', {
+        'page': fullPage ? 'wifi_settings' : 'wifi_panel',
+        'from': from,
+        'opened': ok,
+      });
+      if (!ok) {
+        ref.read(toastProvider.notifier).show('Could not open Wi-Fi', type: ToastType.error);
+        return;
+      }
+      _outside = _systemFlow('system-wifi', 'Wi-Fi');
+    }
+
+    if (!fullPage) return open();
+    ref.read(passcodeGateProvider.notifier).request(purpose: 'Enter passcode to open Wi-Fi', onSuccess: open);
   }
 
   /// One of Android's permission pages, opened from the access prompt: in
@@ -1586,6 +1590,117 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     logEvent('apps', 'system_page', {'page': 'access_$id', 'opened': ok});
     if (ok) _outside = _systemFlow('system-access-$id', name);
     return ok;
+  }
+
+  /// How often Android is asked which app is in front while OpenDash's own
+  /// screen is covered.
+  static const frontEvery = Duration(seconds: 1);
+  Timer? _frontTimer;
+  String? _frontSeen;
+  bool _returnedFromLockedProjection = false;
+
+  /// Android's own screens, the stock dashboard (which has its own
+  /// handling) and OpenDash's helper: never taken for the rider's app.
+  /// Android Settings keeps the way back it has when opened from here.
+  static const _neverAdopted = {
+    DashIsland.ownPackage,
+    '${DashIsland.ownPackage}.helper',
+    'android',
+    'com.android.systemui',
+    'com.android.settings',
+    'com.android.packageinstaller',
+    'com.google.android.packageinstaller',
+    'com.android.permissioncontroller',
+    'com.google.android.permissioncontroller',
+    'com.android.intentresolver',
+    stockDashboardPackage,
+  };
+
+  void _watchFront(bool covered) {
+    _frontTimer?.cancel();
+    _frontTimer = null;
+    _frontSeen = null;
+    _returnedFromLockedProjection = false;
+    if (!covered) return;
+    // Android's list of apps, for what is in front to be known by.
+    ref.read(outsideAppsProvider);
+    _frontTimer = Timer.periodic(frontEvery, (_) => _readFront());
+  }
+
+  /// An app OpenDash did not open can come to the front by itself (a
+  /// notification, Android's app info, another app): without this it ran
+  /// on the move with no island, no speed and no way back (2026-12-07).
+  /// Read twice alike before it is taken, so a screen passing through on
+  /// the way to another is not. Without usage access nothing is known and
+  /// nothing changes.
+  void _readFront() {
+    if (ref.read(ownScreenVisibleProvider)) return;
+    String? front;
+    try {
+      front = ref.read(platformServiceProvider).foregroundPackage();
+    } catch (_) {
+      return;
+    }
+    final seen = _frontSeen;
+    _frontSeen = front;
+    if (front != openHeadunitPackage) _returnedFromLockedProjection = false;
+    if (front == null || front.isEmpty || front != seen) return;
+    final current = _outside;
+    // The stock dashboard holds the scooter's feed and is force-stopped on
+    // the way back: what it opens is its own.
+    if (current?.id == CatalogApp.stockDashboardId) return;
+    // A phone on the same Wi-Fi can start Android Auto after the lock
+    // transition, when there was no outside app for _lockReturn to see.
+    if (ref.read(vehicleProvider).locked) {
+      if (front == openHeadunitPackage && !_returnedFromLockedProjection) {
+        _returnedFromLockedProjection = true;
+        logEvent('apps', 'lock_return', {'id': 'android-auto'});
+        _bringBack();
+      }
+      return;
+    }
+    if (current?.package == front) return;
+    final app = _adoptable(front);
+    if (app == null) return;
+    _outside = app;
+    logEvent('apps', 'adopted', {
+      'id': app.id,
+      'auto_return': !app.usableWhileRiding,
+      if (current != null) 'replaced': current.id,
+    });
+    _returnIfMoving(ref.read(ridingLockoutProvider));
+  }
+
+  /// [package] as Apps would have opened it: a flagged app as the warning
+  /// opens it, an app without a tile of its own (or a copy its developer
+  /// did not sign) as `other`, a catalogue app as itself. Null for what
+  /// is never the rider's app ([_neverAdopted], the scooter's software)
+  /// and for anything Android does not list as launchable.
+  CatalogApp? _adoptable(String package) {
+    if (_neverAdopted.contains(package) || isStockPackage(package)) return null;
+    final outside = ref.read(outsideAppsProvider);
+    CatalogApp untiled(String id, String name) => CatalogApp(
+      id: id,
+      name: name,
+      package: package,
+      description: '',
+      releaseUrl: '',
+      license: '',
+      systemApp: true,
+    );
+    for (final w in outside.warned) {
+      if (w.app.package == package) return untiled('flagged-${w.id}', w.app.label);
+    }
+    for (final a in outside.other) {
+      if (a.package == package) return untiled('other', a.label);
+    }
+    final listed = ref.read(outsideAppsProvider.notifier);
+    final entry = appCatalog.where((a) => a.package == package && !a.comingSoon).firstOrNull;
+    // An outside entry is the catalogue's only once Android has said whose
+    // key signed it.
+    if (entry != null && (!entry.outside || listed.listed)) return entry;
+    final installed = listed.installed.where((a) => a.package == package).firstOrNull;
+    return installed == null ? null : untiled('other', installed.label);
   }
 
   /// The app opened from Apps that is in front right now.
@@ -1945,6 +2060,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     if (app == null || ref.read(safetyScreenProvider).screen != null) return;
     logEvent('apps', 'lock_return', {'id': app.id});
     _lockReturned = true;
+    _returnedFromLockedProjection = app.package == openHeadunitPackage;
     _bringBack();
   }
 

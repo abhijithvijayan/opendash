@@ -118,6 +118,43 @@ async function catalog(name, ctx) {
   return res;
 }
 
+// The theme gallery's published tree, from its GitHub Pages: the signed
+// index, its signature, and the packs and previews it names. The apps check
+// the index's Ed25519 signature and each file's SHA-256 from it, so any host
+// may carry them. A pack or preview never changes under its name (a new
+// version is a new name), so those are kept longer than the index.
+const THEMES_UPSTREAM = 'https://abhijithvijayan.github.io/opendash-themes/themes/v1/';
+const THEMES_FILE_TTL = 86400;
+export const THEMES_MAX_BYTES = 3 * 1024 * 1024;
+
+export function themesFile(path) {
+  if (path === 'index.json') return { type: 'application/json', ttl: API_TTL, max: 1024 * 1024 };
+  if (path === 'index.json.sig') return { type: 'application/octet-stream', ttl: API_TTL, max: 1024 };
+  if (/^packs\/[a-z][a-z0-9-]{2,23}-[0-9]{1,9}\.odtheme$/.test(path)) return { type: 'application/json', ttl: THEMES_FILE_TTL, max: THEMES_MAX_BYTES };
+  if (/^previews\/[a-z][a-z0-9-]{2,23}-[0-9]{1,9}\.png$/.test(path)) return { type: 'image/png', ttl: THEMES_FILE_TTL, max: 512 * 1024 };
+  return null;
+}
+
+async function themes(path, ctx) {
+  const file = themesFile(path);
+  if (!file) return notFound();
+  const cache = caches.default;
+  const key = new Request(THEMES_UPSTREAM + path);
+  let res = await cache.match(key);
+  if (!res) {
+    const up = await fetch(THEMES_UPSTREAM + path, { headers: { 'User-Agent': 'opendash-releases' } });
+    if (up.status === 404) return notFound();
+    if (up.status !== 200) return new Response('upstream unavailable', { status: 502 });
+    const body = await up.arrayBuffer();
+    if (body.byteLength > file.max) return new Response('upstream file too large', { status: 502 });
+    res = new Response(body, {
+      headers: { 'Content-Type': file.type, 'Cache-Control': `public, max-age=${file.ttl}` },
+    });
+    ctx.waitUntil(cache.put(key, res.clone()));
+  }
+  return res;
+}
+
 export default {
   async fetch(request, env, ctx) {
     if (request.method !== 'GET') return new Response('GET only', { status: 405 });
@@ -128,6 +165,8 @@ export default {
     if (m) return REPOS.has(m[1]) ? asset(m[1], decodeURIComponent(m[2]), decodeURIComponent(m[3])) : notFound();
     m = url.pathname.match(/^\/catalog\/v1\/([^/]+)$/);
     if (m) return catalog(m[1], ctx);
+    m = url.pathname.match(/^\/themes\/v1\/(.+)$/);
+    if (m) return themes(m[1], ctx);
     return notFound();
   },
 };

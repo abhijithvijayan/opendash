@@ -61,6 +61,7 @@ class HelperService : AccessibilityService() {
     private var frontAt = 0L
     private var ownFrontAt = 0L
     private var lastOwnFront = false
+    private var linkedSinceBoot = false
     private var lastTouch = SystemClock.elapsedRealtime()
     private var cardClosed = false
     private var installed = true
@@ -217,6 +218,7 @@ class HelperService : AccessibilityService() {
         // the moment it fell silent past the limit.
         val hung = Hub.hung(now)
         val linked = Hub.linked && !hung
+        if (linked) linkedSinceBoot = true
         val goneMs = if (hung) now - Hub.lastHeard - HelperContract.HUNG_MS else now - Hub.goneAt
         if (linked) cardClosed = false else refreshPackages()
         Recovery.check(linked)
@@ -236,9 +238,14 @@ class HelperService : AccessibilityService() {
         val ownFront = s.getBoolean(HelperContract.K_OWN_FRONT, false)
         if (ownFront && !lastOwnFront) ownFrontAt = now
         lastOwnFront = ownFront
+        val top = openDashTop()
+        // OpenDash's own stamp of when its screen came forward: unlike the
+        // moment the helper saw "in front" begin, it moves on every return,
+        // including one where "in front" never went false.
+        val ownSince = maxOf(ownFrontAt, if (linked) s.getLong(HelperContract.K_OWN_FRONT_AT, 0L) else 0L)
         val known = when {
             front != null -> front
-            said && ownFront -> HelperContract.OPENDASH
+            said && (ownFront || top) -> HelperContract.OPENDASH
             else -> UNKNOWN
         }
         return Rules.Inputs(
@@ -261,7 +268,10 @@ class HelperService : AccessibilityService() {
             ownFront = ownFront,
             // Android named another app after OpenDash last said it was in
             // front: how long ago. 0 while OpenDash's word is the newer one.
-            otherFrontMs = if (frontAt > ownFrontAt) now - frontAt else 0L,
+            otherFrontMs = Rules.otherFrontMs(now, frontAt, ownSince),
+            openDashTop = top,
+            linkedSinceBoot = linkedSinceBoot,
+            sinceBootMs = now,
             islandShowing = s.getBoolean(HelperContract.K_ISLAND, false),
             attention = if (model != null) IslandWindow.holding(model) else s.getBoolean(HelperContract.K_ATTENTION, false),
             islandMoving = s.getBoolean(HelperContract.K_ISLAND_MOVING, false),
@@ -282,6 +292,10 @@ class HelperService : AccessibilityService() {
             guide = model?.get("guide") != null,
         )
     }
+
+    /// OpenDash says Android has its activity on top; only from a live,
+    /// talking OpenDash, whose word it is.
+    private fun openDashTop() = Hub.linked && !Hub.hung() && Hub.state.getBoolean(HelperContract.K_OWN_TOP, false)
 
     private fun update() {
         if (!::wm.isInitialized) return
@@ -865,7 +879,7 @@ class HelperService : AccessibilityService() {
             ))
         } catch (_: Exception) {
         }
-        main.postDelayed({ if (front != HelperContract.OPENDASH) performGlobalAction(GLOBAL_ACTION_HOME) }, 2000)
+        main.postDelayed({ if (front != HelperContract.OPENDASH && !openDashTop()) performGlobalAction(GLOBAL_ACTION_HOME) }, 2000)
     }
 
     private fun openStock() {

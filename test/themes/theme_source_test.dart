@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/state/active_theme.dart';
-import 'package:opendash/themes/motion/pulse.dart';
 import 'package:opendash/themes/registry.dart';
 
 // A crash is blamed on a theme by the folder its code lives in; the Motion
@@ -15,6 +14,7 @@ void main() {
   }
 
   test("a stack through a Motion theme's code is that theme's", () {
-    expect('package:opendash/themes/motion/pulse.dart:40:3'.contains(themeSource(const PulseTheme())), isTrue);
+    // The Motion themes are packs now: what draws them is the interpreter.
+    expect('package:opendash/themes/pack/pack_face.dart:40:3'.contains(themeSource(themeById('pulse'))), isTrue);
   });
 }

@@ -3,6 +3,7 @@ package `in`.abhijithvijayan.opendash.hsss
 import android.content.Context
 import android.util.Log
 import `in`.abhijithvijayan.opendash.Analytics
+import `in`.abhijithvijayan.opendash.hhmis.StockLoad
 
 /// Reads the numbering of the Bluetooth and profile services installed on
 /// this scooter from their own classes, as `hhmis/StockReader` does for
@@ -60,11 +61,14 @@ object StockCallsReader {
     ): Map<String, Map<String, Int>>? {
         val started = System.currentTimeMillis()
         var error: String? = null
+        StockLoad.logOrigin(context, pkg)
         val found = try {
-            val loader = context
-                .createPackageContext(pkg, Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY)
-                .classLoader
-            tables(loader).also { all -> require(all.values.all { it.isNotEmpty() }) { "a table with nothing in it" } }
+            StockLoad.within(name = service) {
+                val loader = context
+                    .createPackageContext(pkg, Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY)
+                    .classLoader
+                tables(loader).also { all -> require(all.values.all { it.isNotEmpty() }) { "a table with nothing in it" } }
+            }
         } catch (e: Throwable) {
             Log.w(TAG, "could not read $service: $e")
             error = e.javaClass.simpleName

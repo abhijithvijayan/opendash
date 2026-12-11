@@ -10,6 +10,7 @@ import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/providers/battery_diagnostics_provider.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/prefs_service.dart';
+import 'package:opendash/state/rider_state.dart';
 import 'package:opendash/services/ride_tracker.dart';
 import 'package:opendash/state/battery_health_state.dart';
 import 'package:opendash/state/range_readout.dart';
@@ -389,6 +390,24 @@ void main() {
       async.elapse(const Duration(seconds: 31));
     }
 
+    test('another rider unlocking brings their own rides', () async {
+      SharedPreferences.setMockInitialValues({
+        PrefsKeys.riderOwner: 'aa',
+        PrefsKeys.ridersKnown: 'aa,bb',
+        PrefsKeys.riderLast: 'aa',
+        'rider.aa.${PrefsKeys.rideSegments}': stored(2),
+        'rider.bb.${PrefsKeys.rideSegments}': stored(5),
+      });
+      await PrefsService.init();
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      c.listen(batteryHealthProvider, (_, _) {});
+      expect(c.read(batteryHealthProvider).segments.length, 2);
+      await PrefsService.useRider('bb');
+      c.read(riderEpochProvider.notifier).bump();
+      expect(c.read(batteryHealthProvider).segments.length, 5);
+    });
+
     test('a finished ride is written to prefs and read back by a new notifier', () async {
       SharedPreferences.setMockInitialValues({'rideSegments': stored(2)});
       await PrefsService.init();
@@ -409,8 +428,8 @@ void main() {
         expect(saved['stock_km_pct'], closeTo(1.4, 0.02));
         expect(saved['ratio'], closeTo(1.2 / 1.4, 0.02));
       });
-      final raw = (await SharedPreferences.getInstance()).getString('rideSegments');
-      expect((jsonDecode(raw!) as List).length, 3);
+      final raw = PrefsService.getString(PrefsKeys.rideSegments, '');
+      expect((jsonDecode(raw) as List).length, 3);
       final c2 = ProviderContainer();
       final again = c2.read(batteryHealthProvider).segments;
       expect(again.length, 3);
@@ -433,8 +452,8 @@ void main() {
         ride(async, v, km: 0, socUsed: 5);
         expect(c.read(batteryHealthProvider).segments.length, 2);
       });
-      final raw = (await SharedPreferences.getInstance()).getString('rideSegments');
-      expect((jsonDecode(raw!) as List).length, 2);
+      final raw = PrefsService.getString(PrefsKeys.rideSegments, '');
+      expect((jsonDecode(raw) as List).length, 2);
     });
 
     test('with the CAN odometer, a ride under a kilometre counts, to the metre', () async {
@@ -459,8 +478,8 @@ void main() {
         final saved = AnalyticsLogger.instance.recent('range', 'segment_saved').single['data'] as Map;
         expect(saved['measured'], isTrue);
       });
-      final raw = (await SharedPreferences.getInstance()).getString('rideSegments');
-      final last = (jsonDecode(raw!) as List).last as Map;
+      final raw = PrefsService.getString(PrefsKeys.rideSegments, '');
+      final last = (jsonDecode(raw) as List).last as Map;
       expect(last['distanceM'], 740);
     });
 
@@ -492,8 +511,8 @@ void main() {
         ride(async, v, km: 6, socUsed: 5);
         expect(c.read(batteryHealthProvider).segments.length, BatteryHealthNotifier.maxSegments);
       });
-      final raw = (await SharedPreferences.getInstance()).getString('rideSegments');
-      final list = jsonDecode(raw!) as List;
+      final raw = PrefsService.getString(PrefsKeys.rideSegments, '');
+      final list = jsonDecode(raw) as List;
       expect(list.length, BatteryHealthNotifier.maxSegments);
       expect((list.first as Map)['timestamp'], 6);
     });

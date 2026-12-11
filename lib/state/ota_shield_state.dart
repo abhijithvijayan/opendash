@@ -7,6 +7,7 @@ import '../models/ota_shield.dart';
 import '../services/analytics_logger.dart';
 import '../services/build_info.dart';
 import '../services/platform_provider.dart';
+import '../services/platform_service.dart';
 import 'apps_state.dart';
 import 'catalog_state.dart';
 import 'ota_state.dart';
@@ -16,6 +17,26 @@ import 'toast_state.dart';
 /// Whether OTA Shield is installed, from the Apps screen's own record.
 final otaShieldInstalledProvider =
     Provider<bool>((ref) => ref.watch(appManagerProvider.select((m) => m[CatalogApp.otaShieldId]?.present ?? false)));
+
+/// The OTA Shield on the head unit is signed by the key the catalog names
+/// (any key in its history). Its name alone proves nothing: any APK can take
+/// it, and a stand-in would be trusted with the block's status and asked to
+/// activate. Null info (gone between two questions) is not a stand-in.
+Future<bool> otaShieldGenuine(PlatformService platform, CatalogApp shield) async {
+  if (!shield.pinned) return true;
+  final info = await platform.installedInfo(otaShieldPackage);
+  return info == null || info.signer == shield.signer || info.signers.contains(shield.signer);
+}
+
+/// What OTA Shield reports, or [OtaShieldReport.foreignCopy] without asking
+/// it anything when the copy there is not OTA Shield's developer's.
+Future<OtaShieldReport> otaShieldReport(PlatformService platform, CatalogApp shield, {bool serviceWhenRunning = true}) async {
+  if (!await otaShieldGenuine(platform, shield)) return OtaShieldReport.foreignCopy;
+  return platform.otaShieldStatus(serviceWhenRunning: serviceWhenRunning);
+}
+
+/// OTA Shield's catalog entry, as fetched (a new key arrives this way).
+CatalogApp otaShieldEntry(Ref ref) => ref.read(catalogProvider).firstWhere((a) => a.id == CatalogApp.otaShieldId);
 
 /// Whether OTA Shield is shown at all, on Apps and Settings → Updates
 /// ([CatalogApp.hidden]).
@@ -67,15 +88,16 @@ class OtaShieldNotifier extends Notifier<OtaShieldReport?> {
 
   Future<void> refresh() async {
     if (!ref.mounted || !ref.read(otaShieldInstalledProvider)) return;
-    final report = await ref.read(platformServiceProvider).otaShieldStatus();
+    final report = await otaShieldReport(ref.read(platformServiceProvider), otaShieldEntry(ref));
     if (!ref.mounted) return;
     state = report;
     ref.read(otaShieldAlertProvider.notifier).seenReport(report);
     final s = report.service;
-    final key = (report.running, report.blocked, report.offerCount, s?.activated, s?.failsafe, s?.step, s?.activation, s?.activationStep);
+    final key = (report.foreign, report.running, report.blocked, report.offerCount, s?.activated, s?.failsafe, s?.step, s?.activation, s?.activationStep);
     if (key != _logged) {
       _logged = key;
       logEvent('ota_shield', 'status', {
+        if (report.foreign) 'foreign': true,
         'running': report.running,
         'blocked': report.blocked,
         'offers': report.offerCount,
@@ -177,7 +199,7 @@ class OtaShieldAlertNotifier extends Notifier<OtaShieldAlert> {
       seenReport(null);
       return;
     }
-    final report = await platform.otaShieldStatus(serviceWhenRunning: false);
+    final report = await otaShieldReport(platform, otaShieldEntry(ref), serviceWhenRunning: false);
     if (ref.mounted) seenReport(report);
   }
 

@@ -241,6 +241,7 @@ class MainActivity : FlutterActivity() {
         super.onTopResumedActivityChanged(isTopResumedActivity)
         covered = !isTopResumedActivity
         if (retired) return
+        HelperBridge.top(isTopResumedActivity)
         DashIsland.covered(!isTopResumedActivity)
     }
 

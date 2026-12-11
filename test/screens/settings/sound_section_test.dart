@@ -73,6 +73,28 @@ void main() {
     expect(find.text("The scooter's sounds are at 100 %. OpenDash could not change them."), findsOneWidget);
   });
 
+  testWidgets('the chime\'s + and − move one of the scooter\'s steps, as the slider does', (tester) async {
+    await pump(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(SoundSection)));
+    container.read(vehicleProvider.notifier).setLocked(false);
+    container.read(soundSettingsProvider.notifier).setChimeVolume(57);
+    await tester.pump();
+    int shown() => container.read(soundSettingsProvider).chimeShown;
+    expect(shown(), 57);
+    await tester.tap(find.byKey(const ValueKey('slider-plus-Chime volume')));
+    await tester.pump();
+    expect(shown(), 71, reason: 'one percent rounded back to the same step: + did nothing');
+    await tester.tap(find.byKey(const ValueKey('slider-minus-Chime volume')));
+    await tester.pump();
+    expect(shown(), 57);
+    await tester.tap(find.byKey(const ValueKey('slider-minus-Chime volume')));
+    await tester.pump();
+    expect(shown(), SoundSettingsNotifier.chimeLowest);
+    await tester.tap(find.byKey(const ValueKey('slider-minus-Chime volume')));
+    await tester.pump();
+    expect(shown(), SoundSettingsNotifier.chimeLowest, reason: 'the lowest the scooter has');
+  });
+
   test('the chime stops only on the levels the scooter has, 43 % at the lowest', () {
     expect(SoundSettingsNotifier.chimeLowest, 43);
     expect([for (final x in [0.0, 40.0, 43.0, 50.0, 57.25, 64.0, 71.5, 85.75, 100.0]) SoundSettingsNotifier.chimeStepPercent(x)],

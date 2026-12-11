@@ -42,3 +42,14 @@ CREATE INDEX IF NOT EXISTS pings_week ON pings (week);
 CREATE UNIQUE INDEX IF NOT EXISTS pings_week_wcode ON pings (week, wcode) WHERE wcode != '';
 -- The proofs of corrections, each taken once (the row keeps its first ping's).
 CREATE TABLE IF NOT EXISTS correction_proofs (proof TEXT PRIMARY KEY, week TEXT NOT NULL);
+
+-- One editable community rating per app-generated, theme-scoped voter hash.
+-- The random voter token itself is never stored.
+CREATE TABLE IF NOT EXISTS theme_ratings (
+  theme      TEXT    NOT NULL,
+  voter_hash TEXT    NOT NULL,
+  stars      INTEGER NOT NULL CHECK (stars BETWEEN 1 AND 5),
+  created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  updated_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+  PRIMARY KEY (theme, voter_hash)
+);

@@ -166,6 +166,11 @@ interface PlatformReadsApi {
   fun isInstalled(packageName: String): Boolean
   fun isDefaultHome(): Boolean
   fun externalFilesDir(): String?
+  /**
+   * The app's own files folder: there at once at a start, and one neither
+   * adb nor another app can write. Where installed theme packs are kept.
+   */
+  fun internalFilesDir(): String?
   /** The package in front, null without usage access. */
   fun foregroundPackage(): String?
   fun deviceInfo(): Map<String, String>
@@ -395,6 +400,16 @@ class PlatformReadsApiRegistrar private constructor(private val engineKey: Long)
     val pigeonVar_api = this.api ?: throw PlatformReadsError("unregistered-instance", "PlatformReadsApi has not been registered.")
     try {
       return pigeonVar_api.externalFilesDir()
+    } catch (e: PlatformReadsError) {
+      throw PlatformReadsError(e.code, e.message, PlatformReadsPigeonInteropCodec.encodeOrNull(e.details)).apply {
+        stackTrace = e.stackTrace
+      }
+    }
+  }
+  fun internalFilesDir(): String? {
+    val pigeonVar_api = this.api ?: throw PlatformReadsError("unregistered-instance", "PlatformReadsApi has not been registered.")
+    try {
+      return pigeonVar_api.internalFilesDir()
     } catch (e: PlatformReadsError) {
       throw PlatformReadsError(e.code, e.message, PlatformReadsPigeonInteropCodec.encodeOrNull(e.details)).apply {
         stackTrace = e.stackTrace

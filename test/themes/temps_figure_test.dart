@@ -110,7 +110,8 @@ void main() {
       for (final part in ['motor', 'controller', 'bms', 'pack']) {
         expect(find.byKey(ValueKey('${theme.id == 'cockpit' ? 'cockpit' : 'motion'}-temp-$part')), findsOneWidget);
       }
-      readable(tester, theme.id == 'cockpit' ? 'cockpit-temps' : 'motion-temps');
+      // A pack's four stand in core's own key for the temperatures.
+      readable(tester, theme.id == 'cockpit' ? 'cockpit-temps' : 'temps-key');
       if (theme.id == 'pulse') {
         for (final key in ['motion-figures']) {
           readable(tester, key);

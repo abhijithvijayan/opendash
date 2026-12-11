@@ -6,6 +6,7 @@ import 'access_state.dart';
 import 'crash_recovery.dart';
 import 'firmware_state.dart';
 import 'flagged_prompt.dart';
+import 'gallery_state.dart' show galleryOfferWantedProvider;
 import 'hints.dart';
 import 'notices_state.dart';
 import 'prompt_surface.dart';
@@ -72,6 +73,9 @@ enum DashPrompt {
   /// A new theme to try; while What's new is unread, its notes are the offer.
   themeOffer,
 
+  /// New themes in the gallery: one card per batch, at most one in 14 days.
+  galleryOffer,
+
   /// Where something moved on the rider's own theme after an update.
   themeMoved,
 
@@ -112,6 +116,7 @@ final promptWantsProvider = Provider.family<bool, DashPrompt>((ref, p) => switch
       DashPrompt.updateNudge => ref.watch(updateNudgeCardProvider) != null,
       DashPrompt.welcomeTour => ref.watch(welcomeTourWantedProvider) != null,
       DashPrompt.themeOffer => ref.watch(themeOfferWantedProvider) != null,
+      DashPrompt.galleryOffer => ref.watch(galleryOfferWantedProvider) != null,
       DashPrompt.themeMoved => ref.watch(themeMovedWantedProvider) != null,
       DashPrompt.hint => ref.watch(hintWantedProvider) != null,
     });

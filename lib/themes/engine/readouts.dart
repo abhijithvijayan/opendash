@@ -26,12 +26,14 @@ class HeroView {
   });
   final HeroKind kind;
 
+  /// The speed in the rider's unit as a number, whatever letter [text]
+  /// shows (reverse still moves); null while stale.
+  final int? speed;
+
   /// The speed in the rider's unit, or P, R or H; a dash when stale.
   final String text;
   final String unit;
   final bool stale;
-  /// The actual speed in the displayed unit, including while in reverse.
-  final int? speed;
   final StateWord? word;
   final String? wordText;
 
@@ -56,11 +58,26 @@ class HeroView {
       other.dial == dial &&
       other.dialMax == dialMax;
   @override
-  int get hashCode => Object.hash(kind, text, unit, stale, speed, word, wordText, dial, dialMax);
+  int get hashCode => Object.hash(
+    kind,
+    text,
+    unit,
+    stale,
+    speed,
+    word,
+    wordText,
+    dial,
+    dialMax,
+  );
 }
 
 class PowerView {
-  const PowerView({required this.kw, required this.fraction, required this.regen, this.limited = false});
+  const PowerView({
+    required this.kw,
+    required this.fraction,
+    required this.regen,
+    this.limited = false,
+  });
   final double kw;
 
   /// -1..1 of what this scooter has reported as its peaks (`VehicleData.peaks`).
@@ -75,7 +92,11 @@ class PowerView {
 
   @override
   bool operator ==(Object other) =>
-      other is PowerView && other.kw == kw && other.fraction == fraction && other.regen == regen && other.limited == limited;
+      other is PowerView &&
+      other.kw == kw &&
+      other.fraction == fraction &&
+      other.regen == regen &&
+      other.limited == limited;
   @override
   int get hashCode => Object.hash(kw, fraction, regen, limited);
 }
@@ -83,7 +104,12 @@ class PowerView {
 enum ModeKind { drive, custom, reverse, parked, charging }
 
 class ModeView {
-  const ModeView({required this.kind, required this.label, this.mode, required this.changeable});
+  const ModeView({
+    required this.kind,
+    required this.label,
+    this.mode,
+    required this.changeable,
+  });
   final ModeKind kind;
   final String label;
   final DriveMode? mode;
@@ -94,15 +120,20 @@ class ModeView {
   /// The mode's own colour in [p], not the live accent: cruise turns the
   /// accent green, and NORMAL lit green would read as ECO.
   Color colorIn(DashPalette p) => switch (kind) {
-        ModeKind.drive => p.accentFor(mode!),
-        ModeKind.custom => p.diy,
-        ModeKind.reverse => p.warning,
-        ModeKind.parked => p.parked,
-        ModeKind.charging => p.charging,
-      };
+    ModeKind.drive => p.accentFor(mode!),
+    ModeKind.custom => p.diy,
+    ModeKind.reverse => p.warning,
+    ModeKind.parked => p.parked,
+    ModeKind.charging => p.charging,
+  };
 
   @override
-  bool operator ==(Object other) => other is ModeView && other.kind == kind && other.label == label && other.mode == mode && other.changeable == changeable;
+  bool operator ==(Object other) =>
+      other is ModeView &&
+      other.kind == kind &&
+      other.label == label &&
+      other.mode == mode &&
+      other.changeable == changeable;
   @override
   int get hashCode => Object.hash(kind, label, mode, changeable);
 }
@@ -110,7 +141,12 @@ class ModeView {
 enum Level { normal, warning, critical }
 
 class BatteryView {
-  const BatteryView({required this.soc, required this.level, required this.charging, this.seen = false});
+  const BatteryView({
+    required this.soc,
+    required this.level,
+    required this.charging,
+    this.seen = false,
+  });
 
   /// Null until the scooter reports one, unless an earlier session saw one:
   /// then that, with [seen] set.
@@ -123,13 +159,24 @@ class BatteryView {
 
   @override
   bool operator ==(Object other) =>
-      other is BatteryView && other.soc == soc && other.level == level && other.charging == charging && other.seen == seen;
+      other is BatteryView &&
+      other.soc == soc &&
+      other.level == level &&
+      other.charging == charging &&
+      other.seen == seen;
   @override
   int get hashCode => Object.hash(soc, level, charging, seen);
 }
 
 class RangeView {
-  const RangeView({required this.value, required this.unit, required this.approx, required this.limp, this.seen = false, this.peek = false});
+  const RangeView({
+    required this.value,
+    required this.unit,
+    required this.approx,
+    required this.limp,
+    this.seen = false,
+    this.peek = false,
+  });
   final int? value;
   final String unit;
   final bool approx;
@@ -144,7 +191,11 @@ class RangeView {
   final bool peek;
 
   /// What the figure is, in capitals: the theme's caption word.
-  String get word => limp ? 'LIMP' : peek ? 'BY SCOOTER' : 'RANGE';
+  String get word => limp
+      ? 'LIMP'
+      : peek
+      ? 'BY SCOOTER'
+      : 'RANGE';
 
   /// Limp range is critical wherever it is drawn: the scooter's limp mode
   /// is a critical alert ("Pull over when safe"), and the dash and the lock
@@ -169,7 +220,11 @@ class RangeView {
 /// page would otherwise leave the rider with neither on screen. Never the
 /// scooter's own estimate a tap on the range peeks at: here it has no word.
 class BatteryAsideView {
-  const BatteryAsideView({required this.shown, required this.battery, required this.range});
+  const BatteryAsideView({
+    required this.shown,
+    required this.battery,
+    required this.range,
+  });
   final bool shown;
   final BatteryView battery;
   final RangeView range;
@@ -180,11 +235,19 @@ class BatteryAsideView {
   /// The figure alone ('83'), or a dash; [RangeView.unit] beside it.
   String get rangeText => range.value == null ? '—' : '${range.value}';
 
-  Color socColorIn(DashPalette p) => battery.soc == null || battery.seen ? p.ash : levelColor(battery.level, p, battery.charging ? p.charging : p.bone);
-  Color rangeColorIn(DashPalette p) => range.value == null ? p.ash : levelColor(range.level, p, range.approx || range.seen ? p.ash : p.bone);
+  Color socColorIn(DashPalette p) => battery.soc == null || battery.seen
+      ? p.ash
+      : levelColor(battery.level, p, battery.charging ? p.charging : p.bone);
+  Color rangeColorIn(DashPalette p) => range.value == null
+      ? p.ash
+      : levelColor(range.level, p, range.approx || range.seen ? p.ash : p.bone);
 
   @override
-  bool operator ==(Object other) => other is BatteryAsideView && other.shown == shown && other.battery == battery && other.range == range;
+  bool operator ==(Object other) =>
+      other is BatteryAsideView &&
+      other.shown == shown &&
+      other.battery == battery &&
+      other.range == range;
   @override
   int get hashCode => Object.hash(shown, battery, range);
 }
@@ -218,7 +281,11 @@ class RideView {
 /// theme labels it by [ride] ("TRIP" or "THIS RIDE") so the two are never
 /// mistaken.
 class TripView {
-  const TripView({required this.ride, required this.value, required this.distanceUnit});
+  const TripView({
+    required this.ride,
+    required this.value,
+    required this.distanceUnit,
+  });
   final bool ride;
 
   /// Null while this ride's distance has not come: a dash, never a false 0.
@@ -228,13 +295,23 @@ class TripView {
   String get text => value ?? '—';
 
   @override
-  bool operator ==(Object other) => other is TripView && other.ride == ride && other.value == value && other.distanceUnit == distanceUnit;
+  bool operator ==(Object other) =>
+      other is TripView &&
+      other.ride == ride &&
+      other.value == value &&
+      other.distanceUnit == distanceUnit;
   @override
   int get hashCode => Object.hash(ride, value, distanceUnit);
 }
 
 class NavView {
-  const NavView({required this.active, required this.instruction, required this.distance, required this.time, required this.total});
+  const NavView({
+    required this.active,
+    required this.instruction,
+    required this.distance,
+    required this.time,
+    required this.total,
+  });
   final bool active;
   final String instruction;
 
@@ -253,29 +330,62 @@ class NavView {
 
   @override
   bool operator ==(Object other) =>
-      other is NavView && other.active == active && other.instruction == instruction && other.distance == distance && other.time == time && other.total == total;
+      other is NavView &&
+      other.active == active &&
+      other.instruction == instruction &&
+      other.distance == distance &&
+      other.time == time &&
+      other.total == total;
   @override
   int get hashCode => Object.hash(active, instruction, distance, time, total);
 }
 
 class MediaView {
-  const MediaView({required this.hasTrack, required this.title, required this.subtitle, required this.playing, required this.progress, this.connected = false, this.hasProgress = false});
+  const MediaView({
+    required this.hasTrack,
+    required this.title,
+    required this.subtitle,
+    required this.playing,
+    required this.progress,
+    this.connected = false,
+    this.hasProgress = false,
+  });
   final bool hasTrack;
   final String title;
 
   /// The artist, or what the phone link is doing. Never the phone's name.
   final String subtitle;
   final bool playing;
+
+  /// 0 while the app gives no position ([hasProgress]).
   final double progress;
+
+  /// A phone is connected for media.
   final bool connected;
+
+  /// The app gives a position and a length, so [progress] means something.
   final bool hasProgress;
 
   @override
   bool operator ==(Object other) =>
-      other is MediaView && other.hasTrack == hasTrack && other.title == title && other.subtitle == subtitle &&
-          other.playing == playing && other.progress == progress && other.connected == connected && other.hasProgress == hasProgress;
+      other is MediaView &&
+      other.hasTrack == hasTrack &&
+      other.title == title &&
+      other.subtitle == subtitle &&
+      other.playing == playing &&
+      other.progress == progress &&
+      other.connected == connected &&
+      other.hasProgress == hasProgress;
   @override
-  int get hashCode => Object.hash(hasTrack, title, subtitle, playing, progress, connected, hasProgress);
+  int get hashCode => Object.hash(
+    hasTrack,
+    title,
+    subtitle,
+    playing,
+    progress,
+    connected,
+    hasProgress,
+  );
 }
 
 bool _same<T>(List<T> a, List<T> b) {
@@ -294,10 +404,12 @@ class TempView {
   final Level level;
 
   /// Its level's colour, [normal] while cool, ash while unknown.
-  Color colorIn(DashPalette p, Color normal) => text == null ? p.ash : levelColor(level, p, normal);
+  Color colorIn(DashPalette p, Color normal) =>
+      text == null ? p.ash : levelColor(level, p, normal);
 
   @override
-  bool operator ==(Object other) => other is TempView && other.text == text && other.level == level;
+  bool operator ==(Object other) =>
+      other is TempView && other.text == text && other.level == level;
   @override
   int get hashCode => Object.hash(text, level);
 }
@@ -341,11 +453,11 @@ class TempsView {
   final String unit;
 
   TempView of(TempPart p) => switch (p) {
-        TempPart.motor => motor,
-        TempPart.controller => controller,
-        TempPart.bms => bms,
-        TempPart.pack => pack,
-      };
+    TempPart.motor => motor,
+    TempPart.controller => controller,
+    TempPart.bms => bms,
+    TempPart.pack => pack,
+  };
 
   /// [part]'s reading.
   TempView get single => of(part);
@@ -365,7 +477,8 @@ class TempsView {
       other.pack == pack &&
       other.unit == unit;
   @override
-  int get hashCode => Object.hash(part, heat, all, motor, controller, bms, pack, unit);
+  int get hashCode =>
+      Object.hash(part, heat, all, motor, controller, bms, pack, unit);
 }
 
 /// The motor, for a performance page. Power is [PowerView].
@@ -411,13 +524,27 @@ class MotorView {
       other.pack == pack &&
       other.tempUnit == tempUnit;
   @override
-  int get hashCode => Object.hash(torque, torqueFraction, rpm, motor, controller, bms, pack, tempUnit);
+  int get hashCode => Object.hash(
+    torque,
+    torqueFraction,
+    rpm,
+    motor,
+    controller,
+    bms,
+    pack,
+    tempUnit,
+  );
 }
 
 /// One drive mode's share of today's distance. [mode] is null for the
 /// rider's own mode (colour it `custom`).
 class ModeShare {
-  const ModeShare({required this.label, required this.mode, required this.distance, required this.fraction});
+  const ModeShare({
+    required this.label,
+    required this.mode,
+    required this.distance,
+    required this.fraction,
+  });
   final String label;
   final DriveMode? mode;
   final String distance;
@@ -429,7 +556,11 @@ class ModeShare {
 
   @override
   bool operator ==(Object other) =>
-      other is ModeShare && other.label == label && other.mode == mode && other.distance == distance && other.fraction == fraction;
+      other is ModeShare &&
+      other.label == label &&
+      other.mode == mode &&
+      other.distance == distance &&
+      other.fraction == fraction;
   @override
   int get hashCode => Object.hash(label, mode, distance, fraction);
 }
@@ -486,8 +617,19 @@ class TodayView {
       other.speedUnit == speedUnit &&
       other.efficiencyUnit == efficiencyUnit;
   @override
-  int get hashCode =>
-      Object.hash(rideDistance, distance, top, average, used, regen, efficiency, Object.hashAll(modes), distanceUnit, speedUnit, efficiencyUnit);
+  int get hashCode => Object.hash(
+    rideDistance,
+    distance,
+    top,
+    average,
+    used,
+    regen,
+    efficiency,
+    Object.hashAll(modes),
+    distanceUnit,
+    speedUnit,
+    efficiencyUnit,
+  );
 }
 
 /// What a full battery is worth in one mode. [mode] is null for the
@@ -496,7 +638,12 @@ class TodayView {
 /// not say two things; during a peek ([RangeView.peek]) it is the
 /// scooter's own again.
 class ModeRange {
-  const ModeRange({required this.label, required this.mode, required this.value, this.approx = false});
+  const ModeRange({
+    required this.label,
+    required this.mode,
+    required this.value,
+    this.approx = false,
+  });
   final String label;
   final DriveMode? mode;
   final String value;
@@ -509,7 +656,11 @@ class ModeRange {
 
   @override
   bool operator ==(Object other) =>
-      other is ModeRange && other.label == label && other.mode == mode && other.value == value && other.approx == approx;
+      other is ModeRange &&
+      other.label == label &&
+      other.mode == mode &&
+      other.value == value &&
+      other.approx == approx;
   @override
   int get hashCode => Object.hash(label, mode, value, approx);
 }
@@ -544,12 +695,15 @@ class ChargingView {
     this.stale = false,
   });
 
-  final int? soc;
+  /// The scooter's data stopped arriving: what is shown may no longer be true.
   final bool stale;
 
+  final int? soc;
+
   /// The scooter's precise level as the charging screen shows it, 82.4 %
-  /// as [whole] 82 and [tenth] ".4" (drawn smaller); both null at 100 %,
-  /// or while the precise level is not known: then [soc] is shown.
+  /// as [whole] 82 and [tenth] ".4". Themes can place the decimal with the
+  /// number or style it separately. Both are null unless the rider enabled
+  /// charging decimals and the precise level is known: then [soc] is shown.
   /// The scooter's whole number (on the dashboards) can be one higher: it
   /// rounds the same level its own way (2026-12-07 log: never a full
   /// percent apart in 20 312 heartbeats).
@@ -566,7 +720,8 @@ class ChargingView {
   /// [status] where it says more than the mode's [chargingModeLabel], for a
   /// face that shows the mode beside it; null for plain charging, which
   /// the mode already says.
-  String? get statusBesideMode => status.toUpperCase() == chargingModeLabel ? null : status;
+  String? get statusBesideMode =>
+      status.toUpperCase() == chargingModeLabel ? null : status;
 
   /// Energy is going in: not complete, not waiting on the charger.
   final bool charging;
@@ -621,13 +776,37 @@ class ChargingView {
       _same(other.ranges, ranges) &&
       other.distanceUnit == distanceUnit;
   @override
-  int get hashCode => Object.hash(soc, stale, status, charging, complete, notCharging, balancing, charger, to80At, fullAt, rateKw, addedKwh, started,
-      pack, tempUnit, limit, Object.hashAll(ranges), distanceUnit);
+  int get hashCode => Object.hash(
+    soc,
+    stale,
+    status,
+    charging,
+    complete,
+    notCharging,
+    balancing,
+    charger,
+    to80At,
+    fullAt,
+    rateKw,
+    addedKwh,
+    started,
+    pack,
+    tempUnit,
+    limit,
+    Object.hashAll(ranges),
+    distanceUnit,
+  );
 }
 
 /// One past charging session.
 class ChargeRow {
-  const ChargeRow({required this.date, required this.from, required this.to, required this.kwh, required this.minutes});
+  const ChargeRow({
+    required this.date,
+    required this.from,
+    required this.to,
+    required this.kwh,
+    required this.minutes,
+  });
 
   /// "Nov 08".
   final String date;
@@ -638,7 +817,12 @@ class ChargeRow {
 
   @override
   bool operator ==(Object other) =>
-      other is ChargeRow && other.date == date && other.from == from && other.to == to && other.kwh == kwh && other.minutes == minutes;
+      other is ChargeRow &&
+      other.date == date &&
+      other.from == from &&
+      other.to == to &&
+      other.kwh == kwh &&
+      other.minutes == minutes;
   @override
   int get hashCode => Object.hash(date, from, to, kwh, minutes);
 }
@@ -650,6 +834,7 @@ class LockView {
     required this.time,
     required this.date,
     required this.soc,
+    this.tenth,
     required this.socSeen,
     required this.level,
     required this.range,
@@ -669,6 +854,11 @@ class LockView {
   /// Null until the scooter reports one, unless an earlier session saw one:
   /// then that, with [socSeen] set, to be drawn dimmed.
   final int? soc;
+
+  /// A charging level's opt-in fractional percent, in the form ".4".
+  /// Null when the setting is off, the scooter is not charging, or a precise
+  /// level is not known.
+  final String? tenth;
   final bool socSeen;
   final Level level;
 
@@ -695,6 +885,7 @@ class LockView {
       other.time == time &&
       other.date == date &&
       other.soc == soc &&
+      other.tenth == tenth &&
       other.socSeen == socSeen &&
       other.level == level &&
       other.range == range &&
@@ -704,12 +895,437 @@ class LockView {
       other.charge == charge &&
       other.notCharging == notCharging;
   @override
-  int get hashCode => Object.hash(time, date, soc, socSeen, level, range, rangeDim, limp, unit, charge, notCharging);
+  int get hashCode => Object.hash(
+    time,
+    date,
+    soc,
+    tenth,
+    socSeen,
+    level,
+    range,
+    rangeDim,
+    limp,
+    unit,
+    charge,
+    notCharging,
+  );
 }
 
 /// A colour for a [Level] in [p], with [normal] for the calm case.
 Color levelColor(Level l, DashPalette p, Color normal) => switch (l) {
-      Level.normal => normal,
-      Level.warning => p.warning,
-      Level.critical => p.critical,
-    };
+  Level.normal => normal,
+  Level.warning => p.warning,
+  Level.critical => p.critical,
+};
+
+/// What a pack's binding reads, as core decides it: the text, and core's
+/// state colour by name. A [level] above normal is drawn in the palette's
+/// warning or critical, [dim] in ash, and [role] in that colour of the
+/// palette (`accent` for the live accent), whatever colour the pack asked
+/// for. Held to `packBindings` (widest reading, which bindings core colours,
+/// and in what) by `test/theme_pack/pack_bindings_test.dart`.
+class Reading {
+  const Reading(
+    this.text, {
+    this.level = Level.normal,
+    this.dim = false,
+    this.role,
+  });
+  final String text;
+  final Level level;
+  final bool dim;
+
+  /// A colour of the palette by name that says the state: `eco` for a
+  /// charge that is full, `charging` for regen.
+  final String? role;
+
+  /// Not known (a dash) or nothing to say: a unit is not drawn after it.
+  bool get unknown => text == _dash || text.isEmpty;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Reading &&
+      other.text == text &&
+      other.level == level &&
+      other.dim == dim &&
+      other.role == role;
+  @override
+  int get hashCode => Object.hash(text, level, dim, role);
+}
+
+Never _unknown(String view, String field) =>
+    throw ArgumentError('$view.$field is not a reading');
+
+const _dash = '—';
+
+Reading _temp(TempView t) => t.text == null
+    ? const Reading(_dash, dim: true)
+    : Reading(t.text!, level: t.level);
+
+/// The state word's colour, as every theme has drawn it: reverse and no
+/// data in the warning colour, cruise in ECO's, park assist in NORMAL's,
+/// ready and hill hold in the live accent, parked in ash.
+Reading _word(HeroView v, String text) => switch (v.word) {
+  StateWord.reverse || StateWord.noData => Reading(text, level: Level.warning),
+  StateWord.cruise => Reading(text, role: 'eco'),
+  StateWord.parkAssist => Reading(text, role: 'normal'),
+  StateWord.ready || StateWord.hillHold => Reading(text, role: 'accent'),
+  StateWord.parked || null => Reading(text, dim: true),
+};
+
+Reading heroReading(HeroView v, String field) => switch (field) {
+  'text' => Reading(
+    v.text,
+    level: v.kind == HeroKind.reverse ? Level.warning : Level.normal,
+    dim: v.stale && v.kind != HeroKind.reverse,
+  ),
+  'speed' =>
+    v.speed == null ? const Reading(_dash, dim: true) : Reading('${v.speed}'),
+  'unit' => Reading(v.unit),
+  'word' => Reading(
+    v.wordText ?? '',
+    level: v.word == StateWord.reverse || v.word == StateWord.noData
+        ? Level.warning
+        : Level.normal,
+  ),
+  // The line under the speed: what the scooter is doing, else the unit.
+  'caption' =>
+    v.wordText == null ? Reading(v.unit, dim: true) : _word(v, v.wordText!),
+  // The state word on two lines, broken at its first space.
+  'stacked' =>
+    v.wordText == null
+        ? const Reading('')
+        : _word(v, v.wordText!.replaceFirst(' ', '\n')),
+  // The gear: D while it drives, H on a hill hold; nothing parked, in
+  // reverse or on a stale reading.
+  'gear' => Reading(
+    v.stale || v.kind == HeroKind.park || v.kind == HeroKind.reverse
+        ? ''
+        : (v.kind == HeroKind.hold ? 'H' : 'D'),
+  ),
+  _ => _unknown('hero', field),
+};
+
+Reading _powerWord(PowerView v, String out) => v.regen
+    ? const Reading('REGEN', role: 'charging')
+    : v.limited
+    ? const Reading('LIMIT', level: Level.warning)
+    : Reading(out);
+
+Reading powerReading(PowerView v, String field) => switch (field) {
+  'kw' => Reading(v.kw.toStringAsFixed(1)),
+  'magnitude' => Reading(v.kw.abs().toStringAsFixed(1)),
+  'limitedWord' => Reading(
+    v.limited ? 'LIMITED' : '',
+    level: v.limited ? Level.warning : Level.normal,
+  ),
+  'word' => _powerWord(v, 'POWER'),
+  'shortWord' => _powerWord(v, 'PWR'),
+  _ => _unknown('power', field),
+};
+
+Reading modeReading(ModeView v, String field) =>
+    field == 'label' ? Reading(v.label) : _unknown('mode', field);
+
+Reading batteryReading(BatteryView v, String field) => switch (field) {
+  'soc' =>
+    v.soc == null
+        ? const Reading(_dash, dim: true)
+        : Reading('${v.soc}%', level: v.level, dim: v.seen),
+  'value' =>
+    v.soc == null
+        ? const Reading(_dash, dim: true)
+        : Reading(
+            '${v.soc}',
+            level: v.level,
+            dim: v.seen,
+            role: v.charging ? 'charging' : null,
+          ),
+  _ => _unknown('battery', field),
+};
+
+Reading rangeReading(RangeView v, String field) => switch (field) {
+  'value' =>
+    v.value == null
+        ? const Reading(_dash, dim: true)
+        : Reading('${v.value}', level: v.level, dim: v.approx || v.seen),
+  'unit' => Reading(v.unit),
+  'word' => Reading(v.word, level: v.level),
+  'unitWord' => Reading('${v.unit} ${v.word}', level: v.level),
+  _ => _unknown('range', field),
+};
+
+Reading clockReading(String time) => Reading(time);
+
+Reading rideReading(RideView v, String field) => switch (field) {
+  'odo' =>
+    v.odo == null
+        ? const Reading(_dash, dim: true)
+        : Reading(v.odo!, dim: v.odoSeen),
+  'unit' => Reading(v.distanceUnit),
+  _ => _unknown('ride', field),
+};
+
+Reading tripReading(TripView v, String field) => switch (field) {
+  'value' => Reading(v.text, dim: v.value == null),
+  'unit' => Reading(v.distanceUnit),
+  'word' => Reading(v.ride ? 'THIS RIDE' : 'TRIP'),
+  _ => _unknown('trip', field),
+};
+
+Reading navReading(NavView v, String field) => switch (field) {
+  'instruction' => Reading(v.instruction),
+  'distance' => Reading(v.distance.isEmpty ? _dash : v.distance),
+  'time' => Reading(v.time),
+  'total' => Reading(v.total),
+  'totals' => Reading(v.totals),
+  _ => _unknown('nav', field),
+};
+
+Reading mediaReading(MediaView v, String field) => switch (field) {
+  'title' => Reading(v.title, dim: !v.hasTrack),
+  'subtitle' => Reading(v.subtitle),
+  'connected' =>
+    v.connected ? const Reading('PHONE') : const Reading('NO PHONE', dim: true),
+  _ => _unknown('media', field),
+};
+
+Reading tempsReading(TempsView v, String field) => switch (field) {
+  'text' => _temp(v.single),
+  'unit' => Reading(v.unit),
+  'motor' => _temp(v.motor),
+  'controller' => _temp(v.controller),
+  'bms' => _temp(v.bms),
+  'pack' => _temp(v.pack),
+  // The part the one figure shows, in its level's colour.
+  'label' => Reading(v.part.label, level: v.single.level),
+  'motorLabel' => Reading(TempPart.motor.label, level: v.motor.level),
+  'controllerLabel' => Reading(
+    TempPart.controller.label,
+    level: v.controller.level,
+  ),
+  'bmsLabel' => Reading(TempPart.bms.label, level: v.bms.level),
+  'packLabel' => Reading(TempPart.pack.label, level: v.pack.level),
+  _ => _unknown('temps', field),
+};
+
+Reading motorReading(MotorView v, String field) => switch (field) {
+  'torque' => Reading(v.torque),
+  'rpm' => Reading(v.rpm),
+  'motorTemp' => _temp(v.motor),
+  'controllerTemp' => _temp(v.controller),
+  'bmsTemp' => _temp(v.bms),
+  'packTemp' => _temp(v.pack),
+  'tempUnit' => Reading(v.tempUnit),
+  // Each part's name, in its level's colour: a hot part reads hot twice.
+  'motorLabel' => Reading(TempPart.motor.label, level: v.motor.level),
+  'controllerLabel' => Reading(
+    TempPart.controller.label,
+    level: v.controller.level,
+  ),
+  'bmsLabel' => Reading(TempPart.bms.label, level: v.bms.level),
+  'packLabel' => Reading(TempPart.pack.label, level: v.pack.level),
+  _ => _unknown('motor', field),
+};
+
+Reading todayReading(TodayView v, String field) => switch (field) {
+  'rideDistance' => Reading(v.rideDistance),
+  'distance' => Reading(v.distance),
+  'top' => Reading(v.top),
+  'average' => Reading(v.average),
+  'used' => Reading(v.used),
+  'regen' => Reading(v.regen),
+  'efficiency' => Reading(v.efficiency ?? _dash),
+  'distanceUnit' => Reading(v.distanceUnit),
+  'speedUnit' => Reading(v.speedUnit),
+  'efficiencyUnit' => Reading(v.efficiencyUnit),
+  _ => _unknown('today', field),
+};
+
+/// The charger's line beside the mode's word, as Apex first drew it: what
+/// [ChargingView.status] adds to CHARGING, and what is wrong or going on.
+String chargingLine(ChargingView v) => [
+  if (v.statusBesideMode case final s?) s.toUpperCase(),
+  if (v.notCharging) 'CHECK CHARGER CONNECTION',
+  if (v.balancing) 'BALANCING CELLS',
+].join(' · ');
+
+Reading chargingReading(ChargingView v, String field) => switch (field) {
+  'soc' =>
+    v.shownSoc == null
+        ? const Reading(_dash, dim: true)
+        : Reading('${v.shownSoc}', dim: v.notCharging || v.stale),
+  'tenth' => Reading(v.tenth ?? ''),
+  // ".4%", or the sign alone at a whole number.
+  'tenthSign' => Reading('${v.tenth ?? ''}%'),
+  'status' => Reading(v.status, dim: v.notCharging || v.stale),
+  'line' => Reading(
+    chargingLine(v),
+    level: v.notCharging ? Level.warning : Level.normal,
+  ),
+  'fullWord' =>
+    v.complete ? const Reading('FULL', role: 'eco') : const Reading(''),
+  'charger' => Reading(switch (v.charger) {
+    ChargerKind.hyper => 'HYPER',
+    ChargerKind.boost => 'BOOST',
+    ChargerKind.standard => 'STANDARD',
+  }),
+  'stale' =>
+    v.stale
+        ? const Reading('NO DATA', level: Level.warning)
+        : const Reading(''),
+  'to80At' => Reading(v.to80At ?? ''),
+  'fullAt' => Reading(v.fullAt ?? ''),
+  'rateKw' => Reading(v.rateKw ?? ''),
+  'addedKwh' => Reading(v.addedKwh),
+  'started' => Reading(v.started ?? _dash),
+  'packTemp' => _temp(v.pack),
+  'limit' => Reading(v.limit == null ? '' : '${v.limit}%'),
+  'limitWord' => Reading(
+    v.limit == null
+        ? ''
+        : v.limit! >= 100
+        ? 'NONE'
+        : '${v.limit}%',
+  ),
+  'tempUnit' => Reading(v.tempUnit),
+  'distanceUnit' => Reading(v.distanceUnit),
+  _ => _unknown('charging', field),
+};
+
+Reading lockReading(LockView v, String field) => switch (field) {
+  'time' => Reading(v.time),
+  'date' => Reading(v.date ?? ''),
+  'soc' =>
+    v.soc == null
+        ? const Reading(_dash, dim: true)
+        : Reading('${v.soc}${v.tenth ?? ''}%', level: v.level, dim: v.socSeen),
+  'value' =>
+    v.soc == null
+        ? const Reading(_dash, dim: true)
+        : Reading('${v.soc}${v.tenth ?? ''}', level: v.level, dim: v.socSeen),
+  'range' =>
+    v.range == null
+        ? const Reading(_dash, dim: true)
+        : Reading('${v.range}', level: v.rangeLevel, dim: v.rangeDim),
+  'unit' => Reading(v.unit),
+  'unitWord' => Reading(
+    '${v.unit} ${v.limp ? 'limp' : 'range'}'.toUpperCase(),
+    level: v.rangeLevel,
+  ),
+  'charge' => Reading(
+    v.charge ?? '',
+    level: v.notCharging ? Level.warning : Level.normal,
+  ),
+  _ => _unknown('lock', field),
+};
+
+double _unit(double x) => x.isNaN ? 0 : x.clamp(0.0, 1.0);
+
+/// What a gauge binding reads: its 0..1, the level `fillByLevel` draws it
+/// in, and core's own colour for its state: [dim] (last seen, not a reading)
+/// in ash, [role] (on the charger) in that colour, with `fillByLevel`.
+class GaugeReading {
+  const GaugeReading(
+    this.value,
+    this.level, {
+    this.dim = false,
+    this.role,
+    this.regen = false,
+    this.scaleMax,
+  });
+  final double value;
+  final Level level;
+  final bool dim;
+  final String? role;
+
+  /// Power going back in: a gauge with `regenFill` draws in that colour.
+  final bool regen;
+
+  /// The binding's full scale in the rider's unit, where it has one: what
+  /// core labels a gauge's ticks from.
+  final int? scaleMax;
+}
+
+GaugeReading gaugeReading({
+  HeroView? hero,
+  PowerView? power,
+  BatteryView? battery,
+  MediaView? media,
+  MotorView? motor,
+  ChargingView? charging,
+  LockView? lock,
+  required String field,
+}) {
+  if (hero != null)
+    return GaugeReading(
+      heroGauge(hero, field).$1,
+      Level.normal,
+      scaleMax: hero.dialMax,
+    );
+  if (power != null)
+    return GaugeReading(
+      powerGauge(power, field).$1,
+      Level.normal,
+      regen: power.fraction < 0,
+    );
+  if (battery != null)
+    return GaugeReading(
+      batteryGauge(battery, field).$1,
+      battery.level,
+      dim: battery.seen,
+      role: battery.charging ? 'charging' : null,
+      scaleMax: 100,
+    );
+  if (media != null)
+    return GaugeReading(mediaGauge(media, field).$1, Level.normal);
+  if (motor != null)
+    return GaugeReading(motorGauge(motor, field).$1, Level.normal);
+  if (charging != null)
+    return GaugeReading(
+      chargingGauge(charging, field).$1,
+      Level.normal,
+      scaleMax: 100,
+    );
+  return GaugeReading(
+    lockGauge(lock!, field).$1,
+    lock.level,
+    dim: lock.socSeen,
+    role: lock.charge != null ? 'charging' : null,
+    scaleMax: 100,
+  );
+}
+
+/// A gauge binding's 0..1, and the level `fillByLevel` draws it in.
+(double, Level) heroGauge(HeroView v, String field) =>
+    field == 'dial' ? (_unit(v.dial), Level.normal) : _unknown('hero', field);
+(double, Level) powerGauge(PowerView v, String field) => field == 'fraction'
+    ? (_unit(v.fraction.abs()), Level.normal)
+    : _unknown('power', field);
+(double, Level) batteryGauge(BatteryView v, String field) => field == 'level'
+    ? (_unit((v.soc ?? 0) / 100), v.level)
+    : _unknown('battery', field);
+(double, Level) mediaGauge(MediaView v, String field) => field == 'progress'
+    ? (v.hasProgress ? _unit(v.progress) : 0.0, Level.normal)
+    : _unknown('media', field);
+(double, Level) motorGauge(MotorView v, String field) =>
+    field == 'torqueFraction'
+    ? (_unit(v.torqueFraction), Level.normal)
+    : _unknown('motor', field);
+(double, Level) chargingGauge(ChargingView v, String field) => field == 'level'
+    ? (_unit((v.shownSoc ?? 0) / 100), Level.normal)
+    : _unknown('charging', field);
+(double, Level) lockGauge(LockView v, String field) => field == 'level'
+    ? (_unit((v.soc ?? 0) / 100), v.level)
+    : _unknown('lock', field);
+
+typedef ChargingPowerView = ({double? kw, double ratingW, bool? balancing});
+
+typedef WeatherView = ({
+  bool gps,
+  double? celsius,
+  int? conditions,
+  bool? day,
+  int? aqi,
+  bool useF,
+});

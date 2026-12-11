@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart' show VoidCallback;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -20,7 +21,15 @@ import '../../widgets/status_bar/status_icons.dart';
 /// comes from the system, not the vehicle service, so it works without
 /// HHMIS.
 class SafeModeScreen extends ConsumerStatefulWidget {
-  const SafeModeScreen({super.key});
+  const SafeModeScreen({super.key, this.recoveryOnly = false, this.onRetry});
+
+  /// Used before theme providers can start: only theme recovery is available,
+  /// so dashboard and scooter actions stay hidden.
+  final bool recoveryOnly;
+
+  /// A pack reload in the standalone recovery shell, or the usual safe-mode
+  /// retry when this screen is inside the regular app.
+  final VoidCallback? onRetry;
 
   @override
   ConsumerState<SafeModeScreen> createState() => _SafeModeScreenState();
@@ -77,7 +86,9 @@ class _SafeModeScreenState extends ConsumerState<SafeModeScreen> {
             if (pendingUpdate != 0) ...[
               const SizedBox(height: 8),
               Text(
-                'This started after an update of OpenDash (build $pendingUpdate). If it keeps happening, ${stockMissing == null ? 'use the stock dashboard and ' : ''}install an older build.',
+                widget.recoveryOnly
+                    ? 'This started after an update of OpenDash (build $pendingUpdate). Install another build from your phone if it keeps happening.'
+                    : 'This started after an update of OpenDash (build $pendingUpdate). If it keeps happening, ${stockMissing == null ? 'use the stock dashboard and ' : ''}install an older build.',
                 key: const ValueKey('safe-update'),
                 style: DashText.caption(DashType.floor, color: DashColors.bone),
                 textAlign: TextAlign.center,
@@ -100,23 +111,27 @@ class _SafeModeScreenState extends ConsumerState<SafeModeScreen> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                PrimaryButton('Retry', key: const ValueKey('safe-retry'), onTap: n.retry),
-                if (why != null) ...[
+                PrimaryButton(
+                  widget.recoveryOnly ? 'Reload Classic pack' : 'Retry',
+                  key: const ValueKey('safe-retry'),
+                  onTap: widget.onRetry ?? n.retry,
+                ),
+                if (why != null && !widget.recoveryOnly) ...[
                   const SizedBox(width: 16),
                   const ReportIssueButton(key: ValueKey('safe-report'), from: 'safe_mode'),
                 ],
-                if (stockMissing == null) ...[
+                if (!widget.recoveryOnly && stockMissing == null) ...[
                   const SizedBox(width: 16),
                   PrimaryButton('Open stock dashboard', key: const ValueKey('safe-stock'), onTap: n.launchStockApp),
                 ],
               ],
             ),
-            if (stockMissing != null) ...[
+            if (!widget.recoveryOnly && stockMissing != null) ...[
               const SizedBox(height: 12),
               Text(StockMissing.text(stockMissing), key: const ValueKey('safe-stock-missing'), style: DashText.caption(DashType.floor)),
             ],
             if (!locked) const _SafeUpdate(),
-            if (!locked) ...[
+            if (!widget.recoveryOnly && !locked) ...[
               const SizedBox(height: 16),
               PrimaryButton(
                 'Open trunk',

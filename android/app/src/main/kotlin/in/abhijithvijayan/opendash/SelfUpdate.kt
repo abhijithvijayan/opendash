@@ -361,11 +361,11 @@ object UpdateRecord {
     /// when no update is pending, or another build is the one running).
     fun noteStart(context: Context): Int {
         val p = prefs(context)
-        val to = p.getLong("to", 0)
+        val to = p.safeLong("to", 0)
         if (to == 0L || installedBuild(context) != to) return 0
-        if (counted) return p.getInt("starts", 0)
+        if (counted) return p.safeInt("starts", 0)
         counted = true
-        val starts = p.getInt("starts", 0) + 1
+        val starts = p.safeInt("starts", 0) + 1
         p.edit().putInt("starts", starts).commit()
         return starts
     }
@@ -375,20 +375,20 @@ object UpdateRecord {
     /// with a build that does not start and no laptop.
     fun fallbackNote(context: Context, starts: Int) {
         val p = prefs(context)
-        val log = p.getString("fallback_log", "").orEmpty()
+        val log = p.safeString("fallback_log", "").orEmpty()
         p.edit().putString("fallback_log", (log + "\n" + System.currentTimeMillis() + " " + starts).takeLast(400)).commit()
     }
 
     fun read(context: Context): Map<String, Any?> {
         val p = prefs(context)
         return mapOf(
-            "from" to p.getLong("from", 0),
-            "to" to p.getLong("to", 0),
-            "starts" to p.getInt("starts", 0),
+            "from" to p.safeLong("from", 0),
+            "to" to p.safeLong("to", 0),
+            "starts" to p.safeInt("starts", 0),
             "installed" to installedBuild(context),
-            "status" to (if (p.contains("status")) p.getInt("status", 0) else null),
-            "message" to p.getString("message", null),
-            "fallback_log" to p.getString("fallback_log", null),
+            "status" to (if (p.contains("status")) p.safeInt("status", 0) else null),
+            "message" to p.safeString("message", null),
+            "fallback_log" to p.safeString("fallback_log", null),
         )
     }
 

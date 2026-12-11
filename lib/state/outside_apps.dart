@@ -108,9 +108,7 @@ class OutsideAppsNotifier extends Notifier<OutsideApps> {
   OutsideApps build() {
     ref.listen(catalogProvider, (_, _) => _sort());
     ref.listen(appLauncherOpenProvider, (_, open) {
-      if (!open) return;
-      _openOnWarnings();
-      unawaited(refresh());
+      if (open) unawaited(refresh());
     });
     ref.listen(ownScreenVisibleProvider, (_, shown) {
       if (shown && ref.read(appLauncherOpenProvider)) unawaited(refresh());
@@ -119,20 +117,6 @@ class OutsideAppsNotifier extends Notifier<OutsideApps> {
     ref.onDispose(changes.cancel);
     Future.microtask(refresh);
     return const OutsideApps();
-  }
-
-  /// Apps opens on its warnings the first time in a run that there are
-  /// any (not on a tile it was opened for), then as usual; the warnings
-  /// stay in its rail.
-  static bool _warningsShown = false;
-  @visibleForTesting
-  static void resetForTest() => _warningsShown = false;
-
-  void _openOnWarnings() {
-    final kept = ref.read(keptAppsProvider.notifier);
-    if (_warningsShown || !state.warned.any((w) => !kept.kept(w)) || ref.read(appsFocusProvider) != null) return;
-    _warningsShown = true;
-    ref.read(appsSectionProvider.notifier).set(AppSection.warned);
   }
 
   /// One read at a time; one asked for during it runs after it, as the

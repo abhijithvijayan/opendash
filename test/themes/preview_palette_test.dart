@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/screens/settings/sections/theme_picker.dart';
-import 'package:opendash/themes/apex/apex_theme.dart';
 import 'package:opendash/themes/registry.dart';
 
 /// A theme not yet kept is previewed the way the dash would show it now:
@@ -11,7 +10,7 @@ void main() {
   final classic = themeById('classic');
 
   test('by day Apex is previewed light, by night dark', () {
-    expect(previewPaletteFor(apex, classic.defaultDay!.palette), same(ApexTheme.day));
-    expect(previewPaletteFor(apex, classic.defaultNight.palette), same(ApexTheme.night));
+    expect(previewPaletteFor(apex, classic.defaultDay!.palette), same(apex.defaultDay!.palette));
+    expect(previewPaletteFor(apex, classic.defaultNight.palette), same(apex.defaultNight.palette));
   });
 }

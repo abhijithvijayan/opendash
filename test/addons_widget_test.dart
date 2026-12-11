@@ -132,6 +132,9 @@ void main() {
     container.read(autoDarkModeProvider.notifier).setMode(AutoThemeMode.off);
     container.read(settingsScreenOpenProvider.notifier).open();
     await settle(tester);
+    await tester.ensureVisible(k('theme-library-link'));
+    await tester.tap(k('theme-library-link'));
+    await settle(tester);
     await tester.ensureVisible(k('theme-ember'));
     await settle(tester);
     await tester.tap(k('theme-ember'));
@@ -148,6 +151,9 @@ void main() {
     await pumpApp(tester);
     container.read(settingsScreenOpenProvider.notifier).open();
     await settle(tester);
+    await tester.ensureVisible(k('theme-library-link'));
+    await tester.tap(k('theme-library-link'));
+    await settle(tester);
     expect(k('accent-popover'), findsNothing);
     await tester.ensureVisible(k('accent-SPORT'));
     await tester.tap(k('accent-SPORT'));
@@ -163,6 +169,9 @@ void main() {
   testWidgets('the DIY accent is offered only on a scooter with the mode, under its own name', (tester) async {
     await pumpApp(tester);
     container.read(settingsScreenOpenProvider.notifier).open();
+    await settle(tester);
+    await tester.ensureVisible(k('theme-library-link'));
+    await tester.tap(k('theme-library-link'));
     await settle(tester);
     await tester.ensureVisible(k('accent-SPORT'));
     await settle(tester);
@@ -221,4 +230,8 @@ class _Catalog extends CatalogNotifier {
   // The prompt turn asks for notices at every calm stop.
   @override
   List<CatalogNotice> get notices => const [];
+
+  // And the packs it withdraws.
+  @override
+  List<CatalogWithdrawnPack> get withdrawnPacks => const [];
 }

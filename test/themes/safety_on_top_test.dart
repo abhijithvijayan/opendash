@@ -5,12 +5,13 @@ import 'package:opendash/state/temp_readout.dart';
 import 'package:opendash/themes/registry.dart';
 
 import '../conformance/support.dart';
+import '../theme_pack/fixture_packs.dart';
 import 'host_test_themes.dart';
 
 /// Core's safety layers are drawn above every theme. With each theme: the
 /// layer is shown, and the speed under it stays readable (its centre clear,
 /// no more than a quarter of it covered).
-const speedKey = {
+final speedKey = {
   'classic': 'speed-numeral',
   'apex': 'apex-hero',
   'cockpit': 'cockpit-speed',
@@ -23,6 +24,7 @@ const speedKey = {
   'ribbon': 'motion-hero',
   'terrain': 'motion-hero',
   'wild-mood': 'wild-speed',
+  for (final t in packFixtureThemes) t.id: packSpeedKey(t),
 };
 
 void main() {
@@ -57,7 +59,7 @@ void main() {
     }
   });
 
-  for (final theme in [...themeRegistry, ...hostTestThemes]) {
+  for (final theme in [...themeRegistry, ...hostTestThemes, ...packFixtureThemes]) {
     for (final profile in profiles) {
       for (final MapEntry(key: name, value: (raise, find_)) in layers.entries) {
         testWidgets('${theme.id}: $name is shown over a ride, and the speed stays readable, at ${profile.name}', (tester) async {

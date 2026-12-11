@@ -376,9 +376,12 @@ class RulesTest {
     }
 
     @Test
-    fun aSheetNobodyTouchedGetsTheWayBackAfterTenSeconds() {
+    fun aSheetNobodyTouchedGetsTheWayBackAfterEighteenSeconds() {
+        // OpenDash's own handover comes at 15 s (OverlaySheet.unseenAfter):
+        // the helper's follows only if that did not happen.
+        assertEquals(18_000L, Rules.SHEET_UNSEEN_MS)
         val i = handed().copy(islandSheet = true)
-        assertEquals(Shown.Nothing, Rules.decide(i.copy(sheetUpMs = 9_000)).shown)
+        assertEquals(Shown.Nothing, Rules.decide(i.copy(sheetUpMs = 17_000)).shown)
         assertEquals("a touched sheet is on screen", Shown.Nothing, Rules.decide(i.copy(sheetUpMs = 60_000, islandSheetSeen = true)).shown)
         val back = Rules.decide(i.copy(sheetUpMs = Rules.SHEET_UNSEEN_MS)).shown as Shown.Row
         assertTrue(back.buttons.contains(Button.DASHBOARD))
@@ -391,5 +394,32 @@ class RulesTest {
         assertEquals("a window passing over it", Shown.Nothing, Rules.decide(i.copy(otherFrontMs = 2_000)).shown)
         val back = Rules.decide(i.copy(otherFrontMs = Rules.OWN_FRONT_TRUST_MS)).shown as Shown.Row
         assertTrue("another app for 3 s: the way back is drawn", back.buttons.contains(Button.DASHBOARD))
+    }
+
+    @Test
+    fun nothingWhileAndroidHasOpenDashOnTopWhateverItLastNamed() {
+        // Back to the dashboard without Android naming its activity (api33
+        // and api29, 2026-12-07): the last app named stays, long after.
+        val stale = alive().copy(ownFront = true, otherFrontMs = 60_000)
+        assertTrue("without the top word, Android's naming wins", Rules.decide(stale).shown is Shown.Row)
+        assertEquals(Shown.Nothing, Rules.decide(stale.copy(openDashTop = true)).shown)
+        assertEquals("Android's word stands alone", Shown.Nothing, Rules.decide(alive().copy(openDashTop = true)).shown)
+        assertEquals(Shown.Nothing, Rules.decide(handed().copy(openDashTop = true)).shown)
+    }
+
+    @Test
+    fun openDashsOwnStampOutweighsAnOlderNaming() {
+        assertEquals("OpenDash came forward after Android last named an app", 0L, Rules.otherFrontMs(now = 10_000, frontAt = 5_000, ownSince = 6_000))
+        assertEquals(3_000L, Rules.otherFrontMs(now = 10_000, frontAt = 7_000, ownSince = 6_000))
+        assertEquals("never stamped", 4_000L, Rules.otherFrontMs(now = 10_000, frontAt = 6_000, ownSince = 0))
+        assertEquals("nothing named yet", 0L, Rules.otherFrontMs(now = 10_000, frontAt = 0, ownSince = 0))
+    }
+
+    @Test
+    fun atBootNothingIsDrawnUntilOpenDashLinksOrNinetySecondsPass() {
+        val boot = gone(carplay, goneMs = 1_000).copy(front = "com.android.settings", linkedSinceBoot = false, sinceBootMs = 30_000)
+        assertEquals(Shown.Nothing, Rules.decide(boot).shown)
+        assertTrue("OpenDash never came up: the way back after the grace", Rules.decide(boot.copy(sinceBootMs = Rules.BOOT_GRACE_MS)).shown != Shown.Nothing)
+        assertTrue("once linked, a later death is shown at once", Rules.decide(boot.copy(linkedSinceBoot = true)).shown != Shown.Nothing)
     }
 }

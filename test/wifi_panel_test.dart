@@ -11,8 +11,9 @@ import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/passcode_gate.dart';
 import 'package:opendash/state/settings_state.dart';
 
-/// The status bar's Wi-Fi icon: Android's Wi-Fi panel on a tap, behind the
-/// passcode, Settings → Connectivity on a long-press, as stock's quick Wi-Fi button.
+/// The status bar's Wi-Fi icon: Android's Wi-Fi panel on a tap (the settings
+/// page behind the passcode on Android 12+), Settings → Connectivity on a
+/// long-press, as stock's quick Wi-Fi button.
 void main() {
   late ProviderContainer container;
   late MockPlatformService platform;
@@ -53,18 +54,18 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('a tap asks for the passcode, then opens the Wi-Fi panel with the way back', (tester) async {
+  testWidgets('a tap opens the Wi-Fi panel, with no passcode and the way back', (tester) async {
     await pumpApp(tester);
     await tester.tap(k('status-wifi'));
     await settle(tester);
-    await passcode(tester);
+    expect(container.read(passcodeGateProvider).open, isFalse, reason: 'the panel offers only the network list');
     expect(platform.systemPages, ['wifi']);
     expect(container.read(outsideAppProvider)?.name, 'Wi-Fi');
     expect(AnalyticsLogger.instance.recent('apps', 'system_page').last['data'],
         allOf(containsPair('page', 'wifi_panel'), containsPair('from', 'status_bar'), containsPair('opened', true)));
   });
 
-  testWidgets('from Android 12 (Gen 3) the Wi-Fi settings page opens: the panel has no networks there', (tester) async {
+  testWidgets('from Android 12 (Gen 3) the Wi-Fi settings page opens, behind the passcode: the panel has no networks there', (tester) async {
     platformSdk = '33';
     await pumpApp(tester);
     await tester.tap(k('status-wifi'));

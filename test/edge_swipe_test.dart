@@ -18,11 +18,11 @@ import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/media_state.dart';
 import 'package:opendash/state/control_panel.dart';
 import 'package:opendash/state/toast_state.dart';
-import 'package:opendash/themes/apex/apex_theme.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
 
 import 'conformance/support.dart';
+import 'helpers/apex.dart';
 
 const dpr = 1.475;
 
@@ -68,7 +68,7 @@ void main() {
   setUpAll(loadDashFonts);
   setUp(AnalyticsLogger.instance.resetForTest);
 
-  for (final theme in [classicTheme, const ApexTheme()]) {
+  for (final theme in [classicTheme, apexTheme]) {
     group('${theme.id}: the pull down', () {
       testWidgets('a slow, deliberate pull from the strip opens the controls', (tester) async {
         final c = await boot(tester, theme);
@@ -125,14 +125,14 @@ void main() {
 
   group('apex: the swipe up into Apps', () {
     testWidgets('a slow, deliberate swipe up from the bottom edge opens Apps', (tester) async {
-      final c = await boot(tester, const ApexTheme());
+      final c = await boot(tester, apexTheme);
       await drag(tester, const Offset(640, 740), const Offset(0, -120), 1500);
       expect(c.read(appLauncherOpenProvider), isTrue);
       expect(attempts('apps-swipe-up'), isEmpty);
     });
 
     testWidgets('a quick flick opens it, a short slow drag does not and is logged', (tester) async {
-      final c = await boot(tester, const ApexTheme());
+      final c = await boot(tester, apexTheme);
       await drag(tester, const Offset(640, 740), const Offset(0, -50), 1000);
       expect(c.read(appLauncherOpenProvider), isFalse);
       final a = attempts('apps-swipe-up').single;
@@ -143,7 +143,7 @@ void main() {
     });
 
     testWidgets('a stroke Android cancels is logged, and opens nothing', (tester) async {
-      final c = await boot(tester, const ApexTheme());
+      final c = await boot(tester, apexTheme);
       final g = await tester.startGesture(at(640, 740));
       await tester.pump(const Duration(milliseconds: 100));
       await g.moveBy(const Offset(0, -60) / dpr);
@@ -155,7 +155,7 @@ void main() {
     });
 
     testWidgets('refused on the move, with the Apps key\'s words', (tester) async {
-      final c = await boot(tester, const ApexTheme());
+      final c = await boot(tester, apexTheme);
       c.read(vehicleProvider.notifier)
         ..setVehicleState(VehicleState.ready)
         ..setSideStand(false)
@@ -169,7 +169,7 @@ void main() {
   });
 
   // The swipes that put them away waited for a fling too.
-  for (final theme in [classicTheme, const ApexTheme()]) {
+  for (final theme in [classicTheme, apexTheme]) {
     group('${theme.id}: the swipe up that closes the controls', () {
       Future<ProviderContainer> opened(WidgetTester tester, {bool riding = false}) async {
         final c = await boot(tester, theme);
@@ -218,7 +218,7 @@ void main() {
 
   group('apex: the swipe down that puts Apps away', () {
     Future<ProviderContainer> opened(WidgetTester tester) async {
-      final c = await boot(tester, const ApexTheme());
+      final c = await boot(tester, apexTheme);
       c.read(appLauncherOpenProvider.notifier).open();
       await settle(tester);
       AnalyticsLogger.instance.resetForTest();

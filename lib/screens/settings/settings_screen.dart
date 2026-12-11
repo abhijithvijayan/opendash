@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../state/gallery_state.dart' show galleryDotProvider;
 import '../../state/theme_offer.dart';
 
 import '../../state/crash_recovery.dart';
@@ -68,9 +69,13 @@ class _Body extends ConsumerWidget {
     final firmwareNews = ref.watch(firmwareProvider.select((f) => f.bell));
     final shieldAlert = ref.watch(otaShieldAlertProvider.select((a) => a.bell));
     final themeDot = ref.watch(themeDotProvider);
+    // New gallery themes: until More themes has been looked at.
+    final galleryDot = ref.watch(galleryDotProvider);
     // The theme list is on the Display page: open, it has been seen.
     if (themeDot && section == SettingsSection.display) {
-      Future.microtask(ref.read(themeDotProvider.notifier).seen);
+      Future.microtask(() {
+        if (context.mounted) ref.read(themeDotProvider.notifier).seen();
+      });
     }
 
     Widget item(SettingsSection s) => SettingsRailItem(
@@ -78,7 +83,7 @@ class _Body extends ConsumerWidget {
           label: s.label,
           active: s == section,
           // A theme offered and put off: here until it is looked at.
-          badge: (s == SettingsSection.display && themeDot) || (s == SettingsSection.help && (updateAvailable || firmwareNews || shieldAlert)),
+          badge: (s == SettingsSection.display && (themeDot || galleryDot)) || (s == SettingsSection.help && (updateAvailable || firmwareNews || shieldAlert)),
           badgeKey: s == SettingsSection.display ? 'display-badge' : 'updates-badge',
           onTap: () {
             uiTap('settings-nav', {'section': s.name});

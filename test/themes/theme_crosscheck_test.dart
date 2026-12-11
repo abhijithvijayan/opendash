@@ -19,7 +19,6 @@ import 'package:opendash/util/format.dart';
 import 'package:opendash/widgets/indicators/mode_ladder.dart';
 import 'package:opendash/widgets/panel/trip_stats_page.dart' show modeBars;
 import 'package:opendash/widgets/status_bar/status_icons.dart' show ThermometerIcon;
-import 'package:opendash/themes/apex/apex_theme.dart';
 import 'package:opendash/state/last_known.dart';
 import 'package:opendash/themes/engine/core_kit.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
@@ -29,9 +28,10 @@ import 'package:opendash/providers/vehicle_provider.dart';
 
 import '../conformance/support.dart';
 import '../helpers/stock.dart';
+import '../helpers/apex.dart';
 
-final classic = themeRegistry.first;
-const apex = ApexTheme();
+DashSkin get classic => classicTheme;
+final apex = apexTheme;
 
 Future<ProviderContainer> boot(WidgetTester tester, DashSkin theme, {bool unlock = true, List overrides = const []}) async {
   tester.view.physicalSize = const Size(1280, 768);
@@ -304,11 +304,11 @@ void brandTests() {
     test('the brand role follows the palette, not a custom SPORT', () {
       for (final s in apex.palettes) {
         final custom = s.palette.withAccent('SPORT', green);
-        expect(PaletteRole.brand.of(custom), ApexTheme.brandIn(s.palette), reason: s.id);
-        expect(ApexTheme.brandIn(custom), ApexTheme.brandIn(s.palette), reason: s.id);
+        expect(PaletteRole.brand.of(custom), apexBrandIn(s.palette), reason: s.id);
+        expect(apexBrandIn(custom), apexBrandIn(s.palette), reason: s.id);
       }
-      expect(PaletteRole.brand.of(ApexTheme.night), ApexTheme.brand);
-      expect(PaletteRole.brand.of(ApexTheme.day), ApexTheme.brandDay);
+      expect(PaletteRole.brand.of(apexNight), apexBrand);
+      expect(PaletteRole.brand.of(apexDay), apexBrandDay);
     });
 
     test('every Apex style that wore SPORT wears the brand', () {
@@ -329,11 +329,11 @@ void brandTests() {
 
     testWidgets('the lock face keeps the orange under a custom SPORT', (tester) async {
       final c = await boot(tester, apex, unlock: false);
-      c.read(themeProvider.notifier).setTheme(ApexTheme.night.withAccent('SPORT', green));
+      c.read(themeProvider.notifier).setTheme(apexNight.withAccent('SPORT', green));
       c.read(vehicleProvider.notifier).setLocked(true);
       await tester.pump(const Duration(seconds: 6));
-      final tag = find.descendant(of: find.byKey(const ValueKey('lock-apex-tag')), matching: find.text('LOCKED'));
-      expect(tester.widget<Text>(tag).style!.color, ApexTheme.brand);
+      final tag = find.descendant(of: find.byKey(const ValueKey('lock-apex-tag')), matching: find.text('LOCKED'), matchRoot: true);
+      expect(tester.widget<Text>(tag).style!.color, apexBrand);
     });
   });
 }

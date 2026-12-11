@@ -54,7 +54,6 @@ void main() {
   }
 
   Future<void> openApps(WidgetTester tester) async {
-    OutsideAppsNotifier.resetForTest();
     platform = MockPlatformService()
       ..addLaunchable(const InstalledApp(package: 'com.mod.hmi', label: 'Mod Home', signers: [_key]))
       ..addLaunchable(const InstalledApp(package: 'org.notes', label: 'Notes'));
@@ -78,11 +77,13 @@ void main() {
     await settle(tester);
     container.read(appLauncherOpenProvider.notifier).open();
     await settle(tester);
+    // Apps opens on the rider's group; the warned apps are one tap away.
+    await tester.tap(k('apps-group-notTrusted'));
+    await settle(tester);
   }
 
-  testWidgets('opens on the warning, with the reason and Remove; marked wherever it shows', (tester) async {
+  testWidgets('Not trusted: the reason and Remove; marked wherever it shows', (tester) async {
     await openApps(tester);
-    expect(container.read(appsSectionProvider), AppSection.warned);
     expect(tester.widget<Text>(k('flagged-count')).data,
         'One app OpenDash hasn\'t checked. Some change scooter settings or run while you ride.');
     expect(k('flagged-review'), findsOneWidget);

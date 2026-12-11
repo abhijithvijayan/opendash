@@ -34,6 +34,24 @@ final catalogThemesProvider = Provider<List<Map<String, Object?>>>((ref) {
 });
 
 /// The notices of the catalogue in use (`CatalogNotifier.notices`).
+/// The catalogue's theme sources, for the companion to read: OpenDash only
+/// parses them.
+final catalogThemeSourcesProvider = Provider<List<CatalogThemeSource>>((ref) {
+  ref.watch(catalogProvider);
+  return ref.read(catalogProvider.notifier).doc.themeSources;
+});
+
+final catalogFlaggedThemeSourcesProvider = Provider<List<CatalogFlaggedSource>>((ref) {
+  ref.watch(catalogProvider);
+  return ref.read(catalogProvider.notifier).doc.flaggedThemeSources;
+});
+
+/// Installed packs the catalogue takes off (`ThemeWithdrawal`).
+final catalogWithdrawnPacksProvider = Provider<List<CatalogWithdrawnPack>>((ref) {
+  ref.watch(catalogProvider);
+  return ref.read(catalogProvider.notifier).withdrawnPacks;
+});
+
 final catalogNoticesProvider = Provider<List<CatalogNotice>>((ref) {
   ref.watch(catalogProvider);
   return ref.read(catalogProvider.notifier).notices;
@@ -95,15 +113,18 @@ String catalogDigest(String json) =>
 /// signature: the kept copy if those exact bytes verified on an earlier run
 /// and it is not older than [bundledJson], else the bundled copy's. Trusting
 /// a copy a new key would refuse only ever moves a rider to Classic.
-List<Map<String, Object?>> bootCatalogThemes({String? bundledJson}) {
+List<Map<String, Object?>> bootCatalogThemes({String? bundledJson}) => bootCatalog(bundledJson: bundledJson).themes;
+
+/// The catalogue [bootCatalogThemes] goes by.
+CatalogDoc bootCatalog({String? bundledJson}) {
   final bundled = parseCatalog(bundledJson ?? CatalogStore.bundledJson)!;
   final json = PrefsService.getString(PrefsKeys.catalogJson, '');
   final mark = PrefsService.getString(PrefsKeys.catalogVerified, '');
   if (json.isNotEmpty && mark.isNotEmpty && mark == catalogDigest(json)) {
     final doc = parseCatalog(json);
-    if (doc != null && notOlder(doc, bundled.issued)) return doc.themes;
+    if (doc != null && notOlder(doc, bundled.issued)) return doc;
   }
-  return bundled.themes;
+  return bundled;
 }
 
 /// [doc]'s entries, then every entry the code reads by id that [doc] left
@@ -202,6 +223,12 @@ class CatalogNotifier extends Notifier<List<CatalogApp>> {
 
   /// The theme entries of the catalogue in use.
   List<Map<String, Object?>> get themes => _bootThemes ?? (_held ?? _bundled).themes;
+
+  /// The catalogue in use.
+  CatalogDoc get doc => _held ?? _bundled;
+
+  /// Installed packs the catalogue in use takes off.
+  List<CatalogWithdrawnPack> get withdrawnPacks => doc.withdrawnPacks;
 
   /// The apps riders are warned about, from the catalogue in use.
   List<Map<String, Object?>> get flagged => (_held ?? _bundled).flagged;

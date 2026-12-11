@@ -1014,6 +1014,35 @@ extension PlatformReadsApiRegistrar$$Methods on PlatformReadsApiRegistrar {
     ).object<jni$_.JString?>();
   }
 
+  static final _id_internalFilesDir = PlatformReadsApiRegistrar._class
+      .instanceMethodId(r'internalFilesDir', r'()Ljava/lang/String;');
+
+  static final _internalFilesDir =
+      jni$_.ProtectedJniExtensions.lookup<
+            jni$_.NativeFunction<
+              jni$_.JniResult Function(
+                jni$_.Pointer<jni$_.Void>,
+                jni$_.JMethodIDPtr,
+              )
+            >
+          >('globalEnv_CallObjectMethod')
+          .asFunction<
+            jni$_.JniResult Function(
+              jni$_.Pointer<jni$_.Void>,
+              jni$_.JMethodIDPtr,
+            )
+          >();
+
+  /// from: `public fun internalFilesDir(): kotlin.String?`
+  /// The returned object must be released after use, by calling the [release] method.
+  jni$_.JString? internalFilesDir() {
+    final _$$selfRef = reference;
+    return _internalFilesDir(
+      _$$selfRef.nonNullPointer,
+      _id_internalFilesDir.pointer,
+    ).object<jni$_.JString?>();
+  }
+
   static final _id_foregroundPackage = PlatformReadsApiRegistrar._class
       .instanceMethodId(r'foregroundPackage', r'()Ljava/lang/String;');
 

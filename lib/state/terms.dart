@@ -63,6 +63,7 @@ class Terms extends Notifier<bool> {
   }
 
   Future<void> look() async {
+    if (!ref.mounted) return;
     if (_busy) return;
     _busy = true;
     try {

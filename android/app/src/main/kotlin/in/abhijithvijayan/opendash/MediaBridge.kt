@@ -31,17 +31,18 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
-/// The phone's music and calls, as the head unit's own Bluetooth stack sees
-/// them. The head unit is the sink: A2DP sink + AVRCP controller for music,
-/// HFP client for calls.
+/// Music from Android app sessions and the Bluetooth phone session, plus
+/// calls as the head unit's Bluetooth stack sees them. The head unit is the
+/// sink: A2DP sink + AVRCP controller for phone music, HFP client for calls.
 ///
 /// Stock HHMIC gets both from HSSS, which is a system app:
 /// `MediaSessionManager.getActiveSessions` for the Bluetooth app's media
 /// session, and `BluetoothHeadsetClient` for calls. Neither is open to us
 /// that way (active sessions need MEDIA_CONTENT_CONTROL or notification
 /// access), so:
-///  - music: a `MediaBrowser` on the Bluetooth app's own browser service,
-///    which hands any client the token of that same session;
+///  - phone music: a `MediaBrowser` on the Bluetooth app's own browser
+///    service, which hands any client the token of that same session;
+///  - other app music: `MediaSessionManager`, visible with notification access;
 ///  - calls: the `AG_CALL_CHANGED` broadcast (guarded by BLUETOOTH, which
 ///    we hold) and the HFP-client profile proxy for answer / hang up. Both
 ///    carry hidden-API types, read by reflection; every miss is logged so
@@ -66,7 +67,6 @@ class MediaBridge(
         const val EVENTS = "in.abhijithvijayan.opendash.media/events"
         const val COMMANDS = "in.abhijithvijayan.opendash.media/commands"
         private const val BLUETOOTH_PACKAGE = "com.android.bluetooth"
-        private val PROJECTION_PACKAGES = setOf("com.shihab.diplay", "com.andrerinas.headunitrevived")
         private const val HEADSET_CLIENT = 16
         private const val ACTION_AG_CALL_CHANGED = "android.bluetooth.headsetclient.profile.action.AG_CALL_CHANGED"
         private const val ACTION_HFP_CONNECTION = "android.bluetooth.headsetclient.profile.action.CONNECTION_STATE_CHANGED"
@@ -101,43 +101,50 @@ class MediaBridge(
     private var artworkGeneration = 0
     private var artwork: String? = null
 
-    /// Music playing through a phone-projection app (CarPlay, Android Auto).
-    /// Those apps publish it as their own media session, which Android only
-    /// lists for an app with notification access ([ProjectionMediaListener],
-    /// granted once by the rider). Shown while it is playing; the Bluetooth
-    /// session is the source otherwise.
+    /// Music playing through another app on the scooter, including local
+    /// players and phone-projection apps. Android lists these sessions only
+    /// for an app with notification access ([ProjectionMediaListener],
+    /// granted once by the rider). A playing app session takes priority over
+    /// the Bluetooth session; the Bluetooth session is the source otherwise.
     private val sessions = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
     private val listener = ComponentName(context, ProjectionMediaListener::class.java)
-    private var projection: MediaController? = null
+    private var appSession: MediaController? = null
     private var watching = false
-    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { pickProjection(it.orEmpty()) }
-    private val projectionCallback = object : MediaController.Callback() {
+    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { pickAppSession(it.orEmpty()) }
+    private val appSessionCallback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) = publishMedia(refreshArtwork = true)
         override fun onPlaybackStateChanged(state: PlaybackState?) = publishMedia()
     }
 
-    private fun watchProjection() {
+    private fun watchMediaSessions() {
         if (watching) return
         try {
             sessions.addOnActiveSessionsChangedListener(sessionsChanged, listener, main)
             watching = true
-            Analytics.log("media", "projection", mapOf("access" to true))
-            pickProjection(sessions.getActiveSessions(listener))
+            Analytics.log("media", "session_access", mapOf("access" to true))
+            pickAppSession(sessions.getActiveSessions(listener))
         } catch (_: SecurityException) {
-            Analytics.log("media", "projection", mapOf("access" to false))
+            Analytics.log("media", "session_access", mapOf("access" to false))
         }
     }
 
-    private fun pickProjection(active: List<MediaController>) {
-        val next = active.firstOrNull { it.packageName in PROJECTION_PACKAGES }
-        if (next?.sessionToken == projection?.sessionToken) return
+    private fun pickAppSession(active: List<MediaController>) {
+        val candidates = active.map { c ->
+            MediaSessionCandidate(
+                packageName = c.packageName,
+                playing = playing(c),
+                hasMetadata = try { c.metadata != null } catch (_: Exception) { false },
+            )
+        }
+        val next = pickMediaSessionIndex(candidates, context.packageName, BLUETOOTH_PACKAGE)?.let(active::get)
+        if (next?.sessionToken == appSession?.sessionToken) return
         try {
-            projection?.unregisterCallback(projectionCallback)
+            appSession?.unregisterCallback(appSessionCallback)
         } catch (_: Exception) {
         }
-        projection = next
-        next?.registerCallback(projectionCallback, main)
-        Analytics.log("media", "projection", mapOf("session" to next?.packageName))
+        appSession = next
+        next?.registerCallback(appSessionCallback, main)
+        Analytics.log("media", "session", mapOf("package" to next?.packageName))
         publishMedia()
     }
 
@@ -254,7 +261,7 @@ class MediaBridge(
     fun refresh() {
         if (hfp != null) onWitness("hfp", hfpDevices() > 0)
         // The rider may have just granted notification access.
-        if (started) watchProjection()
+        if (started) watchMediaSessions()
         if (controller == null && started) {
             retries = 0
             main.removeCallbacks(retry)
@@ -302,7 +309,7 @@ class MediaBridge(
             Analytics.log("call", "hfp_proxy", mapOf("connected" to false, "error" to e.toString()))
         }
         connectBrowser()
-        watchProjection()
+        watchMediaSessions()
     }
 
     fun dispose() {
@@ -314,10 +321,10 @@ class MediaBridge(
             sessions.removeOnActiveSessionsChangedListener(sessionsChanged)
         }
         try {
-            projection?.unregisterCallback(projectionCallback)
+            appSession?.unregisterCallback(appSessionCallback)
         } catch (_: Exception) {
         }
-        projection = null
+        appSession = null
         if (started) {
             started = false
             try {
@@ -398,7 +405,7 @@ class MediaBridge(
     }
 
     private fun publishMedia(refreshArtwork: Boolean = false) {
-        val c = projection?.takeIf { playing(it) } ?: controller ?: projection
+        val c = appSession?.takeIf { playing(it) } ?: controller ?: appSession
         val media: Map<String, Any?> = if (c == null) {
             updateArtwork(null, null, refresh = false)
             mapOf("connected" to false)
@@ -414,7 +421,7 @@ class MediaBridge(
             updateArtwork(track, md, refreshArtwork)
             mapOf(
                 "connected" to true,
-                "source" to if (c === projection) "projection" else "bluetooth",
+                "source" to if (c === appSession) "app" else "bluetooth",
                 // The phone's own session stays at "playing" after the phone
                 // has gone (seen on a scooter: the dashboard showed a video playing
                 // that was not). With no paired phone linked it is not.
@@ -427,7 +434,7 @@ class MediaBridge(
             )
         }
         // A playing AVRCP session is proof of a connected phone, whatever
-        // the adapter's profile states say. Projection music proves nothing
+        // the adapter's profile states say. Local app music proves nothing
         // about Bluetooth.
         onWitness("media", media["playing"] == true && c === controller)
         if (media == lastMedia) return

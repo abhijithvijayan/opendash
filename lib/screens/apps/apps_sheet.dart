@@ -104,11 +104,23 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
   late final PageStorageBucket? _kept = _overApp ? null : PageStorage.maybeOf(context);
   late final AppIconCache _icons = ref.read(appIconCacheProvider);
 
+  /// A tile asked for opens the Store, a flagged app's review Not trusted
+  /// (once: the overlay sheet is opened without [AppLauncherOpen.open],
+  /// which would put it back), anything else All. Not trusted is never
+  /// opened by itself otherwise: a rider who had kept a flagged app found
+  /// every opening on it, the 0.6 guide's Show me included (2026-12-07).
   AppsGroup _startGroup() {
     if (ref.read(appsFocusProvider) != null) return AppsGroup.store;
-    if (ref.read(appsSectionProvider) == AppSection.warned) return AppsGroup.notTrusted;
+    if (ref.read(appsSectionProvider) == AppSection.warned) {
+      _reviewTaken();
+      return AppsGroup.notTrusted;
+    }
     return AppsGroup.all;
   }
+
+  void _reviewTaken() => Future.microtask(() {
+        if (mounted && ref.read(appsSectionProvider) == AppSection.warned) ref.read(appsSectionProvider.notifier).set(AppSection.ride);
+      });
 
   late final int _shownMicros = AnalyticsLogger.instance.monoMicros;
 
@@ -295,9 +307,11 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     ref.listen(appsFocusProvider, (_, focus) {
       if (focus != null) setState(() => _group = AppsGroup.store);
     });
-    // Opened the first time with apps OpenDash warns about: those first.
+    // A flagged app's card or notice asked for its review.
     ref.listen(appsSectionProvider, (_, section) {
-      if (section == AppSection.warned) setState(() => _group = AppsGroup.notTrusted);
+      if (section != AppSection.warned) return;
+      setState(() => _group = AppsGroup.notTrusted);
+      _reviewTaken();
     });
     final theme = ref.watch(uiThemeProvider);
     final statuses = ref.watch(appManagerProvider);

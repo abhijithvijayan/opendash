@@ -76,6 +76,17 @@ fi
 
 bash scripts/check-helper-version.sh
 
+for id in apex pulse ember blades ribbon terrain cockpit; do
+  if [[ ! -s "assets/theme-migrations/$id.odtheme" ]]; then
+    echo "Refusing: offline theme migration packs are missing. Run scripts/prepare-theme-migrations.sh after assembling ../opendash-themes/tool." >&2
+    exit 1
+  fi
+done
+if [[ ! -s "assets/system/classic.odtheme" ]]; then
+  echo "Refusing: the bundled Classic system pack is missing. Run scripts/prepare-theme-migrations.sh after checking out ../opendash-themes." >&2
+  exit 1
+fi
+
 BUILD="$(scripts/build-number.sh "$VERSION" "${TRIAL:+trial}")"
 GIT_SHA="$(git rev-parse --short HEAD)"
 MIN_BUILD="${MIN_BUILD:-0}"

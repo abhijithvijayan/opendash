@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:opendash/models/app_catalog.dart';
@@ -18,7 +19,6 @@ import 'package:opendash/state/apps_sheet_state.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/passcode_gate.dart';
 import 'package:opendash/state/catalog_state.dart';
-import 'package:opendash/state/outside_apps.dart';
 
 import '../../conformance/support.dart' show loadDashFonts;
 import '../../helpers/test_icons.dart';
@@ -56,7 +56,6 @@ Future<(ProviderContainer, MockPlatformService)> pumpSheet(
   bool asOverlayRoot = false,
 }) async {
   AnalyticsLogger.instance.resetForTest();
-  OutsideAppsNotifier.resetForTest();
   t.view.physicalSize = const Size(1280, 768);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -69,12 +68,7 @@ Future<(ProviderContainer, MockPlatformService)> pumpSheet(
   }
   if (warned) platform.addLaunchable(const InstalledApp(package: 'com.mod.hmi', label: 'Mod Home', signers: [_key]));
   await t.pumpWidget(ProviderScope(
-    overrides: [
-      platformServiceProvider.overrideWithValue(platform),
-      appIconDecoderProvider.overrideWithValue(testIconDecoder),
-      catalogPublicKeyProvider.overrideWithValue(''),
-      bundledCatalogProvider.overrideWithValue(_flaggedJson),
-    ],
+    overrides: _overrides(platform),
     // As the app's root builds it over another app: outside the Navigator.
     child: asOverlayRoot
         ? MaterialApp(home: const SizedBox(), builder: (_, _) => const OverlayAppsSheet())
@@ -86,6 +80,22 @@ Future<(ProviderContainer, MockPlatformService)> pumpSheet(
   await t.pump();
   await t.pump(const Duration(milliseconds: 500));
   return (c, platform);
+}
+
+List<Override> _overrides(MockPlatformService platform) => [
+      platformServiceProvider.overrideWithValue(platform),
+      appIconDecoderProvider.overrideWithValue(testIconDecoder),
+      catalogPublicKeyProvider.overrideWithValue(''),
+      bundledCatalogProvider.overrideWithValue(_flaggedJson),
+    ];
+
+/// A fresh sheet over the same app's state, as the next opening is.
+Future<void> reopenSheet(WidgetTester t, MockPlatformService platform) async {
+  await t.pumpWidget(ProviderScope(
+    overrides: _overrides(platform),
+    child: MaterialApp(home: SettingsLookScope(child: SizedBox(width: 1280, height: 768, child: AppsSheet(key: UniqueKey(), surface: AppSurface.overlay)))),
+  ));
+  await t.pump();
 }
 
 void main() {
@@ -164,6 +174,30 @@ void main() {
     await t.tap(k('apps-group-notTrusted'));
     await t.pump();
     expect(k('flagged-app-com.mod.hmi'), findsOneWidget);
+  });
+
+  testWidgets('with a flagged app installed it opens on All, Not trusted marked, and on All again', (t) async {
+    final (c, platform) = await pumpSheet(t, surface: AppSurface.overlay, others: 3);
+    // Apps opened from the dashboard (the guide's Show me among them).
+    c.read(appLauncherOpenProvider.notifier).open();
+    await t.pump();
+    expect(k('flagged-app-com.mod.hmi'), findsNothing, reason: 'not the Not trusted list');
+    expect(k('apps-group-notTrusted'), findsOneWidget);
+    expect(k('apps-tile-org.videolan.vlc'), findsOneWidget, reason: 'All');
+    await t.tap(k('apps-group-music'));
+    await t.pump();
+    await reopenSheet(t, platform);
+    expect(k('apps-tile-org.videolan.vlc'), findsOneWidget, reason: 'All again');
+    expect(k('flagged-app-com.mod.hmi'), findsNothing);
+  });
+
+  testWidgets('a flagged app\'s review opens Not trusted once; the next opening is the rider\'s', (t) async {
+    final (c, platform) = await pumpSheet(t, surface: AppSurface.overlay);
+    c.read(appsSectionProvider.notifier).set(AppSection.warned);
+    await t.pump();
+    expect(k('flagged-app-com.mod.hmi'), findsOneWidget);
+    await reopenSheet(t, platform);
+    expect(k('flagged-app-com.mod.hmi'), findsNothing);
   });
 
   testWidgets('no Not trusted group without a warned app', (t) async {

@@ -3,13 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/state/touch_watch.dart';
-import 'package:opendash/themes/classic/classic_theme.dart';
+import 'package:opendash/themes/registry.dart';
 
 import '../conformance/support.dart';
 
 void main() {
   testWidgets('canvas input counts a drag and cancellation in one coordinate-free summary', (tester) async {
-    await Dash.boot(tester, profiles[1], theme: const ClassicTheme());
+    await Dash.boot(tester, profiles[1], theme: classicTheme);
     final log = AnalyticsLogger.instance;
     final before = log.recent('touch', 'canvas_input').length;
     final drag = await tester.startGesture(const Offset(5, 45));
@@ -28,7 +28,7 @@ void main() {
   });
 
   testWidgets('taps on the Classic dashboard background reach the touch watch', (tester) async {
-    final dash = await Dash.boot(tester, profiles[1], theme: const ClassicTheme());
+    final dash = await Dash.boot(tester, profiles[1], theme: classicTheme);
     // Empty dashboard background below the status strip on the 800×480 display.
     const background = Offset(5, 45);
     for (final state in [VehicleState.parked, VehicleState.ready]) {

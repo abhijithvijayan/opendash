@@ -112,8 +112,39 @@ void main() {
       });
     });
 
+    test('with nothing playing, one step from the scooter is the phone\'s: no popup; two quick steps are the rider\'s', () {
+      withMedia((async, c, v) {
+        AnalyticsLogger.instance.monoOverride = () => async.elapsed.inMicroseconds;
+        addTearDown(() => AnalyticsLogger.instance.monoOverride = null);
+        final overlay = c.read(volumeOverlayProvider.notifier);
+        async.elapse(VolumeOverlayState.blockAfterChange);
+        overlay.flash();
+        expect(c.read(volumeOverlayProvider), isFalse, reason: 'a notification moved it');
+        async.elapse(const Duration(seconds: 7));
+        overlay.flash();
+        expect(c.read(volumeOverlayProvider), isFalse, reason: 'and back, 7 s later');
+        async.elapse(const Duration(seconds: 1));
+        overlay.flash();
+        expect(c.read(volumeOverlayProvider), isTrue, reason: 'a second step within 3 s: the buttons');
+      });
+    });
+
+    test('during a call a step shows the popup at once', () {
+      withMedia((async, c, v) {
+        AnalyticsLogger.instance.monoOverride = () => async.elapsed.inMicroseconds;
+        addTearDown(() => AnalyticsLogger.instance.monoOverride = null);
+        v.setCallActive(true);
+        async.elapse(VolumeOverlayState.blockAfterConnect);
+        c.read(volumeOverlayProvider.notifier).flash();
+        expect(c.read(volumeOverlayProvider), isTrue);
+      });
+    });
+
     test('a level changed on the handlebar shows the popup for 3 s, riding too, and closes without a toast', () {
       withMedia((async, c, v) {
+        // Music playing: a change then is the rider's (no phone notification rule).
+        v.setMediaPlaying(true);
+        async.elapse(VolumeOverlayState.blockAfterChange);
         final overlay = c.read(volumeOverlayProvider.notifier);
         v.setSpeed(40);
         async.elapse(VolumeOverlayState.blockAfterChange);
@@ -131,6 +162,9 @@ void main() {
 
     test('no popup for 1.5 s after an unlock: the volume HHMIS re-reports then is not the rider\'s', () {
       withMedia((async, c, v) {
+        // Music playing: a change then is the rider's (no phone notification rule).
+        v.setMediaPlaying(true);
+        async.elapse(VolumeOverlayState.blockAfterChange);
         final overlay = c.read(volumeOverlayProvider.notifier);
         v.setLocked(true);
         async.elapse(VolumeOverlayState.blockAfterChange);
@@ -147,6 +181,9 @@ void main() {
 
     test('no popup while locked, nor while a phone that has just connected sets its own volume', () {
       withMedia((async, c, v) {
+        // Music playing: a change then is the rider's (no phone notification rule).
+        v.setMediaPlaying(true);
+        async.elapse(VolumeOverlayState.blockAfterChange);
         final overlay = c.read(volumeOverlayProvider.notifier);
         async.elapse(VolumeOverlayState.blockAfterChange);
         v.setBtConnected(true);

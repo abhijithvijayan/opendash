@@ -254,8 +254,19 @@ class NoticesNotifier extends Notifier<NoticesState> {
       if (raw == null || !ref.mounted) return;
       await platform.companionNoticesPendingClear();
       if (!ref.mounted) return;
-      final ids = companionHandledIds(raw).where((id) => !state.seen.contains(id)).toList();
-      logEvent('notices', 'imported', {'surface': 'phone', 'count': ids.length});
+      // The inbox is writable from any adb shell: a critical notice is
+      // answered on the dashboard itself, even when the phone showed it too.
+      final critical = {
+        for (final n in ref.read(catalogNoticesProvider))
+          if (n.kind == 'critical') n.id,
+      };
+      final handed = companionHandledIds(raw).where((id) => !state.seen.contains(id));
+      final ids = handed.where((id) => !critical.contains(id)).toList();
+      logEvent('notices', 'imported', {
+        'surface': 'phone',
+        'count': ids.length,
+        if (ids.length < handed.length) 'kept_critical': handed.length - ids.length,
+      });
       if (ids.isNotEmpty) _keep([...state.seen, ...ids]);
     } catch (_) {
       // Left for the next look.

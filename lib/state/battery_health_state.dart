@@ -1,3 +1,4 @@
+import 'rider_state.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -107,6 +108,12 @@ class BatteryHealthNotifier extends Notifier<BatteryHealthState> {
     ref.listen(rideActiveProvider, (_, riding) => riding ? _onRideStart() : _onRideEnd(), fireImmediately: true);
     ref.listen(vehicleProvider.select(_basisSample), (_, _) => _sampleBasis());
     ref.listen(screenStateProvider, (_, _) => _sampleBasis());
+    // What True Range learned is the rider's (`RiderPrefs`): another rider
+    // unlocking brings theirs.
+    ref.listen(riderEpochProvider, (_, _) {
+      final saved = _loadSegments();
+      state = state.copyWith(segments: saved.isNotEmpty || useAidlVehicle ? saved : _mockSeedSegments(), rangeBasis: _loadBasis());
+    });
     // Do not seed 8 invented rides on Android. Real
     // segments build up as the rider rides and are kept across restarts.
     // Until they cover the evidence floor, estimateRange leaves the

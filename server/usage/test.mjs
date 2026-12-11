@@ -218,6 +218,58 @@ test('at most three corrections per install per week', async () => {
   assert.deepEqual([rows(DB)[0].build, rows(DB)[0].corrections], [3, 3]);
 });
 
+async function rate(DB, theme, stars, voter) {
+  const vote = JSON.stringify({ theme, stars, voter });
+  return (await worker.fetch(new Request('https://w/v1/rating', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ vote, n: solve(vote, 22) }),
+  }), { DB })).status;
+}
+
+test('private ratings require the app bearer id and return only its votes', async () => {
+  const DB = d1();
+  const voter = 'a'.repeat(64);
+  const other = 'b'.repeat(64);
+  assert.equal(await rate(DB, 'classic', 4, voter), 204);
+  const unauthenticated = await worker.fetch(new Request('https://w/v1/my-ratings'), { DB });
+  assert.equal(unauthenticated.status, 401);
+  const own = await worker.fetch(new Request('https://w/v1/my-ratings', {
+    headers: { authorization: `Bearer ${voter}` },
+  }), { DB });
+  assert.deepEqual(await own.json(), { votes: { classic: 4 } });
+  const theirs = await worker.fetch(new Request('https://w/v1/my-ratings', {
+    headers: { authorization: `Bearer ${other}` },
+  }), { DB });
+  assert.deepEqual(await theirs.json(), { votes: {} });
+});
+
+test('rating identity pairing merges old votes and keeps the shared id vote on duplicates', async () => {
+  const DB = d1();
+  const previous = 'c'.repeat(64);
+  const voter = 'd'.repeat(64);
+  assert.equal(await rate(DB, 'classic', 3, previous), 204);
+  assert.equal(await rate(DB, 'apex', 2, previous), 204);
+  assert.equal(await rate(DB, 'classic', 5, voter), 204);
+  const pair = JSON.stringify({ voter, previous });
+  const merged = await worker.fetch(new Request('https://w/v1/rating/pair', {
+    method: 'POST',
+    body: JSON.stringify({ pair, n: solve(pair, 22) }),
+  }), { DB });
+  assert.equal(merged.status, 204);
+  const mine = await worker.fetch(new Request('https://w/v1/my-ratings', {
+    headers: { authorization: `Bearer ${voter}` },
+  }), { DB });
+  assert.deepEqual(await mine.json(), { votes: { classic: 5, apex: 2 } });
+  const summaries = await worker.fetch(new Request('https://w/v1/ratings?themes=classic,apex'), { DB });
+  assert.deepEqual(await summaries.json(), {
+    ratings: {
+      classic: { average: 5, count: 1 },
+      apex: { average: 2, count: 1 },
+    },
+  });
+});
+
 test('a correction must be for the current week', async () => {
   const DB = d1();
   await post(DB, { wcode: CODE });

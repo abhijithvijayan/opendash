@@ -4,6 +4,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/state/greeting_state.dart';
 import 'package:opendash/dev/dev_panel.dart';
 import 'package:opendash/main.dart';
 import 'package:opendash/models/vehicle_data.dart';
@@ -149,6 +150,9 @@ void main() {
   testWidgets('a message opens as a capsule over the fading clock, morphs into the next, and closes back into the clock', (tester) async {
     await pumpReady(tester);
     container.read(toastProvider.notifier).dismiss();
+    // The welcome after the unlock is a message too: past it first.
+    await tester.pump(GreetingNotifier.showFor);
+    await tester.pump(MessageCapsule.close);
     await settle(tester);
     double clock() => tester.widget<AnimatedOpacity>(find.ancestor(of: k('strip-clock'), matching: find.byType(AnimatedOpacity)).first).opacity;
     double width() => k('toast').evaluate().isEmpty ? 0 : tester.getSize(k('toast')).width;

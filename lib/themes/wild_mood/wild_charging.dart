@@ -33,7 +33,7 @@ class WildCharging extends StatelessWidget {
             width: 238,
             top: WildLayout.chargeLeftMetricsTop,
             height: 154,
-            child: WildChargePower(p, c.charger),
+            child: WildChargePower(kit, c.charger),
           ),
           Positioned.fromRect(
             rect: _details,

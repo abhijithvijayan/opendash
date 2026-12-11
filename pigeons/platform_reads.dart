@@ -40,6 +40,10 @@ abstract class PlatformReadsApi {
   bool isDefaultHome();
   String? externalFilesDir();
 
+  /// The app's own files folder: there at once at a start, and one neither
+  /// adb nor another app can write. Where installed theme packs are kept.
+  String? internalFilesDir();
+
   /// The package in front, null without usage access.
   String? foregroundPackage();
   Map<String, String> deviceInfo();

@@ -8,14 +8,16 @@ import 'package:opendash/main.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/state/active_theme.dart';
+import 'package:opendash/state/format_settings.dart';
 import 'package:opendash/state/settings_state.dart';
-import 'package:opendash/themes/apex/apex_theme.dart';
 import 'package:opendash/themes/registry.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 
 import '../conformance/support.dart';
+import '../helpers/apex.dart';
 
-Future<ProviderContainer> boot(WidgetTester tester, {DashSkin theme = const ApexTheme()}) async {
+Future<ProviderContainer> boot(WidgetTester tester, {DashSkin? theme}) async {
+  theme ??= apexTheme;
   tester.view.physicalSize = const Size(1280, 768);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -93,14 +95,24 @@ void main() {
 
   testWidgets('charging: Apex draws its own face, Classic keeps its screen', (tester) async {
     final c = await boot(tester);
+    c.read(chargingPercentDecimalProvider.notifier).set(true);
     c.read(vehicleProvider.notifier).setCharging(true);
     await settle(tester);
     expect(key('apex-charging'), findsOneWidget);
     expect(key('charge-label'), findsNothing);
-    // The scooter's precise level, cut to a tenth: big number and ".3%".
+    // The scooter's precise level, cut to a tenth: the decimal shares the
+    // number's style, with only the percent sign kept small.
     final raw = c.read(vehicleProvider).rawBatterySoc;
     expect(text('apex-hero'), '${raw.floor()}');
-    expect(text('apex-charge-unit'), '.${(raw * 10).floor() % 10}%');
+    expect(text('apex-charge-tenth'), '.${(raw * 10).floor() % 10}');
+    expect(text('apex-charge-percent'), '%');
+    final wholeStyle = tester.widget<Text>(key('apex-hero')).style!;
+    final tenthStyle = tester.widget<Text>(key('apex-charge-tenth')).style!;
+    final percentStyle = tester.widget<Text>(key('apex-charge-percent')).style!;
+    expect(tenthStyle.fontSize, wholeStyle.fontSize);
+    expect(tenthStyle.fontFamily, wholeStyle.fontFamily);
+    expect(tenthStyle.color, wholeStyle.color);
+    expect(percentStyle.fontSize, 36);
     expect(find.descendant(of: key('apex-charging'), matching: find.text('CHARGING')), findsOneWidget,
         reason: 'the badge says it; the status line under the band does not repeat it');
     expect(text('apex-charge-status'), isNot(contains('CHARGING')));

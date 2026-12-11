@@ -69,6 +69,21 @@ class UseFahrenheit extends Notifier<bool> {
   }
 }
 
+/// Whether the charging and lock screens show a tenth of a battery percent.
+/// Off by default, so existing layouts keep their whole-number readout.
+final chargingPercentDecimalProvider = NotifierProvider<ChargingPercentDecimal, bool>(ChargingPercentDecimal.new);
+
+class ChargingPercentDecimal extends Notifier<bool> {
+  @override
+  bool build() => PrefsService.getBool(PrefsKeys.chargingPercentDecimal, false);
+
+  void set(bool on) {
+    logSettingsChange('chargingPercentDecimal', state, on);
+    state = on;
+    PrefsService.setBool(PrefsKeys.chargingPercentDecimal, on);
+  }
+}
+
 const kmPerMile = 1.609344;
 
 int toDisplayDistance(int km, bool useMiles) => useMiles ? (km / kmPerMile).round() : km;

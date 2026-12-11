@@ -352,6 +352,7 @@ class FirmwareNotifier extends Notifier<FirmwareState> {
     vehicle.onHhmisAttached = onHhmisAttached;
     // What arrived before this notifier existed.
     Future.microtask(() {
+      if (!ref.mounted) return;
       final v = ref.read(vehicleProvider);
       if (v.stockAutoDownload != null) _autoDownloadSeen(v.stockAutoDownload!);
       _maybeSwitchAutoDownloadOff();
@@ -622,7 +623,7 @@ class FirmwareNotifier extends Notifier<FirmwareState> {
     }
     // Asked fresh: the block may have gone on or off since the screen opened.
     final platform = ref.read(platformServiceProvider);
-    if (platform.isInstalled(otaShieldPackage) && (await platform.otaShieldStatus()).keepsUpdatesOut) {
+    if (platform.isInstalled(otaShieldPackage) && (await otaShieldReport(platform, otaShieldEntry(ref))).keepsUpdatesOut) {
       if (!ref.mounted) return;
       logEvent('fw', 'handover', {'step': 'refused', 'reason': 'ota_shield_on'});
       state = state.copyWith(ackBlocked: true);

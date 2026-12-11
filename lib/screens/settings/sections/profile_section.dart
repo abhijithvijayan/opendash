@@ -51,7 +51,7 @@ class _Profile extends StatelessWidget {
           Text('Names are set in the Ola app.', style: DashText.caption(20, color: DashColors.ash)),
           const SizedBox(height: 8),
           Text(
-            'Each rider who unlocks with their own passcode keeps their own look, units, sound and riding settings here.',
+            'Each rider who unlocks with their own passcode keeps their own look, units, sound, riding settings and range estimate here.',
             key: const ValueKey('profile-per-rider'),
             style: DashText.caption(20, color: DashColors.ash),
           ),

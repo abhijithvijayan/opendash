@@ -98,6 +98,8 @@ abstract class PlatformReadsApiForNativeInterop {
 
   String? externalFilesDir();
 
+  String? internalFilesDir();
+
   String? foregroundPackage();
 
   Map<String, String> deviceInfo();
@@ -334,6 +336,29 @@ class PlatformReadsApi {
       return _nativeInteropApi.externalFilesDir();
     }
     final pigeonVar_channelName = 'dev.flutter.pigeon.opendash.PlatformReadsApi.externalFilesDir$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as String?;
+  }
+
+  /// The app's own files folder: there at once at a start, and one neither
+  /// adb nor another app can write. Where installed theme packs are kept.
+  Future<String?> internalFilesDir() async {
+    if (_nativeInteropApi != null) {
+      return _nativeInteropApi.internalFilesDir();
+    }
+    final pigeonVar_channelName = 'dev.flutter.pigeon.opendash.PlatformReadsApi.internalFilesDir$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,

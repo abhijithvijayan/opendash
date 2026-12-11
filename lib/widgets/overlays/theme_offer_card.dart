@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'card_actions.dart';
+import '../../state/gallery_state.dart';
 import '../../state/prompt_turn.dart';
 import '../../state/theme_offer.dart';
 import '../../state/theme_state.dart';
@@ -126,6 +127,53 @@ class _ThemesOfferCard extends ConsumerWidget {
             CardActions(
               links: [(id: 'theme-offer-not-now', label: 'Not now', onTap: offer.notNow)],
               primary: (id: 'theme-offer-see', label: 'See them', onTap: offer.seeAll),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// New themes in the gallery: one card per batch at a calm stop, at most one
+/// in 14 days (`galleryOfferShownProvider`). Look opens More themes.
+class GalleryOfferCard extends ConsumerWidget {
+  const GalleryOfferCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final batch = ref.watch(galleryOfferShownProvider);
+    if (batch == null || batch.isEmpty) return const SizedBox.shrink();
+    final p = ref.watch(uiThemeProvider);
+    final offer = ref.read(galleryOfferProvider.notifier);
+    final index = ref.watch(galleryProvider.select((v) => v.index));
+    final names = [for (final id in batch) index?.byId(id)?.name ?? id];
+    final title = batch.length == 1 ? 'A new theme in the gallery' : '${batch.length} new themes in the gallery';
+    final list = names.length == 1
+        ? names.first
+        : names.length == 2
+            ? names.join(' and ')
+            : '${names.take(names.length - 1).join(', ')} and ${names.last}';
+    return Positioned(
+      left: 240,
+      right: 240,
+      top: 150,
+      child: Container(
+        key: const ValueKey('gallery-offer-card'),
+        padding: const EdgeInsets.all(28),
+        decoration: DashModal.card(palette: p),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(title, key: const ValueKey('gallery-offer-title'), style: DashText.value(30, color: p.bone)),
+            const SizedBox(height: 6),
+            Text('$list. See them in Settings → Display → More themes, and try any for ${ThemeTrialNotifier.length} seconds.',
+                maxLines: 3, overflow: TextOverflow.ellipsis, style: DashText.caption(20, color: p.ash)),
+            const SizedBox(height: 20),
+            CardActions(
+              links: [(id: 'gallery-offer-not-now', label: 'Not now', onTap: offer.notNow)],
+              primary: (id: 'gallery-offer-look', label: 'Look', onTap: offer.look),
             ),
           ],
         ),

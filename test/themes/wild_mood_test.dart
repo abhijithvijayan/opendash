@@ -15,6 +15,8 @@ import 'package:opendash/screens/locked/keypad.dart';
 import 'package:opendash/services/trusted_clock.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/services/weather_service.dart';
+import 'package:opendash/state/format_settings.dart'
+    show chargingPercentDecimalProvider;
 import 'package:opendash/state/screen_state.dart';
 import 'package:opendash/state/screen_trip.dart';
 import 'package:opendash/state/settings_state.dart' show tripResetProvider;
@@ -31,7 +33,7 @@ import 'package:opendash/themes/registry.dart';
 import 'package:opendash/themes/wild_mood/wild_mood.dart';
 import 'package:opendash/themes/wild_mood/wild_parts.dart';
 import 'package:opendash/themes/wild_mood/wild_progress.dart';
-import 'package:opendash/themes/wild_mood/wild_weather_state.dart';
+import 'package:opendash/state/wild_weather.dart';
 import 'package:opendash/widgets/status_bar/status_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -381,6 +383,19 @@ void main() {
       expect(key('lock-version'), findsNothing);
       expect(tester.widget<Text>(charge).data, 'Charging · 54%');
       expect(emergency, findsNothing);
+      final decimals = dash.container.read(
+        chargingPercentDecimalProvider.notifier,
+      );
+      decimals.set(true);
+      await dash.settle();
+      expect(tester.widget<Text>(charge).data, 'Charging · 53.3%');
+      dash.vehicle.setLocked(false);
+      await dash.settle();
+      expect(tester.widget<Text>(key('wild-charge-soc')).data, '53.3%');
+      dash.vehicle.setLocked(true);
+      decimals.set(false);
+      await dash.settle();
+      expect(tester.widget<Text>(charge).data, 'Charging · 54%');
       final chargeRect = tester.getRect(charge);
       expect(chargeRect.center.dx, closeTo(tester.getCenter(zero).dx, 0.5));
       expect(chargeRect.top, greaterThan(tester.getRect(keypad).bottom));

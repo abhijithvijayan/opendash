@@ -15,7 +15,6 @@ import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/flagged_prompt.dart';
 import 'package:opendash/state/greeting_state.dart';
-import 'package:opendash/state/outside_apps.dart';
 import 'package:opendash/state/prompt_surface.dart';
 import 'package:opendash/state/prompt_turn.dart';
 import 'package:opendash/widgets/overlays/flagged_app_card.dart';
@@ -53,7 +52,6 @@ void main() {
     SharedPreferences.setMockInitialValues({...acceptedTerms});
     await PrefsService.init();
     AnalyticsLogger.instance.resetForTest();
-    OutsideAppsNotifier.resetForTest();
   });
   tearDown(PrefsService.resetForTest);
 

@@ -9,6 +9,7 @@ import 'active_theme.dart';
 import 'screen_state.dart';
 import 'theme_choice.dart';
 import 'toast_state.dart';
+import 'pack_inbox.dart' show logThemeId;
 
 /// The kept theme across boots. `ThemeFailure` catches what a theme throws,
 /// for one session; this catches what throws nothing (a hang, a kill, a
@@ -24,29 +25,46 @@ class ThemeBootGuard {
   static const stableAfter = Duration(seconds: 30);
 
   /// Before the container is built, so nothing has read the choice yet.
-  static void atBoot({String? hung}) {
+  static void atBoot({String? hung, bool themeHandoffPending = false}) {
     final choice = ThemeChoice.load();
     if (choice.theme == classicTheme.id) {
       PrefsService.remove(PrefsKeys.themeStrikes);
       PrefsService.remove(PrefsKeys.themeHangs);
       return;
     }
+    // A gallery theme whose pack is not yet restored draws as Classic; that
+    // safe fallback must not count as a failed boot of the saved theme.
+    if (themeById(choice.theme).id != choice.theme) return;
     final boots = _count(PrefsKeys.themeStrikes, choice.theme);
     var hangs = _count(PrefsKeys.themeHangs, choice.theme);
     if (hung == choice.theme) {
       hangs++;
-      logEvent('theme', 'hang_counted', {'theme': choice.theme, 'hangs': hangs});
+      logEvent('theme', 'hang_counted', {
+        'theme': logThemeId(choice.theme),
+        'hangs': hangs,
+      });
     }
-    if (boots >= limit || hangs >= limit) {
+    if (hangs >= limit || (!themeHandoffPending && boots >= limit)) {
       choice.switchTo(classicTheme.id).save();
       PrefsService.remove(PrefsKeys.themeStrikes);
       PrefsService.remove(PrefsKeys.themeHangs);
       PrefsService.setString(PrefsKeys.themeSetAside, choice.theme);
-      logEvent('theme', 'set_aside', {'theme': choice.theme, if (boots >= limit) 'boots': boots else 'hangs': hangs});
+      logEvent('theme', 'set_aside', {
+        'theme': logThemeId(choice.theme),
+        if (!themeHandoffPending && boots >= limit)
+          'boots': boots
+        else
+          'hangs': hangs,
+      });
       return;
     }
-    PrefsService.setString(PrefsKeys.themeStrikes, '${choice.theme}:${boots + 1}');
-    if (hangs > 0) PrefsService.setString(PrefsKeys.themeHangs, '${choice.theme}:$hangs');
+    if (hangs > 0)
+      PrefsService.setString(PrefsKeys.themeHangs, '${choice.theme}:$hangs');
+    if (themeHandoffPending) return;
+    PrefsService.setString(
+      PrefsKeys.themeStrikes,
+      '${choice.theme}:${boots + 1}',
+    );
   }
 
   /// A `<themeId>:<n>` count, 0 when it is another theme's.
@@ -58,7 +76,8 @@ class ThemeBootGuard {
   }
 
   static void _stable(String themeId) {
-    if (_count(PrefsKeys.themeStrikes, themeId) > 0) PrefsService.remove(PrefsKeys.themeStrikes);
+    if (_count(PrefsKeys.themeStrikes, themeId) > 0)
+      PrefsService.remove(PrefsKeys.themeStrikes);
   }
 }
 
@@ -75,7 +94,11 @@ final themeBootGuardProvider = Provider<void>((ref) {
       PrefsService.remove(PrefsKeys.themeSetAside);
       ref
           .read(toastProvider.notifier)
-          .show('$name stopped working; back on Classic', type: ToastType.warning, duration: const Duration(seconds: 8));
+          .show(
+            '$name stopped working; back on Classic',
+            type: ToastType.warning,
+            duration: const Duration(seconds: 8),
+          );
     });
   }
 
@@ -83,9 +106,13 @@ final themeBootGuardProvider = Provider<void>((ref) {
   void watch() {
     timer?.cancel();
     final active = ref.read(activeSkinProvider).id;
-    if (active == classicTheme.id || ref.read(themeFailureProvider) != null) return;
+    if (active == classicTheme.id || ref.read(themeFailureProvider) != null)
+      return;
     if (ref.read(sessionProvider).asleep) return ThemeBootGuard._stable(active);
-    timer = Timer(ThemeBootGuard.stableAfter, () => ThemeBootGuard._stable(active));
+    timer = Timer(
+      ThemeBootGuard.stableAfter,
+      () => ThemeBootGuard._stable(active),
+    );
   }
 
   ref.listen(activeSkinProvider, (_, _) => watch());

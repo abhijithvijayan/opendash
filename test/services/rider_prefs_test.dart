@@ -240,6 +240,28 @@ void main() {
       });
     });
 
+    test('True Range learns per rider: a new rider starts from the owner\'s rides, then keeps their own', () async {
+      await PrefsService.setString(PrefsKeys.rideSegments, '[owner]');
+      await PrefsService.setString(PrefsKeys.rangeBasis, '{"2":1.4}');
+      await PrefsService.useRider('bb');
+      expect(PrefsService.getString(PrefsKeys.rideSegments, ''), '[owner]', reason: 'useful from the first ride');
+      expect(PrefsService.getString(PrefsKeys.rangeBasis, ''), '{"2":1.4}');
+      await PrefsService.setString(PrefsKeys.rideSegments, '[owner,bb]');
+      await PrefsService.useRider('aa');
+      expect(PrefsService.getString(PrefsKeys.rideSegments, ''), '[owner]', reason: 'another rider\'s rides are not the owner\'s');
+      await PrefsService.useRider('bb');
+      expect(PrefsService.getString(PrefsKeys.rideSegments, ''), '[owner,bb]');
+    });
+
+    test('Reset my dashboard settings keeps what True Range has learned', () async {
+      await PrefsService.useRider('bb');
+      await PrefsService.setString(PrefsKeys.rideSegments, '[bb]');
+      await PrefsService.setString(PrefsKeys.rangeBasis, '{"2":1.1}');
+      await PrefsService.resetRider();
+      expect(PrefsService.getString(PrefsKeys.rideSegments, ''), '[bb]');
+      expect(PrefsService.getString(PrefsKeys.rangeBasis, ''), '{"2":1.1}');
+    });
+
     test('each rider\'s changes stay theirs; device keys are shared', () async {
       await PrefsService.useRider('bb');
       await PrefsService.setBool(PrefsKeys.use24h, false);
@@ -302,6 +324,24 @@ void main() {
       expect(d.keys.where((k) => k.startsWith('rider.pending.')), isEmpty);
       expect(d[PrefsKeys.riderLast], 'aa');
     });
+  });
+
+  test('True Range learned once for the scooter goes to the owner and every rider already known', () async {
+    AnalyticsLogger.instance.resetForTest();
+    SharedPreferences.setMockInitialValues({
+      PrefsKeys.riderOwner: 'aa',
+      PrefsKeys.ridersKnown: 'aa,bb',
+      PrefsKeys.riderLast: 'bb',
+      PrefsKeys.rideSegments: '[shared]',
+      PrefsKeys.rangeBasis: '{"2":1.3}',
+    });
+    await boot();
+    final d = await disk();
+    expect(d.containsKey(PrefsKeys.rideSegments), isFalse);
+    for (final ns in ['aa', 'bb']) {
+      expect(d['rider.$ns.${PrefsKeys.rideSegments}'], '[shared]', reason: ns);
+      expect(d['rider.$ns.${PrefsKeys.rangeBasis}'], '{"2":1.3}', reason: ns);
+    }
   });
 
   group('settings from before every rider had a namespace', () {

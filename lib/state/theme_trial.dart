@@ -8,6 +8,8 @@ import '../services/prefs_service.dart';
 import '../themes/engine/theme_api.dart';
 import '../themes/registry.dart';
 import 'active_theme.dart';
+import 'pack_inbox.dart' show logThemeId, packStoreProvider;
+import 'pack_registry.dart';
 import 'safety_screen.dart';
 import 'theme_choice.dart';
 import 'theme_offer.dart';
@@ -21,17 +23,24 @@ import 'toast_state.dart';
 /// puts the kept theme back at once, so nobody rides away in a layout they
 /// did not choose.
 class ThemeTrial {
-  const ThemeTrial({required this.from, required this.to, required this.secondsLeft, this.source = ''});
+  const ThemeTrial({
+    required this.from,
+    required this.to,
+    required this.secondsLeft,
+    this.source = '',
+  });
   final String from;
   final String to;
   final int secondsLeft;
 
-  /// Where it was started (`picker`, `card`, `whats_new`): Go back returns
-  /// to the picker when it came from there.
+  /// Where it was started (`picker`, `gallery`, `card`, `whats_new`): a
+  /// skipped library preview returns to Themes when it came from there.
   final String source;
 }
 
-final themeTrialProvider = NotifierProvider<ThemeTrialNotifier, ThemeTrial?>(ThemeTrialNotifier.new);
+final themeTrialProvider = NotifierProvider<ThemeTrialNotifier, ThemeTrial?>(
+  ThemeTrialNotifier.new,
+);
 
 class ThemeTrialNotifier extends Notifier<ThemeTrial?> {
   // 15 s was too short to look round the dash, open the shade and check a page.
@@ -62,24 +71,45 @@ class ThemeTrialNotifier extends Notifier<ThemeTrial?> {
     if (themeId == (state?.to ?? current)) return false;
     final refusal = ref.read(themeRefusalProvider(themeId));
     if (refusal != null) {
-      logEvent('theme', 'refused', {'theme': themeId, 'reason': refusal});
+      logEvent('theme', 'refused', {
+        'theme': logThemeId(themeId),
+        'reason': refusal,
+      });
       return false;
     }
     if (v.locked || !v.provenStopped) {
-      logEvent('theme', 'trial', {'theme': themeId, 'source': source, 'allowed': false});
+      logEvent('theme', 'trial', {
+        'theme': logThemeId(themeId),
+        'source': source,
+        'allowed': false,
+      });
       ref.read(toastProvider.notifier).show('Stop to try a theme');
       return false;
     }
     _tick?.cancel();
-    state = ThemeTrial(from: current, to: themeId, secondsLeft: length, source: source);
-    logEvent('theme', 'trial', {'theme': themeId, 'from': current, 'source': source});
+    state = ThemeTrial(
+      from: current,
+      to: themeId,
+      secondsLeft: length,
+      source: source,
+    );
+    logEvent('theme', 'trial', {
+      'theme': logThemeId(themeId),
+      'from': logThemeId(current),
+      'source': source,
+    });
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       final s = state;
       if (s == null) return;
       if (s.secondsLeft <= 1) {
         revert('timeout');
       } else {
-        state = ThemeTrial(from: s.from, to: s.to, secondsLeft: s.secondsLeft - 1, source: s.source);
+        state = ThemeTrial(
+          from: s.from,
+          to: s.to,
+          secondsLeft: s.secondsLeft - 1,
+          source: s.source,
+        );
       }
     });
     return true;
@@ -91,26 +121,60 @@ class ThemeTrialNotifier extends Notifier<ThemeTrial?> {
     final s = state;
     if (s == null) return;
     _tick?.cancel();
-    keepTheme(ref, s.to);
-    logEvent('theme', 'kept', {'theme': s.to, 'from': s.from});
+    // A staged update: the new version takes the installed one's place.
+    final to = PackRegistry.stagedFor(s.to) == null
+        ? s.to
+        : _promote() ?? s.from;
+    keepTheme(ref, to);
+    logEvent('theme', 'kept', {
+      'theme': logThemeId(to),
+      'from': logThemeId(s.from),
+      if (to != s.to) 'update': true,
+    });
     state = null;
-    ref.read(themeGuideProvider.notifier).afterKeep(s.from, s.to);
+    ref.read(themeGuideProvider.notifier).afterKeep(s.from, to);
   }
 
-  /// The rider's Go back: the theme they had, and the list they came from
-  /// when they came from it, so trying the next one is one tap away.
-  void goBack() {
-    final from = state?.source;
-    revert('go_back');
-    if (from == 'picker') openThemeList(ref);
+  /// The staged update made the installed pack; its id, or null when it
+  /// could not be.
+  String? _promote() {
+    final store = ref.read(packStoreProvider);
+    final e = store?.promote();
+    stagedThemes.clear();
+    if (store == null || e == null) return null;
+    final theme = PackRegistry.load(store, e);
+    if (theme == null) return null;
+    PackRegistry.add(theme);
+    ref.read(installedThemesProvider.notifier).changed();
+    logEvent('theme', 'pack_updated', {
+      'id': logThemeId(e.storedId),
+      'version': e.version,
+    });
+    return e.storedId;
   }
+
+  /// The rider's Go back: restore the kept theme and return to Themes when
+  /// the preview came from its picker or gallery.
+  void goBack() => revert('go_back');
 
   void revert(String reason) {
     final s = state;
     if (s == null) return;
     _tick?.cancel();
-    logEvent('theme', 'reverted', {'theme': s.to, 'reason': reason});
+    logEvent('theme', 'reverted', {
+      'theme': logThemeId(s.to),
+      'reason': reason,
+    });
     state = null;
+    // A staged update gone back from: its files go, the installed one stays.
+    if (PackRegistry.stagedFor(s.to) != null) {
+      ref.read(packStoreProvider)?.discard();
+      stagedThemes.clear();
+    }
+    if ((reason == 'go_back' || reason == 'timeout') &&
+        (s.source == 'picker' || s.source == 'gallery')) {
+      openThemeList(ref);
+    }
   }
 }
 
@@ -118,25 +182,33 @@ class ThemeTrialNotifier extends Notifier<ThemeTrial?> {
 /// its day palette while a light one is up, so a theme kept at noon is not
 /// dark until the next sunrise.
 void keepTheme(Ref ref, String themeId) {
-  var next = ThemeChoice.load().switchTo(themeId);
-  final side = ref.read(themeProvider).isLight ? next.day : next.night;
+  final current = ThemeChoice.load();
+  var next = current.switchTo(themeId);
+  final side = current.shownPalette.isLight ? next.day : next.night;
   if (side != null) next = next.copyWith(palette: side);
   next.save();
   // Only what the rider could pick here: a beta theme a stable rider never
   // saw is still new to them once they join beta, or once it is stable.
   final seen = {
-    ...PrefsService.getString(PrefsKeys.themeSeen, '').split(',').where((s) => s.isNotEmpty),
+    ...PrefsService.getString(
+      PrefsKeys.themeSeen,
+      '',
+    ).split(',').where((s) => s.isNotEmpty),
     for (final t in ref.read(selectableThemesProvider)) t.id,
     themeId,
   };
   PrefsService.setString(PrefsKeys.themeSeen, seen.join(','));
   // Picked again: should it be taken off again, the rider is told again.
-  final told = PrefsService.getString(PrefsKeys.themeWithdrawnShown, '').split(',').where((s) => s.isNotEmpty).toList();
-  if (told.remove(themeId)) PrefsService.setString(PrefsKeys.themeWithdrawnShown, told.join(','));
+  final told = PrefsService.getString(
+    PrefsKeys.themeWithdrawnShown,
+    '',
+  ).split(',').where((s) => s.isNotEmpty).toList();
+  if (told.remove(themeId))
+    PrefsService.setString(PrefsKeys.themeWithdrawnShown, told.join(','));
   ref.read(storedThemeIdProvider.notifier).set(themeId);
   ref.read(themeProvider.notifier).show(next.shownPalette);
-  ref.invalidate(dayNightStylesProvider);
 }
 
 /// The host choices that moved between two themes, for the guide after Keep.
-List<HostChange> hostChanges(String from, String to) => themeById(to).host.changesFrom(themeById(from).host);
+List<HostChange> hostChanges(String from, String to) =>
+    themeById(to).host.changesFrom(themeById(from).host);

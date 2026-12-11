@@ -64,8 +64,8 @@ void autoCloseOverlay(Ref ref, void Function() close, {bool onRiding = true}) {
 }
 
 /// Dismisses every full-screen sub-screen so a newly opened one never
-/// stacks on another. Diagnostics, Updates, Bluetooth devices and Licenses
-/// are reached from inside Settings and keep it mounted underneath, so
+/// stacks on another. Theme Library, Diagnostics, Updates, Bluetooth devices
+/// and Licenses are reached from Settings and keep it mounted underneath, so
 /// their back arrow returns there; Settings and Apps are top level.
 /// [self] is the caller's own provider, which a notifier may not read.
 void closeAllOverlays(Ref ref, {required Object self, bool keepSettings = false}) {
@@ -73,6 +73,7 @@ void closeAllOverlays(Ref ref, {required Object self, bool keepSettings = false}
   // overlay closes after they have been covered.
   ref.read(controlPanelOpenProvider.notifier).close();
   if (!keepSettings && self != settingsScreenOpenProvider) ref.read(settingsScreenOpenProvider.notifier).close();
+  if (self != themeLibraryOpenProvider) ref.read(themeLibraryOpenProvider.notifier).close();
   if (self != appLauncherOpenProvider) ref.read(appLauncherOpenProvider.notifier).close();
   if (self != diagnosticsOpenProvider) ref.read(diagnosticsOpenProvider.notifier).close();
   if (self != btScreenOpenProvider) ref.read(btScreenOpenProvider.notifier).close();
@@ -117,14 +118,31 @@ class SettingsScreenOpen extends Notifier<bool> {
   /// Visits are brief and hours apart, so the next one starts at the top.
   void close() {
     state = false;
+    ref.read(themeLibraryOpenProvider.notifier).close();
     ref.read(settingsSectionProvider.notifier).set(SettingsSection.opensOn);
     ref.read(changePasscodeOpenProvider.notifier).close();
   }
 }
 
-/// Asks Settings → Display's theme list to scroll itself into view the next
-/// time it is built: Settings opened for the themes (the offer's See them,
-/// What's new, a trial's Go back) lands on them, not on brightness above.
+final themeLibraryOpenProvider = NotifierProvider<ThemeLibraryOpen, bool>(ThemeLibraryOpen.new);
+
+class ThemeLibraryOpen extends Notifier<bool> {
+  @override
+  bool build() {
+    autoCloseOverlay(ref, close);
+    return false;
+  }
+
+  void open() {
+    if (!ref.read(settingsScreenOpenProvider)) return;
+    state = true;
+  }
+
+  void close() => state = false;
+}
+
+/// Asks Settings → Display's Themes link to scroll into view before opening
+/// the full theme library.
 final themeListFocusProvider = NotifierProvider<ThemeListFocus, bool>(ThemeListFocus.new);
 
 class ThemeListFocus extends Notifier<bool> {
@@ -140,6 +158,7 @@ void openThemeList(Ref ref) {
   if (!ref.read(settingsScreenOpenProvider)) return;
   ref.read(settingsSectionProvider.notifier).set(SettingsSection.display);
   ref.read(themeListFocusProvider.notifier).request();
+  ref.read(themeLibraryOpenProvider.notifier).open();
 }
 
 /// Asks Settings → Riding's brake-by-wire row to scroll into view the next

@@ -1,7 +1,8 @@
 import 'package:flutter/widgets.dart';
-import 'package:opendash/themes/classic/classic_theme.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
+
+import 'classic_layout_fixture.dart';
 
 /// Test-only themes for the host choices no registered theme uses yet, so
 /// conformance runs every scene with each of them. Both place Classic's parts.

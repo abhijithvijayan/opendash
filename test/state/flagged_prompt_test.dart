@@ -70,7 +70,6 @@ void main() {
 
   void start({List<InstalledApp> apps = const [a, notes], Map<String, Object?>? f}) {
     AnalyticsLogger.instance.resetForTest();
-    OutsideAppsNotifier.resetForTest();
     platform = MockPlatformService();
     for (final x in apps) {
       platform.addLaunchable(x);
@@ -82,7 +81,6 @@ void main() {
   /// The same head unit started again: what was stored stays.
   void restart({Map<String, Object?>? f}) {
     c.dispose();
-    OutsideAppsNotifier.resetForTest();
     c = make(f: f);
   }
 

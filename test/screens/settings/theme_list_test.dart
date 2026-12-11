@@ -23,7 +23,7 @@ void main() {
   late ProviderContainer c;
   Finder k(String id) => find.byKey(ValueKey(id));
 
-  Future<void> open(WidgetTester tester, {List<Map<String, Object?>>? themes}) async {
+  Future<void> open(WidgetTester tester, {List<Map<String, Object?>>? themes, bool themeLibrary = true}) async {
     tester.view.physicalSize = const Size(1280, 768);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -39,10 +39,15 @@ void main() {
     c.read(settingsScreenOpenProvider.notifier).open();
     await tester.pump();
     c.read(settingsSectionProvider.notifier).set(SettingsSection.display);
+    if (themeLibrary) c.read(themeLibraryOpenProvider.notifier).open();
     await tester.pump(const Duration(milliseconds: 600));
   }
 
   Future<void> tapChip(WidgetTester tester, String label) async {
+    if (c.read(themeLibraryOpenProvider)) {
+      c.read(themeLibraryOpenProvider.notifier).close();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     final chip = find.descendant(of: k('appearance'), matching: find.text(label));
     Scrollable.ensureVisible(tester.element(chip), alignment: 0.5);
     await tester.pump(const Duration(milliseconds: 300));
@@ -51,12 +56,32 @@ void main() {
   }
 
   Future<void> tapCard(WidgetTester tester, String id) async {
+    if (!c.read(themeLibraryOpenProvider)) {
+      c.read(themeLibraryOpenProvider.notifier).open();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     // Mid-screen, clear of the toolbar over the top of the list.
     Scrollable.ensureVisible(tester.element(k(id)), alignment: 0.5);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(k(id));
     await tester.pump(const Duration(milliseconds: 300));
   }
+
+  testWidgets('Display opens Themes, and its back arrow returns to Settings', (tester) async {
+    await open(tester, themeLibrary: false);
+    expect(k('theme-library-link'), findsOneWidget);
+    expect(k('theme-family-classic'), findsNothing);
+    await tester.tap(k('theme-library-link'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(k('theme-library-body'), findsOneWidget);
+    expect(k('theme-family-classic'), findsOneWidget);
+    await tester.tap(k('toolbar-back'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(c.read(settingsScreenOpenProvider), isTrue);
+    expect(k('theme-library-body'), findsNothing);
+    expect(k('theme-library-link'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Classic is kept; Apex is offered to try, its credit in Licences, and trying it stores nothing', (tester) async {
     await open(tester);
@@ -152,6 +177,7 @@ void main() {
     c.read(settingsScreenOpenProvider.notifier).open();
     await tester.pump();
     c.read(settingsSectionProvider.notifier).set(SettingsSection.display);
+    c.read(themeLibraryOpenProvider.notifier).open();
     await tester.pump(const Duration(milliseconds: 600));
     expect(k('no-day-note'), findsNothing);
     expect(k('styles-all'), findsNothing);
@@ -230,6 +256,7 @@ void main() {
       c.read(settingsScreenOpenProvider.notifier).open();
       await tester.pump();
       c.read(settingsSectionProvider.notifier).set(SettingsSection.display);
+      c.read(themeLibraryOpenProvider.notifier).open();
       await tester.pump(const Duration(milliseconds: 600));
       expect(c.read(storedThemeIdProvider), 'apex');
       expect(k('theme-family-apex'), findsOneWidget);

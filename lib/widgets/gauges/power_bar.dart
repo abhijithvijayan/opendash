@@ -45,7 +45,7 @@ class PowerBar extends StatelessWidget {
     this.maxPower = defaultMaxPower,
     this.maxRegen = defaultMaxRegen,
     this.limited = false,
-    this.parked = false,
+    this.quiet = false,
   });
 
   static const defaultMaxPower = 8.5;
@@ -61,9 +61,9 @@ class PowerBar extends StatelessWidget {
   /// under the bar says so, where REGEN goes.
   final bool limited;
 
-  /// In PARK the word under the bar is the state's (PARKED): no REGEN or
-  /// BATTERY LIMIT drawn over it.
-  final bool parked;
+  /// The state's word is under the bar (PARKED, READY at a stop, REVERSE,
+  /// CRUISE): no REGEN or BATTERY LIMIT drawn over it.
+  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
@@ -107,7 +107,7 @@ class PowerBar extends StatelessWidget {
                 duration: DashMotion.fast,
                 switchInCurve: DashMotion.valueCurve,
                 switchOutCurve: DashMotion.valueCurve,
-                child: parked
+                child: quiet
                     ? const SizedBox.shrink()
                     : regen
                     ? Padding(

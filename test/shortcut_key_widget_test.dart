@@ -18,13 +18,13 @@ import 'package:opendash/state/shortcut_key.dart';
 import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/theme/tokens.dart';
 import 'package:opendash/theme/typography.dart';
-import 'package:opendash/themes/apex/apex_theme.dart';
-import 'package:opendash/themes/classic/classic_theme.dart';
 import 'package:opendash/themes/engine/core_kit.dart' show shortcutGate;
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
 
 import 'conformance/support.dart';
+import 'helpers/apex.dart';
+import 'themes/classic_layout_fixture.dart';
 
 Finder k(String key) => find.byKey(ValueKey(key));
 
@@ -103,7 +103,7 @@ void main() {
     });
   });
 
-  final themes = <DashSkin>[const ApexTheme(), const ClassicTheme()];
+  final themes = <DashSkin>[apexTheme, classicTheme];
   for (final theme in themes) {
     final apex = theme.id == 'apex';
     // Apex writes its keys in capitals; Classic in its own words.
@@ -350,7 +350,7 @@ void main() {
 
   group('Settings → General', () {
     testWidgets('Shortcut key: the installed apps and None, then a way to Apps for the rest; a tap chooses', (tester) async {
-      final c = await boot(tester, const ClassicTheme(), installed: ['maps']);
+      final c = await boot(tester, classicTheme, installed: ['maps']);
       c.read(settingsScreenOpenProvider.notifier).open();
       await settle(tester);
       await tester.tap(k('section-general'));
@@ -392,7 +392,7 @@ void main() {
 
   group('Apex bottom row', () {
     testWidgets('with the key: media, the shortcut, APPS, SETTINGS, TRUNK across the row', (tester) async {
-      await boot(tester, const ApexTheme(), installed: ['maps']);
+      await boot(tester, apexTheme, installed: ['maps']);
       final keys = ['shortcut-key', 'apps-key', 'settings-key', 'dash-trunk'];
       expect(rect(tester, 'apex-media').left, ApexLayout.left);
       expect(rect(tester, 'dash-trunk').right, ApexLayout.right + ApexLayout.rightWidth);
@@ -409,7 +409,7 @@ void main() {
     });
 
     testWidgets('None: the media tab takes the room, the other keys keep their size', (tester) async {
-      final c = await boot(tester, const ApexTheme(), installed: ['maps']);
+      final c = await boot(tester, apexTheme, installed: ['maps']);
       final apps = rect(tester, 'apps-key').size, settings = rect(tester, 'settings-key').size, trunk = rect(tester, 'dash-trunk').size;
       c.read(shortcutChoiceProvider.notifier).choose(shortcutNone);
       await settle(tester);
@@ -422,7 +422,7 @@ void main() {
 
   group('Classic placement', () {
     testWidgets('no shortcut chosen: the trunk takes the ladder\'s column, no hole; choosing one puts it first', (tester) async {
-      final c = await boot(tester, const ClassicTheme(), installed: ['maps']);
+      final c = await boot(tester, classicTheme, installed: ['maps']);
       expect(k('shortcut-key'), findsNothing);
       expect(rect(tester, 'dash-trunk').left, ClassicLayout.leftColumn);
       c.read(shortcutChoiceProvider.notifier).choose('maps');
@@ -436,7 +436,7 @@ void main() {
     // from the dial's box. In the ladder's column it is the outermost left
     // target, nearest the left thumb, and 120 px clear of the dial.
     testWidgets('in the ladder\'s column, the trunk inward beside it; it stays put on the move', (tester) async {
-      final c = await boot(tester, const ClassicTheme(), installed: ['maps'], choose: 'maps');
+      final c = await boot(tester, classicTheme, installed: ['maps'], choose: 'maps');
       final key = rect(tester, 'shortcut-key');
       final trunk = rect(tester, 'dash-trunk');
       expect(key, const Rect.fromLTWH(72, ClassicLayout.trunkTop, 108, 96));
@@ -453,4 +453,31 @@ void main() {
       expect(rect(tester, 'nav-bar').overlaps(key), isFalse);
     });
   });
+
+  // 2026-12-07 (FAIL-9): back from Android Settings, Apex's Apps key read
+  // "SETTINGS" beside the Settings key, the two alike. The way back reads as
+  // one: the arrow and the app's name, whole, on every theme that places it.
+  for (final theme in themeRegistry.where((t) => t.host.appsEntry.contains(AppsEntry.clusterKey))) {
+    testWidgets('${theme.id}: the way back on the Apps key is an arrow and the name, whole', (tester) async {
+      final c = await boot(tester, theme);
+      c.read(vehicleProvider.notifier).setVehicleState(VehicleState.parked);
+      c.read(projectionResumeProvider.notifier).offer(androidSettingsApp);
+      await settle(tester);
+      expect(find.descendant(of: k('apps-key'), matching: find.byIcon(Icons.arrow_back_rounded)), findsOneWidget);
+      final texts = find.descendant(of: k('apps-key'), matching: find.byType(Text));
+      expect(texts, findsOneWidget);
+      final t = tester.widget<Text>(texts);
+      expect(t.data!.toLowerCase(), androidSettingsApp.chipName.toLowerCase());
+      expect(tester.renderObject<RenderParagraph>(texts).didExceedMaxLines, isFalse, reason: t.data);
+      expect(t.style!.fontSize, greaterThanOrEqualTo(DashType.floor));
+      expect(find.descendant(of: k('settings-key'), matching: find.byIcon(Icons.arrow_back_rounded)), findsNothing);
+      // Not an app for the ride: on the move the key is plain Apps, dimmed.
+      await ride(tester, c, 30);
+      expect(find.descendant(of: k('apps-key'), matching: find.byIcon(Icons.arrow_back_rounded)), findsNothing);
+      await ride(tester, c, 0);
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
+      expect(find.descendant(of: k('apps-key'), matching: find.byIcon(Icons.arrow_back_rounded)), findsOneWidget);
+    });
+  }
 }

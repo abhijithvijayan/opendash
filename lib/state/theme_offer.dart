@@ -17,6 +17,7 @@ import 'theme_choice.dart';
 import 'theme_states.dart';
 import 'theme_trial.dart';
 import 'whats_new.dart';
+import 'pack_inbox.dart' show logThemeId;
 
 /// A theme the rider may pick ([selectableThemesProvider]), has never been
 /// offered (`PrefsKeys.themeSeen`) and does not use. One card, once, per
@@ -217,7 +218,7 @@ class ThemeGuideNotifier extends Notifier<ThemeGuide?> {
     final guided = _guided();
     if (guided[to] == tour) return;
     PrefsService.setString(PrefsKeys.themeGuided, jsonEncode({...guided, to: tour}));
-    logEvent('theme', 'guide', {'theme': to, 'changes': [for (final c in hostChanges(from, to)) c.name], 'replay': false});
+    logEvent('theme', 'guide', {'theme': logThemeId(to), 'changes': [for (final c in hostChanges(from, to)) c.name], 'replay': false});
     state = ThemeGuide(theme: to, lines: tourFor(themeById(to), before: themeById(from).host));
   }
 
@@ -233,7 +234,7 @@ class ThemeGuideNotifier extends Notifier<ThemeGuide?> {
   /// From Settings → Display: the tour of the rider's theme, nothing marked.
   void replay() {
     final to = ref.read(storedThemeIdProvider);
-    logEvent('theme', 'guide', {'theme': to, 'changes': const <String>[], 'replay': true});
+    logEvent('theme', 'guide', {'theme': logThemeId(to), 'changes': const <String>[], 'replay': true});
     state = ThemeGuide(theme: to, lines: tourFor(themeById(to)));
   }
 
@@ -265,7 +266,7 @@ class ThemeMoved extends Notifier<ThemeGuide?> {
     final g = state;
     if (g == null) return;
     PrefsService.setString(PrefsKeys.themeMoved, '');
-    logEvent('theme', 'guide', {'theme': g.theme, 'changes': [for (final c in classicTheme.host.changesFrom(classicBefore)) c.name], 'moved': true});
+    logEvent('theme', 'guide', {'theme': logThemeId(g.theme), 'changes': [for (final c in classicTheme.host.changesFrom(classicBefore)) c.name], 'moved': true});
     state = null;
   }
 }

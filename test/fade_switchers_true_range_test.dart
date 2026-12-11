@@ -251,8 +251,8 @@ void main() {
       container.read(settingsSectionProvider.notifier).set(SettingsSection.display);
       await settle(tester);
       final brightness = tester.getRect(find.text('Brightness'));
-      final theme = tester.getRect(find.text('THEME'));
-      expect(brightness.top, lessThan(theme.top));
+      final appearance = tester.getRect(find.text('APPEARANCE'));
+      expect(brightness.top, lessThan(appearance.top));
       expect(designTop(tester, find.text('Auto brightness')), lessThan(200));
     });
 

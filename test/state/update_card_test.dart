@@ -277,6 +277,9 @@ void main() {
 
     testWidgets('at a calm stop in Park: the card, Wi-Fi opens Connectivity, then it stays away', (tester) async {
       final clock = DateTime(2026, 12, 7, 12);
+      // Earlier tests ran on the real clock: a pinned one behind it would be
+      // refused as a step back, from the day after it.
+      TrustedClock.resetForTest();
       TrustedClock.wall = () => clock;
       addTearDown(TrustedClock.resetForTest);
       SharedPreferences.setMockInitialValues({...acceptedTerms, 'updateCheckedAt': clock.millisecondsSinceEpoch - 14 * day});

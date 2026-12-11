@@ -89,7 +89,6 @@ void main() {
 
   void setUp_({List<InstalledApp> apps = const [a, b, cc, notes], Map<String, Object?>? f}) {
     AnalyticsLogger.instance.resetForTest();
-    OutsideAppsNotifier.resetForTest();
     platform = MockPlatformService();
     for (final x in apps) {
       platform.addLaunchable(x);
@@ -265,7 +264,7 @@ void main() {
     });
   });
 
-  test('Keep: still marked, not ticked by Select all, not opened on, until the reason changes', () {
+  test('Keep: still marked, not ticked by Select all, until the reason changes', () {
     fakeAsync((async) {
       setUp_();
       async.flushMicrotasks();
@@ -283,8 +282,7 @@ void main() {
       expect(RiderPrefs.device, contains(PrefsKeys.appsKept));
       c.dispose();
 
-      // A new run: kept apps do not open Apps on its warnings.
-      OutsideAppsNotifier.resetForTest();
+      // A new run: kept apps stay marked, and Apps opens on the rider's group.
       c = make();
       async.flushMicrotasks();
       c.read(appLauncherOpenProvider.notifier).open();
@@ -293,13 +291,10 @@ void main() {
       c.dispose();
 
       // The catalogue says something new: asked about again.
-      OutsideAppsNotifier.resetForTest();
       c = make(f: flag(reason: 'Switches the scooter to service mode and turns off its checks.'));
       async.flushMicrotasks();
       final kept = c.read(keptAppsProvider.notifier);
       expect(c.read(outsideAppsProvider).warned.any(kept.kept), isFalse);
-      c.read(appLauncherOpenProvider.notifier).open();
-      expect(c.read(appsSectionProvider), AppSection.warned);
     });
   });
 

@@ -242,6 +242,21 @@ object HelperBridge {
     fun front(on: Boolean) {
         front = on
         if (on) frontAt = SystemClock.elapsedRealtime()
+        // Paused is never the top resumed activity, whatever came before.
+        if (!on) top = false
+        sendState()
+    }
+
+    private var top = false
+
+    /// Android made OpenDash's activity the top resumed one, or took that
+    /// away. The helper hears it as Android's word ([HelperContract.K_OWN_TOP]):
+    /// Android does not always name the activity to it when the dashboard
+    /// comes back from behind an app.
+    fun top(on: Boolean) {
+        top = on
+        if (on) frontAt = SystemClock.elapsedRealtime()
+        sendState()
     }
 
     /// Answers with what Android's installer said (`HelperInstallFlow`):
@@ -520,6 +535,8 @@ object HelperBridge {
         }
         b.putLong(HelperContract.K_LAST_MOVING, lastMoving)
         b.putBoolean(HelperContract.K_ISLAND_UP, islandUp)
+        b.putBoolean(HelperContract.K_OWN_TOP, top)
+        b.putLong(HelperContract.K_OWN_FRONT_AT, frontAt)
         val key = b.keySet().sorted().joinToString { k ->
             @Suppress("DEPRECATION")
             val v = b.get(k)

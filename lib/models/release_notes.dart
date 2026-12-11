@@ -147,9 +147,112 @@ ReleaseNotes? upgradeGuideFor(String seen, String version) =>
     compareVersions(seen, upgradeGuideSince) < 0 && compareVersions(version, upgradeGuideFirst) >= 0 ? upgradeGuide : null;
 
 /// What a rider sees after an update, one short list per version, read on
-/// a 7-inch screen at a stop: 4 to 7 plain lines, each at most 90 letters.
+/// a 7-inch screen at a stop: up to 7 plain lines, each at most 90 letters.
 /// A version with no entry shows the newest entry before it, once.
 const releaseNotes = <String, ReleaseNotes>{
+  '0.6.0-beta.19': ReleaseNotes('0.6.0-beta.19', [
+    ReleaseNote('live-pin-connection', 'PIN entry now waits for a live, fresh scooter connection.',
+        kind: NoteKind.fixed),
+    ReleaseNote('theme-ratings', 'Rate supported themes in Settings; your vote syncs with Companion after pairing.',
+        kind: NoteKind.added),
+    ReleaseNote('photo-first-wallpaper', 'Create a separate wallpaper theme; Classic and Apex stay untouched.',
+        kind: NoteKind.added),
+    ReleaseNote('wallpaper-riding', 'Your wallpaper stays visible while riding and on the awake lock screen.',
+        kind: NoteKind.improved),
+    ReleaseNote('wallpaper-glass', 'Frosted contrast appears only behind readings that need it.',
+        kind: NoteKind.improved),
+    ReleaseNote('wallpaper-restore', 'Restore Classic clears old wallpaper overrides and keeps saved pictures.',
+        kind: NoteKind.fixed),
+  ]),
+  '0.6.0-beta.18': ReleaseNotes('0.6.0-beta.18', [
+    ReleaseNote('companion-theme-inbox', 'Themes and wallpapers sent later from the companion now reach the dashboard.',
+        kind: NoteKind.fixed),
+  ]),
+  '0.6.0-beta.17': ReleaseNotes('0.6.0-beta.17', [
+    ReleaseNote('classic-system-removal', 'System Classic no longer shows options to remove or set it aside.',
+        kind: NoteKind.fixed),
+    ReleaseNote('waze-ride-allowlist', 'Waze can now stay open while you ride. OpenDash does not offer it for installation.',
+        kind: NoteKind.improved),
+  ]),
+  '0.6.0-beta.16': ReleaseNotes('0.6.0-beta.16', [
+    ReleaseNote('themes-library', 'Themes now have their own screen in Settings, with previews and styles together.',
+        kind: NoteKind.improved, showMe: ShowMe.themes),
+    ReleaseNote('theme-preview-artwork', 'Classic and Motion themes now show artwork in their thumbnails.',
+        kind: NoteKind.fixed),
+    ReleaseNote('theme-preview-return', 'Skip a theme preview to return to Themes and try another.',
+        kind: NoteKind.fixed),
+  ]),
+  '0.6.0-beta.15': ReleaseNotes('0.6.0-beta.15', [
+    ReleaseNote(
+      'dim-beam-telltale',
+      'The dim-beam telltale now follows the low beam when it is lit.',
+      kind: NoteKind.fixed,
+    ),
+    ReleaseNote(
+      'charging-decimal-style',
+      'The charging decimal now matches the main battery figure.',
+      kind: NoteKind.improved,
+    ),
+    ReleaseNote(
+      'theme-handoff-result',
+      'The companion now tells you whether OpenDash accepted a theme or picture.',
+      kind: NoteKind.improved,
+    ),
+  ]),
+  '0.6.0-beta.14': ReleaseNotes('0.6.0-beta.14', [
+    ReleaseNote(
+      'classic-offline',
+      'Classic is built into OpenDash and stays ready without Wi-Fi.',
+      kind: NoteKind.improved,
+    ),
+  ]),
+  '0.6.0-beta.13': ReleaseNotes('0.6.0-beta.13', [
+    ReleaseNote(
+      'themes-carry-over',
+      'Your themes carry over when OpenDash updates, even without Wi-Fi.',
+      kind: NoteKind.improved,
+    ),
+    ReleaseNote(
+      'theme-choices',
+      'Each rider keeps their own theme, palette and colours.',
+      kind: NoteKind.improved,
+    ),
+    ReleaseNote(
+      'remove-gallery-theme',
+      'Remove a gallery theme to return to Classic.',
+      kind: NoteKind.added,
+    ),
+    ReleaseNote(
+      'classic-fallback',
+      'Classic is ready if a theme is unavailable.',
+      kind: NoteKind.improved,
+    ),
+  ]),
+  '0.6.0-beta.12': ReleaseNotes('0.6.0-beta.12', [
+    ReleaseNote('apps-front-window', 'Apps opens over the app you were using, unless Android shows its own page.', kind: NoteKind.fixed),
+    ReleaseNote('theme-handoff-restart', 'Changing themes from the phone no longer sets the current theme aside.', kind: NoteKind.fixed),
+    ReleaseNote('auto-theme-restored', 'Auto appearance restores the right day or night style after a theme change.', kind: NoteKind.fixed),
+    ReleaseNote('theme-recovery', 'A theme that repeatedly fails to start returns safely to Classic.', kind: NoteKind.fixed),
+  ]),
+  '0.6.0-beta.11': ReleaseNotes('0.6.0-beta.11', [
+    ReleaseNote('theme-updates', 'Apex, Pulse, Ember, Blades, Ribbon, Terrain and Cockpit can now update from the gallery.',
+        kind: NoteKind.added),
+    ReleaseNote('theme-update-try', 'A theme update opens for a 30-second try first, and Keep makes it yours.',
+        kind: NoteKind.added),
+    ReleaseNote('theme-back-to-built-in', 'Long press an updated theme to go back to its built-in version.', kind: NoteKind.added),
+    ReleaseNote('cockpit-pack', 'Cockpit is drawn the new way, like Apex: tell us if anything looks off.', kind: NoteKind.improved),
+    ReleaseNote('cockpit-charge-light', "While charging, a light runs up Cockpit's band.", kind: NoteKind.improved),
+  ]),
+  '0.6.0-beta.10': ReleaseNotes('0.6.0-beta.10', [
+    ReleaseNote('themes-from-phone', 'Send a theme, or your own picture, to the dash from the OpenDash phone app.',
+        kind: NoteKind.added),
+    ReleaseNote('bt-dot', 'A dot on the Bluetooth icon shows when a phone is connected.', kind: NoteKind.added),
+    ReleaseNote('true-range-rider', "True Range learns from each rider's own rides.", kind: NoteKind.improved),
+    ReleaseNote('keys-on-the-move', 'Apps, Settings and the trunk key stay in place while riding, dimmed.',
+        kind: NoteKind.fixed),
+    ReleaseNote('slider-steps', 'The + and − beside a slider move it one step at a time.', kind: NoteKind.fixed),
+    ReleaseNote('settings-crash', 'Settings no longer crashes the dashboard behind it.', kind: NoteKind.fixed),
+  ]),
   '0.6.0-beta.9': ReleaseNotes('0.6.0-beta.9', [
     ReleaseNote('update-card', 'Updates download by themselves on Wi-Fi, then a card at a stop offers to install them.',
         kind: NoteKind.added),

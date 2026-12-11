@@ -100,6 +100,7 @@ void main() {
       DashPrompt.updateNudge,
       DashPrompt.welcomeTour,
       DashPrompt.themeOffer,
+      DashPrompt.galleryOffer,
       DashPrompt.themeMoved,
       DashPrompt.hint,
     ]);
@@ -138,12 +139,13 @@ void main() {
       DashPrompt.updateNudge: ('lib/widgets/overlays/update_card.dart', 'DashPrompt.updateNudge'),
       DashPrompt.welcomeTour: ('lib/widgets/overlays/theme_offer_card.dart', 'welcomeTourShownProvider'),
       DashPrompt.themeOffer: ('lib/widgets/overlays/theme_offer_card.dart', 'themeOfferShownProvider'),
+      DashPrompt.galleryOffer: ('lib/widgets/overlays/theme_offer_card.dart', 'galleryOfferShownProvider'),
       DashPrompt.themeMoved: ('lib/widgets/overlays/theme_offer_card.dart', 'themeMovedShownProvider'),
       DashPrompt.hint: ('lib/widgets/overlays/hint_chip.dart', 'hintShownProvider'),
     };
     expect(drawn.keys.toSet(), DashPrompt.values.toSet());
     final state = [
-      for (final f in ['lib/state/theme_offer.dart', 'lib/state/flagged_prompt.dart', 'lib/state/storage_wear_state.dart', 'lib/state/whats_new.dart', 'lib/state/notices_state.dart', 'lib/state/hints.dart'])
+      for (final f in ['lib/state/theme_offer.dart', 'lib/state/flagged_prompt.dart', 'lib/state/storage_wear_state.dart', 'lib/state/whats_new.dart', 'lib/state/notices_state.dart', 'lib/state/hints.dart', 'lib/state/gallery_state.dart'])
         File(f).readAsStringSync(),
     ].join('\n');
     for (final MapEntry(key: p, value: (file, reads)) in drawn.entries) {

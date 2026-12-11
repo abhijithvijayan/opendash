@@ -65,6 +65,7 @@ class CompanionSetup extends Notifier<SetupCover?> {
   /// What the start intent said: read at start, and again when a start
   /// reaches the dashboard already running.
   Future<void> take() async {
+    if (!ref.mounted) return;
     String? raw;
     try {
       raw = await ref.read(platformServiceProvider).companionHandoffTake();

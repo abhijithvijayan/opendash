@@ -47,7 +47,7 @@ object MemoryRestart {
     }
 
     private fun history(prefs: android.content.SharedPreferences, boot: Int): List<Long> =
-        thisBoot(prefs.getString("history", "").orEmpty(), boot, SystemClock.elapsedRealtime())
+        thisBoot(prefs.safeString("history", "").orEmpty(), boot, SystemClock.elapsedRealtime())
 
     private fun bootCount(context: Context): Int =
         try {
@@ -72,7 +72,7 @@ object MemoryRestart {
     fun take(context: Context): Map<String, Any>? {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!p.contains("rss_mb")) return null
-        val mb = p.getInt("rss_mb", 0)
+        val mb = p.safeInt("rss_mb", 0)
         val now = SystemClock.elapsedRealtime()
         val ago = history(p, bootCount(context)).map { ((now - it) / 1000).toInt() }
         p.edit().remove("rss_mb").commit()

@@ -69,7 +69,13 @@ class RecentApp {
 /// What `recentApps` read: the apps brought to the front since boot, the
 /// default keyboard and the home app.
 class RecentRead {
-  const RecentRead({required this.apps, this.ime, this.launcher, this.homes = const {}, this.boot});
+  const RecentRead({
+    required this.apps,
+    this.ime,
+    this.launcher,
+    this.homes = const {},
+    this.boot,
+  });
   final List<RecentApp> apps;
   final String? ime;
   final String? launcher;
@@ -86,11 +92,18 @@ class RecentRead {
       apps: [
         for (final a in (m['apps'] as List?) ?? const [])
           if (a is Map && a['package'] is String && a['at'] is int)
-            RecentApp(a['package'] as String, a['at'] as int, launchable: a['launchable'] != false),
+            RecentApp(
+              a['package'] as String,
+              a['at'] as int,
+              launchable: a['launchable'] != false,
+            ),
       ],
       ime: m['ime'] as String?,
       launcher: m['launcher'] as String?,
-      homes: {for (final h in (m['homes'] as List?) ?? const []) if (h is String) h},
+      homes: {
+        for (final h in (m['homes'] as List?) ?? const [])
+          if (h is String) h,
+      },
       boot: m['boot'] as int?,
     );
   }
@@ -100,7 +113,13 @@ class RecentRead {
 /// Android lists it: what Apps sorts into the catalogue's, the ones it warns
 /// about and the others (`lib/state/outside_apps.dart`).
 class InstalledApp {
-  const InstalledApp({required this.package, required this.label, this.system = false, this.signers = const [], this.audio = false});
+  const InstalledApp({
+    required this.package,
+    required this.label,
+    this.system = false,
+    this.signers = const [],
+    this.audio = false,
+  });
 
   final String package;
   final String label;
@@ -123,10 +142,15 @@ class InstalledApp {
     final label = m['label'];
     return InstalledApp(
       package: package,
-      label: label is String && label.trim().isNotEmpty ? label.trim() : package,
+      label: label is String && label.trim().isNotEmpty
+          ? label.trim()
+          : package,
       system: m['system'] == true,
       audio: m['audio'] == true,
-      signers: [for (final c in (m['signers'] as List?) ?? const []) if (c is String) c.toLowerCase()],
+      signers: [
+        for (final c in (m['signers'] as List?) ?? const [])
+          if (c is String) c.toLowerCase(),
+      ],
     );
   }
 }
@@ -221,11 +245,13 @@ abstract class PlatformService {
   /// `tech_pack_config.json` where the stock dashboard finds it: the path
   /// used, its text when this app may read it, `denied` when it exists and
   /// may not, `missing` when neither path exists.
-  Future<({String? path, String? text, bool denied, bool missing})> readTechPackConfig();
+  Future<({String? path, String? text, bool denied, bool missing})>
+  readTechPackConfig();
 
   /// The same for another stock config file, the first of [paths] that
   /// exists (only known stock config paths are looked at).
-  Future<({String? path, String? text, bool denied, bool missing})> readStockConfig(List<String> paths);
+  Future<({String? path, String? text, bool denied, bool missing})>
+  readStockConfig(List<String> paths);
 
   /// Android's Wi-Fi panel (Android 10+): the network list and its password
   /// prompt, without the rest of Android Settings.
@@ -239,8 +265,8 @@ abstract class PlatformService {
 
   bool hasUsageAccess();
 
-  /// The package in front: null without that access, empty when Android has
-  /// not said yet.
+  /// The package in front: null without usage access, empty when the
+  /// display is off or Android has not reported a foreground package.
   String? foregroundPackage();
 
   /// Notification access is what lets the media bridge see the music a
@@ -302,6 +328,12 @@ abstract class PlatformService {
   /// by `adb pull` without root; null where there is none.
   String? externalFilesDir();
 
+  /// The app's own files folder (`/data/user/0/<pkg>/files`): there from
+  /// the moment the app starts, and not one adb or another app can write.
+  /// Installed theme packs, riders' own pictures and the kept gallery index
+  /// live here; null where there is none (tests, the web).
+  String? internalFilesDir();
+
   /// What each network the head unit is on can reach of GitHub: one map per
   /// network (`transport`, `default`, `validated`, `dns`, `private_dns`) with
   /// a `hosts` list (`host`, `stage`, and the time each stage took).
@@ -331,13 +363,33 @@ abstract class PlatformService {
   /// no answer; a 200 carries the release, or with [beta] `releases`, a list
   /// of them (see `SelfUpdate.check` in the Android code). [cert]: the
   /// SHA-256 of the one certificate trusted at [base] (a pinned source).
-  Future<Map<String, Object?>> selfUpdateCheck(String repo, {String? etag, bool beta = false, required String base, String? cert});
+  Future<Map<String, Object?>> selfUpdateCheck(
+    String repo, {
+    String? etag,
+    bool beta = false,
+    required String base,
+    String? cert,
+  });
 
   /// GETs the text at [url], with `If-None-Match: etag` when given. `status`
   /// is the HTTP status, or 0 for no answer or a body over 1 MB; `body` is
   /// there on a 200. [cert]: [url]'s host is an update source pinned to the
   /// certificate with that SHA-256, trusted alone.
-  Future<({int status, String? etag, String? body})> fetchText(String url, {String? etag, String? cert});
+  Future<({int status, String? etag, String? body})> fetchText(
+    String url, {
+    String? etag,
+    String? cert,
+    Map<String, String> headers = const {},
+  });
+
+  /// GETs the bytes at [url] (https only), at most [max] (3 MB at most): a
+  /// theme pack or its preview. `status` is the HTTP status, or 0 for no
+  /// answer or a body over [max]; `body` is there on a 200.
+  Future<({int status, Uint8List? body})> fetchBytes(
+    String url, {
+    required int max,
+    String? cert,
+  });
 
   /// Posts the anonymous usage ping [ping] to [url], wrapped with a proof
   /// of work solved here (`{"ping": ping, "n": proof}`); the HTTP status,
@@ -364,7 +416,11 @@ abstract class PlatformService {
   /// when Android took it (its own confirmation follows), else why not.
   /// [withHelper]: the newer OpenDash Helper the file carries may go in the
   /// same confirmation (Android 11 and later only).
-  Future<String?> selfUpdateInstall(String filePath, int build, {bool withHelper = false});
+  Future<String?> selfUpdateInstall(
+    String filePath,
+    int build, {
+    bool withHelper = false,
+  });
 
   /// The update handed to the installer and not yet seen to run: `from`,
   /// `to`, `starts`, `installed`, and the installer's `status` / `message`
@@ -429,7 +485,12 @@ abstract class PlatformService {
   /// Fetches the release file and the APK [host]:[port] serves into the
   /// place builds from the phone are copied to (at most [maxBytes]); the
   /// APK's path and the release file's text, or null.
-  Future<({String path, String release})?> lanUpdateFetch(String host, int port, int build, int maxBytes);
+  Future<({String path, String release})?> lanUpdateFetch(
+    String host,
+    int port,
+    int build,
+    int maxBytes,
+  );
 
   /// A proof-bearing usage ping the companion staged before sending it.
   Future<String?> companionUsagePending();
@@ -551,6 +612,10 @@ enum HelperInstall {
   /// Nothing could be handed to Android.
   failed;
 
-  static HelperInstall of(Object? answer) =>
-      answer is String ? HelperInstall.values.firstWhere((h) => h.name == answer, orElse: () => failed) : failed;
+  static HelperInstall of(Object? answer) => answer is String
+      ? HelperInstall.values.firstWhere(
+          (h) => h.name == answer,
+          orElse: () => failed,
+        )
+      : failed;
 }

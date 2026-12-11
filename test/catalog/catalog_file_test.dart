@@ -66,6 +66,18 @@ void main() {
     expect(outsideProblems(doc!), isEmpty);
   });
 
+  test('Waze is rideable but is not offered by the store', () {
+    final waze = entries.map(CatalogApp.fromJson).singleWhere((a) => a.id == 'waze');
+    expect(waze.package, 'com.waze');
+    expect(waze.signer, '03637f6c5d8f604e6fdb79a6ffbfa578de4e318f8da22fc6106665247f8807d7');
+    expect(waze.outside, isTrue);
+    expect(waze.downloadable, isFalse);
+    expect(waze.usableWhileRiding, isTrue);
+    expect(waze.recommended, isFalse);
+    expect(waze.shownWith(AppStatus.notInstalled, build: 1 << 30, beta: true), isFalse);
+    expect(waze.shownWith(AppStatus.installed, build: 1 << 30, beta: true), isTrue);
+  });
+
   group('the outside app rules catch', () {
     final app = <String, Object?>{
       'id': 'own-maps',

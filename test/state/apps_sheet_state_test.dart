@@ -97,7 +97,17 @@ void handOverTests() {
     expect(platform.overlayCalls, ['open', 'close']);
   });
 
-  test('a sheet nobody touches in 8 s may not be on screen: the dash comes forward with it', () {
+  test('an Android-hidden overlay falls back to Apps on the dashboard', () async {
+    await up();
+    c.read(overlaySheetProvider.notifier).closedByKotlin('hidden');
+    await pumpEventQueue();
+    expect(c.read(overlaySheetProvider), isNull);
+    expect(c.read(appLauncherOpenProvider), isTrue);
+    expect(platform.broughtToFront, 1);
+  });
+
+  test('a sheet nobody touches in 15 s may not be on screen: the dash comes forward with it', () {
+    expect(OverlaySheet.unseenAfter, const Duration(seconds: 15), reason: 'a rider reading for 8 s was moved (2026-12-07)');
     fakeAsync((async) {
       c.read(overlaySheetProvider.notifier).open(SheetOrigin.nav);
       async.flushMicrotasks();

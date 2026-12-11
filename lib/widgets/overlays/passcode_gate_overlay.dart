@@ -20,7 +20,11 @@ import '../../themes/engine/theme_api.dart' show LockStyle;
 /// (`DashTouch.critical`), as on the lock screen: the gate used to draw them
 /// at 0.85, 95 px.
 class PasscodeGateOverlay extends ConsumerStatefulWidget {
-  const PasscodeGateOverlay({super.key});
+  const PasscodeGateOverlay({super.key, this.lockStyle});
+
+  /// The standalone recovery shell has no active theme. It passes core's
+  /// default keypad look instead of reading the unavailable Classic pack.
+  final LockStyle? lockStyle;
 
   @override
   ConsumerState<PasscodeGateOverlay> createState() => _PasscodeGateOverlayState();
@@ -50,7 +54,8 @@ class _PasscodeGateOverlayState extends ConsumerState<PasscodeGateOverlay> {
     _syncCountdown(gate.open && gate.lockedOut);
     if (!gate.open) return const SizedBox.shrink();
     final n = ref.read(passcodeGateProvider.notifier);
-    final style = ref.watch(activeSkinProvider.select((s) => s.host.lock));
+    final LockStyle style =
+        widget.lockStyle ?? ref.watch(activeSkinProvider).host.lock;
     final keys = style.keypadRect;
 
     // The purpose already asks for the passcode ("Enter passcode to open

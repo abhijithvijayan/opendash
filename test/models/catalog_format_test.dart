@@ -39,6 +39,75 @@ void main() {
     expect(parseCatalog('[1]'), isNull);
   });
 
+  group('theme sources and withdrawn packs', () {
+    final key = base64.encode(List.filled(32, 7));
+    CatalogDoc doc(Map<String, Object?> extra) => parseCatalog(jsonEncode({'schema': 1, 'issued': 3, 'apps': [], ...extra}))!;
+
+    test('a file without them has none; an older build\'s fields are untouched', () {
+      final d = doc({});
+      expect(d.themeSources, isEmpty);
+      expect(d.flaggedThemeSources, isEmpty);
+      expect(d.withdrawnPacks, isEmpty);
+    });
+
+    test('recommended sources: a name, an https index, a 32-byte key; the rest dropped one by one', () {
+      final d = doc({
+        'themeSources': [
+          {'name': 'Night shop', 'url': 'https://example.org/themes/index.json', 'key': key, 'blurb': 'Dark themes'},
+          {'name': 'No key', 'url': 'https://example.org/index.json'},
+          {'name': 'Short key', 'url': 'https://example.org/index.json', 'key': base64.encode([1, 2, 3])},
+          {'name': 'Plain http', 'url': 'http://example.org/index.json', 'key': key},
+          {'name': '', 'url': 'https://example.org/index.json', 'key': key},
+          'not a map',
+        ],
+      });
+      expect(d.themeSources, hasLength(1));
+      final s = d.themeSources.single;
+      expect((s.name, s.url, s.key, s.blurb), ('Night shop', 'https://example.org/themes/index.json', key, 'Dark themes'));
+    });
+
+    test('flagged sources: by key or address, with a reason; remove or warn', () {
+      final d = doc({
+        'flaggedThemeSources': [
+          {'key': key, 'reason': 'Signs packs it did not make', 'severity': 'remove'},
+          {'url': 'https://bad.example/index.json', 'reason': 'Pictures riders reported'},
+          {'reason': 'Neither'},
+          {'key': key},
+          {'url': 'https://bad.example/x', 'reason': 'Odd severity', 'severity': 'nuke'},
+        ],
+      });
+      expect([for (final f in d.flaggedThemeSources) (f.key, f.url, f.severity)], [
+        (key, null, 'remove'),
+        (null, 'https://bad.example/index.json', 'warn'),
+        (null, 'https://bad.example/x', 'warn'),
+      ]);
+    });
+
+    test('withdrawn packs: one file by its hash, or a publisher\'s pack by space and id', () {
+      final sha = 'ab' * 32;
+      final d = doc({
+        'withdrawnPacks': [
+          {'sha256': sha, 'message': 'Unreadable at night'},
+          {'space': '0123456789abcdef', 'id': 'dusk', 'maxVersion': 2, 'message': 'Fixed in 3'},
+          {'space': 'local', 'id': 'neon'},
+          {'sha256': 'xyz'},
+          {'space': 'nope', 'id': 'dusk'},
+          {'space': 'local', 'id': 'Dusk'},
+          {'space': 'local', 'id': 'dusk', 'maxVersion': 0},
+          {'sha256': sha, 'space': 'local', 'id': 'dusk'},
+        ],
+      });
+      expect(d.withdrawnPacks, hasLength(3));
+      CatalogWithdrawnPack? match(String sha256, String id, int version) => withdrawnMatch(d.withdrawnPacks, sha256: sha256, storedId: id, version: version);
+      expect(match(sha, 'pack:local/other', 1)?.message, 'Unreadable at night');
+      expect(match('cd' * 32, 'pack:0123456789abcdef/dusk', 2)?.message, 'Fixed in 3');
+      expect(match('cd' * 32, 'pack:0123456789abcdef/dusk', 3), isNull, reason: 'a version past maxVersion is not withdrawn');
+      expect(match('cd' * 32, 'pack:fedcba9876543210/dusk', 1), isNull, reason: 'another publisher\'s dusk');
+      expect(match('cd' * 32, 'pack:local/neon', 99)?.message, '', reason: 'no maxVersion: every version');
+      expect(match('cd' * 32, 'apex', 1), isNull);
+    });
+  });
+
   group('themes', () {
     test('a file without themes still reads, with none', () {
       expect(parseCatalog('{"schema":1,"issued":2,"apps":[]}')!.themes, isEmpty);

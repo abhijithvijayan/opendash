@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/mock_provider.dart';
 import '../../services/analytics_logger.dart';
 import '../../services/trusted_clock.dart';
+import '../../state/active_theme.dart';
 import '../../state/apps_state.dart';
 import '../../state/hotspot_state.dart';
 import '../../state/auto_brightness.dart';
@@ -624,11 +625,17 @@ List<ShadeCard> shadeCards(WidgetRef ref, {required DashTheme palette, required 
 ShadeCard _appearanceCard(WidgetRef ref, DashTheme p, bool interactive) {
   final a = ref.watch(appearanceProvider);
   final lightNow = ref.watch(themeProvider.select((t) => t.isLight));
+  final only = ref.watch(activeSkinProvider.select((s) => s.onlySide));
   return ShadeCard(
     id: 'shade-appearance',
     icon: AppearanceIcon(appearance: a, color: p.bone),
     title: 'APPEARANCE',
-    status: a == Appearance.auto ? 'Auto · ${lightNow ? 'light' : 'dark'} now' : a.label,
+    // A theme made for one side keeps it whatever is chosen here.
+    status: only != null
+        ? '${only == 'dark' ? 'Dark' : 'Light'} only'
+        : a == Appearance.auto
+            ? 'Auto · ${lightNow ? 'light' : 'dark'} now'
+            : a.label,
     lit: false,
     enabled: interactive,
     onTap: () {

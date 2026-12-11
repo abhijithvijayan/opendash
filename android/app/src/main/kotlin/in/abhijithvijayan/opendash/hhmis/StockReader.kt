@@ -28,31 +28,11 @@ object StockReader {
 
     fun read(context: Context, version: String): StockContract? {
         val started = System.currentTimeMillis()
+        StockLoad.logOrigin(context, PACKAGE)
         return try {
-            val loader = context
-                .createPackageContext(PACKAGE, Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY)
-                .classLoader
-            fun names(cls: String): List<String> = loader.loadClass(cls).enumConstants!!.map { (it as Enum<*>).name }
-            fun codes(cls: String): Map<String, Int> = loader.loadClass(cls).declaredFields
-                .filter { it.name.startsWith("TRANSACTION_") }
-                .associate { field ->
-                    field.isAccessible = true
-                    field.name.removePrefix("TRANSACTION_") to field.getInt(null)
-                }
-            val contract = StockContract(
-                name = "",
-                version = version,
-                source = "read",
-                checked = false,
-                commands = names("$PARCELABLES.ClientCmd"),
-                events = names("$PARCELABLES.ServerCmd"),
-                states = names("$PARCELABLES.VehicleStates"),
-                vehicleCommands = names("com.olaelectric.vehicleinterface.CommandFromVehicle"),
-                calls = StockContract.INTERFACES.associateWith { codes("com.android.hmiserverapp.$it\$Stub") },
-            )
-            require(contract.calls.values.all { it.isNotEmpty() }) { "an interface with no transaction codes" }
-            Analytics.log("hhmis", "kotlin_contract_read", mapOf("ok" to true, "took_ms" to System.currentTimeMillis() - started))
-            contract
+            StockLoad.within(name = "hhmis") { readLists(context, version) }.also {
+                Analytics.log("hhmis", "kotlin_contract_read", mapOf("ok" to true, "took_ms" to System.currentTimeMillis() - started))
+            }
         } catch (e: Throwable) {
             Log.w(TAG, "could not read the stock service: $e")
             Analytics.log(
@@ -61,5 +41,31 @@ object StockReader {
             )
             null
         }
+    }
+
+    private fun readLists(context: Context, version: String): StockContract {
+        val loader = context
+            .createPackageContext(PACKAGE, Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY)
+            .classLoader
+        fun names(cls: String): List<String> = loader.loadClass(cls).enumConstants!!.map { (it as Enum<*>).name }
+        fun codes(cls: String): Map<String, Int> = loader.loadClass(cls).declaredFields
+            .filter { it.name.startsWith("TRANSACTION_") }
+            .associate { field ->
+                field.isAccessible = true
+                field.name.removePrefix("TRANSACTION_") to field.getInt(null)
+            }
+        val contract = StockContract(
+            name = "",
+            version = version,
+            source = "read",
+            checked = false,
+            commands = names("$PARCELABLES.ClientCmd"),
+            events = names("$PARCELABLES.ServerCmd"),
+            states = names("$PARCELABLES.VehicleStates"),
+            vehicleCommands = names("com.olaelectric.vehicleinterface.CommandFromVehicle"),
+            calls = StockContract.INTERFACES.associateWith { codes("com.android.hmiserverapp.$it\$Stub") },
+        )
+        require(contract.calls.values.all { it.isNotEmpty() }) { "an interface with no transaction codes" }
+        return contract
     }
 }

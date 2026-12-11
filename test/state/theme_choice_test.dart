@@ -8,7 +8,9 @@ import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/theme_choice.dart';
 import 'package:opendash/state/theme_state.dart';
+import 'package:opendash/theme_pack/core_data.dart';
 import 'package:opendash/theme/dash_theme.dart';
+import 'package:opendash/themes/registry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> prefs(Map<String, Object> values) async {
@@ -148,6 +150,26 @@ void main() {
     expect(c.day, 'light');
     expect(c.night, 'dark');
     expect(ThemeChoice.fromJson({'theme': 'classic'}), isNull);
+  });
+
+  test('an official gallery choice survives while its pack is unavailable', () {
+    final id = PackCore.galleryThemeIds.first;
+    final skin = themeById(id);
+    unregisterGalleryTheme(id);
+    try {
+      final choice = ThemeChoice.fromJson({
+        'v': 1,
+        'theme': id,
+        'palette': 'saved-palette',
+        'day': 'saved-day',
+        'night': 'saved-night',
+      })!;
+      expect(choice.theme, id);
+      expect(choice.isAvailable, isFalse);
+      expect(choice.palette, 'saved-palette');
+    } finally {
+      registerGalleryTheme(skin);
+    }
   });
 
   test('Android\'s keyboard is told light or dark, at start and on each switch, as stock', () async {

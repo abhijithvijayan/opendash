@@ -5,6 +5,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/state/passcode_gate.dart';
 import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/main.dart';
 import 'package:opendash/models/vehicle_data.dart';
@@ -15,19 +16,18 @@ import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/control_panel.dart';
 import 'package:opendash/state/media_state.dart';
 import 'package:opendash/state/ota_state.dart';
-import 'package:opendash/state/passcode_gate.dart';
 import 'package:opendash/state/auto_brightness.dart';
 import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/state/riding_lockout.dart';
 import 'package:opendash/state/riding_settings.dart';
 import 'package:opendash/state/settings_state.dart';
-import 'package:opendash/themes/apex/apex_theme.dart';
 import 'package:opendash/themes/registry.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 
 import '../conformance/support.dart';
 import 'package:opendash/state/backup_controls.dart';
+import '../helpers/apex.dart';
 
 /// The lockout, held where a test puts it: the shade's gates can be seen
 /// with the scooter still on the dashboard's stopped screen.
@@ -37,7 +37,8 @@ class _HeldLockout extends RidingLockout {
   void hold(bool on) => state = on;
 }
 
-Future<ProviderContainer> boot(WidgetTester tester, {DashSkin theme = const ApexTheme(), bool holdLockout = false, MockPlatformService? platform}) async {
+Future<ProviderContainer> boot(WidgetTester tester, {DashSkin? theme, bool holdLockout = false, MockPlatformService? platform}) async {
+  theme ??= apexTheme;
   tester.view.physicalSize = const Size(1280, 768);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -166,11 +167,6 @@ void main() {
       await tester.tap(k('shade-wifi'));
       await settle(tester);
       expect(c.read(controlPanelOpenProvider), isFalse);
-      expect(c.read(passcodeGateProvider).open, isTrue, reason: 'behind the passcode, like Android Settings');
-      for (final d in [1, 2, 3, 4, 5, 6]) {
-        c.read(passcodeGateProvider.notifier).enterDigit(d);
-      }
-      await settle(tester);
       expect(platform.systemPages, ['wifi']);
       expect(AnalyticsLogger.instance.recent('apps', 'system_page').last['data'], containsPair('from', 'quick_shade'));
       // A long press: Settings → Connectivity.
@@ -347,7 +343,7 @@ void main() {
       expect(k('volume-meter'), findsOneWidget);
       expect(k('volume-popup'), findsNothing);
       final meter = tester.getRect(k('volume-meter'));
-      expect(meter.topLeft, const ApexTheme().host.volume.at);
+      expect(meter.topLeft, apexTheme.host.volume.at);
       expect(meter.left, greaterThanOrEqualTo(640), reason: 'right of the hero');
       expect(meter.right, lessThanOrEqualTo(ApexLayout.right), reason: 'left of the badge');
       expect(meter.bottom, lessThanOrEqualTo(ApexLayout.heroTop + 190), reason: 'above the caption');

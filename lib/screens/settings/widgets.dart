@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import '../../state/qr_card.dart';
@@ -204,6 +205,14 @@ class SliderRow extends StatelessWidget {
   final ValueChanged<double>? onChanged;
   final ValueChanged<double>? onChangeEnd;
 
+  /// A press of + or − moves at least one division: on the chime (7 steps
+  /// of the scooter's scale) one percent rounded back to the same step, and
+  /// only dragging worked (owner, 2026-12-07).
+  double get _buttonStep {
+    final d = divisions;
+    return d == null || d <= 0 ? step : math.max(step, (_top - min) / d);
+  }
+
   Widget _stepButton(SettingsStyle s, IconData icon, double by) {
     final next = (value + by).clamp(min, _top).toDouble();
     final live = onChanged != null && next != value.clamp(min, _top);
@@ -259,7 +268,7 @@ class SliderRow extends StatelessWidget {
             height: DashTouch.min,
             child: Row(
               children: [
-                _stepButton(s, Icons.remove_rounded, -step),
+                _stepButton(s, Icons.remove_rounded, -_buttonStep),
                 Expanded(
                   child: SliderTheme(
                     data: SliderThemeData(
@@ -286,7 +295,7 @@ class SliderRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                _stepButton(s, Icons.add_rounded, step),
+                _stepButton(s, Icons.add_rounded, _buttonStep),
               ],
             ),
           ),

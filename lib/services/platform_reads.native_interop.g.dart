@@ -462,6 +462,20 @@ class _PlatformReadsApiForNativeInterop implements PlatformReadsApiForNativeInte
   }
 
   @override
+  String? internalFilesDir() {
+    try {
+      if (_jniApi != null) {
+        final JString? pigeonVar_res = _jniApi.internalFilesDir();
+        return pigeonVar_res?.toDartString(releaseOriginal: true);
+      } else {
+        throw Exception('No JNI or FFI api available');
+      }
+    } on JThrowable catch (e) {
+      throw _wrapJniException(e);
+    }
+  }
+
+  @override
   String? foregroundPackage() {
     try {
       if (_jniApi != null) {

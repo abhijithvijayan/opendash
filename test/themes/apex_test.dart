@@ -15,16 +15,16 @@ import 'package:opendash/state/shortcut_key.dart';
 import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/settings_state.dart';
-import 'package:opendash/themes/apex/apex_theme.dart';
 import 'package:opendash/themes/engine/core_kit.dart' show modePickerOpenProvider;
 
 import '../conformance/support.dart';
+import '../helpers/apex.dart';
 
 Future<ProviderContainer> boot(WidgetTester tester, {bool unlock = true}) async {
   tester.view.physicalSize = const Size(1280, 768);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(ProviderScope(overrides: [chosenSkinProvider.overrideWithValue(const ApexTheme())], child: const OpenDashApp()));
+  await tester.pumpWidget(ProviderScope(overrides: [chosenSkinProvider.overrideWithValue(apexTheme)], child: const OpenDashApp()));
   final c = ProviderScope.containerOf(tester.element(find.byType(OpenDashApp)));
   await tester.pump(const Duration(seconds: 3));
   if (unlock) {
@@ -72,12 +72,12 @@ void main() {
     expect(c.read(vehicleProvider).trunkOpen, isTrue);
   });
 
-  testWidgets('riding: no trunk key, no trip reset is offered, the picker never opens', (tester) async {
+  testWidgets('riding: the trunk key stays dimmed and opens nothing, no trip reset is offered, the picker never opens', (tester) async {
     final c = await boot(tester);
     ride(c, 30);
     await settle(tester);
     expect(find.byKey(const ValueKey('trip-reset')), findsNothing);
-    expect(find.byKey(const ValueKey('dash-trunk')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('dash-trunk')));
     await tester.tap(find.byKey(const ValueKey('trip-key')));
     await tester.tap(find.byKey(const ValueKey('mode-badge')));
     await settle(tester);
@@ -207,9 +207,9 @@ void main() {
       return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
     }
 
-    expect(ApexTheme.brandIn(ApexTheme.night), ApexTheme.brand);
-    for (final s in const ApexTheme().palettes) {
-      final p = s.palette, brand = ApexTheme.brandIn(p);
+    expect(apexBrandIn(apexNight), apexBrand);
+    for (final s in apexTheme.palettes) {
+      final p = s.palette, brand = apexBrandIn(p);
       expect(contrast(brand, p.ink), greaterThanOrEqualTo(4.5), reason: s.id);
       expect(contrast(brand, p.inkLift), greaterThanOrEqualTo(4.5), reason: s.id);
       expect(HSLColor.fromColor(brand).hue, inInclusiveRange(18, 30), reason: '${s.id}: still Apex orange');

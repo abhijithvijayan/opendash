@@ -11,12 +11,11 @@ import 'package:opendash/state/crash_recovery.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/theme/colors.dart';
 import 'package:opendash/theme/tokens.dart';
-import 'package:opendash/themes/apex/apex_parts.dart' show ApexType;
-import 'package:opendash/themes/apex/apex_theme.dart';
-import 'package:opendash/themes/classic/classic_theme.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
+import 'package:opendash/themes/registry.dart';
 
 import '../conformance/support.dart';
+import '../helpers/apex.dart';
 
 const _panel = DisplayProfile('1280x768', Size(1280, 768), 160);
 
@@ -37,12 +36,12 @@ void main() {
   tearDown(() => DashColors.current = DashTheme.dark);
 
   test('Classic keeps core\'s look: its style is the default', () {
-    expect(const ClassicTheme().host.settings.isCore, isTrue);
-    expect(const ApexTheme().host.settings.isCore, isFalse);
+    expect(classicTheme.host.settings.isCore, isTrue);
+    expect(apexTheme.host.settings.isCore, isFalse);
   });
 
   testWidgets('Classic: the rail in Archivo, as written, the open section in bone', (tester) async {
-    await _settings(tester, const ClassicTheme());
+    await _settings(tester, classicTheme);
     final open = _style(tester, 'Display');
     expect(open.fontFamily, 'Archivo');
     expect(open.color, DashColors.bone);
@@ -50,20 +49,20 @@ void main() {
   });
 
   testWidgets('Apex: the rail and headers in Barlow capitals, the open section in its orange', (tester) async {
-    await _settings(tester, const ApexTheme());
+    await _settings(tester, apexTheme);
     final open = _style(tester, 'Display');
-    expect(open.fontFamily, ApexType.family);
+    expect(open.fontFamily, apexFamily);
     expect(open.color, DashColors.sport);
     expect(open.fontSize, greaterThanOrEqualTo(24), reason: 'accent text is held to 3:1, which wants 24 px');
     expect(_style(tester, 'My scooter').color, DashColors.ash);
     expect(find.descendant(of: find.byKey(const ValueKey('section-display')), matching: find.text('DISPLAY')), findsOneWidget);
     final header = tester.widget<Text>(find.text('SCREEN'));
-    expect(header.style!.fontFamily, ApexType.family);
+    expect(header.style!.fontFamily, apexFamily);
     expect(header.style!.color, DashColors.sport);
   });
 
   testWidgets('Apex: every section keeps its floors: rail rows, toggle and slider targets', (tester) async {
-    final d = await _settings(tester, const ApexTheme());
+    final d = await _settings(tester, apexTheme);
     for (final s in SettingsSection.values) {
       expect(d.rect('section-${s.name}')!.height, greaterThanOrEqualTo(DashTouch.row - 0.5));
     }
@@ -88,7 +87,7 @@ void main() {
   });
 
   testWidgets('Apex: Apps and Diagnostics open in its look, every tab under the floors', (tester) async {
-    final d = await Dash.boot(tester, _panel, theme: const ApexTheme());
+    final d = await Dash.boot(tester, _panel, theme: apexTheme);
     d.container.read(appLauncherOpenProvider.notifier).open();
     await d.settle();
     expect(tester.takeException(), isNull);
@@ -97,25 +96,25 @@ void main() {
     await d.settle();
     expect(tester.takeException(), isNull);
     final tab = find.descendant(of: find.byKey(const ValueKey('diag-tab-liveData')), matching: find.byType(RichText));
-    expect(tester.widget<RichText>(tab.first).text.style!.fontFamily, ApexType.family);
+    expect(tester.widget<RichText>(tab.first).text.style!.fontFamily, apexFamily);
     expect(find.text('LIVE DATA'), findsOneWidget);
     expect(d.textUnder(18), isEmpty);
   });
 
   // A role, not a colour: the light palette Apex gains gets its own orange.
   testWidgets('the style\'s colours follow the palette on screen', (tester) async {
-    DashColors.current = ApexTheme.day;
+    DashColors.current = apexDay;
     var on = true;
     await tester.pumpWidget(Directionality(
       textDirection: TextDirection.ltr,
       child: SettingsLook(
-        style: const ApexTheme().host.settings,
+        style: apexTheme.host.settings,
         child: Center(child: StatefulBuilder(builder: (context, set) => DashSwitch(value: on, onChanged: (v) => set(() => on = v)))),
       ),
     ));
     final track = tester.widget<AnimatedContainer>(find.byType(AnimatedContainer).first).decoration! as BoxDecoration;
     // Apex's own orange by day, not its SPORT accent.
-    expect(track.color, ApexTheme.brandDay);
+    expect(track.color, apexBrandDay);
     expect(track.borderRadius, BorderRadius.circular(4));
   });
 

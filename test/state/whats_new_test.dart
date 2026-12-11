@@ -15,7 +15,6 @@ import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/control_panel.dart';
 import 'package:opendash/state/crash_recovery.dart';
 import 'package:opendash/state/settings_state.dart';
-import 'package:opendash/themes/classic/classic_theme.dart';
 import 'package:opendash/state/widget_panel_state.dart';
 import 'package:opendash/state/theme_offer.dart';
 import 'package:opendash/state/theme_trial.dart';
@@ -24,6 +23,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/stock.dart';
 import '../support/accepted_terms.dart';
+import '../themes/classic_layout_fixture.dart';
 
 Future<ProviderContainer> boot(WidgetTester tester, {bool unlock = true, List<Map<String, Object?>>? themes}) async {
   tester.view.physicalSize = const Size(1280, 768);

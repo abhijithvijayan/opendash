@@ -187,6 +187,7 @@ class AccessNotifier extends Notifier<AccessView> {
     });
     Future.microtask(() async {
       await refresh();
+      if (!ref.mounted) return;
       _afterUnlock();
     });
     return const AccessView();
@@ -195,6 +196,7 @@ class AccessNotifier extends Notifier<AccessView> {
   PlatformService get _platform => ref.read(platformServiceProvider);
 
   Future<void> refresh() async {
+    if (!ref.mounted) return;
     final p = _platform;
     final next = <Access, bool>{};
     for (final (a, read) in <(Access, bool Function())>[
@@ -334,6 +336,7 @@ class AccessNotifier extends Notifier<AccessView> {
   /// stop, back on our own screen, when the helper reports, and after each
   /// of these is answered, so one does not wait behind another for a day.
   void _afterUnlock() {
+    if (!ref.mounted) return;
     final v = ref.read(vehicleProvider);
     if (!debugAskAfterUnlock) return;
     if (v.locked || state.request != null || state.granted.isEmpty) return;

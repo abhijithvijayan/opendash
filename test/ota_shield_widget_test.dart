@@ -11,6 +11,7 @@ import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
+import 'package:opendash/services/platform_service.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/firmware_state.dart';
@@ -122,6 +123,41 @@ void main() {
     await settle(tester);
     await tester.ensureVisible(k('shield-tile-status'));
     expect(tester.widget<Text>(k('shield-tile-status')).data, 'Not blocking');
+  });
+
+  testWidgets('a copy signed by someone else: its report is not read and nothing is asked of it', (tester) async {
+    await pumpApp(
+      tester,
+      installed: true,
+      report: const OtaShieldReport(
+        running: true,
+        blocked: 99,
+        service: OtaShieldService(activated: true, failsafe: false, step: 'ACTIVATED'),
+      ),
+    );
+    platform.installedInfos[shield.package] =
+        ApkInfo(package: shield.package, versionCode: 1, versionName: '9.9', signer: 'f' * 64);
+    await openUpdates(tester);
+    await tester.pump(const Duration(seconds: 11));
+    await settle(tester);
+    expect(status(tester), 'Not the OTA Shield OpenDash knows');
+    expect(k('shield-foreign-hint'), findsOneWidget);
+    expect(k('shield-blocked'), findsNothing);
+    expect(k('shield-activate'), findsNothing);
+    expect(k('shield-foreign-apps'), findsOneWidget);
+    expect(container.read(otaShieldProvider)?.problem, 'foreign');
+    final asked = platform.otaShieldStatusCalls.length;
+    container.read(otaShieldProvider.notifier).activate();
+    await tester.pump(const Duration(seconds: 11));
+    await settle(tester);
+    expect(platform.otaShieldStatusCalls.length, asked);
+    expect(platform.otaShieldCalls, isEmpty);
+
+    platform.installedInfos[shield.package] =
+        ApkInfo(package: shield.package, versionCode: 1, versionName: '1.1.0', signer: shield.signer);
+    await tester.pump(const Duration(seconds: 11));
+    await settle(tester);
+    expect(status(tester), 'Blocking firmware updates');
   });
 
   testWidgets('running: what it has held back, and a start seen without a tap', (tester) async {

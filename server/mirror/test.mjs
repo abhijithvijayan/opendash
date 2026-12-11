@@ -152,3 +152,59 @@ test('the signed catalogue and its signature come from Pages, cached; nothing el
   upstream = () => new Response('', { status: 503 });
   assert.equal((await get('/catalog/v1/catalog.json')).status, 502);
 });
+
+test('the theme gallery: index, signature, packs and previews from its Pages, cached; nothing else', async () => {
+  upstream = (url) => new Response(url.endsWith('.sig') ? 'SIG' : url.endsWith('.png') ? 'PNG' : '{"format":1}', { status: 200 });
+  const r = await get('/themes/v1/index.json');
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('Content-Type'), 'application/json');
+  assert.equal(await r.text(), '{"format":1}');
+  assert.equal(calls[0].url, 'https://abhijithvijayan.github.io/opendash-themes/themes/v1/index.json');
+  assert.equal(await (await get('/themes/v1/index.json.sig')).text(), 'SIG');
+  const pack = await get('/themes/v1/packs/cockpit-1.odtheme');
+  assert.equal(pack.status, 200);
+  assert.equal(calls[2].url, 'https://abhijithvijayan.github.io/opendash-themes/themes/v1/packs/cockpit-1.odtheme');
+  assert.match(pack.headers.get('Cache-Control'), /max-age=86400/);
+  const preview = await get('/themes/v1/previews/wild-mood-12.png');
+  assert.equal(preview.headers.get('Content-Type'), 'image/png');
+  assert.equal(await preview.text(), 'PNG');
+  await get('/themes/v1/index.json');
+  assert.equal(calls.length, 4);
+  for (const bad of [
+    '/themes/v1/',
+    '/themes/v1/index.html',
+    '/themes/v1/packs/Cockpit-1.odtheme',
+    '/themes/v1/packs/ab-1.odtheme',
+    '/themes/v1/packs/cockpit.odtheme',
+    '/themes/v1/packs/cockpit-1.zip',
+    '/themes/v1/packs/x/../../../etc-1.odtheme',
+    '/themes/v1/packs/cockpit-1.odtheme%2F..',
+    '/themes/v1/previews/cockpit-1.jpg',
+    '/themes/v2/index.json',
+  ]) {
+    assert.equal((await get(bad)).status, 404, bad);
+  }
+  assert.equal(calls.length, 4);
+});
+
+test('the theme gallery: upstream trouble is 502, a missing file 404, an oversized one refused', async () => {
+  upstream = () => new Response('', { status: 503 });
+  assert.equal((await get('/themes/v1/index.json')).status, 502);
+  upstream = () => new Response('gone', { status: 404 });
+  assert.equal((await get('/themes/v1/packs/dusk-3.odtheme')).status, 404);
+  upstream = () => new Response(new Uint8Array(2048), { status: 200 });
+  assert.equal((await get('/themes/v1/index.json.sig')).status, 502);
+  assert.equal(store.size, 0);
+});
+
+test('the IP front door forwards the theme gallery too', async () => {
+  const { handler } = await import('./front/front.mjs');
+  const seen = [];
+  const h = handler('https://203.0.113.5', 'https://up.example', async (url) => {
+    seen.push(url);
+    return new Response(null, { status: 304 });
+  });
+  const r = { status: 0, writeHead(s) { r.status = s; return r; }, end() { return r; } };
+  await h({ method: 'GET', url: '/themes/v1/index.json', headers: {} }, r);
+  assert.equal(seen[0], 'https://up.example/themes/v1/index.json');
+});

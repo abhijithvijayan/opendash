@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart' show ValueKey;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/vehicle_data.dart';
-import 'package:opendash/themes/cockpit/cockpit_theme.dart';
+import 'package:opendash/themes/registry.dart';
 
 import '../conformance/support.dart';
 
@@ -13,7 +13,7 @@ void main() {
   setUpAll(loadDashFonts);
 
   testWidgets('the flow runs while charging and stops when the charge is done or waiting', (tester) async {
-    final d = await Dash.boot(tester, profiles.first, theme: const CockpitTheme());
+    final d = await Dash.boot(tester, profiles.first, theme: themeById('cockpit'));
     d.vehicle
       ..setBattery(42)
       ..setCharging(true);

@@ -16,9 +16,11 @@ import '../../widgets/overlays/nav_bar.dart';
 import '../../theme/tokens.dart';
 import '../../widgets/gauges/speed_dial.dart' show DialMark;
 import '../../state/active_theme.dart';
-import '../../themes/classic/classic_theme.dart';
+import '../../state/ground.dart';
+import '../../themes/registry.dart' show classicTheme;
 import '../../themes/engine/core_kit.dart';
 import '../../themes/engine/theme_api.dart';
+import '../../themes/pack/pack_theme.dart';
 import '../../widgets/status_bar/status_bar.dart';
 
 /// The host frame of the riding and parked dashboard: core's background,
@@ -32,24 +34,30 @@ class DashboardScreen extends ConsumerWidget {
   /// A theme that throws here hands over to Classic (`ThemeFailure`); one
   /// that throws deeper, while building or painting, is caught by the error
   /// handler the same way.
-  Widget _cluster(WidgetRef ref, DashSkin skin, DashPalette palette, BackgroundSpec ground) {
+  Widget _cluster(BuildContext context, WidgetRef ref, DashSkin skin, DashPalette palette, BackgroundSpec ground) {
     try {
       return skin.buildCluster(CoreKit(palette, ground: ground));
     } catch (e) {
       if (skin.id == 'classic') rethrow;
-      Future.microtask(() => ref.read(themeFailureProvider.notifier).fail(skin, e));
+      Future.microtask(() {
+        if (context.mounted) ref.read(themeFailureProvider.notifier).fail(skin, e);
+      });
       return const SizedBox.shrink();
     }
   }
 
   /// Classic's boot-button row; the charging screen puts its own there.
-  static const trunkTop = ClassicLayout.trunkTop;
+  static double get trunkTop {
+    final classic = classicTheme as PackTheme;
+    final elements = (classic.layout!.dash as PackElements).elements;
+    return elements.whereType<PackClassic>().firstWhere((e) => e.name == 'leftKeys').rect.top;
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = ref.watch(activeSkinProvider);
     final palette = ref.watch(uiThemeProvider);
-    final ground = skin.background(palette);
+    final ground = ref.watch(groundProvider);
     // With the strip at the bottom the swipe into Apps is on the strip
     // (`main.dart`), and the top band keeps the turn signals and tell-tales.
     final bottom = ref.watch(stripAtBottomProvider);
@@ -58,8 +66,13 @@ class DashboardScreen extends ConsumerWidget {
       children: [
         // The canvas is already painted in the palette's ink.
         if (!(ground is SolidBackground && ground.color == palette.ink)) Positioned.fill(child: BackgroundLayer(ground)),
-        // Keyed so conformance can tell the theme's text from core's.
-        Positioned.fill(child: KeyedSubtree(key: const ValueKey('theme-cluster'), child: EntranceHost(child: _cluster(ref, skin, palette, ground)))),
+        // Keyed so conformance can tell the theme's text from core's; inside,
+        // by theme, so a theme sharing another's widgets (the Motion family)
+        // starts with state of its own, not the last theme's art.
+        Positioned.fill(
+            child: KeyedSubtree(
+                key: const ValueKey('theme-cluster'),
+                child: EntranceHost(child: KeyedSubtree(key: ValueKey('cluster-${skin.id}'), child: _cluster(context, ref, skin, palette, ground))))),
         if (skin.host.appsEntry.contains(AppsEntry.swipeUp) && !bottom) const Positioned(left: 0, right: 0, bottom: 0, child: AppsSwipeZone()),
         if (skin.host.nav == NavPlacement.bar) const NavBar(),
         if (bottom && !footer) const Positioned(left: 0, right: 0, top: 0, height: StatusBar.height, child: RepaintBoundary(child: TurnCorners())),
@@ -119,6 +132,15 @@ DialMark? dialMarkFor(VehicleData v) {
 /// accent while the throttle is live, PARKED in ash otherwise, nothing once
 /// moving.
 /// Colour-blind riders get the word.
+/// Whether [StateWordmark] writes a word: the power bar's caption, in the
+/// same place, gives way to it (REGEN was drawn over READY at a stop).
+bool stateWordShown(VehicleData v) =>
+    v.hhmisStale ||
+    v.reverse ||
+    v.parkAssist ||
+    v.cruiseMode == CruiseMode.active ||
+    (v.speed <= 0 && (v.vehicleState == VehicleState.ready || v.vehicleState == VehicleState.parked));
+
 class StateWordmark extends ConsumerWidget {
   const StateWordmark({super.key});
 

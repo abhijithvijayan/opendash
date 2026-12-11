@@ -1,43 +1,27 @@
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 
-import '../../state/format_settings.dart';
-import '../../state/qr_card.dart';
-import '../../state/riding_lockout.dart';
-import '../../theme/tokens.dart' show DashTouch;
 import '../engine/theme_api.dart';
 import 'wild_parts.dart';
 import 'wild_progress.dart';
-import 'wild_weather_state.dart';
 
-class WildWeather extends ConsumerWidget {
-  const WildWeather(this.palette, {super.key});
+class WildWeather extends StatelessWidget {
+  const WildWeather(this.kit, {super.key});
 
-  final DashPalette palette;
-
-  static const _weatherSource = QrCard(
-    id: 'weather-sources',
-    title: 'Weather data sources',
-    caption:
-        'Weather data by Open-Meteo and air quality data by CAMS ENSEMBLE. '
-        'The display rounds the values and uses the U.S. AQI scale. '
-        'Scan for source and CC BY 4.0 licence details.',
-    url: 'https://open-meteo.com/en/licence',
-    shown: 'open-meteo.com/en/licence',
-  );
+  final ClusterKit kit;
+  DashPalette get palette => kit.palette;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final area = ref.watch(wildWeatherAreaProvider);
-    final snapshot = ref.watch(wildWeatherProvider);
-    final weather = area != null && snapshot?.area == area
-        ? snapshot?.reading
-        : null;
-    final useF = ref.watch(useFahrenheitProvider);
-    final riding = ref.watch(ridingLockoutProvider);
-    final (condition, icon, color) = switch (weather?.conditions) {
-      0 when weather?.day == false => (
+  Widget build(BuildContext context) => kit.weather(_buildWeather);
+
+  Widget _buildWeather(
+    BuildContext context,
+    WeatherView weather,
+    VoidCallback? showSources,
+  ) {
+    final useF = weather.useF;
+    final (condition, icon, color) = switch (weather.conditions) {
+      0 when weather.day == false => (
         'CLEAR',
         Icons.nightlight_round,
         palette.normal,
@@ -61,13 +45,13 @@ class WildWeather extends ConsumerWidget {
         palette.normal,
       ),
       _ => (
-        area == null ? 'WAITING FOR GPS' : 'WEATHER UNAVAILABLE',
+        !weather.gps ? 'WAITING FOR GPS' : 'WEATHER UNAVAILABLE',
         Icons.cloud_outlined,
         palette.ash,
       ),
     };
-    final aqi = weather?.aqi;
-    final temp = weather?.celsius;
+    final aqi = weather.aqi;
+    final temp = weather.celsius;
     return SizedBox(
       width: double.infinity,
       child: Stack(
@@ -77,7 +61,7 @@ class WildWeather extends ConsumerWidget {
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (weather?.conditions == 1 || weather?.conditions == 2)
+              if (weather.conditions == 1 || weather.conditions == 2)
                 SizedBox(
                   width: 68,
                   height: 55,
@@ -87,11 +71,11 @@ class WildWeather extends ConsumerWidget {
                         top: 0,
                         right: 0,
                         child: Icon(
-                          weather?.day == false
+                          weather.day == false
                               ? Icons.nightlight_round
                               : Icons.wb_sunny_rounded,
                           size: 37,
-                          color: weather?.day == false
+                          color: weather.day == false
                               ? palette.normal
                               : palette.warning,
                         ),
@@ -135,24 +119,17 @@ class WildWeather extends ConsumerWidget {
               ),
             ],
           ),
-          if (weather != null)
+          if (weather.celsius != null)
             Positioned(
               right: 0,
               top: 0,
               child: Semantics(
                 link: true,
-                label: _weatherSource.title,
+                label: 'Weather data sources',
                 child: GestureDetector(
                   key: const ValueKey('wild-weather-sources'),
                   behavior: HitTestBehavior.opaque,
-                  onTap: riding
-                      ? null
-                      : () {
-                          if (ref.read(ridingLockoutProvider)) return;
-                          ref
-                              .read(qrCardProvider.notifier)
-                              .show(_weatherSource, from: 'weather');
-                        },
+                  onTap: showSources,
                   child: SizedBox(
                     width: DashTouch.min,
                     height: DashTouch.control,

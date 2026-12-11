@@ -194,6 +194,8 @@ void main() {
     await pumpApp(tester);
     container.read(settingsScreenOpenProvider.notifier).open();
     await settle(tester);
+    await tester.tap(k('theme-library-link'));
+    await settle(tester);
     expect(k('theme-light'), findsOneWidget);
   });
 }

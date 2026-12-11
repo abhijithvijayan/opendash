@@ -1,11 +1,11 @@
 # opendash-usage
 
-The Cloudflare Worker behind OpenDash's anonymous usage counts. It stores
-each weekly ping as one row in a D1 database: the ISO week, whether it is
-the first ping after an install, the OpenDash version and build, the
-scooter's generation, model, MoveOS and stock service versions, the head
-unit's Android version, and the country Cloudflare saw the request from. No lasting identifier and no IP address
-is stored.
+The Cloudflare Worker behind OpenDash's anonymous usage counts and Companion's
+community theme ratings. Usage pings go in `pings`: one row per week with
+versions and scooter/head-unit details, and no lasting identifier or IP
+address. Ratings go in the separate `theme_ratings` table and contain only a
+built-in theme ID, a 1–5 score, and a theme-specific hash of the app's random
+rating ID. The raw ID and request IP are not stored.
 
 ## Corrections within a week
 
@@ -48,6 +48,26 @@ are made easy to see:
   actually released on GitHub (`released`, null while the repo is private),
   and marks `suspect` a week far above the four before it.
 
+## Theme ratings
+
+OpenDash and Companion read public averages from
+`GET /v1/ratings?themes=classic,apex`. Either can submit `POST /v1/rating`
+with a 1–5 score and a random 256-bit ID stored in that app installation.
+The Worker hashes the ID together with the theme, then uses
+`(theme, voter_hash)` as the unique key. A repeat vote updates that row, so it
+does not add another count; theme-specific hashes prevent votes from being
+linked across different themes. Each app creates its ID only when the rider
+submits their first vote. The vote sends no VIN, MAC address or scooter
+details. The **Count this install** setting does not control ratings.
+
+Companion only offers voting for the theme its connected, verified OpenDash
+reports as active. OpenDash offers voting for its currently kept theme.
+Since both clients are open source, the Worker cannot prove that a vote came
+from a real scooter. It requires the same 22-bit proof of work and applies an
+approximate 30-request-per-minute address limit; the
+address is handled in memory by Cloudflare's rate limiter and not written to
+D1. Public reads return only the average and count.
+
 ## Test
 
 ```bash
@@ -64,8 +84,9 @@ npx wrangler d1 execute opendash-usage --remote --file schema.sql
 # An existing database made before the Android column:
 #   npx wrangler d1 execute opendash-usage --remote --file migrations-0002-android.sql
 # Each later migrations-000N-*.sql once, in order, before deploying the
-# Worker that writes its column (0005: the theme in use; 0006: the eMMC;
-# 0007: the week code, corrections and correction_proofs).
+# Worker that writes its columns (0005: the theme in use; 0006: the eMMC;
+# 0007: the week code, corrections and correction_proofs; 0008: theme ratings).
+# Existing database: npx wrangler d1 execute opendash-usage --remote --file migrations-0008-theme-ratings.sql
 npx wrangler secret put STATS_TOKEN --name "$USAGE_WORKER"   # any long random string; keep it, it cannot be read back
 npx wrangler deploy --name "$USAGE_WORKER" --var VIA:v2
 ```
@@ -93,6 +114,8 @@ that name works too). It still ends up in every APK.
 The release workflow builds it in with `--dart-define=USAGE_PING_URL`;
 a build without it (a fork, a local or `deploy.sh` build) sends no ping.
 For a release built by hand: `USAGE_PING_URL=… scripts/release.sh <version>`.
+Companion uses the same setting to reach `/v1/ratings` and `/v1/rating` on
+this Worker. Builds without the setting do not fetch or submit ratings.
 
 ## Read the numbers
 

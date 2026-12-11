@@ -179,7 +179,7 @@ object DashIsland {
     fun attach(context: Context, messenger: BinaryMessenger) {
         app = context.applicationContext
         toldEdge = null
-        prefs()?.getString("snap", null)?.let(HelperBridge::anchor)
+        prefs()?.safeString("snap", null)?.let(HelperBridge::anchor)
         main.post { faces(context.applicationContext) }
         // An engine that is being replaced no longer speaks for the island.
         channel?.setMethodCallHandler(null)
@@ -246,11 +246,11 @@ object DashIsland {
 
     private fun snapOf(app: Any?): String {
         val prefs = prefs() ?: return "tc"
-        prefs.getString("snap", null)?.let { return it }
+        prefs.safeString("snap", null)?.let { return it }
         // Older builds saved one anchor per app and did not record drag times.
         // Preserve the Diagnostics choice first, then the current app's.
-        val saved = prefs.getString("snap_diagnostics-ride", null)
-            ?: prefs.getString("snap_$app", null)
+        val saved = prefs.safeString("snap_diagnostics-ride", null)
+            ?: prefs.safeString("snap_$app", null)
             ?: prefs.all.toSortedMap().entries.firstOrNull { it.key.startsWith("snap_") }?.value as? String
             ?: "tc"
         prefs.edit().putString("snap", saved).apply()

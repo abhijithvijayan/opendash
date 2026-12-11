@@ -106,7 +106,6 @@ void main() {
 
   void setUp_({List<InstalledApp> apps = const [home, notes]}) {
     AnalyticsLogger.instance.resetForTest();
-    OutsideAppsNotifier.resetForTest();
     platform = MockPlatformService();
     for (final a in apps) {
       platform.addLaunchable(a);
@@ -310,15 +309,14 @@ void main() {
     });
   });
 
-  test('Apps opens on its warnings the first time in a run, then on the ride', () {
+  test('Apps does not open on its warnings by itself: they stay marked, the review opens them', () {
     fakeAsync((async) {
       setUp_();
       async.flushMicrotasks();
       c.read(appLauncherOpenProvider.notifier).open();
-      expect(c.read(appsSectionProvider), AppSection.warned);
-      c.read(appLauncherOpenProvider.notifier).close();
-      c.read(appLauncherOpenProvider.notifier).open();
+      async.flushMicrotasks();
       expect(c.read(appsSectionProvider), AppSection.ride);
+      expect(c.read(outsideAppsProvider).warned, isNotEmpty);
     });
   });
 

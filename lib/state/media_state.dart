@@ -168,8 +168,26 @@ class VolumeOverlayState extends Notifier<bool> {
     touch();
   }
 
+  /// A level moved by the scooter with nothing playing and no call is taken
+  /// for the phone, not the handlebar buttons: a notification moved it one
+  /// step and back about 7 s later, and the bar came up each time with no
+  /// hand on the switch (owner, 2026-12-07). A second step within
+  /// [pressedWithin] is the rider pressing, and shows it.
+  static const pressedWithin = Duration(seconds: 3);
+  int? _quietStepMicros;
+
   void flash() {
-    if (_block != null || ref.read(vehicleProvider).locked) return;
+    final v = ref.read(vehicleProvider);
+    if (_block != null || v.locked) return;
+    if (!state && !v.mediaPlaying && !v.callActive) {
+      final now = AnalyticsLogger.instance.monoMicros;
+      final last = _quietStepMicros;
+      _quietStepMicros = now;
+      if (last == null || now - last > pressedWithin.inMicroseconds) {
+        logEvent('media', 'volume_quiet', {'level': v.volume});
+        return;
+      }
+    }
     state = true;
     touch();
   }
