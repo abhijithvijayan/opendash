@@ -101,12 +101,14 @@ void main() {
     expect(PackCore.touchCritical, DashTouch.critical);
   });
 
-  test('the families are the bundled ones', () {
+  test('the pack families are the bundled fonts available to gallery themes', () {
     final declared = RegExp(r'^\s*- family: (.+)$', multiLine: true)
         .allMatches(File('pubspec.yaml').readAsStringSync())
         .map((m) => m.group(1)!.trim())
         .toSet();
-    expect(PackCore.families.toSet(), declared);
+    // Wild Mood bundles only the semibold face of Inter for its charging pill.
+    expect(declared.difference(PackCore.families.toSet()), {'Inter'});
+    expect(declared, containsAll(PackCore.families));
   });
 
   test('the built-in ids are the registry\'s', () {

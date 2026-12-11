@@ -18,12 +18,12 @@ class WildChargeHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = kit.palette;
-    final soc = charge.stale ? null : charge.soc?.clamp(0, 100);
+    final soc = charge.hasTelemetry ? charge.soc?.clamp(0, 100) : null;
     final fraction = (soc ?? 0) / 100;
     final motion =
         !MediaQuery.disableAnimationsOf(context) &&
         !MediaQuery.reduceMotionOf(context);
-    final active = charge.charging && !charge.complete && !charge.stale;
+    final active = charge.charging && !charge.complete && charge.hasTelemetry;
     return Stack(
       key: const ValueKey('wild-charge-art'),
       clipBehavior: Clip.none,
@@ -103,8 +103,8 @@ class WildChargeHero extends StatelessWidget {
   }
 
   Widget _status(DashPalette palette) {
-    final status = charge.stale ? 'Charge status unavailable' : charge.status;
-    final color = charge.stale || charge.notCharging
+    final status = charge.hasTelemetry ? charge.status : 'Charge status unavailable';
+    final color = !charge.hasTelemetry || charge.notCharging
         ? palette.warning
         : palette.charging;
     return kit.chargeLimitKey(
@@ -124,7 +124,7 @@ class WildChargeHero extends StatelessWidget {
                 ),
               ),
             ),
-            if (charge.notCharging && !charge.stale)
+            if (charge.notCharging && charge.hasTelemetry)
               Text(
                 'Check charger connection',
                 style: wildText(20, palette.ash),
@@ -159,7 +159,7 @@ class WildChargeHero extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  charge.stale ? '—' : value ?? '—',
+                  charge.hasTelemetry ? value ?? '—' : '—',
                   key: ValueKey('wild-charge-eta-$id'),
                   maxLines: 1,
                   style: wildText(28, palette.bone, weight: FontWeight.w700),

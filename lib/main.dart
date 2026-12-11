@@ -1024,11 +1024,13 @@ class _ChromeState extends ConsumerState<_Chrome> {
           top: bottom ? 768 - statusHeight : collapsed ? -statusHeight : 0,
           height: statusHeight,
           child: RepaintBoundary(
-            child: transparentFooter
+            child: footer && transparentFooter
                 ? statusContent
                 : ColoredBox(
                     key: const ValueKey('status-strip-background'),
-                    color: ref.watch(uiThemeProvider).ink,
+                    color: transparentFooter
+                        ? const Color(0x00000000)
+                        : ref.watch(uiThemeProvider).ink,
                     child: statusContent,
                   ),
           ),

@@ -392,8 +392,10 @@ void main() {
       dash.vehicle.setLocked(false);
       await dash.settle();
       expect(tester.widget<Text>(key('wild-charge-soc')).data, '53.3%');
-      dash.vehicle.setLocked(true);
       decimals.set(false);
+      await dash.settle();
+      expect(tester.widget<Text>(key('wild-charge-soc')).data, '54%');
+      dash.vehicle.setLocked(true);
       await dash.settle();
       expect(tester.widget<Text>(charge).data, 'Charging · 54%');
       final chargeRect = tester.getRect(charge);

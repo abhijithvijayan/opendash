@@ -693,10 +693,14 @@ class ChargingView {
     required this.ranges,
     required this.distanceUnit,
     this.stale = false,
+    this.connected = true,
   });
 
   /// The scooter's data stopped arriving: what is shown may no longer be true.
   final bool stale;
+
+  final bool connected;
+  bool get hasTelemetry => connected && !stale;
 
   final int? soc;
 
@@ -758,7 +762,10 @@ class ChargingView {
   bool operator ==(Object other) =>
       other is ChargingView &&
       other.soc == soc &&
+      other.whole == whole &&
+      other.tenth == tenth &&
       other.stale == stale &&
+      other.connected == connected &&
       other.status == status &&
       other.charging == charging &&
       other.complete == complete &&
@@ -776,9 +783,12 @@ class ChargingView {
       _same(other.ranges, ranges) &&
       other.distanceUnit == distanceUnit;
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     soc,
+    whole,
+    tenth,
     stale,
+    connected,
     status,
     charging,
     complete,
@@ -795,7 +805,7 @@ class ChargingView {
     limit,
     Object.hashAll(ranges),
     distanceUnit,
-  );
+  ]);
 }
 
 /// One past charging session.

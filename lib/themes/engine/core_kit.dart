@@ -1113,7 +1113,8 @@ ChargingView chargingViewFor(
     approx: scale?.approx ?? false,
   );
   return ChargingView(
-    stale: !v.hhmisKnown,
+    stale: v.hhmisStale,
+    connected: v.hhmisConnected,
     soc: v.socKnown ? v.batterySoc : null,
     whole: showPercentDecimal ? socPrecise(v)?.$1 : null,
     tenth: showPercentDecimal ? socPrecise(v)?.$2 : null,

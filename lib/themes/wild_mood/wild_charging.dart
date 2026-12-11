@@ -55,7 +55,7 @@ class WildCharging extends StatelessWidget {
               ),
               second: WildReadoutRow(
                 label: 'CHARGE STARTED',
-                value: c.stale ? '—' : c.started ?? '—',
+                value: c.hasTelemetry ? c.started ?? '—' : '—',
                 palette: p,
                 maxValueWidth:
                     _details.width -

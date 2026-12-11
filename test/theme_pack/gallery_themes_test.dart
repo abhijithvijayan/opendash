@@ -92,7 +92,7 @@ void main() {
   );
 
   test(
-    'Classic is the only theme registered before a gallery pack is installed',
+    'Classic and Wild Mood are registered before any gallery packs',
     () {
       final files = Directory.systemTemp.createTempSync('classic-only');
       addTearDown(() {
@@ -102,7 +102,7 @@ void main() {
 
       PackRegistry.atBoot(store: PackStore(files));
 
-      expect([for (final theme in themeRegistry) theme.id], ['classic']);
+      expect(themeRegistry.map((theme) => theme.id), unorderedEquals(['classic', 'wild-mood']));
     },
   );
 }
