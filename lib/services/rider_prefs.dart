@@ -136,6 +136,7 @@ abstract final class RiderPrefs {
     PrefsKeys.helperDeclinedAt,
     PrefsKeys.helperRefused,
     PrefsKeys.themeSeen,
+    PrefsKeys.themeRaterPreviousId,
     PrefsKeys.appsSeen,
     PrefsKeys.appsKept,
     PrefsKeys.flaggedAnswered,

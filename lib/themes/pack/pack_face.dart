@@ -5,7 +5,6 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/widgets.dart';
 
 import '../engine/theme_api.dart';
-import '../engine/wallpaper_glass.dart';
 import 'pack_theme.dart';
 
 /// The widget key of an element a pack placed: `pack-` and where it is in

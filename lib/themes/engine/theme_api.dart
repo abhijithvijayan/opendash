@@ -14,6 +14,7 @@ import '../../theme/dash_theme.dart';
 export '../../models/vehicle_data.dart' show DriveMode;
 export '../../theme/dash_theme.dart' show DashTheme, DashPalette;
 export 'readouts.dart';
+export 'wallpaper_glass.dart' show WallpaperGlass;
 export '../../theme_pack/pack_format.dart'
     show
         Pack,
