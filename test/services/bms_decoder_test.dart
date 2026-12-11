@@ -52,6 +52,7 @@ void main() {
 
   test('limits, current, SOH and balancing', () {
     final bms = BmsState();
+    expect(bms.toDiagnostics().balancingStatus, isNull);
     // 0x140 b4-5 is the current stock reads: raw 30250 -> 2.5 A.
     bms.feed(frame(0x140, [...le16(3200), ...le16(38000), ...le16(30250), 0, 0]));
     bms.feed(frame(0x150, [...le16(51200), ...le16(12), 90, 96, 0, 0]));
@@ -59,6 +60,7 @@ void main() {
     expect(bms.batteryCurrent, closeTo(2.5, 1e-6));
     expect(bms.regenLimitW, 3200);
     expect(bms.dischargeLimitW, 12000);
+    expect(bms.toDiagnostics().chargeLimitW, isNull);
     // A ride log: the limit read -11807 W at 85 % (raw 38193).
     bms.feed(frame(0x140, [...le16(4372), ...le16(38193), ...le16(30000), 0, 0]));
     expect(bms.dischargeLimitW, 11807);
@@ -68,9 +70,16 @@ void main() {
     expect(bms.dischargeLimitW, 0);
     bms.feed(frame(0x140, [...le16(1794), ...le16(50400), ...le16(30000), 0, 0]));
     expect(bms.dischargeLimitW, 0);
+    expect(bms.toDiagnostics().chargeLimitW, 400);
     expect(bms.busVoltage, closeTo(51.2, 1e-6));
     expect(bms.soh, 96);
     expect(bms.balancingActive, isTrue);
+    expect(bms.toDiagnostics().balancingStatus, isTrue);
+    bms.feed(frame(0x160, [0, ...le16(820), ...le16(810), ...le16(830)]));
+    expect(bms.toDiagnostics().balancingStatus, isFalse);
+    bms.clearLive();
+    expect(bms.toDiagnostics().balancingStatus, isNull);
+    expect(bms.toDiagnostics().chargeLimitW, isNull);
   });
 
   test('pack current is the 0x140 copy; 0x120 is neither subscribed nor decoded (G-6, G-10)', () {

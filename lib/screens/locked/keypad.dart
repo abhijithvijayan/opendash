@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../services/analytics_logger.dart';
 import '../../theme/colors.dart';
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
-import '../../themes/engine/theme_api.dart' show LockStyle, KeyShape;
+import '../../themes/engine/theme_api.dart'
+    show LockStyle, KeyShape, DashPalette;
 import '../../themes/engine/wallpaper_glass.dart';
 
 /// 3x4 keypad of 112px round keys. Keys press in and darken like a physical
@@ -19,6 +22,7 @@ class Keypad extends StatefulWidget {
     super.key,
     required this.onDigit,
     required this.onDelete,
+    this.onClear,
     this.enabled = true,
     this.style = const LockStyle(),
     this.wallpaper = false,
@@ -28,6 +32,9 @@ class Keypad extends StatefulWidget {
   final ValueChanged<int> onDigit;
   final VoidCallback onDelete;
   final bool enabled;
+
+  /// The action for holding the delete key, when the keypad offers one.
+  final VoidCallback? onClear;
 
   /// The theme's look for the keys. Same keys, same rules, same timing.
   final LockStyle style;
@@ -63,13 +70,13 @@ class _KeypadState extends State<Keypad> {
   // passcode away.
   final Map<int, Offset> _downAt = {};
   final Map<int, double> _moved = {};
-  final Set<int> _tapped = {};
+  final Set<int> _handled = {};
 
   void _pressBegan(int id, PointerDownEvent e) {
     _pressedAt[id] = e.timeStamp;
     _downAt[id] = e.position;
     _moved[id] = 0;
-    _tapped.remove(id);
+    _handled.remove(id);
   }
 
   void _pressMoved(int id, PointerMoveEvent e) {
@@ -79,13 +86,13 @@ class _KeypadState extends State<Keypad> {
     if (d > (_moved[id] ?? 0)) _moved[id] = d;
   }
 
-  /// After the gesture arena has had its say on this pointer.
+  /// Logs an unhandled press after the key processes the pointer event.
   void _pressEnded(int id, PointerEvent e, String end) {
     final began = _pressedAt[id];
     final moved = _moved[id] ?? 0;
     _downAt.remove(id);
     Future.microtask(() {
-      if (!mounted || _tapped.remove(id)) return;
+      if (_handled.remove(id)) return;
       _noDigit(id, end, began == null ? null : e.timeStamp - began, moved);
     });
   }
@@ -134,12 +141,19 @@ class _KeypadState extends State<Keypad> {
     return true;
   }
 
+  void _activate(int id, VoidCallback action) {
+    // A press that the debounce drops has its own event.
+    _handled.add(id);
+    if (_accept(id)) action();
+  }
+
   Widget _key(
     int id, {
     required VoidCallback onTap,
     required Widget child,
     required String wallpaperKey,
     bool flat = false,
+    VoidCallback? onLongPress,
   }) => Listener(
     onPointerDown: (e) => _pressBegan(id, e),
     onPointerMove: (e) => _pressMoved(id, e),
@@ -149,15 +163,17 @@ class _KeypadState extends State<Keypad> {
       enabled: widget.enabled,
       flat: flat,
       square: widget.style.keyShape == KeyShape.square,
-      accent: widget.style.accent?.of(DashColors.current),
+      accent: widget.style.accent?.of(
+        widget.style.keyPalette ?? DashColors.current,
+      ),
+      palette: widget.style.keyPalette,
       wallpaper: widget.wallpaper,
       glassStrength: widget.wallpaperGlassStrengths[wallpaperKey] ?? 0,
       onDown: (down) => down ? _down.add(id) : _down.remove(id),
-      onTap: () {
-        // A tap that the debounce drops has its own event.
-        _tapped.add(id);
-        if (_accept(id)) onTap();
-      },
+      onTap: () => _activate(id, onTap),
+      onLongPress: onLongPress == null
+          ? null
+          : () => _activate(id, onLongPress),
       child: child,
     ),
   );
@@ -179,9 +195,10 @@ class _KeypadState extends State<Keypad> {
     );
 
     final family = widget.style.fontFamily;
+    final foreground = widget.style.keyPalette?.bone;
     final baseDigitStyle = family == null
-        ? DashText.value(48)
-        : DashText.value(56).copyWith(
+        ? DashText.value(48, color: foreground)
+        : DashText.value(56, color: foreground).copyWith(
             fontFamily: family,
             fontVariations: const [],
             fontWeight: FontWeight.w600,
@@ -231,11 +248,12 @@ class _KeypadState extends State<Keypad> {
                 _delete,
                 onTap: widget.onDelete,
                 wallpaperKey: 'keypad-3-2',
+                onLongPress: widget.onClear,
                 flat: true,
                 child: Icon(
                   Icons.backspace_outlined,
                   size: 36,
-                  color: DashColors.ash,
+                  color: widget.style.keyPalette?.ash ?? DashColors.ash,
                 ),
               ),
             ]),
@@ -252,14 +270,17 @@ class _Key extends StatefulWidget {
     required this.onTap,
     required this.onDown,
     required this.enabled,
+    this.onLongPress,
     this.flat = false,
     this.square = false,
     this.accent,
+    this.palette,
     this.wallpaper = false,
     this.glassStrength = 0,
   });
   final Widget child;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final ValueChanged<bool> onDown;
   final bool enabled;
   final bool flat;
@@ -267,6 +288,7 @@ class _Key extends StatefulWidget {
 
   /// A pressed key's edge (`LockStyle.accent`); null keeps the slate one.
   final Color? accent;
+  final DashPalette? palette;
   final bool wallpaper;
   final double glassStrength;
 
@@ -276,6 +298,8 @@ class _Key extends StatefulWidget {
 
 class _KeyState extends State<_Key> {
   bool _down = false;
+  bool _held = false;
+  Timer? _holdTimer;
 
   void _set(bool down) {
     widget.onDown(down);
@@ -293,14 +317,28 @@ class _KeyState extends State<_Key> {
       local.dx <= Keypad.keySize + slack &&
       local.dy <= Keypad.keySize + slack;
 
+  void _release() {
+    _holdTimer?.cancel();
+    _pointer = null;
+    _set(false);
+  }
+
+  @override
+  void dispose() {
+    _holdTimer?.cancel();
+    super.dispose();
+  }
+
   // A key is a button, not a tap gesture: it counts when the finger lifts
   // on it. As a tap it lost presses that slid a little or that another
   // gesture claimed. In one log three of fifteen presses on the passcode
   // gate lit the key and entered nothing, each held 53 to 93 ms and moved
   // 13 to 37 px. Sliding off the
-  // key before lifting still takes the press back.
+  // key before lifting still takes the press back. A hold uses the same
+  // bounds so the delete key keeps its normal tap behavior.
   @override
   Widget build(BuildContext context) {
+    final palette = widget.palette ?? DashColors.current;
     final radius = widget.square ? 4.0 : Keypad.keySize / 2;
     final face = AnimatedContainer(
       duration: DashMotion.fast,
@@ -311,15 +349,13 @@ class _KeyState extends State<_Key> {
               shape: widget.square ? BoxShape.rectangle : BoxShape.circle,
               borderRadius: widget.square ? BorderRadius.circular(4) : null,
               color: _down
-                  ? DashColors.slate.withValues(alpha: 0.26)
+                  ? palette.slate.withValues(alpha: 0.26)
                   : Colors.transparent,
               border: widget.flat
                   ? null
                   : Border.all(
                       color:
-                          (_down
-                                  ? widget.accent ?? DashColors.ash
-                                  : DashColors.slate)
+                          (_down ? widget.accent ?? palette.ash : palette.slate)
                               .withValues(alpha: 0.72),
                       width: 1.5,
                     ),
@@ -330,15 +366,15 @@ class _KeyState extends State<_Key> {
               borderRadius: BorderRadius.circular(4),
               color: widget.flat
                   ? (_down
-                        ? DashColors.slate.withValues(alpha: 0.5)
+                        ? palette.slate.withValues(alpha: 0.5)
                         : Colors.transparent)
-                  : (_down ? DashColors.slate : DashColors.inkLift),
+                  : (_down ? palette.slate : palette.inkLift),
               border: widget.flat
                   ? null
                   : Border.all(
                       color: _down
-                          ? widget.accent ?? DashColors.ash
-                          : DashColors.slate,
+                          ? widget.accent ?? palette.ash
+                          : palette.slate,
                       width: 2,
                     ),
             )
@@ -346,22 +382,16 @@ class _KeyState extends State<_Key> {
               shape: BoxShape.circle,
               color: widget.flat
                   ? (_down
-                        ? DashColors.slate.withValues(alpha: 0.5)
+                        ? palette.slate.withValues(alpha: 0.5)
                         : Colors.transparent)
                   // A touch of slate keeps the key visible on the light theme.
                   : (_down
-                        ? DashColors.slate.withValues(alpha: 0.9)
-                        : Color.lerp(
-                            DashColors.inkLift,
-                            DashColors.slate,
-                            0.35,
-                          )!),
+                        ? palette.slate.withValues(alpha: 0.9)
+                        : Color.lerp(palette.inkLift, palette.slate, 0.35)!),
               border: widget.flat
                   ? null
                   : Border.all(
-                      color: DashColors.slate.withValues(
-                        alpha: _down ? 1 : 0.9,
-                      ),
+                      color: palette.slate.withValues(alpha: _down ? 1 : 0.9),
                       width: 1.5,
                     ),
             ),
@@ -369,7 +399,7 @@ class _KeyState extends State<_Key> {
     );
     final faceWithGlass = widget.wallpaper && widget.glassStrength > 0
         ? WallpaperGlass(
-            tint: DashColors.ink,
+            tint: palette.ink,
             strength: widget.glassStrength,
             radius: radius,
             child: face,
@@ -380,25 +410,33 @@ class _KeyState extends State<_Key> {
       onPointerDown: (e) {
         if (_pointer != null) return;
         _pointer = e.pointer;
+        _held = false;
         _set(true);
+        if (widget.onLongPress != null) {
+          _holdTimer = Timer(kLongPressTimeout, () {
+            final onLongPress = widget.onLongPress;
+            if (!widget.enabled || onLongPress == null) return;
+            _held = true;
+            HapticFeedback.lightImpact();
+            onLongPress();
+          });
+        }
       },
       onPointerMove: (e) {
         if (!mounted || e.pointer != _pointer || _on(e.localPosition)) return;
-        _pointer = null;
-        _set(false);
+        _release();
       },
       // A finger that lifts after the keypad has gone enters nothing.
       onPointerUp: (e) {
         if (!mounted || e.pointer != _pointer) return;
-        _pointer = null;
-        _set(false);
+        _release();
+        if (_held) return;
         HapticFeedback.lightImpact();
         widget.onTap();
       },
       onPointerCancel: (e) {
         if (!mounted || e.pointer != _pointer) return;
-        _pointer = null;
-        _set(false);
+        _release();
       },
       child: AnimatedScale(
         scale: _down ? 0.94 : 1,
@@ -416,6 +454,7 @@ class PinDots extends StatefulWidget {
     required this.filled,
     required this.shakeTrigger,
     required this.color,
+    this.outline,
     this.slanted = false,
   });
 
@@ -427,6 +466,7 @@ class PinDots extends StatefulWidget {
   /// Any change to this value replays the shake.
   final int shakeTrigger;
   final Color color;
+  final Color? outline;
 
   static const count = 6;
 
@@ -477,7 +517,9 @@ class _PinDotsState extends State<PinDots> with SingleTickerProviderStateMixin {
                 borderRadius: widget.slanted ? BorderRadius.circular(4) : null,
                 color: i < widget.filled ? widget.color : Colors.transparent,
                 border: Border.all(
-                  color: i < widget.filled ? widget.color : DashColors.slate,
+                  color: i < widget.filled
+                      ? widget.color
+                      : widget.outline ?? DashColors.slate,
                   width: 2,
                 ),
                 boxShadow: i < widget.filled

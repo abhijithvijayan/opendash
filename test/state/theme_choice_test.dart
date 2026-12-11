@@ -24,6 +24,18 @@ void main() {
   tearDown(PrefsService.resetForTest);
 
   group('a rider updating from a build before themes', () {
+    test('a legacy Wild Mood selection becomes the registered skin', () async {
+      await prefs({
+        PrefsKeys.theme: 'Wild Mood',
+        PrefsKeys.themeLastLight: 'Glacier Light',
+        PrefsKeys.customAccent: jsonEncode({'SPORT': 0xFF112233}),
+      });
+      final choice = ThemeChoice.load();
+      expect(choice.skin.id, 'wild-mood');
+      expect(choice.shownPalette.sport, const Color(0xFF112233));
+      expect(choice.switchTo('classic').day, 'glacier-light');
+    });
+
     test('keeps their palette, accents and day and night choices', () async {
       await prefs({
         PrefsKeys.theme: 'Carbon GT',

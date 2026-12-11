@@ -72,6 +72,7 @@ class ControlPanel extends ConsumerWidget {
     final keys = quickKeys(ref, charging: charging, close: panel.close);
     final shade = ref.watch(activeSkinProvider.select((t) => t.host.shade));
     final pull = ref.watch(activeSkinProvider.select((t) => t.host.quickControls));
+    final footer = ref.watch(activeSkinProvider.select((t) => t.host.footerSignals));
     final band = charging ? 0.0 : ref.watch(telltaleBandProvider);
     if (shade != null && pull == QuickControlsPull.topPull) {
       return QuickShade(open: open, shift: shift, band: band, keys: [for (final g in keys) ...g], style: shade, onClose: panel.close);
@@ -152,10 +153,13 @@ class ControlPanel extends ConsumerWidget {
                 padding: EdgeInsets.only(top: shift),
                 child: Row(
                   children: [
-                    _Handle(
-                      key: const ValueKey('ctl-handle'),
-                      open: open,
-                      onTap: panel.toggle,
+                    SizedBox(
+                      height: footer ? 136 : null,
+                      child: _Handle(
+                        key: const ValueKey('ctl-handle'),
+                        open: open,
+                        onTap: panel.toggle,
+                      ),
                     ),
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,

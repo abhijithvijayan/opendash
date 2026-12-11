@@ -38,10 +38,18 @@ flutter:
     - assets/fonts/OFL-ChakraPetch.txt
     - assets/system/classic.odtheme
     - assets/theme-migrations/
+    - assets/fonts/OFL-Inter.txt
+    - assets/themes/wild/
+    - assets/themes/wild/charging/
   fonts:
     - family: Archivo
       fonts:
         - asset: assets/fonts/Archivo-Variable.ttf
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+    # The Apex theme's face (lib/themes/apex/), under the OFL.
     # Used by packs installed from the theme gallery, under the OFL.
     - family: Barlow Condensed
       fonts:

@@ -23,6 +23,7 @@ final speedKey = {
   'blades': 'motion-hero',
   'ribbon': 'motion-hero',
   'terrain': 'motion-hero',
+  'wild-mood': 'wild-speed',
   for (final t in packFixtureThemes) t.id: packSpeedKey(t),
 };
 

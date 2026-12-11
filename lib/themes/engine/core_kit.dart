@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io' show File;
 import 'dart:math' as math;
 
@@ -11,6 +12,9 @@ import '../../providers/mock_provider.dart';
 import '../../screens/dashboard/dashboard_screen.dart'
     show StateWordmark, dialMarkFor, stateWordShown;
 import '../../screens/apps/app_icons.dart';
+import '../../state/charging_power.dart';
+import '../../state/qr_card.dart';
+import '../../state/wild_weather.dart';
 import '../../state/active_theme.dart';
 import '../../state/apps_state.dart';
 import '../../state/control_panel.dart'
@@ -22,12 +26,14 @@ import '../../state/format_settings.dart';
 import '../../state/hints.dart';
 import '../../state/riding_lockout.dart';
 import '../../state/scooter_capabilities.dart';
+import '../../state/screen_trip.dart';
 import '../../state/theme_state.dart';
 import '../../state/whats_new.dart'
     show whatsNewReturnProvider, whatsNewTurnProvider;
 import '../../state/widget_panel_state.dart'
     show
         ClusterPageShown,
+        clusterPagePreferencesProvider,
         clusterPageRequestProvider,
         clusterPageShownProvider,
         widgetPageProvider;
@@ -273,6 +279,73 @@ class CoreKit implements ClusterKit {
     ),
   );
 
+  static const _weatherSource = QrCard(
+    id: 'weather-sources',
+    title: 'Weather data sources',
+    caption:
+        'Weather data by Open-Meteo and air quality data by CAMS ENSEMBLE. '
+        'The display rounds the values and uses the U.S. AQI scale. '
+        'Scan for source and CC BY 4.0 licence details.',
+    url: 'https://open-meteo.com/en/licence',
+    shown: 'open-meteo.com/en/licence',
+  );
+
+  @override
+  Widget chargingPower(
+    ChargerKind charger,
+    Widget Function(BuildContext, ChargingPowerView) draw,
+  ) => _read('chargingPower', liveChargingPowerProvider(charger), draw);
+
+  @override
+  Widget weather(
+    Widget Function(BuildContext, WeatherView, VoidCallback? showSources) draw,
+  ) => Consumer(
+    builder: (context, ref, _) {
+      final area = ref.watch(wildWeatherAreaProvider);
+      final snapshot = ref.watch(wildWeatherProvider);
+      final reading = area != null && snapshot?.area == area
+          ? snapshot?.reading
+          : null;
+      final riding = ref.watch(ridingLockoutProvider);
+      return draw(
+        context,
+        (
+          gps: area != null,
+          celsius: reading?.celsius,
+          conditions: reading?.conditions,
+          day: reading?.day,
+          aqi: reading?.aqi,
+          useF: ref.watch(useFahrenheitProvider),
+        ),
+        riding
+            ? null
+            : () {
+                if (!ref.read(ridingLockoutProvider)) {
+                  ref
+                      .read(qrCardProvider.notifier)
+                      .show(_weatherSource, from: 'weather');
+                }
+              },
+      );
+    },
+  );
+
+  @override
+  Widget screenTrip(Widget Function(BuildContext, String?) builder) =>
+      _read('screenTrip', _screenTripReadoutProvider, builder);
+
+  @override
+  Widget mediaArtwork({required Widget fallback}) =>
+      _read('artwork', _mediaArtworkProvider, (context, artwork) {
+        if (artwork == null) return fallback;
+        return Image(
+          image: artwork,
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
+          errorBuilder: (context, error, stack) => fallback,
+        );
+      });
+
   @override
   Widget look(Widget Function(BuildContext, DashPalette, Color) builder) =>
       Consumer(
@@ -308,12 +381,13 @@ class CoreKit implements ClusterKit {
       Widget Function(Widget),
       Widget Function(Widget)?,
     )
-    place,
-  ) {
+    place, {
+    int decimalPlaces = 1,
+  }) {
     placed.add('trip');
     return Consumer(
       builder: (context, ref, _) {
-        final t = ref.watch(tripViewProvider);
+        final t = ref.watch(tripViewPrecisionProvider(decimalPlaces));
         final offered = !t.ride && !ref.watch(ridingLockoutProvider);
         return place(
           context,
@@ -481,10 +555,18 @@ class CoreKit implements ClusterKit {
     required String id,
     required Size size,
     required List<Widget> children,
-    required Widget Function(BuildContext, bool) dot,
+    List<String>? pageIds,
+    Widget Function(BuildContext, bool)? dot,
   }) {
     placed.add('pages');
-    return _Pages(id: id, size: size, pages: children, dot: dot);
+    assert(pageIds == null || pageIds.length == children.length);
+    return _Pages(
+      id: id,
+      size: size,
+      pages: children,
+      pageIds: pageIds,
+      dot: dot,
+    );
   }
 
   @override
@@ -537,6 +619,7 @@ final heroViewProvider = Provider<HeroView>((ref) {
         state: v.vehicleState,
         hold: v.hillHoldActive,
         stale: v.hhmisStale,
+        connected: v.hhmisKnown,
         assist: v.parkAssist,
         cruise: v.cruiseMode == CruiseMode.active ? v.cruiseSetSpeed : null,
         peak: v.peaks.speedKmh,
@@ -550,6 +633,7 @@ final heroViewProvider = Provider<HeroView>((ref) {
       vehicleState: v.state,
       hillHoldActive: v.hold,
       hhmisStale: v.stale,
+      hhmisConnected: v.connected,
       parkAssist: v.assist,
       cruiseMode: v.cruise == null ? CruiseMode.off : CruiseMode.active,
       cruiseSetSpeed: v.cruise ?? 0,
@@ -586,7 +670,7 @@ HeroView heroViewFor(VehicleData v, {required bool useMiles, int? peakKmh}) {
     wordText: wordText,
     dial: dial,
     dialMax: dialMax,
-    speed: stale ? null : shown,
+    speed: stale || !v.hhmisConnected ? null : shown,
   );
   // A number or letter that stopped arriving must not look live, as
   // Classic's dial: a P, R or H from stale data is no more true than a speed.
@@ -787,6 +871,17 @@ final batteryAsideViewProvider = Provider<BatteryAsideView>((ref) {
 Level _tempLevel(int t, {required int warn, required int danger}) =>
     t > danger ? Level.critical : (t > warn ? Level.warning : Level.normal);
 
+final _screenTripReadoutProvider = Provider<String?>((ref) {
+  final meters = ref.watch(screenTripProvider);
+  final useMiles = ref.watch(useMilesProvider);
+  if (meters == null) return null;
+  final distance = toDisplayDistanceD(meters / 1000, useMiles);
+  final rounded = distance.toStringAsFixed(1);
+  return rounded.endsWith('.0')
+      ? rounded.substring(0, rounded.length - 2)
+      : rounded;
+});
+
 final rideViewProvider = Provider<RideView>((ref) {
   final useMiles = ref.watch(useMilesProvider);
   final staleOdo = ref.watch(staleOdometerProvider);
@@ -853,10 +948,21 @@ MediaView mediaViewFor(VehicleData v) {
     progress: hasProgress
         ? (v.mediaPosition / v.mediaDuration).clamp(0.0, 1.0).toDouble()
         : 0,
-    connected: v.btConnected,
+    connected: v.btConnected || v.mediaPlaying,
     hasProgress: hasProgress,
   );
 }
+
+final _mediaArtworkProvider = Provider<ImageProvider?>((ref) {
+  final source = ref.watch(vehicleProvider.select((v) => v.albumArt));
+  if (source.isEmpty || source.length > 100000 || source.startsWith('mock://'))
+    return null;
+  try {
+    return MemoryImage(base64Decode(source));
+  } on FormatException {
+    return null;
+  }
+});
 
 MotorView motorViewFor(VehicleData v, {required bool useF}) {
   final r = tempReadings(v);
@@ -1007,6 +1113,8 @@ ChargingView chargingViewFor(
     approx: scale?.approx ?? false,
   );
   return ChargingView(
+    stale: v.hhmisStale,
+    connected: v.hhmisConnected,
     soc: v.socKnown ? v.batterySoc : null,
     whole: showPercentDecimal ? socPrecise(v)?.$1 : null,
     tenth: showPercentDecimal ? socPrecise(v)?.$2 : null,
@@ -1045,7 +1153,6 @@ ChargingView chargingViewFor(
         range(v.customRide.label.toUpperCase(), null, v.customRide.rangeKm!),
     ],
     distanceUnit: distanceUnit(useMiles).toUpperCase(),
-    stale: v.hhmisStale,
   );
 }
 
@@ -1113,12 +1220,14 @@ class _Pages extends ConsumerStatefulWidget {
     required this.id,
     required this.size,
     required this.pages,
+    required this.pageIds,
     required this.dot,
   });
   final String id;
   final Size size;
   final List<Widget> pages;
-  final Widget Function(BuildContext, bool) dot;
+  final List<String>? pageIds;
+  final Widget Function(BuildContext, bool)? dot;
 
   @override
   ConsumerState<_Pages> createState() => _PagesState();
@@ -1132,6 +1241,7 @@ class _PagesState extends ConsumerState<_Pages> {
   /// page lands on the first and one back from the first on the last.
   late final int _cycle = widget.pages.length * 1000;
   int _page = 0;
+  bool _userSelecting = false;
 
   // The finger on the pages, in their own pixels and by the events' clock,
   // and the page it went down on.
@@ -1148,6 +1258,9 @@ class _PagesState extends ConsumerState<_Pages> {
   @override
   void initState() {
     super.initState();
+    if (widget.pageIds != null) {
+      _page = _savedPage(ref.read(clusterPagePreferencesProvider)[widget.id]);
+    }
     if (ref.read(clusterPageRequestProvider) case (final id, final page)
         when id == widget.id) {
       _page = page.clamp(0, _n - 1);
@@ -1155,7 +1268,10 @@ class _PagesState extends ConsumerState<_Pages> {
         if (mounted) ref.read(clusterPageRequestProvider.notifier).taken();
       });
     }
-    _controller = PageController(initialPage: _cycle + _page);
+    _controller = PageController(
+      initialPage: _cycle + _page,
+      keepPage: widget.pageIds == null,
+    );
     _shown = ref.read(clusterPageShownProvider.notifier);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _shown.show(widget.id, this, _page);
@@ -1169,6 +1285,11 @@ class _PagesState extends ConsumerState<_Pages> {
     scheduleMicrotask(() => _shown.gone(id, this));
     _controller.dispose();
     super.dispose();
+  }
+
+  int _savedPage(String? id) {
+    final index = id == null ? -1 : widget.pageIds!.indexOf(id);
+    return index < 0 ? 0 : index;
   }
 
   /// The nearest copy of [page] from where the view is now.
@@ -1187,6 +1308,7 @@ class _PagesState extends ConsumerState<_Pages> {
   void _onDown(PointerDownEvent e) {
     if (_pointer != null) return;
     _pointer = e.pointer;
+    _userSelecting = true;
     _down = e.localPosition;
     _downTime = e.timeStamp;
     _fromIndex = _index;
@@ -1236,8 +1358,21 @@ class _PagesState extends ConsumerState<_Pages> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.pageIds != null) {
+      ref.listen(
+        clusterPagePreferencesProvider.select((pages) => pages[widget.id]),
+        (_, id) {
+          final page = _savedPage(id);
+          if (page != _index % _n) {
+            _userSelecting = false;
+            _goTo(page);
+          }
+        },
+      );
+    }
     ref.listen(clusterPageRequestProvider, (_, r) {
       if (r == null || r.$1 != widget.id) return;
+      _userSelecting = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) ref.read(clusterPageRequestProvider.notifier).taken();
       });
@@ -1276,6 +1411,15 @@ class _PagesState extends ConsumerState<_Pages> {
                     hintUsed(ref, Hint.widgetPages);
                     setState(() => _page = p);
                     _shown.show(widget.id, this, p);
+                    if (widget.pageIds case final ids? when _userSelecting) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted && _userSelecting && _page == p) {
+                          ref
+                              .read(clusterPagePreferencesProvider.notifier)
+                              .select(widget.id, ids[p]);
+                        }
+                      });
+                    }
                   },
                   itemBuilder: (context, i) =>
                       RepaintBoundary(child: widget.pages[i % n]),
@@ -1283,27 +1427,28 @@ class _PagesState extends ConsumerState<_Pages> {
               ),
             ),
           ),
-          SizedBox(
-            height: DashTouch.min,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var i = 0; i < n; i++)
-                  GestureDetector(
-                    key: ValueKey('${widget.id}-dot-$i'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      uiTap('${widget.id}-dot', {'to': i, 'from': _page});
-                      _goTo(i);
-                    },
-                    child: SizedBox.square(
-                      dimension: DashTouch.min,
-                      child: Center(child: widget.dot(context, i == _page)),
+          if (widget.dot case final dot?)
+            SizedBox(
+              height: DashTouch.min,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < n; i++)
+                    GestureDetector(
+                      key: ValueKey('${widget.id}-dot-$i'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        uiTap('${widget.id}-dot', {'to': i, 'from': _page});
+                        _goTo(i);
+                      },
+                      child: SizedBox.square(
+                        dimension: DashTouch.min,
+                        child: Center(child: dot(context, i == _page)),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -1717,63 +1862,68 @@ class _KeyFace extends ConsumerWidget {
       ground: _groundUnder(ref, style, p),
       builder: (dim) {
         final fg = dim(foreground ?? style.foreground ?? p.bone);
-        return Container(
+        return SizedBox(
           width: size.width,
           height: size.height,
-          decoration: BoxDecoration(
-            color: dim(fill ?? style.fill ?? p.inkLift),
-            borderRadius: BorderRadius.circular(style.radius),
-            border: style.border == null
-                ? null
-                : Border.all(color: dim(style.border!), width: 2),
-          ),
-          alignment: Alignment.center,
-          child: labelBelow
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if ((style.customGlyph ?? glyph) case final g?) ...[
-                      SizedBox(height: 30, child: Center(child: g(fg))),
-                      const SizedBox(height: 2),
-                    ],
-                    Text(
-                      style.upperCase ? label.toUpperCase() : label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: style.fontFamily ?? DashText.family,
-                        fontSize: style.labelSize,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 2,
-                        color: fg,
-                      ),
-                    ),
-                  ],
-                )
-              : Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if ((style.customGlyph ?? glyph) case final g?) ...[
-                      g(fg),
-                      const SizedBox(width: 8),
-                    ],
-                    Flexible(
-                      child: Text(
-                        style.upperCase ? label.toUpperCase() : label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: style.fontFamily ?? DashText.family,
-                          fontSize: style.labelSize,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 2,
-                          color: fg,
+          child: Padding(
+            padding: style.faceInsets,
+            child: Container(
+              decoration: BoxDecoration(
+                color: dim(fill ?? style.fill ?? p.inkLift),
+                borderRadius: BorderRadius.circular(style.radius),
+                border: style.border == null
+                    ? null
+                    : Border.all(color: dim(style.border!), width: 2),
+              ),
+              alignment: Alignment.center,
+              child: labelBelow
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if ((style.customGlyph ?? glyph) case final g?) ...[
+                          SizedBox(height: 30, child: Center(child: g(fg))),
+                          const SizedBox(height: 2),
+                        ],
+                        Text(
+                          style.upperCase ? label.toUpperCase() : label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: style.fontFamily ?? DashText.family,
+                            fontSize: style.labelSize,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 2,
+                            color: fg,
+                          ),
                         ),
-                      ),
+                      ],
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if ((style.customGlyph ?? glyph) case final g?) ...[
+                          g(fg),
+                          const SizedBox(width: 8),
+                        ],
+                        Flexible(
+                          child: Text(
+                            style.upperCase ? label.toUpperCase() : label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: style.fontFamily ?? DashText.family,
+                              fontSize: style.labelSize,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 2,
+                              color: fg,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+            ),
+          ),
         );
       },
     );
@@ -2159,14 +2309,25 @@ class _Transport extends ConsumerWidget {
             uiTap('np-$id');
             onTap();
           },
-          child: Container(
+          child: SizedBox(
             width: size,
             height: size,
-            decoration: BoxDecoration(
-              color: s.fill ?? p.slate,
-              borderRadius: BorderRadius.circular(s.radius),
+            child: Padding(
+              padding: s.faceInsets,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: s.fill ?? p.slate,
+                  borderRadius: BorderRadius.circular(s.radius),
+                ),
+                child: Center(
+                  child: Icon(
+                    icon,
+                    size: s.glyphSize ?? size * 0.45,
+                    color: s.foreground ?? p.bone,
+                  ),
+                ),
+              ),
             ),
-            child: Icon(icon, size: size * 0.45, color: s.foreground ?? p.bone),
           ),
         );
     return Row(
@@ -2551,6 +2712,13 @@ class BackgroundLayer extends StatelessWidget {
           ),
         ),
       ),
+    AssetBackground(:final asset, :final wash) => Image.asset(
+      asset,
+      fit: BoxFit.fill,
+      color: wash,
+      colorBlendMode: BlendMode.srcOver,
+      excludeFromSemantics: true,
+    ),
     ImageBackground image => RepaintBoundary(child: _PictureGround(image)),
   };
 }

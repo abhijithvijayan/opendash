@@ -61,6 +61,7 @@ class DashboardScreen extends ConsumerWidget {
     // With the strip at the bottom the swipe into Apps is on the strip
     // (`main.dart`), and the top band keeps the turn signals and tell-tales.
     final bottom = ref.watch(stripAtBottomProvider);
+    final footer = ref.watch(footerSignalsProvider);
     return Stack(
       children: [
         // The canvas is already painted in the palette's ink.
@@ -74,7 +75,7 @@ class DashboardScreen extends ConsumerWidget {
                 child: EntranceHost(child: KeyedSubtree(key: ValueKey('cluster-${skin.id}'), child: _cluster(context, ref, skin, palette, ground))))),
         if (skin.host.appsEntry.contains(AppsEntry.swipeUp) && !bottom) const Positioned(left: 0, right: 0, bottom: 0, child: AppsSwipeZone()),
         if (skin.host.nav == NavPlacement.bar) const NavBar(),
-        if (bottom) const Positioned(left: 0, right: 0, top: 0, height: StatusBar.height, child: RepaintBoundary(child: TurnCorners())),
+        if (bottom && !footer) const Positioned(left: 0, right: 0, top: 0, height: StatusBar.height, child: RepaintBoundary(child: TurnCorners())),
       ],
     );
   }
@@ -90,10 +91,12 @@ class HostTelltales extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(activeSkinProvider.select((t) => t.host.telltales)) != TelltaleAnchor.belowStatus) {
+    final skin = ref.watch(activeSkinProvider);
+    if (skin.host.telltales != TelltaleAnchor.belowStatus) {
       return const SizedBox.shrink();
     }
     final bottom = ref.watch(stripAtBottomProvider);
+    final footer = ref.watch(footerSignalsProvider);
     final shift = ref.watch(alertBannerShiftProvider) + ref.watch(callBarShiftProvider);
     return AnimatedPositioned(
       key: const ValueKey('telltale-strip-position'),
@@ -102,7 +105,12 @@ class HostTelltales extends ConsumerWidget {
       // Beside the left turn signal, above the banner's band.
       left: bottom ? 128 : 72,
       top: bottom ? (StatusBar.height - TelltaleStrip.height) / 2 : StatusBar.height + shift,
-      child: const RepaintBoundary(child: TelltaleStrip()),
+      child: RepaintBoundary(child: TelltaleStrip(
+        includeHillHold: !footer,
+        includeActiveCruise: !footer,
+        includeCruiseStandby: skin.host.showCruiseStandbyIndicator,
+        includeRegen: skin.host.showRegenIndicators,
+      )),
     );
   }
 }

@@ -68,6 +68,7 @@ abstract final class PackCore {
   static const volumeMeter = Size(120, 196);
   static const builtInIds = {
     'classic',
+    'wild-mood',
     'apex',
     'pulse',
     'ember',

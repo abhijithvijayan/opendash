@@ -23,11 +23,13 @@ class ThemeTrialBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final trial = ref.watch(themeTrialProvider);
     if (trial == null) return const SizedBox.shrink();
+    final footer = ref.watch(footerSignalsProvider);
     return Positioned(
       left: 160,
       right: 160,
       // A theme on trial with its strip at the bottom shows the strip.
-      bottom: ref.watch(stripAtBottomProvider) ? 24 + StatusBar.height : 24,
+      top: footer ? 94 : null,
+      bottom: footer ? null : ref.watch(stripAtBottomProvider) ? 24 + StatusBar.height : 24,
       height: height,
       // A new trial is a new bar, so its timer starts full.
       child: _Bar(key: ValueKey('${trial.from}>${trial.to}'), trial: trial),

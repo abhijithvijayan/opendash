@@ -187,9 +187,10 @@ final shownThemeProvider = Provider<DashTheme>((ref) {
   return ref.watch(activePaletteProvider);
 });
 
-final uiThemeProvider = NotifierProvider<UiThemeNotifier, DashTheme>(
-  UiThemeNotifier.new,
-);
+final activeLockStyleProvider = Provider((ref) =>
+    ref.watch(activeSkinProvider).lockStyleFor(ref.watch(shownThemeProvider)));
+
+final uiThemeProvider = NotifierProvider<UiThemeNotifier, DashTheme>(UiThemeNotifier.new);
 
 /// Eases every colour toward [themeProvider] over 500ms on a 16ms timer,
 /// so painters that cannot animate a whole palette still transition.

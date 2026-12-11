@@ -72,7 +72,11 @@ void main() {
           final clock = d.rect('status-clock');
           if (name.startsWith('nothing')) {
             expect(clock, isNotNull, reason: 'the time is shown');
-            expect(clock!.center.dx, closeTo(640, 1), reason: 'in the middle while there is room');
+            if (theme.host.statusClockOnRight) {
+              expect(clock!.left, greaterThanOrEqualTo(d.rect('status-bt')!.right - 0.5), reason: 'after Bluetooth');
+            } else {
+              expect(clock!.center.dx, closeTo(640, 1), reason: 'in the middle while there is room');
+            }
           }
           if (clock == null) return;
           for (final id in _strip) {

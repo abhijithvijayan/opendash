@@ -96,3 +96,34 @@ final screenStateProvider = Provider<ScreenState>((ref) {
     _ => ScreenState.parked,
   };
 });
+
+/// The head unit's display power. A false flag during the initial handshake
+/// is ignored by the vehicle provider until a real on-to-off edge is seen.
+final headUnitDisplayProvider = NotifierProvider<DisplayPower, bool>(DisplayPower.new);
+
+class DisplayPower extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  void set(bool on) => state = on;
+}
+
+final dashboardDisplayOnProvider = Provider<bool>((ref) {
+  final session = ref.watch(sessionProvider);
+  return session.booted &&
+      !session.asleep &&
+      ref.watch(headUnitDisplayProvider) &&
+      !ref.watch(vehicleProvider.select((v) => v.scooterAsleep));
+});
+
+/// Whether the dashboard's own app is on screen, for network readouts that
+/// may not run behind a system activity or projection.
+final dashboardForegroundProvider =
+    NotifierProvider<DashboardForeground, bool>(DashboardForeground.new);
+
+class DashboardForeground extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  void set(bool foreground) => state = foreground;
+}

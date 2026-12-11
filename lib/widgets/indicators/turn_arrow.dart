@@ -4,9 +4,10 @@ import '../../theme/colors.dart';
 import '../../theme/signal_colors.dart';
 
 class TurnArrow extends StatefulWidget {
-  const TurnArrow({super.key, required this.on, required this.left, this.hazard = false});
+  const TurnArrow({super.key, required this.on, required this.left, this.hazard = false, this.dimWhenOff = true});
   final bool on;
   final bool left;
+  final bool dimWhenOff;
 
   /// Both arrows are on. Set in the same frame for both, so each restarts
   /// its cycle together even if one was already blinking solo.
@@ -59,7 +60,7 @@ class _TurnArrowState extends State<TurnArrow> with SingleTickerProviderStateMix
           // Green when lit (ISO 2575), the unlit lamp's slate between
           // flashes: never the palette's warning amber, which on Apex was
           // lost among the orange of the face.
-          painter: _ArrowPainter(lit ? SignalColors.turn : DashColors.slate, widget.left, lit),
+          painter: _ArrowPainter(lit ? SignalColors.turn : widget.dimWhenOff ? DashColors.slate : const Color(0x00000000), widget.left, lit),
         );
       },
     );

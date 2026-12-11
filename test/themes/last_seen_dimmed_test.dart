@@ -16,15 +16,24 @@ void main() {
   setUpAll(loadDashFonts);
 
   for (final theme in themeRegistry) {
-    testWidgets('${theme.id}: the last SoC and range seen are drawn in ash', (tester) async {
+    testWidgets('${theme.id}: the last SoC and range seen are drawn in ash', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(1280, 768);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(ProviderScope(
-        overrides: [chosenSkinProvider.overrideWithValue(theme), lastKnownProvider.overrideWith(_Seen.new)],
-        child: const OpenDashApp(),
-      ));
-      final c = ProviderScope.containerOf(tester.element(find.byType(OpenDashApp)));
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            chosenSkinProvider.overrideWithValue(theme),
+            lastKnownProvider.overrideWith(_Seen.new),
+          ],
+          child: const OpenDashApp(),
+        ),
+      );
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(OpenDashApp)),
+      );
       await tester.pump(const Duration(seconds: 3));
       final n = c.read(vehicleProvider.notifier)..setLocked(false);
       await tester.pump(const Duration(seconds: 6));
@@ -34,21 +43,40 @@ void main() {
 
       final ash = c.read(uiThemeProvider).ash;
       final found = <String, List<Color?>>{'66': [], '81': []};
-      for (final e in find.byWidgetPredicate((w) => w is Text || w is RichText).evaluate()) {
-        final w = e.widget;
-        final InlineSpan span = switch (w) {
-          Text(:final textSpan?) => textSpan,
-          Text(:final data, :final style) => TextSpan(text: data, style: style),
-          RichText(:final text) => text,
-          _ => const TextSpan(),
-        };
-        span.visitChildren((s) {
-          if (s is TextSpan) {
-            final t = s.text?.replaceAll(RegExp(r'[~%]'), '').trim();
-            if (found.containsKey(t)) found[t]!.add(s.style?.color);
-          }
-          return true;
-        });
+      void collectReadouts() {
+        for (final e
+            in find
+                .byWidgetPredicate((w) => w is Text || w is RichText)
+                .evaluate()) {
+          final w = e.widget;
+          final InlineSpan span = switch (w) {
+            Text(:final textSpan?) => textSpan,
+            Text(:final data, :final style) => TextSpan(
+              text: data,
+              style: style,
+            ),
+            RichText(:final text) => text,
+            _ => const TextSpan(),
+          };
+          span.visitChildren((s) {
+            if (s is TextSpan) {
+              final t = s.text
+                  ?.replaceAll(RegExp(r'[~%]'), '')
+                  .replaceFirst(RegExp(r' (km|mi)$'), '')
+                  .trim();
+              if (found.containsKey(t)) found[t]!.add(s.style?.color);
+            }
+            return true;
+          });
+        }
+      }
+
+      collectReadouts();
+      final batteryToggle = find.byKey(const ValueKey('wild-battery'));
+      if (batteryToggle.evaluate().isNotEmpty) {
+        await tester.tap(batteryToggle);
+        await tester.pump(const Duration(milliseconds: 700));
+        collectReadouts();
       }
       for (final MapEntry(:key, :value) in found.entries) {
         expect(value, isNotEmpty, reason: '$key is drawn');

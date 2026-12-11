@@ -77,9 +77,9 @@ class _ChargingFaceState extends ConsumerState<ChargingScreen> {
         Positioned.fill(child: face),
         // With the strip along the bottom the turn signals keep the top
         // corners, as on the dash.
-        if (ref.watch(stripAtBottomProvider))
+        if (ref.watch(stripAtBottomProvider) && !skin.host.footerSignals)
           const Positioned(left: 0, right: 0, top: 0, height: StatusBar.height, child: RepaintBoundary(child: TurnCorners())),
-        if (!_faceTrunk)
+        if (!_faceTrunk && !skin.host.chargingTrunkInStatus)
           Positioned(
             left: 72,
             top: DashboardScreen.trunkTop,

@@ -1071,6 +1071,14 @@ class HhmisPower {
   double? _amps;
   bool? _motorOn;
 
+  /// The original HHMIS inputs before the riding display scale is applied.
+  (double?, double?) get packReadings => (_volts, _amps);
+
+  void clearPackReadings() {
+    _volts = null;
+    _amps = null;
+  }
+
   /// Returns the new power in kW when the batch touched either input or
   /// the motor went on or off; zero whenever the motor is off.
   double? update(Map<Object?, Object?> delta, {required bool motorOn}) {

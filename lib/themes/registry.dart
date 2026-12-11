@@ -1,5 +1,6 @@
 import 'engine/theme_api.dart';
 import 'pack/pack_theme.dart';
+import 'wild_mood/wild_mood.dart';
 
 /// Every theme a rider can choose. Classic is loaded from the bundled system
 /// pack before the app starts; gallery packs join after it.
@@ -10,7 +11,7 @@ import 'pack/pack_theme.dart';
 /// their signed pack is installed.
 const classicThemeId = 'classic';
 
-final List<DashSkin> themeRegistry = [];
+final List<DashSkin> themeRegistry = [const WildMood()];
 
 /// Theme packs the rider installed, after the registry's (`PackRegistry`).
 final List<DashSkin> installedThemes = [];
@@ -29,7 +30,7 @@ List<DashSkin> get allThemes => [
 
 /// The folder under `lib/themes` that holds a theme's own code: the Motion
 /// themes share one, and every pack is drawn by `pack/`.
-String themeFolder(DashSkin t) => t is PackTheme ? 'pack' : t.id;
+String themeFolder(DashSkin t) => t is PackTheme ? 'pack' : t is WildMood ? 'wild_mood' : t.id;
 
 DashSkin get classicTheme => themeRegistry.firstWhere(
   (theme) => theme.id == classicThemeId,
@@ -44,8 +45,11 @@ DashSkin themeById(String id) =>
 
 /// Adds an installed gallery theme under its stable public id.
 bool registerGalleryTheme(DashSkin copy) {
-  if (copy.id == classicThemeId || !PackCore.galleryIds.contains(copy.id))
+  if (copy.id == classicThemeId ||
+      !PackCore.galleryIds.contains(copy.id) ||
+      themeRegistry.any((t) => t.id == copy.id && t is! PackTheme)) {
     return false;
+  }
   if (copy.host.validate().isNotEmpty || copy.palettes.isEmpty) return false;
   themeRegistry.removeWhere((t) => t.id == copy.id);
   final rank = PackCore.galleryThemeIds.indexOf(copy.id);
@@ -59,4 +63,6 @@ bool registerGalleryTheme(DashSkin copy) {
 /// Removes an installed gallery theme. Its id resolves to Classic until it
 /// is installed again.
 void unregisterGalleryTheme(String id) =>
-    themeRegistry.removeWhere((t) => t.id == id && t.id != classicThemeId);
+    themeRegistry.removeWhere(
+      (t) => t is PackTheme && t.id == id && t.id != classicThemeId,
+    );

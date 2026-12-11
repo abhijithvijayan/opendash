@@ -102,6 +102,7 @@ import 'state/strip_edge.dart';
 import 'widgets/controls/apps_swipe_zone.dart';
 import 'state/safety_watchdog.dart';
 import 'state/screen_state.dart';
+import 'state/screen_trip.dart';
 import 'widgets/controls/control_panel.dart';
 import 'widgets/controls/edge_handle.dart';
 import 'widgets/controls/edge_swipe.dart';
@@ -136,6 +137,7 @@ import 'widgets/overlays/theme_offer_card.dart';
 import 'widgets/overlays/whats_new_card.dart';
 import 'widgets/status_bar/overlay_toolbar.dart';
 import 'widgets/status_bar/status_bar.dart';
+import 'widgets/status_bar/wild_mood_status_bar.dart';
 import 'theme/tokens.dart';
 import 'state/auto_brightness.dart';
 import 'state/bt_settings.dart';
@@ -421,10 +423,8 @@ Future<void> _startAnalytics() async {
         borrowed = true;
         return;
       }
-      if (useAidlVehicle)
-        _currentContainer
-            ?.read(batteryDiagnosticsProvider.notifier)
-            .onLifecycleResume();
+      _currentContainer?.read(dashboardForegroundProvider.notifier).set(true);
+      if (useAidlVehicle) _currentContainer?.read(batteryDiagnosticsProvider.notifier).onLifecycleResume();
       // The mock has no HHMIS link to say it: without this the island never
       // came up in a mock build on an emulator.
       if (!useAidlVehicle)
@@ -445,6 +445,7 @@ Future<void> _startAnalytics() async {
         return;
       }
       _foreground = false;
+      _currentContainer?.read(dashboardForegroundProvider.notifier).set(false);
       _aidlVehicle()?.onLifecyclePause();
       if (_systemThemeRecovery) return;
       if (useAidlVehicle)
@@ -741,9 +742,7 @@ class _CanvasMetricsLog with WidgetsBindingObserver {
 void _logLockTouch(WidgetRef ref, PointerDownEvent e) {
   if (ref.read(screenStateProvider) != ScreenState.locked) return;
   final p = e.localPosition;
-  final inPad = LockedScreen.keypadRectFor(
-    ref.read(activeSkinProvider).host.lock,
-  ).contains(p);
+  final inPad = LockedScreen.keypadRectFor(ref.read(activeLockStyleProvider)).contains(p);
   logEvent('ui', 'lock_touch', {
     'in_keypad': inPad,
     if (!inPad) 'x': (p.dx / 40).floor() * 40,
@@ -804,11 +803,15 @@ class DesignCanvas extends ConsumerWidget {
     // BOOL_HEAD_UNIT_POWER_FLAG to false. Stock HHMIC gates touches with
     // `IKanziView.setTouchDisabled(true)` in that grace window; we do the
     // same so a trailing tap doesn't fire a stale action.
-    final touchDisabled = ref.watch(
-      vehicleProvider.select((v) => v.touchDisabled),
-    );
+    final touchDisabled = ref.watch(vehicleProvider.select((v) => v.touchDisabled));
+    final locked = ref.watch(screenStateProvider.select((s) => s == ScreenState.locked));
+    final lockGround = !locked
+        ? null
+        : ref.watch(vehicleProvider.select((v) => v.scooterAsleep))
+            ? ref.watch(activeSkinProvider.select((s) => s.host.lock.keyPalette?.ink))
+            : ref.watch(activeLockStyleProvider.select((s) => s.keyPalette?.ink));
     return ColoredBox(
-      color: ref.watch(uiThemeProvider).ink,
+      color: lockGround ?? ref.watch(uiThemeProvider).ink,
       child: LayoutBuilder(
         builder: (context, box) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
@@ -914,17 +917,16 @@ class _ChromeState extends ConsumerState<_Chrome> {
     final overlay = ref.watch(overlayToolbarVisibleProvider);
     final collapsed = overlay;
     if (overlay) _toolbarMounted = true;
-    final pull = ref.watch(
-      activeSkinProvider.select((t) => t.host.quickControls),
-    );
+    final host = ref.watch(activeSkinProvider.select((t) => t.host));
+    final pull = host.quickControls;
     final bottom = ref.watch(stripAtBottomProvider);
-    final swipeUp =
-        bottom &&
-        ref.watch(
-          activeSkinProvider.select(
-            (t) => t.host.appsEntry.contains(AppsEntry.swipeUp),
-          ),
-        );
+    final onCharge = ref.watch(screenStateProvider.select((s) => s == ScreenState.charging));
+    final footer = ref.watch(footerSignalsProvider);
+    final transparentFooter = ref.watch(stripClearProvider) || (bottom && host.transparentStatusFooter);
+    final statusHeight = bottom && host.hasStatusCenter
+        ? WildMoodStatusBar.centeredFooterHeight
+        : StatusBar.height;
+    final swipeUp = bottom && (!footer || !onCharge) && host.appsEntry.contains(AppsEntry.swipeUp);
     // A theme that pulls its quick controls from the top: a pull down
     // anywhere on the strip, or on its right half.
     final pulls = !collapsed && !bottom && pull != QuickControlsPull.rightEdge;
@@ -956,6 +958,44 @@ class _ChromeState extends ConsumerState<_Chrome> {
       ref.read(controlPanelOpenProvider.notifier).open();
     }
 
+    final statusBar = bottom && footer
+        ? WildMoodStatusBar(arrows: true, dashboardFooter: true)
+        : StatusBar(arrows: !bottom);
+    final statusContent = swipeUp
+        ? Stack(children: [
+            statusBar,
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: StatusBar.height,
+              child: AppsSwipeZone(showHint: !host.hasStatusCenter),
+            ),
+          ])
+        : EdgeSwipe(
+            key: const ValueKey('ctl-pull-zone'),
+            target: 'ctl-pull',
+            down: true,
+            accepts: (start) => pulls && fromRight(start),
+            onSwipe: open,
+            child: Stack(
+              children: [
+                statusBar,
+                Positioned(
+                  top: EdgeHandle.inset,
+                  left: (pull == QuickControlsPull.topRightPull ? 960 : 640) - EdgeHandle.width / 2,
+                  child: IgnorePointer(
+                    child: AnimatedOpacity(
+                      duration: message ? DashMotion.fast : DashMotion.normal,
+                      opacity: handle && !message ? 1 : 0,
+                      child: EdgeHandle(key: const ValueKey('pull-handle'), light: light),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -981,64 +1021,18 @@ class _ChromeState extends ConsumerState<_Chrome> {
           curve: Curves.easeOut,
           left: 0,
           right: 0,
-          top: bottom
-              ? 768 - StatusBar.height
-              : collapsed
-              ? -StatusBar.height
-              : 0,
-          height: StatusBar.height,
+          top: bottom ? 768 - statusHeight : collapsed ? -statusHeight : 0,
+          height: statusHeight,
           child: RepaintBoundary(
-            child: ColoredBox(
-              color: ref.watch(stripClearProvider)
-                  ? const Color(0x00000000)
-                  : ref.watch(uiThemeProvider).ink,
-              // At the bottom edge the swipe up into Apps starts on the
-              // strip itself; it only listens, so the cells under it
-              // still take their taps.
-              child: swipeUp
-                  ? const Stack(
-                      children: [
-                        StatusBar(arrows: false),
-                        Positioned.fill(child: AppsSwipeZone()),
-                      ],
-                    )
-                  : EdgeSwipe(
-                      key: const ValueKey('ctl-pull-zone'),
-                      target: 'ctl-pull',
-                      down: true,
-                      accepts: (start) => pulls && fromRight(start),
-                      onSwipe: open,
-                      child: Stack(
-                        children: [
-                          StatusBar(arrows: !bottom),
-                          // The band is the strip and the 48 px under it;
-                          // the handle only marks it.
-                          Positioned(
-                            top: EdgeHandle.inset,
-                            left:
-                                (pull == QuickControlsPull.topRightPull
-                                    ? 960
-                                    : 640) -
-                                EdgeHandle.width / 2,
-                            child: IgnorePointer(
-                              child: AnimatedOpacity(
-                                duration: message
-                                    ? DashMotion.fast
-                                    : DashMotion.normal,
-                                // Out of the way of a message's capsule in
-                                // the strip; the pull still works.
-                                opacity: handle && !message ? 1 : 0,
-                                child: EdgeHandle(
-                                  key: const ValueKey('pull-handle'),
-                                  light: light,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-            ),
+            child: footer && transparentFooter
+                ? statusContent
+                : ColoredBox(
+                    key: const ValueKey('status-strip-background'),
+                    color: transparentFooter
+                        ? const Color(0x00000000)
+                        : ref.watch(uiThemeProvider).ink,
+                    child: statusContent,
+                  ),
           ),
         ),
         // The pull may also start just under the strip, on the dashboard
@@ -1123,6 +1117,8 @@ class _Root extends ConsumerWidget {
     if (useAidlVehicle) ref.listen(batteryDiagnosticsProvider, (_, _) {});
     // Kept alive so a method the diagnostics server lacks is remembered.
     ref.listen(diagnosticsAbsentProvider, (_, _) {});
+    // The trip starts when the display comes on, even on another widget page.
+    ref.listen(screenTripProvider, (_, _) {});
     // "kWh used" is integrated while riding, whether or not its page is up.
     if (useAidlVehicle) ref.listen(energyUsedProvider, (_, _) {});
     // The last SoC, range and odometer are kept whichever screen is up.

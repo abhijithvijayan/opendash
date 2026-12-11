@@ -152,7 +152,7 @@ typedef ShowMeHere = ({String kept, Set<String> selectable, DashSkin skin, bool 
 
 final showMeHereProvider = Provider<ShowMeHere>((ref) => (
       kept: ref.watch(storedThemeIdProvider),
-      selectable: {for (final t in ref.watch(selectableThemesProvider)) t.id},
+      selectable: {for (final t in ref.watch(discoverableThemesProvider)) t.id},
       skin: ref.watch(activeSkinProvider),
       trueRange: ref.watch(ridingSettingsProvider.select((s) => s.isOn(RidingFeature.predictedRange))),
       customRide: ref.watch(vehicleProvider.select((v) => v.customRide.known)),

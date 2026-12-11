@@ -221,6 +221,12 @@ const kBundledCatalogJson = r'''{
       "name": "Terrain",
       "blurb": "Ridgelines that roll toward you as you ride",
       "minOpenDash": 49953
+    },
+    {
+      "id": "wild-mood",
+      "name": "Wild Mood",
+      "blurb": "Illustrated forest and wildlife on the ride and charging faces",
+      "minOpenDash": 49953
     }
   ],
   "flagged": [

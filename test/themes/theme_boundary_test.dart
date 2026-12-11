@@ -22,10 +22,18 @@ void main() {
       .toList();
   final packRenderer = Directory('lib/themes/pack');
 
-  test('selectable themes use the shared pack renderer', () {
-    expect(packRenderer.existsSync(), isTrue);
-    expect(themeDirectories, isEmpty);
-  });
+  test(
+    'Wild Mood is the only bundled code theme alongside the pack renderer',
+    () {
+      expect(packRenderer.existsSync(), isTrue);
+      expect(
+        themeDirectories.map(
+          (d) => d.uri.pathSegments.where((s) => s.isNotEmpty).last,
+        ),
+        unorderedEquals(['wild_mood']),
+      );
+    },
+  );
 
   for (final dir in [packRenderer, ...themeDirectories]) {
     final id = dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
@@ -61,27 +69,23 @@ void main() {
         r'''^\s*(?:import|export)\s+['"][^'"]+['"][^;]*;''',
         multiLine: true,
       ).allMatches(File(path).readAsStringSync()))
-        m.group(0)!.trim(),
+        m.group(0)!.trim().replaceAll(RegExp(r'\s+'), ' '),
     ];
-    String canonical(String directive) =>
-        directive.replaceAll(RegExp(r'\s+'), ' ');
-    expect(
-      directives('lib/themes/engine/theme_api.dart').map(canonical).toList(),
-      [
-        "import 'dart:typed_data';",
-        "import 'package:flutter/foundation.dart' show setEquals;",
-        "import 'package:flutter/widgets.dart';",
-        "import '../../theme/dash_theme.dart';",
-        "export '../../models/vehicle_data.dart' show DriveMode;",
-        "export '../../theme/dash_theme.dart' show DashTheme, DashPalette;",
-        "export 'readouts.dart';",
-        "export 'wallpaper_glass.dart' show WallpaperGlass;",
-        "export '../../theme_pack/pack_format.dart' show Pack, PackPalette, PackElements, PackElement, PackReadout, PackLabel, PackGauge, PackShape, PackImageElement, PackControl, PackPages, PackArt, PackFace, PackClassic, packBindings, PackCore, PackSuffix, PackGlyph, PackBlock, PackGroup, PackTicks, PackFade, packRedline;",
-        "export '../../theme_pack/pack_scenes.dart' show PackWhen;",
-        "export 'shapes.dart';",
-        "import 'readouts.dart';",
-      ],
-    );
+    expect(directives('lib/themes/engine/theme_api.dart'), [
+      "import 'dart:typed_data';",
+      "import 'package:flutter/foundation.dart' show setEquals;",
+      "import 'package:flutter/widgets.dart';",
+      "import '../../theme/dash_theme.dart';",
+      "export '../../models/vehicle_data.dart' show DriveMode;",
+      "export '../../theme/dash_theme.dart' show DashTheme, DashPalette;",
+      "export 'readouts.dart';",
+      "export '../../theme/tokens.dart' show DashTouch;",
+      "export 'wallpaper_glass.dart' show WallpaperGlass;",
+      "export '../../theme_pack/pack_format.dart' show Pack, PackPalette, PackElements, PackElement, PackReadout, PackLabel, PackGauge, PackShape, PackImageElement, PackControl, PackPages, PackArt, PackFace, PackClassic, packBindings, PackCore, PackSuffix, PackGlyph, PackBlock, PackGroup, PackTicks, PackFade, packRedline;",
+      "export '../../theme_pack/pack_scenes.dart' show PackWhen;",
+      "export 'shapes.dart';",
+      "import 'readouts.dart';",
+    ]);
     expect(directives('lib/themes/engine/readouts.dart'), [
       "import 'dart:ui' show Color;",
       "import '../../models/vehicle_data.dart' show DriveMode;",

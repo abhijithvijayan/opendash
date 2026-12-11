@@ -35,6 +35,7 @@ import 'package:opendash/widgets/gauges/battery_ring.dart';
 import 'package:opendash/widgets/gauges/speed_dial.dart';
 import 'package:opendash/widgets/panel/widget_panel.dart' show PageDots;
 import 'package:opendash/widgets/status_bar/status_bar.dart';
+import 'package:opendash/widgets/status_bar/wild_mood_status_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme_pack/fixture_packs.dart';
@@ -687,6 +688,15 @@ final regionsFor = {
   'classic': classicRegions,
   'apex': apexWithShadeRegions,
   'cockpit': cockpitRegions,
+  'wild-mood': [
+    ...bottomStripRegions,
+    'wild-speed', 'wild-speed-unit', 'wild-battery', 'dash-trunk', 'wild-drive-mode',
+    'footer-hill-hold', 'footer-high-beam', 'footer-low-beam', 'footer-drl', 'footer-cruise', 'footer-side-stand',
+    'wild-charge-soc', 'wild-charge-label', 'wild-charge-eta-80', 'wild-charge-eta-100',
+    'wild-charge-power-progress', 'wild-charge-balancing', 'wild-nav',
+    for (final label in ['MOTOR', 'BATTERY', 'TORQUE', 'CHARGING POWER', 'BATTERY TEMP', 'CHARGE STARTED'])
+      'wild-value-$label',
+  ],
   'test-bottom-strip': bottomStripRegions,
   'test-top-right-pull': topRightPullRegions,
   'test-right-edge': regions,
@@ -697,6 +707,11 @@ final tapsFor = {
   'classic': classicTaps,
   'apex': apexWithShadeTaps,
   'cockpit': cockpitTaps,
+  'wild-mood': {
+    ...taps,
+    'wild-battery': (DashTouch.control, DashTouch.control),
+    'dash-trunk': (DashTouch.min, DashTouch.min),
+  },
   'test-bottom-strip': taps,
   'test-top-right-pull': taps,
   'test-right-edge': taps,
@@ -1782,16 +1797,18 @@ void noticesAndLock() {
           d.vehicle.setLocked(true);
           await tester.pump(const Duration(seconds: 6));
           await d.settle();
-          final emergency = d.rect('lock-emergency')!;
+          final emergency = d.rect('lock-emergency');
+          expect(emergency == null, theme.host.lock.emergencySharesChargingSpace);
           d.vehicle.debugSetHandlebarFree(true);
           await d.settle();
           expect(tester.takeException(), isNull);
-          // Emergency never moves; Lock handlebar stands beside it, at its
-          // height and on its line, with the words above the key.
+          // Lock handlebar holds the side-control position while charging.
           expect(d.rect('lock-emergency'), emergency);
           final key = d.rect('lock-handlebar-key')!;
-          expect(key.top, closeTo(emergency.top, 0.5));
-          expect(key.bottom, closeTo(emergency.bottom, 0.5));
+          if (emergency != null) {
+            expect(key.top, closeTo(emergency.top, 0.5));
+            expect(key.bottom, closeTo(emergency.bottom, 0.5));
+          }
           expect(d.rect('lock-handlebar')!.bottom, lessThanOrEqualTo(key.top + 0.5));
           expect(d.rect('lock-handlebar'), isNotNull);
           expect(tester.renderObject<RenderParagraph>(find.byKey(const ValueKey('lock-handlebar'))).didExceedMaxLines, isFalse);
@@ -1800,7 +1817,11 @@ void noticesAndLock() {
           expect(d.textUnder(DashType.floor), isEmpty);
           final scale = 1280 / (profile.pixels.width / (profile.dpi / 160));
           final k = tester.getRect(find.byType(Keypad));
-          expect(d.rect('lock-handlebar-key')!.right, lessThanOrEqualTo(k.left * scale - LockStyle.keypadClearance + 0.5));
+          if (theme.host.lock.footerFace) {
+            expect(key.left, greaterThanOrEqualTo(k.right * scale + 24 - 0.5));
+          } else {
+            expect(key.right, lessThanOrEqualTo(k.left * scale - LockStyle.keypadClearance + 0.5));
+          }
           for (final MapEntry(key: id, value: (w, h)) in lockTaps.entries) {
             final r = d.rect(id);
             if (r == null) continue;
@@ -1840,7 +1861,15 @@ void noticesAndLock() {
             final k = tester.getRect(find.byType(Keypad));
             final keypad = Rect.fromLTRB(k.left * scale, k.top * scale, k.right * scale, k.bottom * scale);
             for (final r in lockRegions.where((r) => r.startsWith('lock-') && !const {'lock-version', 'lock-heading', 'lock-not-connected', 'lock-brightness'}.contains(r))) {
-              if (d.rect(r) case final rect?) expect(rect.right, lessThanOrEqualTo(keypad.left - LockStyle.keypadClearance + 0.5), reason: r);
+              if (d.rect(r) case final rect?) {
+                if (!theme.host.lock.footerFace) {
+                  expect(rect.right, lessThanOrEqualTo(keypad.left - LockStyle.keypadClearance + 0.5), reason: r);
+                } else if (r == 'lock-time' || r == 'lock-date') {
+                  expect(rect.top, greaterThanOrEqualTo(keypad.bottom - 0.5), reason: r);
+                } else {
+                  expect(rect.overlaps(keypad.deflate(0.5)), isFalse, reason: r);
+                }
+              }
             }
             for (final MapEntry(key: id, value: (w, h)) in lockTaps.entries) {
               final r = d.rect(id);
@@ -1865,7 +1894,9 @@ void noticesAndLock() {
             }
             d.container.read(toastProvider.notifier).dismiss();
             await d.settle();
-            final box = tester.renderObject<RenderBox>(find.byType(StatusBar));
+            final box = tester.renderObject<RenderBox>(find.byWidgetPredicate(
+              (widget) => widget is StatusBar || widget is WildMoodStatusBar,
+            ));
             final scale = 1280 / (profile.pixels.width / (profile.dpi / 160));
             final strip = Rect.fromPoints(box.localToGlobal(Offset.zero) * scale, box.localToGlobal(box.size.bottomRight(Offset.zero)) * scale).inflate(0.5);
             for (final (id, raise) in [
@@ -1892,10 +1923,9 @@ void noticesAndLock() {
     }
 
     // 2026-12-06 audit R1: on the Motion themes a toast on the move lay on
-    // the nav card's turn instruction. Since 2026-12-06 a toast takes the
-    // clock's place in the status strip. Every theme, light and dark, both
-    // panels: riding with nav, a toast inside the strip, on nothing the
-    // theme draws, the nav card or the banner, short and long.
+    // The toast uses the center of the strip, where most themes show
+    // their clock. Check short and long messages alongside navigation and
+    // a banner in both palettes on each display.
     for (final theme in conformanceThemes) {
       for (final palette in theme.id == classicTheme.id ? [null] : [theme.defaultNight, theme.defaultDay!]) {
         for (final profile in profiles) {
@@ -1912,7 +1942,9 @@ void noticesAndLock() {
               ..setFaultCode('P0A1F');
             await d.settle();
             await tester.pump(const Duration(seconds: 2));
-            final box = tester.renderObject<RenderBox>(find.byType(StatusBar));
+            final box = tester.renderObject<RenderBox>(find.byWidgetPredicate(
+              (widget) => widget is StatusBar || widget is WildMoodStatusBar,
+            ));
             final scale = 1280 / (profile.pixels.width / (profile.dpi / 160));
             final strip = Rect.fromPoints(box.localToGlobal(Offset.zero) * scale, box.localToGlobal(box.size.bottomRight(Offset.zero)) * scale);
             for (final message in const ['Hazard lights on', 'Park on level ground to turn on hill hold', "The scooter didn't unlock. Wake it and try again"]) {
@@ -1922,9 +1954,15 @@ void noticesAndLock() {
               final toast = d.rect('toast');
               expect(toast, isNotNull);
               expect(strip.inflate(0.5).contains(toast!.topLeft) && strip.inflate(0.5).contains(toast.bottomRight), isTrue, reason: 'toast $toast outside the strip $strip');
-              expect(d.rect('strip-clock'), isNull, reason: 'the toast takes the clock\'s place');
+              if (theme.host.hasStatusCenter && theme.host.footerSignals) {
+                final clock = d.rect('status-clock');
+                expect(clock, isNotNull);
+                expect(toast.overlaps(clock!), isFalse);
+              } else {
+                expect(d.rect('strip-clock'), isNull, reason: 'the toast takes the clock\'s place');
+              }
               final cards = [
-                for (final id in ['nav-bar', 'motion-nav', 'apex-nav', 'cockpit-nav', 'test-nav', if (theme is PackTheme) ...packNavKeys(theme)])
+                for (final id in ['nav-bar', 'motion-nav', 'apex-nav', 'cockpit-nav', 'wild-nav', 'test-nav', if (theme is PackTheme) ...packNavKeys(theme)])
                   if (d.rect(id) case final r?) (id, r),
               ];
               expect(cards, isNotEmpty, reason: 'a nav card on the dash');

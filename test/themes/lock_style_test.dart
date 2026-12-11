@@ -48,7 +48,11 @@ void main() {
     expect(const HostChoices(lock: LockStyle(emergencyHeight: 120)).validate(), isNotEmpty, reason: 'the registry refuses it');
     for (final t in themeRegistry) {
       final s = t.host.lock;
-      expect(s.keypadRect.left - s.faceRect.right, greaterThanOrEqualTo(LockStyle.keypadClearance), reason: t.id);
+      if (s.footerFace) {
+        expect(s.faceRect.top - s.keypadRect.bottom, greaterThanOrEqualTo(48), reason: t.id);
+      } else {
+        expect(s.keypadRect.left - s.faceRect.right, greaterThanOrEqualTo(LockStyle.keypadClearance), reason: t.id);
+      }
     }
   });
 
@@ -99,7 +103,15 @@ void main() {
         expect(e.width, greaterThanOrEqualTo(DashTouch.critical - 0.5));
         expect(const Rect.fromLTWH(0, 0, 1280, 768).contains(e.topLeft) && e.bottom <= 768.5 && e.right <= 1280.5, isTrue, reason: '$e');
         expect(e.overlaps(s.keypadRect), isFalse);
-        expect(e.overlaps(s.faceRect.deflate(0.5)), isFalse);
+        if (s.emergencySharesChargingSpace) {
+          expect(e.center.dx, closeTo(s.keypadRect.center.dx, 0.5));
+          expect(e.top, closeTo(s.keypadRect.bottom, 0.5));
+          for (final label in [k('lock-date'), k('lock-time')]) {
+            if (label.evaluate().isNotEmpty) expect(e.overlaps(rect(tester, label)), isFalse);
+          }
+        } else {
+          expect(e.overlaps(s.faceRect.deflate(0.5)), isFalse);
+        }
         expect(find.byKey(const ValueKey('lock-emergency')).hitTestable(), findsOneWidget);
 
         for (var i = 0; i < VehicleNotifier.maxPasscodeAttempts; i++) {
@@ -181,7 +193,11 @@ void main() {
           for (final id in ['lock-time', 'lock-date', 'lock-soc', 'lock-range', 'lock-range-caption', 'lock-charge-status']) {
             if (k(id).evaluate().isEmpty) continue;
             final r = rect(tester, k(id));
-            expect(keys.left - r.right, greaterThanOrEqualTo(LockStyle.keypadClearance - 0.5), reason: '$id $r');
+            if (s.footerFace) {
+              expect(tester.getRect(k(id)).top, greaterThan(tester.getRect(find.byType(Keypad)).bottom), reason: '$id $r');
+            } else {
+              expect(keys.left - r.right, greaterThanOrEqualTo(LockStyle.keypadClearance - 0.5), reason: '$id $r');
+            }
           }
           for (final p in tester.allRenderObjects.whereType<RenderParagraph>()) {
             p.text.visitChildren((span) {

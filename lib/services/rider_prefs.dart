@@ -37,6 +37,7 @@ abstract final class RiderPrefs {
     PrefsKeys.shortcutKey,
     PrefsKeys.tempsAll,
     PrefsKeys.tripShowsRide,
+    PrefsKeys.clusterPages,
     PrefsKeys.islandGuide,
     PrefsKeys.hintsOn,
     PrefsKeys.welcomeTourSeen,
@@ -79,6 +80,7 @@ abstract final class RiderPrefs {
     PrefsKeys.shortcutKey: RiderSeed.fresh,
     PrefsKeys.tempsAll: RiderSeed.fresh,
     PrefsKeys.tripShowsRide: RiderSeed.fresh,
+    PrefsKeys.clusterPages: RiderSeed.fresh,
     PrefsKeys.islandGuide: RiderSeed.fresh,
     PrefsKeys.hintsOn: RiderSeed.fresh,
     PrefsKeys.welcomeTourSeen: RiderSeed.fresh,
@@ -122,6 +124,7 @@ abstract final class RiderPrefs {
   /// data and the VIN, the bus log, Bluetooth, the side stand, the charge
   /// limit.
   static const device = <String>{
+    PrefsKeys.lastScreenTripMeters,
     PrefsKeys.projectionMusicAsked,
     PrefsKeys.appInstalledTag,
     PrefsKeys.accessWelcomed,

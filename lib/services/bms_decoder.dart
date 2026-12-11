@@ -166,7 +166,9 @@ class BmsState {
   double? soh;
   double? regenLimitW;
   double? dischargeLimitW;
-  bool balancingActive = false;
+  double? chargeLimitW;
+  bool? _balancingStatus;
+  bool get balancingActive => _balancingStatus == true;
   List<int> balancingCells = const [];
   bool hasData = false;
 
@@ -225,6 +227,7 @@ class BmsState {
     packVoltage = null;
     regenLimitW = null;
     dischargeLimitW = null;
+    forgetChargingStatus();
     ambientBrightness = null;
     serviceIndicator = null;
     regenAvailability = null;
@@ -244,6 +247,12 @@ class BmsState {
   void forgetLatches() {
     trunkClosed = null;
     vehicleLockStateBcm = null;
+  }
+
+  /// Charging status and limits must be confirmed on each CAN session.
+  void forgetChargingStatus() {
+    chargeLimitW = null;
+    _balancingStatus = null;
   }
 
   static int canIdOf(List<int> frame) => (frame[0] << 24) | (frame[1] << 16) | (frame[2] << 8) | frame[3];
@@ -275,13 +284,15 @@ class BmsState {
         // power bar treat every reading as "no limit".
         // The community CAN database defines Discharge_Power_Limit_00 as
         // raw - 50000 W, so this is its magnitude.
-        dischargeLimitW = math.max(0, 50000 - extractSignal(data, 16, 16));
+        final signedLimitW = extractSignal(data, 16, 16) - 50000;
+        dischargeLimitW = math.max(0, -signedLimitW);
+        chargeLimitW = signedLimitW > 0 ? signedLimitW : null;
         batteryCurrent = extractSignal(data, 32, 16, scale: 0.01, offset: -300);
       case 0x150:
         busVoltage = extractSignal(data, 0, 16, scale: 0.001);
         soh = extractSignal(data, 40, 8);
       case 0x160:
-        balancingActive = extractSignal(data, 0, 1) != 0;
+        _balancingStatus = extractSignal(data, 0, 1) != 0;
       case 0x170:
         balancingCells = [
           for (var i = 0; i < 14; i++)
@@ -440,8 +451,9 @@ class BmsState {
         packVoltage: packVoltage,
         batteryCurrent: batteryCurrent,
         dischargeLimitW: dischargeLimitW,
+        chargeLimitW: chargeLimitW,
         regenLimitW: regenLimitW,
-        balancingActive: balancingActive,
+        balancingActive: _balancingStatus,
         balancingCells: balancingCells,
         cellsInSeries: cellsInSeries,
         cellsInParallel: cellsInParallel,

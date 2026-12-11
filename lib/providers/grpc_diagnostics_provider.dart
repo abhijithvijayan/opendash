@@ -109,7 +109,10 @@ class GrpcDiagnosticsNotifier extends BatteryDiagnosticsNotifier {
   void setBalancing(bool on) {}
 
   @override
-  void onLifecyclePause() => send(const CanPause());
+  void onLifecyclePause() {
+    ref.read(batteryCanLiveProvider.notifier).set(false);
+    send(const CanPause());
+  }
 
   @override
   void onLifecycleResume() => send(const CanResume());
@@ -139,6 +142,7 @@ class GrpcDiagnosticsNotifier extends BatteryDiagnosticsNotifier {
     switch (event) {
       case CanPublish():
         state = event.diagnostics;
+        ref.read(batteryCanLiveProvider.notifier).set(true);
         ref.read(activeFaultsProvider.notifier).set(event.faults);
         // The mock dashboard keeps its own values.
         final vehicle = ref.read(vehicleProvider.notifier);
@@ -163,9 +167,11 @@ class GrpcDiagnosticsNotifier extends BatteryDiagnosticsNotifier {
           liveInputs: event.liveInputs,
         );
       case CanLost():
+        ref.read(batteryCanLiveProvider.notifier).set(false);
         ref.read(vehicleProvider.notifier).releaseCanOwnership();
       case CanHealth():
         _health = event;
+        if (!event.connected) ref.read(batteryCanLiveProvider.notifier).set(false);
       case CanFrameShapes(:final rows):
         ref.read(vehicleProvider.notifier).survey.setFrameShapes(rows);
       case CanLog(:final cat, :final evt, :final data):

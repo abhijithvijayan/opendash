@@ -52,6 +52,36 @@ void main() {
     expect(find.byType(LockedScreen), findsOneWidget);
   }
 
+  testWidgets('Clear deletes one PIN digit on tap and the whole entry on hold', (tester) async {
+    await pumpLocked(tester);
+    final keypad = find.byType(Keypad);
+    Finder key(Finder matching) => find.descendant(of: keypad, matching: matching);
+    final clear = key(find.byIcon(Icons.backspace_outlined));
+    int filled() => tester.widget<PinDots>(find.byType(PinDots)).filled;
+    final attempts = container.read(passcodeProvider).attemptsRemaining;
+
+    for (final digit in ['1', '2', '3', '4']) {
+      await tester.tap(key(find.text(digit)));
+      await tester.pump();
+    }
+    expect(filled(), 4);
+    await tester.tap(clear);
+    await tester.pump();
+    expect(filled(), 3);
+    await tester.tap(key(find.text('4')));
+    await tester.pump();
+    expect(filled(), 4);
+
+    final hold = await tester.startGesture(tester.getCenter(clear));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(filled(), 0);
+    await hold.up();
+    await tester.tap(key(find.text('5')));
+    await tester.pump();
+    expect(filled(), 1);
+    expect(container.read(passcodeProvider).attemptsRemaining, attempts);
+  });
+
   void setTrueRange(bool on) =>
       container.read(ridingSettingsProvider.notifier).forceFeature(RidingFeature.predictedRange, on);
 

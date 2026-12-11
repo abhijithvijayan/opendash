@@ -144,6 +144,15 @@ class InstalledThemes extends Notifier<List<DashSkin>> {
   void changed() => state = List.unmodifiable(installedThemes);
 }
 
+/// Themes eligible for release notes and automatic offers.
+final discoverableThemesProvider = Provider<List<DashSkin>>((ref) {
+  final listed = {for (final entry in ref.watch(catalogThemesProvider)) entry['id']};
+  return [
+    for (final theme in ref.watch(selectableThemesProvider))
+      if (!theme.requiresCatalogOffer || listed.contains(theme.id)) theme,
+  ];
+});
+
 /// A theme taken off whose dialog waits for the rider's OK, as it was when
 /// taken off: its name and message are kept with it, so a restart into a
 /// catalogue or a build that no longer has them still tells the same thing.
