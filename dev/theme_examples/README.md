@@ -1,10 +1,10 @@
 # Theme author preview
 
-`photo-first.odtheme` is a local example built from the wallpaper pack used in
-the dashboard design discussion. It moves the speed, mode, battery, range and
-power into a compact layout over the image. The image stays visible between
-those readouts; the automatic contrast check only adds the smallest scrims the
-readouts need. This is an example pack, not a published gallery theme.
+`photo-first.odtheme` is a local example with a foliage wallpaper chosen to
+keep the dashboard and lock-screen readings legible. It moves the speed, mode,
+battery, range and power into a compact layout over the image. The automatic
+contrast check measures the real wallpaper and adds only the scrims each
+reading needs. This is an example pack, not a published gallery theme.
 
 For any pack, run the Flutter mock in Chrome and open the bottom-right tune
 panel. Choose **Load .odtheme**. OpenDash checks the pack and paints its actual

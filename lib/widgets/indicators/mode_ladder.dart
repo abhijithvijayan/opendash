@@ -39,7 +39,7 @@ class ModeLadder extends ConsumerWidget {
     DriveMode.normal,
     DriveMode.eco,
   ];
-  static const readOnlyOpacity = 0.4;
+  static const readOnlyOpacity = 1.0;
   static const unavailableOpacity = 0.2;
   static const maxRowHeight = DashTouch.min;
 
@@ -181,9 +181,8 @@ class ModeLadder extends ConsumerWidget {
         child: AnimatedOpacity(
           duration: DashMotion.normal,
           curve: Curves.easeOut,
-          // On the move the rows are read-only and stand back, but the mode
-          // the scooter is in stays at full strength: at 40 % it was about
-          // 1.5:1 on the ground.
+          // On the move the rows are read-only and stand back, but stay
+          // readable over an image or gradient ground.
           opacity: !available
               ? unavailableOpacity
               : riding && !active

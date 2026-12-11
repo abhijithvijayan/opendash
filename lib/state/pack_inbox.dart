@@ -290,7 +290,7 @@ class PackInbox extends Notifier<void> {
     if (_held) {
       ref
           .read(toastProvider.notifier)
-          .show('Stop and unlock the scooter before restoring a picture.');
+          .show('Stop and unlock before restoring a picture.');
       return false;
     }
     final grounds = {...ThemeChoice.groundsFor(themeId)};
@@ -299,7 +299,7 @@ class PackInbox extends Notifier<void> {
     if (grounds[part] is Map) {
       ref
           .read(toastProvider.notifier)
-          .show('Remove the current picture before restoring the saved one.');
+          .show('Remove the current picture before restoring.');
       return false;
     }
     final skin = themeById(themeId);
@@ -318,15 +318,13 @@ class PackInbox extends Notifier<void> {
     if (_held) {
       ref
           .read(toastProvider.notifier)
-          .show('Stop and unlock the scooter before restoring a picture.');
+          .show('Stop and unlock before restoring a picture.');
       return false;
     }
     if (checked == null) {
       ref
           .read(toastProvider.notifier)
-          .show(
-            'That saved picture no longer passes the current checks. Choose a new picture in Companion.',
-          );
+          .show('Saved picture failed. Choose another in Companion.');
       return false;
     }
     final archived = Map<String, Object?>.from(archivedRaw)..remove(part);

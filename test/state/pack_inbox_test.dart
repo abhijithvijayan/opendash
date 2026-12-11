@@ -1,5 +1,6 @@
 import 'package:opendash/models/catalog_format.dart';
 import 'package:opendash/state/catalog_state.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -32,10 +33,23 @@ class FakeCodec extends PictureCodec {
   const FakeCodec(this.rgb);
   final List<int> rgb;
   @override
-  Future<CodedPicture?> recode(Uint8List bytes, {Size size = const Size(1280, 768), String fit = 'cover', Size limit = const Size(1280, 768)}) async {
+  Future<CodedPicture?> recode(
+    Uint8List bytes, {
+    Size size = const Size(1280, 768),
+    String fit = 'cover',
+    Size limit = const Size(1280, 768),
+  }) async {
     if (bytes.isEmpty || bytes.first == 0) return null;
-    return CodedPicture(PackPicture(16, 10, Uint8List.fromList([for (var i = 0; i < 160; i++) ...[...rgb, 255]])),
-        Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, ...rgb]));
+    return CodedPicture(
+      PackPicture(
+        16,
+        10,
+        Uint8List.fromList([
+          for (var i = 0; i < 160; i++) ...[...rgb, 255],
+        ]),
+      ),
+      Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, ...rgb]),
+    );
   }
 }
 
@@ -48,14 +62,29 @@ class _Held extends RidingLockout {
 final _png = base64.encode([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1]);
 final _unreadablePng = base64.encode([0]);
 
-Uint8List packBytes({int version = 1, String dash = 'classic', bool picture = true, bool unreadablePicture = false}) {
-  final j = jsonDecode(File('test/theme_pack/fixtures/minimal.odtheme').readAsStringSync()) as Map<String, dynamic>;
+Uint8List packBytes({
+  int version = 1,
+  String dash = 'classic',
+  bool picture = true,
+  bool unreadablePicture = false,
+}) {
+  final j = jsonDecode(
+    File('test/theme_pack/fixtures/minimal.odtheme').readAsStringSync(),
+  ) as Map<String, dynamic>;
   j['version'] = version;
   if (picture) {
-    j['assets'] = {'sky': {'type': 'image/png', 'data': unreadablePicture ? _unreadablePng : _png}};
+    j['assets'] = {
+      'sky': {
+        'type': 'image/png',
+        'data': unreadablePicture ? _unreadablePng : _png,
+      },
+    };
     j['background'] = {'image': 'sky'};
   }
-  if (dash != 'classic') j['dash'] = jsonDecode(File('test/theme_pack/fixtures/full.odtheme').readAsStringSync())['dash'];
+  if (dash != 'classic')
+    j['dash'] = jsonDecode(
+      File('test/theme_pack/fixtures/full.odtheme').readAsStringSync(),
+    )['dash'];
   return Uint8List.fromList(utf8.encode(jsonEncode(j)));
 }
 
@@ -78,48 +107,75 @@ void main() {
     files.deleteSync(recursive: true);
   });
 
-  ProviderContainer boot({List<int> rgb = const [8, 10, 14], List<CatalogWithdrawnPack>? withdrawn}) {
-    c = ProviderContainer(overrides: [
-      packInboxDirProvider.overrideWithValue(inbox),
-      packStoreProvider.overrideWithValue(PackStore(files)),
-      pictureCodecProvider.overrideWithValue(FakeCodec(rgb)),
-      ridingLockoutProvider.overrideWith(_Held.new),
-      if (withdrawn != null) catalogWithdrawnPacksProvider.overrideWithValue(withdrawn),
-    ]);
+  ProviderContainer boot({
+    List<int> rgb = const [8, 10, 14],
+    List<CatalogWithdrawnPack>? withdrawn,
+  }) {
+    c = ProviderContainer(
+      overrides: [
+        packInboxDirProvider.overrideWithValue(inbox),
+        packStoreProvider.overrideWithValue(PackStore(files)),
+        pictureCodecProvider.overrideWithValue(FakeCodec(rgb)),
+        ridingLockoutProvider.overrideWith(_Held.new),
+        if (withdrawn != null)
+          catalogWithdrawnPacksProvider.overrideWithValue(withdrawn),
+      ],
+    );
     c.read(vehicleProvider.notifier).setLocked(false);
     return c;
   }
 
-  String send(Uint8List bytes, {bool tryIt = true, String space = 'local', String? request}) {
+  String send(
+    Uint8List bytes, {
+    bool tryIt = true,
+    String space = 'local',
+    String? request,
+  }) {
     final sha = sha256Hex(bytes);
     Directory('${inbox.path}/theme-packs').createSync(recursive: true);
     File('${inbox.path}/theme-packs/$sha.odtheme').writeAsBytesSync(bytes);
-    File('${inbox.path}/theme-pack-pending.json').writeAsStringSync(jsonEncode({
-      'v': 1,
-      'packs': [{'sha256': sha, 'space': space, 'sourceName': 'My phone'}],
-      'try': tryIt ? sha : null,
-      if (request != null) 'request': request,
-    }));
+    File('${inbox.path}/theme-pack-pending.json').writeAsStringSync(
+      jsonEncode({
+        'v': 1,
+        'packs': [
+          {'sha256': sha, 'space': space, 'sourceName': 'My phone'},
+        ],
+        'try': tryIt ? sha : null,
+        if (request != null) 'request': request,
+      }),
+    );
     return sha;
   }
 
-  void sendPicture(String theme, Uint8List bytes, {String part = 'dash', double extra = 0, String side = 'dark', String? request}) {
+  void sendPicture(
+    String theme,
+    Uint8List bytes, {
+    String part = 'dash',
+    double extra = 0,
+    String side = 'dark',
+    String? request,
+  }) {
     final sha = sha256Hex(bytes);
     Directory('${inbox.path}/own-picture').createSync(recursive: true);
     File('${inbox.path}/own-picture/$sha.img').writeAsBytesSync(bytes);
-    File('${inbox.path}/own-picture-pending.json').writeAsStringSync(jsonEncode({
-      'v': 1,
-      'theme': theme,
-      part: sha,
-      'extra': extra,
-      'side': side,
-      if (request != null) 'request': request,
-    }));
+    File('${inbox.path}/own-picture-pending.json').writeAsStringSync(
+      jsonEncode({
+        'v': 1,
+        'theme': theme,
+        part: sha,
+        'extra': extra,
+        'side': side,
+        if (request != null) 'request': request,
+      }),
+    );
   }
 
-  Map<String, dynamic> receipt() => jsonDecode(File('${inbox.path}/theme-handoff-result.json').readAsStringSync()) as Map<String, dynamic>;
+  Map<String, dynamic> receipt() => jsonDecode(
+    File('${inbox.path}/theme-handoff-result.json').readAsStringSync(),
+  ) as Map<String, dynamic>;
 
-  bool inboxEmpty() => inbox.listSync(recursive: true).whereType<File>().isEmpty;
+  bool inboxEmpty() =>
+      inbox.listSync(recursive: true).whereType<File>().isEmpty;
 
   test('a good picture pack is installed, listed and tried', () async {
     boot();
@@ -131,21 +187,24 @@ void main() {
     expect(inboxEmpty(), isTrue);
   });
 
-  test('a companion pack send receives a correlated acceptance and trial receipt', () async {
-    boot();
-    final request = 'a' * 32;
-    final sha = send(packBytes(), request: request);
-    await c.read(packInboxProvider.notifier).look();
-    expect(receipt(), {
-      'v': 1,
-      'request': request,
-      'kind': 'packs',
-      'items': [
-        {'sha256': sha, 'accepted': true, 'state': 'installed'},
-      ],
-      'trial': 'started',
-    });
-  });
+  test(
+    'a companion pack send receives a correlated acceptance and trial receipt',
+    () async {
+      boot();
+      final request = 'a' * 32;
+      final sha = send(packBytes(), request: request);
+      await c.read(packInboxProvider.notifier).look();
+      expect(receipt(), {
+        'v': 1,
+        'request': request,
+        'kind': 'packs',
+        'items': [
+          {'sha256': sha, 'accepted': true, 'state': 'installed'},
+        ],
+        'trial': 'started',
+      });
+    },
+  );
 
   test('a companion pack send receives the scooter refusal reason for an unreadable image', () async {
     boot();
@@ -168,16 +227,21 @@ void main() {
     expect(inboxEmpty(), isTrue);
   });
 
-  test('a file whose bytes are not what the pending list says is refused', () async {
-    boot();
-    final sha = send(packBytes());
-    File('${inbox.path}/theme-packs/$sha.odtheme').writeAsBytesSync(packBytes(version: 2));
-    await c.read(packInboxProvider.notifier).look();
-    expect(PackStore(files).index(), isEmpty);
-    expect(inboxEmpty(), isTrue);
-  });
+  test(
+    'a file whose bytes are not what the pending list says is refused',
+    () async {
+      boot();
+      final sha = send(packBytes());
+      File('${inbox.path}/theme-packs/$sha.odtheme')
+          .writeAsBytesSync(packBytes(version: 2));
+      await c.read(packInboxProvider.notifier).look();
+      expect(PackStore(files).index(), isEmpty);
+      expect(inboxEmpty(), isTrue);
+    },
+  );
 
-  Uint8List fullBytes() => File('test/theme_pack/fixtures/full.odtheme').readAsBytesSync();
+  Uint8List fullBytes() =>
+      File('test/theme_pack/fixtures/full.odtheme').readAsBytesSync();
 
   test('a layout pack is checked, installed, drawn from its own elements and tried', () async {
     boot();
@@ -205,14 +269,24 @@ void main() {
     boot();
     send(fullBytes(), tryIt: false);
     await c.read(packInboxProvider.notifier).look();
-    sendPicture('pack:local/dusk-full', Uint8List.fromList([1, 2, 3]), extra: 0.1);
+    sendPicture(
+      'pack:local/dusk-full',
+      Uint8List.fromList([1, 2, 3]),
+      extra: 0.1,
+    );
     await c.read(packInboxProvider.notifier).look();
     final dash = ThemeChoice.groundsFor('pack:local/dusk-full')['dash'] as Map;
     final scrims = (dash['scrims'] as Map).cast<String, num>();
     expect(scrims.keys, contains(contains('readout hero.text')));
     expect(scrims.values.every((s) => s >= 0.1), isTrue);
-    final ids = {for (final r in themeById('pack:local/dusk-full').protectedRegions) r.id};
-    expect(ids.containsAll(scrims.keys), isTrue, reason: 'each scrim lands on an element');
+    final ids = {
+      for (final r in themeById('pack:local/dusk-full').protectedRegions) r.id,
+    };
+    expect(
+      ids.containsAll(scrims.keys),
+      isTrue,
+      reason: 'each scrim lands on an element',
+    );
   });
 
   test('an unreadable picture under a layout pack is refused', () async {
@@ -268,17 +342,32 @@ void main() {
       await c.read(packInboxProvider.notifier).look();
     }
 
-    test('is never put in its place: it is tried beside it, whoever keeps it', () async {
-      await installed();
-      expect(c.read(storedThemeIdProvider), 'classic', reason: 'not this rider\'s theme');
-      send(packBytes(version: 2), tryIt: false);
-      await c.read(packInboxProvider.notifier).look();
-      final store = PackStore(files);
-      expect(store.index().single.version, 1, reason: 'nothing replaced before Keep');
-      expect(store.read(store.index().single), isNotNull, reason: 'the version in use is whole');
-      expect(store.staged()?.version, 2);
-      expect(c.read(themeTrialProvider)?.to, PackRegistry.nextId(id));
-    });
+    test(
+      'is never put in its place: it is tried beside it, whoever keeps it',
+      () async {
+        await installed();
+        expect(
+          c.read(storedThemeIdProvider),
+          'classic',
+          reason: 'not this rider\'s theme',
+        );
+        send(packBytes(version: 2), tryIt: false);
+        await c.read(packInboxProvider.notifier).look();
+        final store = PackStore(files);
+        expect(
+          store.index().single.version,
+          1,
+          reason: 'nothing replaced before Keep',
+        );
+        expect(
+          store.read(store.index().single),
+          isNotNull,
+          reason: 'the version in use is whole',
+        );
+        expect(store.staged()?.version, 2);
+        expect(c.read(themeTrialProvider)?.to, PackRegistry.nextId(id));
+      },
+    );
 
     test('Keep takes the new one; Go back leaves the old', () async {
       await installed();
@@ -331,7 +420,10 @@ void main() {
 
     test('is kept with the hash of the file OpenDash wrote', () async {
       final own = await placed();
-      expect(own['sha'], sha256Hex(File(own['file'] as String).readAsBytesSync()));
+      expect(
+        own['sha'],
+        sha256Hex(File(own['file'] as String).readAsBytesSync()),
+      );
     });
 
     test('goes with its pack when the pack is removed', () async {
@@ -343,22 +435,34 @@ void main() {
       expect(ThemeChoice.groundsFor(id)['dash'], isNull);
     });
 
-    test('put in its place by another hand, it is taken off at the recheck', () async {
-      final own = await placed();
-      File(own['file'] as String).writeAsBytesSync([0x89, 0x50, 0x4E, 0x47, 9, 9, 9]);
-      await c.read(packInboxProvider.notifier).recheck();
-      expect(ThemeChoice.groundsFor(id)['dash'], isNull);
-    });
+    test(
+      'put in its place by another hand, it is taken off at the recheck',
+      () async {
+        final own = await placed();
+        File(own['file'] as String)
+            .writeAsBytesSync([0x89, 0x50, 0x4E, 0x47, 9, 9, 9]);
+        await c.read(packInboxProvider.notifier).recheck();
+        expect(ThemeChoice.groundsFor(id)['dash'], isNull);
+      },
+    );
 
-    test('is held to its hash again when the rider it belongs to comes back', () async {
-      final own = await placed();
-      File(own['file'] as String).writeAsBytesSync([0x89, 0x50, 0x4E, 0x47, 9, 9, 9]);
-      c.read(riderEpochProvider.notifier).bump();
-      for (var i = 0; i < 100 && ThemeChoice.groundsFor(id)['dash'] != null; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-      expect(ThemeChoice.groundsFor(id)['dash'], isNull);
-    });
+    test(
+      'is held to its hash again when the rider it belongs to comes back',
+      () async {
+        final own = await placed();
+        File(own['file'] as String)
+            .writeAsBytesSync([0x89, 0x50, 0x4E, 0x47, 9, 9, 9]);
+        c.read(riderEpochProvider.notifier).bump();
+        for (
+          var i = 0;
+          i < 100 && ThemeChoice.groundsFor(id)['dash'] != null;
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(ThemeChoice.groundsFor(id)['dash'], isNull);
+      },
+    );
 
     test('untouched, it stays through a recheck on the same build', () async {
       final own = await placed();
@@ -368,7 +472,9 @@ void main() {
 
     test('judged on another build, or under a pack that has changed since, has its scrims found again', () async {
       final own = await placed();
-      ThemeChoice.setGroundsFor(id, {'dash': {...own, 'scrims': const <String, double>{}, 'build': -1}});
+      ThemeChoice.setGroundsFor(id, {
+        'dash': {...own, 'scrims': const <String, double>{}, 'build': -1},
+      });
       await c.read(packInboxProvider.notifier).recheck();
       final now = ThemeChoice.groundsFor(id)['dash'] as Map;
       expect(now['scrims'], own['scrims']);
@@ -376,13 +482,19 @@ void main() {
     });
   });
 
-  test('a pack\'s id from a publisher or the rider is only "pack" in the log', () {
-    expect(logThemeId('pack:local/dusk'), 'pack');
-    expect(logThemeId('pack:0123456789abcdef/dusk'), 'pack');
-    expect(logThemeId('pack:local/dusk@next'), 'pack');
-    expect(logThemeId('apex'), 'apex');
-    expect(logThemeId('pack:$galleryPackSpace/dusk'), 'pack:$galleryPackSpace/dusk');
-  });
+  test(
+    'a pack\'s id from a publisher or the rider is only "pack" in the log',
+    () {
+      expect(logThemeId('pack:local/dusk'), 'pack');
+      expect(logThemeId('pack:0123456789abcdef/dusk'), 'pack');
+      expect(logThemeId('pack:local/dusk@next'), 'pack');
+      expect(logThemeId('apex'), 'apex');
+      expect(
+        logThemeId('pack:$galleryPackSpace/dusk'),
+        'pack:$galleryPackSpace/dusk',
+      );
+    },
+  );
 
   test('held while riding, installed at the stop', () async {
     boot();
@@ -396,20 +508,31 @@ void main() {
     expect(PackStore(files).index(), hasLength(1));
   });
 
-  test('a rider\'s own picture under Classic is checked, stored and set', () async {
-    boot();
-    sendPicture('classic', Uint8List.fromList([1, 2, 3]), extra: 0.1);
-    await c.read(packInboxProvider.notifier).look();
-    final dash = ThemeChoice.groundsFor('classic')['dash'] as Map;
-    expect(File(dash['file'] as String).existsSync(), isTrue);
-    expect((dash['scrims'] as Map).values.every((s) => (s as num) >= 0.1), isTrue);
-    expect(inboxEmpty(), isTrue);
-  });
+  test(
+    'a rider\'s own picture under Classic is checked, stored and set',
+    () async {
+      boot();
+      sendPicture('classic', Uint8List.fromList([1, 2, 3]), extra: 0.1);
+      await c.read(packInboxProvider.notifier).look();
+      final dash = ThemeChoice.groundsFor('classic')['dash'] as Map;
+      expect(File(dash['file'] as String).existsSync(), isTrue);
+      expect(
+        (dash['scrims'] as Map).values.every((s) => (s as num) >= 0.1),
+        isTrue,
+      );
+      expect(inboxEmpty(), isTrue);
+    },
+  );
 
   test('a companion picture send receives the scooter refusal for an unreadable image', () async {
     boot();
     final request = 'c' * 32;
-    sendPicture('classic', Uint8List.fromList([0]), side: 'both', request: request);
+    sendPicture(
+      'classic',
+      Uint8List.fromList([0]),
+      side: 'both',
+      request: request,
+    );
     await c.read(packInboxProvider.notifier).look();
     final result = receipt();
     expect(result['request'], request);
@@ -420,15 +543,24 @@ void main() {
     expect(item['reason'], isNotEmpty);
   });
 
-  test('a dark picture can suit both sides with enough shade under the day palette', () async {
+  test('a dark picture is refused for both palettes when translucent glass cannot keep day text readable', () async {
     boot();
-    sendPicture('classic', Uint8List.fromList([1, 2, 3]), side: 'both');
+    sendPicture(
+      'classic',
+      Uint8List.fromList([1, 2, 3]),
+      side: 'both',
+      request: 'd' * 32,
+    );
     await c.read(packInboxProvider.notifier).look();
-    final dash = ThemeChoice.groundsFor('classic')['dash'] as Map;
-    expect(dash['side'], 'both');
-    final scrims = (dash['scrims'] as Map).cast<String, num>();
-    expect(scrims.values.any((s) => s == 1), isTrue);
-    expect(scrims.values.every((s) => s >= 0 && s <= 1), isTrue);
+    expect(ThemeChoice.groundsFor('classic')['dash'], isNull);
+    final item = (receipt()['items'] as List).single as Map;
+    expect(item['part'], 'dash');
+    expect(item['accepted'], isFalse);
+    expect(item['reason'], isNotEmpty);
+    expect(
+      File('${inbox.path}/own-picture-pending.json').existsSync(),
+      isFalse,
+    );
   });
 
   test('an own picture for the lock is measured against the lock', () async {
@@ -436,7 +568,10 @@ void main() {
     sendPicture('classic', Uint8List.fromList([1, 2, 3]), part: 'lock');
     await c.read(packInboxProvider.notifier).look();
     final lock = ThemeChoice.groundsFor('classic')['lock'] as Map;
-    expect((lock['scrims'] as Map).keys, containsAll(['keypad', 'emergency']));
+    expect(
+      (lock['scrims'] as Map).keys,
+      containsAll(['keypad-0-0', 'emergency']),
+    );
   });
 
   test('a theme that takes no picture refuses one', () async {
@@ -449,14 +584,39 @@ void main() {
 
   group('the pending files, read as anything', () {
     test('packs', () {
-      expect(readPackPending('{"v":1,"packs":[{"sha256":"${'a' * 64}","space":"local","sourceName":"x"}],"try":null}'), isNotNull);
-      expect(readPackPending('{"v":1,"packs":[{"sha256":"../x","space":"local","sourceName":"x"}]}'), isNull);
-      expect(readPackPending('{"v":1,"packs":[{"sha256":"${'a' * 64}","space":"Evil","sourceName":"x"}]}'), isNull);
+      expect(
+        readPackPending(
+          '{"v":1,"packs":[{"sha256":"${'a' * 64}","space":"local","sourceName":"x"}],"try":null}',
+        ),
+        isNotNull,
+      );
+      expect(
+        readPackPending(
+          '{"v":1,"packs":[{"sha256":"../x","space":"local","sourceName":"x"}]}',
+        ),
+        isNull,
+      );
+      expect(
+        readPackPending(
+          '{"v":1,"packs":[{"sha256":"${'a' * 64}","space":"Evil","sourceName":"x"}]}',
+        ),
+        isNull,
+      );
       expect(readPackPending('{"v":2,"packs":[]}'), isNull);
     });
     test('pictures', () {
-      expect(readOwnPicturePending('{"v":1,"theme":"classic","dash":"${'b' * 64}","extra":0.2}'), isNotNull);
-      expect(readOwnPicturePending('{"v":1,"theme":"classic","dash":"${'b' * 64}","extra":0.9}'), isNull);
+      expect(
+        readOwnPicturePending(
+          '{"v":1,"theme":"classic","dash":"${'b' * 64}","extra":0.2}',
+        ),
+        isNotNull,
+      );
+      expect(
+        readOwnPicturePending(
+          '{"v":1,"theme":"classic","dash":"${'b' * 64}","extra":0.9}',
+        ),
+        isNull,
+      );
       expect(readOwnPicturePending('{"v":1,"theme":"classic"}'), isNull);
     });
   });

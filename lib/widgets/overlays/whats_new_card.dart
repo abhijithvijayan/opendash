@@ -271,7 +271,13 @@ class _Return extends ConsumerWidget {
       },
     );
     if (at != null) return Positioned(left: at.dx, top: at.dy, child: key);
-    return Positioned(left: 0, right: 0, top: 116, child: Center(child: key));
+    final navActive = ref.watch(vehicleProvider.select((v) => v.navActive));
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: navActive ? 108 : 116,
+      child: Center(child: key),
+    );
   }
 }
 

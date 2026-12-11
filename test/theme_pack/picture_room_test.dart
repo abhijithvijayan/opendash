@@ -10,7 +10,9 @@ import 'package:opendash/theme_pack/picture_check.dart';
 
 import '../conformance/support.dart';
 
-Map<String, dynamic> _full() => jsonDecode(File('test/theme_pack/fixtures/full.odtheme').readAsStringSync()) as Map<String, dynamic>;
+Map<String, dynamic> _full() =>
+    jsonDecode(File('test/theme_pack/fixtures/full.odtheme').readAsStringSync())
+        as Map<String, dynamic>;
 
 Pack _parse(Map<String, dynamic> j) {
   final r = parsePack(utf8.encode(jsonEncode(j)));
@@ -34,29 +36,57 @@ void main() {
 
   test('a picture a ground uses is made for the panel; one only an element uses, for its rect', () {
     final pack = _parse(_full());
-    expect(pictureRoom(pack, 'badge'), (size: const Size(1280, 768), fit: 'cover'));
+    expect(pictureRoom(pack, 'badge'), (
+      size: const Size(1280, 768),
+      fit: 'cover',
+    ));
     final j = _full();
     (j['backgrounds'] as List).removeLast();
     final only = _parse(j);
-    expect(pictureRoom(only, 'badge'), (size: const Size(40, 40), fit: 'contain'));
+    expect(pictureRoom(only, 'badge'), (
+      size: const Size(40, 40),
+      fit: 'contain',
+    ));
   });
 
-  test('a picture kept whole inside its rect is measured only where it is drawn', () {
+  test('a picture kept whole is measured only where it is drawn, and filled text stays readable', () {
     final j = _full();
     (j['backgrounds'] as List).removeLast();
     final elements = (j['dash'] as Map)['elements'] as List;
     // A wide white picture in a tall rect, a label in the empty band under it.
-    elements.removeWhere((e) => (e as Map)['shape'] == 'poly');
-    elements.add({'kind': 'image', 'asset': 'badge', 'rect': [304, 400, 90, 120], 'fit': 'contain'});
-    elements.add({'kind': 'label', 'text': 'Low', 'rect': [304, 490, 90, 30], 'size': 20, 'color': 'bone'});
+    elements.removeWhere((e) {
+      final element = e as Map;
+      return element['shape'] == 'poly' || element['kind'] == 'image';
+    });
+    elements.add({
+      'kind': 'image',
+      'asset': 'badge',
+      'rect': [700, 628, 90, 120],
+      'fit': 'contain',
+    });
+    elements.add({
+      'kind': 'label',
+      'text': 'Low',
+      'rect': [700, 718, 90, 30],
+      'size': 20,
+      'color': 'bone',
+    });
     final pack = _parse(j);
     const white = Color(0xFFFFFFFF);
-    final contained = checkPackFully(pack, pictures: {'badge': _flat(90, 22, white)});
-    String low(Map<String, double> m) => m.keys.firstWhere((k) => k.contains('label "Low"'), orElse: () => '');
+    final contained = checkPackFully(
+      pack,
+      pictures: {'badge': _flat(90, 22, white)},
+    );
+    String low(Map<String, double> m) =>
+        m.keys.firstWhere((k) => k.contains('label "Low"'), orElse: () => '');
     expect(contained.refusals, isEmpty);
     expect(contained.scrims[low(contained.scrims)] ?? 0, 0);
-    final filled = checkPackFully(pack, pictures: {'badge': _flat(90, 120, white)});
-    expect(filled.refusals, isEmpty);
-    expect(filled.scrims[low(filled.scrims)], greaterThan(0));
+    final filled = checkPackFully(
+      pack,
+      pictures: {'badge': _flat(90, 120, white)},
+    );
+    expect(filled.refusals, hasLength(1), reason: filled.refusals.join('\n'));
+    expect(filled.refusals.single.rule, PackRule.picture);
+    expect(filled.refusals.single.where, contains('label "Low"'));
   });
 }

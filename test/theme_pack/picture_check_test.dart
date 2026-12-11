@@ -13,6 +13,8 @@ import '../conformance/support.dart';
 
 const ink = Color(0xFF05070A);
 const bone = Color(0xFFECEEF1);
+const room = Rect.fromLTWH(0, 0, 1280, 768);
+const rect = Rect.fromLTWH(100, 100, 200, 100);
 
 PackPicture flat(int w, int h, int r, int g, int b) => PackPicture(
   w,
@@ -28,27 +30,39 @@ PackPicture checker(int w, int h, {int grey = 150}) => PackPicture(
   Uint8List.fromList([
     for (var y = 0; y < h; y++)
       for (var x = 0; x < w; x++)
-        ...((x + y).isEven ? [5, 7, 10, 255] : [grey, grey, grey, 255]),
+        ...(((x ~/ 4 + y ~/ 4).isEven)
+            ? [5, 7, 10, 255]
+            : [grey, grey, grey, 255]),
   ]),
 );
 
-/// What [scrimFor] promises, measured again from the pixels: at most 5 % below the floor.
-bool holds(
-  PackPicture p,
-  Color fg,
-  double floor,
-  double scrim, {
-  bool riding = false,
-}) {
+/// What [scrimFor] promises, measured over its local blur and glass opacity.
+bool glassHolds(PackPicture p, Color fg, double floor, double strength) {
+  final sx = p.width / room.width, sy = p.height / room.height;
+  final radiusX = (PackCore.glassBlur * sx).round().clamp(1, p.width);
+  final radiusY = (PackCore.glassBlur * sy).round().clamp(1, p.height);
+  final opacity = PackCore.glassOpacity(strength);
   var low = 0;
   for (var i = 0; i < p.width * p.height; i++) {
-    double ch(int c, double inkC) =>
-        (c * (riding ? 0.7 : 1) / 255) * (1 - scrim) + inkC * scrim;
+    final x = i % p.width, y = i ~/ p.width;
+    var r = 0.0, g = 0.0, b = 0.0;
+    const weights = [1.0, 2.0, 1.0];
+    for (var iy = -1; iy <= 1; iy++) {
+      for (var ix = -1; ix <= 1; ix++) {
+        final px = (x + ix * radiusX).clamp(0, p.width - 1).toInt();
+        final py = (y + iy * radiusY).clamp(0, p.height - 1).toInt();
+        final offset = (py * p.width + px) * 4;
+        final weight = weights[iy + 1] * weights[ix + 1];
+        r += p.rgba[offset] / 255 * weight;
+        g += p.rgba[offset + 1] / 255 * weight;
+        b += p.rgba[offset + 2] / 255 * weight;
+      }
+    }
     final c = Color.from(
       alpha: 1,
-      red: ch(p.rgba[i * 4], ink.r),
-      green: ch(p.rgba[i * 4 + 1], ink.g),
-      blue: ch(p.rgba[i * 4 + 2], ink.b),
+      red: r / 16 * (1 - opacity) + ink.r * opacity,
+      green: g / 16 * (1 - opacity) + ink.g * opacity,
+      blue: b / 16 * (1 - opacity) + ink.b * opacity,
     );
     if (contrast(fg, c) < floor) low++;
   }
@@ -72,8 +86,6 @@ Pack minimalOverPicture() {
 
 void main() {
   setUpAll(loadDashFonts);
-  const room = Rect.fromLTWH(0, 0, 1280, 768);
-  const rect = Rect.fromLTWH(100, 100, 200, 100);
 
   test('a picture of the ink needs no scrim', () {
     expect(
@@ -89,19 +101,19 @@ void main() {
     );
   });
 
-  test('a white picture can be shaded through to the theme surface for a grey caption', () {
+  test('a white picture is refused when grey captions need an opaque card', () {
     final picture = flat(64, 64, 255, 255, 255);
-    final scrim = scrimFor(
-      picture,
-      rect,
-      room: room,
-      ink: ink,
-      foreground: const Color(0xFF8A919C),
-      floor: 4.5,
-    )!;
-    expect(scrim, greaterThan(0.6));
-    expect(scrim, lessThanOrEqualTo(PackCore.scrimMax));
-    expect(holds(picture, const Color(0xFF8A919C), 4.5, scrim), isTrue);
+    expect(
+      scrimFor(
+        picture,
+        rect,
+        room: room,
+        ink: ink,
+        foreground: const Color(0xFF8A919C),
+        floor: 4.5,
+      ),
+      isNull,
+    );
   });
 
   test('a busy picture gets the least scrim that holds, in steps of 5 %', () {
@@ -116,8 +128,8 @@ void main() {
     )!;
     expect(s, greaterThan(0));
     expect((s / 0.05 - (s / 0.05).round()).abs(), lessThan(1e-9));
-    expect(holds(p, bone, 4.5, s), isTrue);
-    expect(holds(p, bone, 4.5, s - 0.05), isFalse);
+    expect(glassHolds(p, bone, 4.5, s), isTrue);
+    expect(glassHolds(p, bone, 4.5, s - 0.05), isFalse);
   });
 
   test(
@@ -165,15 +177,24 @@ void main() {
     });
   });
 
-  test('a white dashboard background passes with a scrim measured for each reading area', () {
+  test('a white dashboard background is refused where text cannot read through glass', () {
     final pack = minimalOverPicture();
     final pictures = {'sky': flat(32, 32, 255, 255, 255)};
-    expect(checkPack(pack, pictures: pictures), isEmpty);
-    final scrims = scrimsFor(pack, pictures);
-    expect(scrims.keys, contains(contains('classic.speed')));
-    expect(scrims.values.any((s) => s > 0), isTrue);
+    final checked = checkPackFully(pack, pictures: pictures);
+    expect(checked.refusals.map((r) => r.rule).toSet(), {PackRule.picture});
     expect(
-      scrims.values.every((s) => s >= 0 && s <= PackCore.scrimMax),
+      checked.refusals.map((r) => r.where),
+      containsAll([
+        'classic.widget-pages',
+        'classic.trip-odometer',
+        'classic.trip-value',
+        'classic.trip-aside',
+      ]),
+    );
+    expect(
+      checked.refusals.every(
+        (r) => r.message.contains('even over the theme surface'),
+      ),
       isTrue,
     );
   });

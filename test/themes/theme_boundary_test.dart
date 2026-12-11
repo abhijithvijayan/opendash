@@ -51,7 +51,6 @@ void main() {
               uri.startsWith('package:material_ui/') ||
               uri == '../engine/theme_api.dart' ||
               uri == '../engine/pack_preview.dart' ||
-              (id == 'pack' && uri == '../engine/wallpaper_glass.dart') ||
               uri == '../../engine/theme_api.dart' ||
               (!uri.contains(':') && !uri.startsWith('../'));
           if (!ok) bad.add('${f.path}: $uri');
@@ -81,6 +80,7 @@ void main() {
       "export '../../theme/dash_theme.dart' show DashTheme, DashPalette;",
       "export 'readouts.dart';",
       "export '../../theme/tokens.dart' show DashTouch;",
+      "export 'wallpaper_glass.dart' show WallpaperGlass;",
       "export '../../theme_pack/pack_format.dart' show Pack, PackPalette, PackElements, PackElement, PackReadout, PackLabel, PackGauge, PackShape, PackImageElement, PackControl, PackPages, PackArt, PackFace, PackClassic, packBindings, PackCore, PackSuffix, PackGlyph, PackBlock, PackGroup, PackTicks, PackFade, packRedline;",
       "export '../../theme_pack/pack_scenes.dart' show PackWhen;",
       "export 'shapes.dart';",
