@@ -117,7 +117,9 @@ void main() {
 
   test('a readout or a glyph may glow, up to 32 px', () {
     final j = bundled('cockpit');
-    final mode = all(dash(j)).firstWhere((e) => e['bind'] == 'mode.label');
+    final mode = all(dash(j)).firstWhere(
+      (e) => e['bind'] == 'mode.label' && e['glow'] != null,
+    );
     expect(mode['glow'], 14);
     mode['glow'] = 40;
     expect(parseOnly(j).join('\n'), contains('glow'));

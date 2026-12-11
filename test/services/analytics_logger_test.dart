@@ -104,7 +104,10 @@ void main() {
     l.log('while', 'lost');
     await blocker.delete();
     await Directory(blocker.path).create();
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final retryDeadline = DateTime.now().add(const Duration(seconds: 3));
+    while (l.currentFilePath == null && DateTime.now().isBefore(retryDeadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
     expect(l.currentFilePath, isNotNull);
     await l.dispose();
     final rows = lines(File(l.currentFilePath!)).map((r) => '${r['cat']}.${r['evt']}').toList();

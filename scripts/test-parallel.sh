@@ -47,6 +47,18 @@ cleanup() {
 trap cleanup EXIT
 
 printf 'Running %s test shards with concurrency %s per shard.\n' "$shards" "$concurrency"
+themes_dir="${OPENDASH_THEMES_DIR:-$repo_root/../opendash-themes}"
+if [[ ! -d "$themes_dir/tool" ]]; then
+  printf 'Theme source checkout is missing at %s. Set OPENDASH_THEMES_DIR.\n' "$themes_dir" >&2
+  exit 1
+fi
+(
+  cd "$themes_dir/tool" || exit 1
+  dart pub get || exit $?
+  dart run bin/gallery.dart assemble
+) || exit $?
+"$script_dir/prepare-theme-migrations.sh" "$themes_dir" || exit $?
+
 flutter pub get || exit $?
 
 for ((shard = 0; shard < shards; shard++)); do

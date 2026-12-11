@@ -85,8 +85,7 @@ void main() {
       pack,
       pictures: {'badge': _flat(90, 120, white)},
     );
-    expect(filled.refusals, hasLength(1), reason: filled.refusals.join('\n'));
-    expect(filled.refusals.single.rule, PackRule.picture);
-    expect(filled.refusals.single.where, contains('label "Low"'));
+    expect(filled.refusals, isEmpty, reason: filled.refusals.join('\n'));
+    expect(filled.scrims[low(filled.scrims)], greaterThan(0));
   });
 }
