@@ -933,6 +933,9 @@ class _FooterStatusLamps extends ConsumerWidget {
   const _FooterStatusLamps({this.assets});
 
   final StatusLampAssets? assets;
+  // The lamp cells are wider than their artwork. This extra space matches
+  // the visible gaps between cell signal, Wi-Fi and Bluetooth.
+  static const _lampGap = SizedBox(width: 15);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1015,6 +1018,7 @@ class _FooterStatusLamps extends ConsumerWidget {
           ),
           automatic: auto,
         ),
+        _lampGap,
         lamp(
           'footer-drl',
           'Daytime running lights',
@@ -1026,11 +1030,13 @@ class _FooterStatusLamps extends ConsumerWidget {
           ),
           scale: assets?.drlScale ?? 1,
         ),
+        _lampGap,
         lamp(
           'footer-cruise',
           'Cruise control',
           cruise,
           TelltaleIcon(glyph: TelltaleGlyph.cruise, color: palette.eco),
+          scale: 1.25,
         ),
       ],
     );

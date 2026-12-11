@@ -25,7 +25,7 @@ enum WildPage {
   power('Power'),
   torque('Torque'),
   trip('Trip'),
-  thisTrip('This Trip'),
+  thisTrip('This Ride'), // The enum name is the saved page ID.
   weather('Weather');
 
   const WildPage(this.label);

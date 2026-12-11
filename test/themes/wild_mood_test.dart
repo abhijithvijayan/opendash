@@ -56,19 +56,33 @@ void main() {
     dash.vehicle
       ..setVehicleState(VehicleState.ready)
       ..setSpeed(92)
+      ..setLowBeam(true)
       ..setPositionLight(true)
       ..setCruise(CruiseMode.active);
     await dash.settle();
     expect(key('tt-speedLimit'), findsOneWidget);
     expect(key('tt-cruise'), findsNothing);
+    final cruiseIcon = find.descendant(
+      of: key('footer-cruise'),
+      matching: find.byType(FittedBox),
+    );
+    final lowBeamIcon = find.descendant(
+      of: key('footer-low-beam'),
+      matching: find.byType(FittedBox),
+    );
+    expect(
+      tester.getSize(cruiseIcon).height / tester.getSize(lowBeamIcon).height,
+      closeTo(1.25, 0.01),
+    );
     expect(
       dash.container.read(activeAlertsProvider).map((alert) => alert.kind),
       contains(AlertKind.speedLimitExceeded),
     );
-    expect(
-      dash.rect('footer-cruise')!.left,
-      greaterThanOrEqualTo(dash.rect('footer-drl')!.right - 0.5),
-    );
+    final beam = dash.rect('footer-low-beam')!;
+    final drl = dash.rect('footer-drl')!;
+    final cruise = dash.rect('footer-cruise')!;
+    expect(drl.left - beam.right, closeTo(15, 0.5));
+    expect(cruise.left - drl.right, closeTo(15, 0.5));
     expect(
       dash.rect('footer-cruise')!.right,
       lessThan(dash.rect('turn-left')!.left),
@@ -506,7 +520,7 @@ void main() {
       final drl = expectLamp('footer-drl', 'drl', tester);
       final beamSlot = dash.rect('footer-high-beam')!;
       final drlSlot = dash.rect('footer-drl')!;
-      expect(drlSlot.left, closeTo(beamSlot.right, 0.5));
+      expect(drlSlot.left - beamSlot.right, closeTo(15, 0.5));
       expect(
         tester.getRect(drl).height / tester.getRect(beam).height,
         closeTo(1.2, 0.01),
@@ -1060,7 +1074,7 @@ void main() {
   });
 
   testWidgets(
-    'This Trip follows display sessions and Torque follows telemetry',
+    'This Ride follows display sessions and Torque follows telemetry',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       await PrefsService.init();
@@ -1095,13 +1109,15 @@ void main() {
         WildLayout.leftPages.indexOf(WildPage.thisTrip),
       );
       await dash.settle();
-      expect(find.text('THIS TRIP'), findsOneWidget);
+      expect(find.text('THIS RIDE'), findsOneWidget);
       expect(find.text('1.2 km'), findsOneWidget);
-      final road = find.descendant(
-        of: key('wild-this-trip'),
-        matching: find.byType(CustomPaint),
+      final scooter = tester.widget<Image>(key('wild-this-ride-scooter'));
+      expect(
+        scooter.image,
+        const AssetImage('assets/themes/wild/this-ride-scooter.webp'),
       );
-      expect(tester.widget<CustomPaint>(road).size.width, 150);
+      expect(scooter.width, 150);
+      expect(scooter.height, 62);
 
       expect(
         tester

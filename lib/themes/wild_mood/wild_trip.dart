@@ -197,8 +197,8 @@ class _TripReadout extends StatelessWidget {
   }
 }
 
-class WildThisTrip extends StatelessWidget {
-  const WildThisTrip(this.kit, {super.key});
+class WildThisRide extends StatelessWidget {
+  const WildThisRide(this.kit, {super.key});
 
   final ClusterKit kit;
 
@@ -212,9 +212,15 @@ class WildThisTrip extends StatelessWidget {
           key: const ValueKey('wild-this-trip'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            CustomPaint(
-              size: const Size(150, 62),
-              painter: _WindingRoad(p.brand ?? p.ash),
+            Image.asset(
+              'assets/themes/wild/this-ride-scooter.webp',
+              key: const ValueKey('wild-this-ride-scooter'),
+              width: 150,
+              height: 62,
+              fit: BoxFit.contain,
+              color: p.brand ?? p.ash,
+              colorBlendMode: BlendMode.srcIn,
+              excludeFromSemantics: true,
             ),
             const SizedBox(height: 5),
             Text(
@@ -225,7 +231,7 @@ class WildThisTrip extends StatelessWidget {
               style: wildText(42, p.bone, weight: FontWeight.w800),
               maxLines: 1,
             ),
-            Text('THIS TRIP', style: wildText(21, p.ash)),
+            Text('THIS RIDE', style: wildText(21, p.ash)),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 9),
               child: SizedBox(
@@ -258,57 +264,4 @@ class WildThisTrip extends StatelessWidget {
       );
     }),
   );
-}
-
-class _WindingRoad extends CustomPainter {
-  const _WindingRoad(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.scale(size.width / 108, 1);
-    final road = Path()
-      ..moveTo(18, 62)
-      ..cubicTo(20, 47, 78, 42, 65, 31)
-      ..cubicTo(53, 21, 38, 24, 49, 15)
-      ..cubicTo(58, 8, 77, 6, 88, 0)
-      ..lineTo(93, 0)
-      ..cubicTo(86, 6, 70, 11, 67, 17)
-      ..cubicTo(61, 25, 98, 23, 99, 36)
-      ..cubicTo(101, 48, 67, 54, 66, 62)
-      ..close();
-    canvas.drawPath(
-      road,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            color.withValues(alpha: 0.48),
-            color.withValues(alpha: 0.08),
-          ],
-        ).createShader(const Rect.fromLTWH(0, 0, 108, 62)),
-    );
-
-    final center = Path()
-      ..moveTo(44, 62)
-      ..cubicTo(44, 51, 92, 45, 84, 34)
-      ..cubicTo(76, 24, 49, 24, 58, 16)
-      ..cubicTo(66, 8, 83, 6, 90, 0);
-    final lane = Paint()
-      ..color = color.withValues(alpha: 0.7)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-    final measure = center.computeMetrics().first;
-    for (var start = 5.0; start < measure.length; start += 12) {
-      canvas.drawPath(measure.extractPath(start, start + 6), lane);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_WindingRoad old) => old.color != color;
 }
