@@ -2,6 +2,7 @@
 // ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:html' as html;
 import 'dart:typed_data';
 
@@ -27,8 +28,10 @@ Future<PickedThemeFile?> pickThemeFile() {
     final reader = html.FileReader();
     reader.onLoad.listen((_) {
       final result = reader.result;
-      if (result is ByteBuffer && !done.isCompleted) {
-        done.complete(PickedThemeFile(file.name, Uint8List.view(result)));
+      if (result is String && !done.isCompleted) {
+        done.complete(
+          PickedThemeFile(file.name, Uint8List.fromList(utf8.encode(result))),
+        );
       } else if (!done.isCompleted) {
         done.complete(null);
       }
@@ -38,7 +41,7 @@ Future<PickedThemeFile?> pickThemeFile() {
       if (!done.isCompleted) done.complete(null);
       input.remove();
     });
-    reader.readAsArrayBuffer(file);
+    reader.readAsText(file, 'utf-8');
   });
   input.click();
   return done.future;

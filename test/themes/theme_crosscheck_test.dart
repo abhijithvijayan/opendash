@@ -18,7 +18,8 @@ import 'package:opendash/theme/tokens.dart';
 import 'package:opendash/util/format.dart';
 import 'package:opendash/widgets/indicators/mode_ladder.dart';
 import 'package:opendash/widgets/panel/trip_stats_page.dart' show modeBars;
-import 'package:opendash/widgets/status_bar/status_icons.dart' show ThermometerIcon;
+import 'package:opendash/widgets/status_bar/status_icons.dart'
+    show ThermometerIcon;
 import 'package:opendash/state/last_known.dart';
 import 'package:opendash/themes/engine/core_kit.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
@@ -33,11 +34,21 @@ import '../helpers/apex.dart';
 DashSkin get classic => classicTheme;
 final apex = apexTheme;
 
-Future<ProviderContainer> boot(WidgetTester tester, DashSkin theme, {bool unlock = true, List overrides = const []}) async {
+Future<ProviderContainer> boot(
+  WidgetTester tester,
+  DashSkin theme, {
+  bool unlock = true,
+  List overrides = const [],
+}) async {
   tester.view.physicalSize = const Size(1280, 768);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(ProviderScope(overrides: [chosenSkinProvider.overrideWithValue(theme), ...overrides], child: const OpenDashApp()));
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [chosenSkinProvider.overrideWithValue(theme), ...overrides],
+      child: const OpenDashApp(),
+    ),
+  );
   final c = ProviderScope.containerOf(tester.element(find.byType(OpenDashApp)));
   await tester.pump(const Duration(seconds: 3));
   if (unlock) {
@@ -53,7 +64,8 @@ Future<void> settle(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 400));
 }
 
-String text(String key) => (find.byKey(ValueKey(key)).evaluate().single.widget as Text).data!;
+String text(String key) =>
+    (find.byKey(ValueKey(key)).evaluate().single.widget as Text).data!;
 
 void stale(ProviderContainer c, bool on) {
   final n = c.read(vehicleProvider.notifier);
@@ -68,12 +80,18 @@ void main() {
   group('stale data never looks live', () {
     for (final (name, setup) in [
       ('parked', (VehicleNotifier n) => n.setVehicleState(VehicleState.parked)),
-      ('in reverse', (VehicleNotifier n) => n
-        ..setVehicleState(VehicleState.ready)
-        ..activateReverse()),
-      ('held on a hill', (VehicleNotifier n) => n
-        ..setVehicleState(VehicleState.ready)
-        ..setHillHold(true)),
+      (
+        'in reverse',
+        (VehicleNotifier n) => n
+          ..setVehicleState(VehicleState.ready)
+          ..activateReverse(),
+      ),
+      (
+        'held on a hill',
+        (VehicleNotifier n) => n
+          ..setVehicleState(VehicleState.ready)
+          ..setHillHold(true),
+      ),
     ]) {
       testWidgets('Apex: a dash and NO DATA, $name', (tester) async {
         final c = await boot(tester, apex);
@@ -108,9 +126,17 @@ void main() {
   // it), so Apex's badge opened a picker whose every row only said so.
   group('the drive mode on a scooter', () {
     test('only the mock can select a drive mode', () {
-      final c = ProviderContainer(overrides: [
-        vehicleProvider.overrideWith(() => AidlVehicleNotifier(identity: stockIdentity(), events: const Stream.empty(), invoke: (_, _) async => true)),
-      ]);
+      final c = ProviderContainer(
+        overrides: [
+          vehicleProvider.overrideWith(
+            () => AidlVehicleNotifier(
+              identity: stockIdentity(),
+              events: const Stream.empty(),
+              invoke: (_, _) async => true,
+            ),
+          ),
+        ],
+      );
       addTearDown(c.dispose);
       expect(c.read(vehicleProvider.notifier).selectsDriveMode, isFalse);
       final mock = ProviderContainer();
@@ -119,21 +145,35 @@ void main() {
     });
 
     for (final state in [VehicleState.ready, VehicleState.parked]) {
-      testWidgets('Apex: the badge says where the mode is, once, ${state.name}', (tester) async {
-        final c = await boot(tester, apex, overrides: [vehicleProvider.overrideWith(_Handlebar.new)]);
-        c.read(vehicleProvider.notifier).setVehicleState(state);
-        await settle(tester);
-        await tester.tap(find.byKey(const ValueKey('mode-badge')));
-        await tester.pump();
-        expect(c.read(modePickerOpenProvider), isFalse);
-        expect(c.read(toastProvider)?.message, 'Mode is on the handlebar switch');
-        await settle(tester);
-        expect(find.byKey(const ValueKey('mode-picker')), findsNothing);
-      });
+      testWidgets(
+        'Apex: the badge says where the mode is, once, ${state.name}',
+        (tester) async {
+          final c = await boot(
+            tester,
+            apex,
+            overrides: [vehicleProvider.overrideWith(_Handlebar.new)],
+          );
+          c.read(vehicleProvider.notifier).setVehicleState(state);
+          await settle(tester);
+          await tester.tap(find.byKey(const ValueKey('mode-badge')));
+          await tester.pump();
+          expect(c.read(modePickerOpenProvider), isFalse);
+          expect(
+            c.read(toastProvider)?.message,
+            'Mode is on the handlebar switch',
+          );
+          await settle(tester);
+          expect(find.byKey(const ValueKey('mode-picker')), findsNothing);
+        },
+      );
     }
 
     testWidgets('Apex: still nothing on the move', (tester) async {
-      final c = await boot(tester, apex, overrides: [vehicleProvider.overrideWith(_Handlebar.new)]);
+      final c = await boot(
+        tester,
+        apex,
+        overrides: [vehicleProvider.overrideWith(_Handlebar.new)],
+      );
       c.read(vehicleProvider.notifier)
         ..setVehicleState(VehicleState.ready)
         ..setSideStand(false)
@@ -146,17 +186,27 @@ void main() {
       expect(c.read(toastProvider), isNull);
     });
 
-    testWidgets('Classic: a ladder row says where the mode is and changes nothing', (tester) async {
-      final c = await boot(tester, classic, overrides: [vehicleProvider.overrideWith(_Handlebar.new)]);
-      final n = c.read(vehicleProvider.notifier)
-        ..setVehicleState(VehicleState.ready)
-        ..setDriveMode(DriveMode.normal);
-      await settle(tester);
-      await tester.tap(find.byKey(const ValueKey('mode-row-sport')));
-      await tester.pump();
-      expect(n.state.driveMode, DriveMode.normal);
-      expect(c.read(toastProvider)?.message, 'Mode is on the handlebar switch');
-    });
+    testWidgets(
+      'Classic: a ladder row says where the mode is and changes nothing',
+      (tester) async {
+        final c = await boot(
+          tester,
+          classic,
+          overrides: [vehicleProvider.overrideWith(_Handlebar.new)],
+        );
+        final n = c.read(vehicleProvider.notifier)
+          ..setVehicleState(VehicleState.ready)
+          ..setDriveMode(DriveMode.normal);
+        await settle(tester);
+        await tester.tap(find.byKey(const ValueKey('mode-row-sport')));
+        await tester.pump();
+        expect(n.state.driveMode, DriveMode.normal);
+        expect(
+          c.read(toastProvider)?.message,
+          'Mode is on the handlebar switch',
+        );
+      },
+    );
 
     testWidgets('the mock keeps its picker', (tester) async {
       final c = await boot(tester, apex);
@@ -185,10 +235,20 @@ void main() {
 /// lamps and the time is the strip's, in the middle as on Classic.
 void clockTests() {
   group('a clock on every Apex page, with the clock gestures', () {
-    Future<void> expectClock(WidgetTester tester, ProviderContainer c, String where) async {
+    Future<void> expectClock(
+      WidgetTester tester,
+      ProviderContainer c,
+      String where,
+    ) async {
       final clock = find.byKey(const ValueKey('status-clock'));
       expect(clock.hitTestable(), findsOneWidget, reason: where);
-      final t = find.descendant(of: clock, matching: find.byType(Text)).evaluate().single.widget as Text;
+      final t =
+          find
+                  .descendant(of: clock, matching: find.byType(Text))
+                  .evaluate()
+                  .single
+                  .widget
+              as Text;
       expect(t.data, c.read(vehicleProvider).time, reason: where);
     }
 
@@ -218,19 +278,22 @@ void clockTests() {
       }
     });
 
-    testWidgets('a triple tap bookmarks the log and a long press says the version', (tester) async {
-      final c = await boot(tester, apex);
-      for (var i = 0; i < 3; i++) {
-        await tester.tap(find.byKey(const ValueKey('status-clock')));
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-      expect(c.read(bookmarkProvider), 1);
-      await settle(tester);
-      await tester.pump(const Duration(seconds: 2));
-      await tester.longPress(find.byKey(const ValueKey('status-clock')));
-      await tester.pump();
-      expect(c.read(toastProvider)?.message, '$appName v$appVersion');
-    });
+    testWidgets(
+      'a triple tap bookmarks the log and a long press says the version',
+      (tester) async {
+        final c = await boot(tester, apex);
+        for (var i = 0; i < 3; i++) {
+          await tester.tap(find.byKey(const ValueKey('status-clock')));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        expect(c.read(bookmarkProvider), 1);
+        await settle(tester);
+        await tester.pump(const Duration(seconds: 2));
+        await tester.longPress(find.byKey(const ValueKey('status-clock')));
+        await tester.pump();
+        expect(c.read(toastProvider)?.message, '$appName v$appVersion');
+      },
+    );
 
     testWidgets("Classic's strip clock keeps both", (tester) async {
       final c = await boot(tester, classic);
@@ -248,7 +311,9 @@ void clockTests() {
 void lastKnownTests() {
   group('the last values seen, dimmed, on the kit readouts', () {
     ProviderContainer container(VehicleData Function(VehicleData) shape) {
-      final c = ProviderContainer(overrides: [lastKnownProvider.overrideWith(_Seen.new)]);
+      final c = ProviderContainer(
+        overrides: [lastKnownProvider.overrideWith(_Seen.new)],
+      );
       addTearDown(c.dispose);
       final n = c.read(vehicleProvider.notifier)..setConnected(true);
       n.state = shape(n.state);
@@ -282,10 +347,15 @@ void lastKnownTests() {
     });
 
     testWidgets('Apex draws them dimmed', (tester) async {
-      final c = await boot(tester, apex, overrides: [lastKnownProvider.overrideWith(_Seen.new)]);
+      final c = await boot(
+        tester,
+        apex,
+        overrides: [lastKnownProvider.overrideWith(_Seen.new)],
+      );
       stale(c, true);
       await settle(tester);
-      Text t(String k) => find.byKey(ValueKey(k)).evaluate().single.widget as Text;
+      Text t(String k) =>
+          find.byKey(ValueKey(k)).evaluate().single.widget as Text;
       expect(t('apex-soc').data, '66');
       final ash = c.read(uiThemeProvider).ash;
       expect(t('apex-soc').style!.color, ash);
@@ -304,7 +374,11 @@ void brandTests() {
     test('the brand role follows the palette, not a custom SPORT', () {
       for (final s in apex.palettes) {
         final custom = s.palette.withAccent('SPORT', green);
-        expect(PaletteRole.brand.of(custom), apexBrandIn(s.palette), reason: s.id);
+        expect(
+          PaletteRole.brand.of(custom),
+          apexBrandIn(s.palette),
+          reason: s.id,
+        );
         expect(apexBrandIn(custom), apexBrandIn(s.palette), reason: s.id);
       }
       expect(PaletteRole.brand.of(apexNight), apexBrand);
@@ -320,19 +394,30 @@ void brandTests() {
       expect(h.volume.accent, PaletteRole.brand);
     });
 
-    test('a palette without its own colour takes the live accent, else bone', () {
-      final p = classic.palettes.first.palette;
-      expect(p.brand, isNull);
-      expect(PaletteRole.brand.of(p, live: green), green);
-      expect(PaletteRole.brand.of(p), p.bone);
-    });
+    test(
+      'a palette without its own colour takes the live accent, else bone',
+      () {
+        final p = classic.palettes.first.palette;
+        expect(p.brand, isNull);
+        expect(PaletteRole.brand.of(p, live: green), green);
+        expect(PaletteRole.brand.of(p), p.bone);
+      },
+    );
 
-    testWidgets('the lock face keeps the orange under a custom SPORT', (tester) async {
+    testWidgets('the lock face keeps the orange under a custom SPORT', (
+      tester,
+    ) async {
       final c = await boot(tester, apex, unlock: false);
-      c.read(themeProvider.notifier).setTheme(apexNight.withAccent('SPORT', green));
+      c
+          .read(themeProvider.notifier)
+          .setTheme(apexNight.withAccent('SPORT', green));
       c.read(vehicleProvider.notifier).setLocked(true);
       await tester.pump(const Duration(seconds: 6));
-      final tag = find.descendant(of: find.byKey(const ValueKey('lock-apex-tag')), matching: find.text('LOCKED'), matchRoot: true);
+      final tag = find.descendant(
+        of: find.byKey(const ValueKey('lock-apex-tag')),
+        matching: find.text('LOCKED'),
+        matchRoot: true,
+      );
       expect(tester.widget<Text>(tag).style!.color, apexBrand);
     });
   });
@@ -341,18 +426,34 @@ void brandTests() {
 /// F: Apex labelled the time left on the route "ETA" (it is a duration) and
 /// dropped the distance left. G: Classic's trip page drew My Mode in bone.
 void navAndMyModeTests() {
-  testWidgets('Apex: the route left as Classic says it, distance · time', (tester) async {
+  testWidgets('Apex: the route left as Classic says it, distance · time', (
+    tester,
+  ) async {
     final c = await boot(tester, apex);
-    c.read(vehicleProvider.notifier).setNavDirection('Turn left onto 4th Cross', distance: '200 m');
+    c
+        .read(vehicleProvider.notifier)
+        .setNavDirection('Turn left onto 4th Cross', distance: '200 m');
     await settle(tester);
     final v = c.read(vehicleProvider);
-    expect(text('apex-nav-totals'), '${v.navTotalDistance} · ${v.navTotalTime}');
+    expect(
+      text('apex-nav-totals'),
+      '${v.navTotalDistance} · ${v.navTotalTime}',
+    );
     expect(find.text('ETA'), findsNothing);
-    expect(c.read(navViewProvider).totals, '${v.navTotalDistance} · ${v.navTotalTime}');
+    expect(
+      c.read(navViewProvider).totals,
+      '${v.navTotalDistance} · ${v.navTotalTime}',
+    );
   });
 
   test("Classic's by-mode bars draw My Mode in its own colour", () {
-    final v = const VehicleData().copyWith(customRide: const CustomRideMode(name: 'MyRide', enabled: true, todayKm: 3));
+    final v = const VehicleData().copyWith(
+      customRide: const CustomRideMode(
+        name: 'MyRide',
+        enabled: true,
+        todayKm: 3,
+      ),
+    );
     final custom = modeBars(v).singleWhere((b) => b.key == 'custom');
     expect(custom.color, DashColors.current.diy);
   });
@@ -364,11 +465,18 @@ void navAndMyModeTests() {
 void thresholdTests() {
   group("one set of thresholds", () {
     Color? thermometer(WidgetTester tester) {
-      final f = find.descendant(of: find.byKey(const ValueKey('status-temp')), matching: find.byType(ThermometerIcon));
-      return f.evaluate().isEmpty ? null : tester.widget<ThermometerIcon>(f).color;
+      final f = find.descendant(
+        of: find.byKey(const ValueKey('status-temp')),
+        matching: find.byType(ThermometerIcon),
+      );
+      return f.evaluate().isEmpty
+          ? null
+          : tester.widget<ThermometerIcon>(f).color;
     }
 
-    testWidgets("the strip's thermometer follows the scooter's cell limits", (tester) async {
+    testWidgets("the strip's thermometer follows the scooter's cell limits", (
+      tester,
+    ) async {
       final c = await boot(tester, classic);
       final n = c.read(vehicleProvider.notifier);
       final p = c.read(uiThemeProvider);
@@ -377,7 +485,11 @@ void thresholdTests() {
       expect(limits.cellWarn, 55);
       n.setBatteryTemp(warnAt);
       await settle(tester);
-      expect(thermometer(tester), isNull, reason: 'at the pre-derate point, not past it');
+      expect(
+        thermometer(tester),
+        isNull,
+        reason: 'at the pre-derate point, not past it',
+      );
       n.setBatteryTemp(warnAt + 1);
       await settle(tester);
       expect(thermometer(tester), p.warning);
@@ -385,36 +497,61 @@ void thresholdTests() {
       await settle(tester);
       expect(thermometer(tester), p.critical);
       // A scooter with lower limits warns sooner.
-      n.state = n.state.copyWith(thermalLimits: const ThermalLimits(cellWarn: 45, cellError: 50), batteryTemp: 41);
+      n.state = n.state.copyWith(
+        thermalLimits: const ThermalLimits(cellWarn: 45, cellError: 50),
+        batteryTemp: 41,
+      );
       await settle(tester);
       expect(thermometer(tester), p.warning);
     });
 
-    test('limp range is critical wherever it is drawn, as the limp mode alert', () {
-      const r = RangeView(value: 12, unit: 'KM', approx: false, limp: true);
-      expect(r.level, Level.critical);
-      expect(const RangeView(value: 12, unit: 'KM', approx: false, limp: false).level, Level.normal);
-    });
+    test(
+      'limp range is critical wherever it is drawn, as the limp mode alert',
+      () {
+        const r = RangeView(value: 12, unit: 'KM', approx: false, limp: true);
+        expect(r.level, Level.critical);
+        expect(
+          const RangeView(
+            value: 12,
+            unit: 'KM',
+            approx: false,
+            limp: false,
+          ).level,
+          Level.normal,
+        );
+      },
+    );
 
     for (final theme in [classic, apex]) {
-      testWidgets('${theme.id}: limp range in the critical colour on the dash and the lock screen', (tester) async {
-        final c = await boot(tester, theme);
-        c.read(vehicleProvider.notifier).setLimpMode(true);
-        await settle(tester);
-        final p = c.read(uiThemeProvider);
-        Color? colorOf(String key) {
-          final f = find.byKey(ValueKey(key));
-          if (f.evaluate().isEmpty) return null;
-          final w = f.evaluate().single.widget;
-          if (w is Text) return w.style!.color;
-          return tester.widget<Text>(find.descendant(of: f, matching: find.byType(Text)).first).style!.color;
-        }
+      testWidgets(
+        '${theme.id}: limp range in the critical colour on the dash and the lock screen',
+        (tester) async {
+          final c = await boot(tester, theme);
+          c.read(vehicleProvider.notifier).setLimpMode(true);
+          await settle(tester);
+          final p = c.read(uiThemeProvider);
+          Color? colorOf(String key) {
+            final f = find.byKey(ValueKey(key));
+            if (f.evaluate().isEmpty) return null;
+            final w = f.evaluate().single.widget;
+            if (w is Text) return w.style!.color;
+            return tester
+                .widget<Text>(
+                  find.descendant(of: f, matching: find.byType(Text)).first,
+                )
+                .style!
+                .color;
+          }
 
-        expect(colorOf(theme.id == 'apex' ? 'apex-range' : 'range-limp'), p.critical);
-        c.read(vehicleProvider.notifier).setLocked(true);
-        await tester.pump(const Duration(seconds: 6));
-        expect(colorOf('lock-range'), c.read(uiThemeProvider).critical);
-      });
+          expect(
+            colorOf(theme.id == 'apex' ? 'apex-range' : 'range-limp'),
+            p.critical,
+          );
+          c.read(vehicleProvider.notifier).setLocked(true);
+          await tester.pump(const Duration(seconds: 6));
+          expect(colorOf('lock-range'), c.read(uiThemeProvider).critical);
+        },
+      );
     }
   });
 }
@@ -433,39 +570,59 @@ void classicChargingTests() {
       return c;
     }
 
-    testWidgets('the current range, and the pack in its level colour', (tester) async {
+    testWidgets('the current range, and the pack in its level colour', (
+      tester,
+    ) async {
       final c = await charging(tester);
       final r = c.read(rangeViewProvider);
       expect(text('charge-range'), '${r.value}');
       final n = c.read(vehicleProvider.notifier);
-      n.setBatteryTemp(const ThermalLimits().cellWarn - VehicleData.thermalAdvance + 2);
+      n.setBatteryTemp(
+        const ThermalLimits().cellWarn - VehicleData.thermalAdvance + 2,
+      );
       await settle(tester);
-      expect(tester.widget<Text>(find.byKey(const ValueKey('charge-temp'))).style!.color, c.read(uiThemeProvider).warning);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('charge-temp')))
+            .style!
+            .color,
+        c.read(uiThemeProvider).warning,
+      );
       expect(c.read(chargingViewProvider).pack.level, Level.warning);
     });
 
     testWidgets('no power while nothing goes in', (tester) async {
       final c = await charging(tester);
-      c.read(vehicleProvider.notifier).setChargerState(ChargingState.initializing);
+      c
+          .read(vehicleProvider.notifier)
+          .setChargerState(ChargingState.initializing);
       await settle(tester);
       expect(find.byKey(const ValueKey('charge-power')), findsNothing);
       expect(find.textContaining(RegExp(r'kW$')), findsNothing);
       expect(c.read(chargingViewProvider).rateKw, isNull);
     });
 
-    testWidgets('the limit is a key of at least 80 px that opens core\'s popup', (tester) async {
-      final c = await charging(tester);
-      c.read(vehicleProvider.notifier)
-        ..setHyperCharger(true)
-        ..setChargeLimit(80);
-      await settle(tester);
-      final size = tester.getSize(find.byKey(const ValueKey('charge-limit-edit')));
-      expect(size.width, greaterThanOrEqualTo(DashTouch.min));
-      expect(size.height, greaterThanOrEqualTo(DashTouch.min));
-      await tester.tap(find.byKey(const ValueKey('charge-limit-edit')));
-      await settle(tester);
-      expect(find.byKey(const ValueKey('charge-limit-popup')), findsOneWidget);
-    });
+    testWidgets(
+      'the limit is a key of at least 80 px that opens core\'s popup',
+      (tester) async {
+        final c = await charging(tester);
+        c.read(vehicleProvider.notifier)
+          ..setHyperCharger(true)
+          ..setChargeLimit(80);
+        await settle(tester);
+        final size = tester.getSize(
+          find.byKey(const ValueKey('charge-limit-edit')),
+        );
+        expect(size.width, greaterThanOrEqualTo(DashTouch.min));
+        expect(size.height, greaterThanOrEqualTo(DashTouch.min));
+        await tester.tap(find.byKey(const ValueKey('charge-limit-edit')));
+        await settle(tester);
+        expect(
+          find.byKey(const ValueKey('charge-limit-popup')),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }
 
@@ -473,38 +630,73 @@ void classicChargingTests() {
 /// segment bar (that is Apex's look, and on Classic it read as too much).
 void classicLockTests() {
   group("Classic's lock face", () {
-    Future<ProviderContainer> locked(WidgetTester tester, {List overrides = const []}) async {
-      final c = await boot(tester, classic, unlock: false, overrides: overrides);
+    Future<ProviderContainer> locked(
+      WidgetTester tester, {
+      List overrides = const [],
+    }) async {
+      final c = await boot(
+        tester,
+        classic,
+        unlock: false,
+        overrides: overrides,
+      );
       c.read(vehicleProvider.notifier).setLocked(true);
       await tester.pump(const Duration(seconds: 6));
       return c;
     }
 
-    testWidgets('the battery and the range large, no bar; low battery in its level colour', (tester) async {
-      final c = await locked(tester);
-      c.read(vehicleProvider.notifier).setBattery(42);
-      await tester.pump(const Duration(milliseconds: 700));
-      final soc = tester.widget<Text>(find.byKey(const ValueKey('lock-soc')));
-      expect(soc.data, '42');
-      expect(soc.style!.fontSize, greaterThanOrEqualTo(64));
-      expect(tester.widget<Text>(find.byKey(const ValueKey('lock-range'))).style!.fontSize, greaterThanOrEqualTo(64));
-      expect(find.byKey(const ValueKey('lock-battery-bar')), findsNothing);
-      final p = c.read(uiThemeProvider);
-      expect(soc.style!.color, p.bone);
-      c.read(vehicleProvider.notifier).setBattery(8);
-      await tester.pump(const Duration(milliseconds: 700));
-      expect(tester.widget<Text>(find.byKey(const ValueKey('lock-soc'))).style!.color, p.critical);
-      final date = tester.getRect(find.byKey(const ValueKey('lock-date')));
-      expect(tester.getRect(find.byKey(const ValueKey('lock-soc'))).top, greaterThan(date.bottom));
-    });
+    testWidgets(
+      'the battery and the range large, no bar; low battery in its level colour',
+      (tester) async {
+        final c = await locked(tester);
+        c.read(vehicleProvider.notifier).setBattery(42);
+        await tester.pump(const Duration(milliseconds: 700));
+        final soc = tester.widget<Text>(find.byKey(const ValueKey('lock-soc')));
+        expect(soc.data, '42');
+        expect(soc.style!.fontSize, greaterThanOrEqualTo(64));
+        expect(
+          tester
+              .widget<Text>(find.byKey(const ValueKey('lock-range')))
+              .style!
+              .fontSize,
+          greaterThanOrEqualTo(64),
+        );
+        expect(find.byKey(const ValueKey('lock-battery-bar')), findsNothing);
+        final p = c.read(uiThemeProvider);
+        expect(soc.style!.color, p.bone);
+        c.read(vehicleProvider.notifier).setBattery(8);
+        await tester.pump(const Duration(milliseconds: 700));
+        expect(
+          tester
+              .widget<Text>(find.byKey(const ValueKey('lock-soc')))
+              .style!
+              .color,
+          p.critical,
+        );
+        final date = tester.getRect(find.byKey(const ValueKey('lock-date')));
+        expect(
+          tester.getRect(find.byKey(const ValueKey('lock-soc'))).top,
+          greaterThan(date.bottom),
+        );
+      },
+    );
 
     testWidgets('the last values seen are dimmed', (tester) async {
-      final c = await locked(tester, overrides: [lastKnownProvider.overrideWith(_Seen.new)]);
+      final c = await locked(
+        tester,
+        overrides: [lastKnownProvider.overrideWith(_Seen.new)],
+      );
       stale(c, true);
       await tester.pump(const Duration(milliseconds: 700));
       final p = c.read(uiThemeProvider);
       expect(text('lock-soc'), '66');
-      expect(tester.widget<Text>(find.byKey(const ValueKey('lock-soc'))).style!.color, p.ash);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('lock-soc')))
+            .style!
+            .color,
+        p.ash,
+      );
     });
   });
 }
@@ -512,7 +704,9 @@ void classicLockTests() {
 /// J: Apex's TRIP reset had no sign it could be tapped, and on the move a
 /// tap was silently dropped; Classic's shows its mark at a stop only.
 void tripResetTests() {
-  testWidgets('Apex: the reset mark at a stop, none on the move', (tester) async {
+  testWidgets('Apex: the reset mark at a stop, none on the move', (
+    tester,
+  ) async {
     final c = await boot(tester, apex);
     c.read(vehicleProvider.notifier).setVehicleState(VehicleState.ready);
     await settle(tester);
@@ -530,27 +724,45 @@ void tripResetTests() {
 }
 
 /// Classic's ladder on the move: the current mode at full strength, the
-/// others at 40 % (`ModeLadder.readOnlyOpacity`), still untappable.
+/// others at full strength (`ModeLadder.readOnlyOpacity`), still untappable.
 void ladderTests() {
-  testWidgets("Classic: on the move the current mode's row stays at full strength", (tester) async {
-    final c = await boot(tester, classic);
-    c.read(vehicleProvider.notifier)
-      ..setVehicleState(VehicleState.ready)
-      ..setDriveMode(DriveMode.normal)
-      ..setSideStand(false)
-      ..setSpeed(40);
-    await settle(tester);
-    await tester.pump(const Duration(seconds: 1));
-    double opacity(String mode) =>
-        tester.widget<AnimatedOpacity>(find.descendant(of: find.byKey(ValueKey('mode-row-$mode')), matching: find.byType(AnimatedOpacity)).first).opacity;
-    expect(opacity('normal'), 1.0);
-    for (final m in ['eco', 'sport', 'hyper']) {
-      expect(opacity(m), ModeLadder.readOnlyOpacity, reason: m);
-    }
-    await tester.tap(find.byKey(const ValueKey('mode-row-sport')), warnIfMissed: false);
-    await settle(tester);
-    expect(c.read(vehicleProvider).driveMode, DriveMode.normal, reason: 'still read-only on the move');
-  });
+  testWidgets(
+    "Classic: on the move the current mode's row stays at full strength",
+    (tester) async {
+      final c = await boot(tester, classic);
+      c.read(vehicleProvider.notifier)
+        ..setVehicleState(VehicleState.ready)
+        ..setDriveMode(DriveMode.normal)
+        ..setSideStand(false)
+        ..setSpeed(40);
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      double opacity(String mode) => tester
+          .widget<AnimatedOpacity>(
+            find
+                .descendant(
+                  of: find.byKey(ValueKey('mode-row-$mode')),
+                  matching: find.byType(AnimatedOpacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(opacity('normal'), 1.0);
+      for (final m in ['eco', 'sport', 'hyper']) {
+        expect(opacity(m), ModeLadder.readOnlyOpacity, reason: m);
+      }
+      await tester.tap(
+        find.byKey(const ValueKey('mode-row-sport')),
+        warnIfMissed: false,
+      );
+      await settle(tester);
+      expect(
+        c.read(vehicleProvider).driveMode,
+        DriveMode.normal,
+        reason: 'still read-only on the move',
+      );
+    },
+  );
 }
 
 class _Seen extends LastKnownNotifier {

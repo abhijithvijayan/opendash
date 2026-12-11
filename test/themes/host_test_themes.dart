@@ -3,6 +3,7 @@ import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
 
 import 'classic_layout_fixture.dart';
+import '../helpers/apex.dart';
 
 /// Test-only themes for the host choices no registered theme uses yet, so
 /// conformance runs every scene with each of them. Both place Classic's parts.
@@ -31,36 +32,64 @@ class BottomStripTheme extends DashSkin {
 
   @override
   Widget buildCluster(ClusterKit kit) => Stack(
-        children: [
-          Positioned(left: ClassicLayout.dialLeft, top: ClassicLayout.dialTop - lift, child: kit.classic.speedDial()),
-          Positioned(
-            left: ClassicLayout.dialLeft,
-            width: ClassicLayout.dialWidth,
-            top: ClassicLayout.powerBarTop - lift,
-            child: kit.classic.powerBar(),
-          ),
-          Positioned(
-            left: ClassicLayout.dialLeft,
-            width: ClassicLayout.dialWidth,
-            top: ClassicLayout.wordmarkTop - lift,
-            child: kit.classic.stateWordmark(),
-          ),
-          Positioned(left: ClassicLayout.leftColumn, bottom: 768 - ClassicLayout.ladderBottom + lift, child: kit.classic.modeLadder()),
-          Positioned(left: ClassicLayout.trunkLeft, top: ClassicLayout.trunkTop - lift, child: kit.classic.trunk()),
-          Positioned(left: ClassicLayout.shortcutLeft, top: ClassicLayout.trunkTop - lift, child: kit.classic.shortcutKey()),
-          Positioned(left: ClassicLayout.leftColumn, top: ClassicLayout.trunkTop - lift + 100, child: kit.classic.resumeProjection()),
-          Positioned(
-            left: ClassicLayout.panelLeft,
-            top: ClassicLayout.panelTop - lift,
-            width: 300,
-            height: 560,
-            child: nav == NavPlacement.cluster
-                ? kit.nav((context, n) => n.active ? _NavCard(kit, n) : kit.classic.widgetPages())
-                : kit.classic.widgetPages(),
-          ),
-          Positioned(left: 0, right: 0, top: tripTop, child: kit.classic.tripStrip()),
-        ],
-      );
+    children: [
+      Positioned(
+        left: ClassicLayout.dialLeft,
+        top: ClassicLayout.dialTop - lift,
+        child: kit.classic.speedDial(),
+      ),
+      Positioned(
+        left: ClassicLayout.dialLeft,
+        width: ClassicLayout.dialWidth,
+        top: ClassicLayout.powerBarTop - lift,
+        child: kit.classic.powerBar(),
+      ),
+      Positioned(
+        left: ClassicLayout.dialLeft,
+        width: ClassicLayout.dialWidth,
+        top: ClassicLayout.wordmarkTop - lift,
+        child: kit.classic.stateWordmark(),
+      ),
+      Positioned(
+        left: ClassicLayout.leftColumn,
+        bottom: 768 - ClassicLayout.ladderBottom + lift,
+        child: kit.classic.modeLadder(),
+      ),
+      Positioned(
+        left: ClassicLayout.trunkLeft,
+        top: ClassicLayout.trunkTop - lift,
+        child: kit.classic.trunk(),
+      ),
+      Positioned(
+        left: ClassicLayout.shortcutLeft,
+        top: ClassicLayout.trunkTop - lift,
+        child: kit.classic.shortcutKey(),
+      ),
+      Positioned(
+        left: ClassicLayout.leftColumn,
+        top: ClassicLayout.trunkTop - lift + 100,
+        child: kit.classic.resumeProjection(),
+      ),
+      Positioned(
+        left: ClassicLayout.panelLeft,
+        top: ClassicLayout.panelTop - lift,
+        width: 300,
+        height: 560,
+        child: nav == NavPlacement.cluster
+            ? kit.nav(
+                (context, n) =>
+                    n.active ? _NavCard(kit, n) : kit.classic.widgetPages(),
+              )
+            : kit.classic.widgetPages(),
+      ),
+      Positioned(
+        left: 0,
+        right: 0,
+        top: tripTop,
+        child: kit.classic.tripStrip(),
+      ),
+    ],
+  );
 }
 
 class _NavCard extends StatelessWidget {
@@ -79,9 +108,25 @@ class _NavCard extends StatelessWidget {
         children: [
           kit.turnArrow(n.instruction, size: 96, color: p.bone, hole: p.ink),
           const SizedBox(height: 16),
-          Text(n.distance, style: TextStyle(fontFamily: 'Archivo', fontSize: 48, color: p.bone)),
+          Text(
+            n.distance,
+            style: TextStyle(
+              fontFamily: 'Archivo',
+              fontSize: 48,
+              color: p.bone,
+            ),
+          ),
           const SizedBox(height: 8),
-          Text(n.instruction, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Archivo', fontSize: 26, color: p.bone)),
+          Text(
+            n.instruction,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'Archivo',
+              fontSize: 26,
+              color: p.bone,
+            ),
+          ),
           const Spacer(),
           kit.navClose(size: const Size(120, 80)),
         ],
@@ -102,9 +147,48 @@ class TopRightPullTheme extends DashSkin {
   @override
   List<ProtectedRegion> get protectedRegions => const [];
   @override
-  HostChoices get host => const HostChoices(quickControls: QuickControlsPull.topRightPull);
+  HostChoices get host =>
+      const HostChoices(quickControls: QuickControlsPull.topRightPull);
   @override
   Widget buildCluster(ClusterKit kit) => classicTheme.buildCluster(kit);
+}
+
+/// Apex's cluster with its quick shade pulled from the top, for testing the
+/// top shade independently of whichever registered theme currently uses it.
+class ApexTopShadeTheme extends DashSkin {
+  const ApexTopShadeTheme();
+
+  @override
+  String get id => 'test-apex-top-shade';
+  @override
+  String get name => 'Apex top shade';
+  @override
+  ThemeTour? get tour => apexTheme.tour;
+  @override
+  List<PaletteSpec> get palettes => apexTheme.palettes;
+  @override
+  HostChoices get host => HostChoices(
+    statusStrip: apexTheme.host.statusStrip,
+    strip: apexTheme.host.strip,
+    quickControls: QuickControlsPull.topPull,
+    appsEntry: apexTheme.host.appsEntry,
+    telltales: apexTheme.host.telltales,
+    nav: apexTheme.host.nav,
+    lock: apexTheme.host.lock,
+    settings: apexTheme.host.settings,
+    chrome: apexTheme.host.chrome,
+    shade: apexTheme.host.shade,
+    volume: apexTheme.host.volume,
+    badge: apexTheme.host.badge,
+    noticeAt: apexTheme.host.noticeAt,
+    settingsKey: apexTheme.host.settingsKey,
+  );
+  @override
+  List<ProtectedRegion> get protectedRegions => apexTheme.protectedRegions;
+  @override
+  Widget buildCluster(ClusterKit kit) => apexTheme.buildCluster(kit);
+  @override
+  Widget? buildChargingFace(ClusterKit kit) => apexTheme.buildChargingFace(kit);
 }
 
 /// Classic's cluster with the right edge's panel and, at a stop, the quick
@@ -126,4 +210,8 @@ class RightEdgeTheme extends DashSkin {
   Widget buildCluster(ClusterKit kit) => classicTheme.buildCluster(kit);
 }
 
-const hostTestThemes = <DashSkin>[BottomStripTheme(), TopRightPullTheme(), RightEdgeTheme()];
+const hostTestThemes = <DashSkin>[
+  BottomStripTheme(),
+  TopRightPullTheme(),
+  RightEdgeTheme(),
+];

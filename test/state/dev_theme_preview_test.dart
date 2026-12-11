@@ -62,11 +62,7 @@ void main() {
   test(
     'the Photo First wallpaper example passes the same author-preview check',
     () async {
-      final container = ProviderContainer(
-        overrides: [
-          pictureCodecProvider.overrideWithValue(const _PictureCodec()),
-        ],
-      );
+      final container = ProviderContainer();
       addTearDown(container.dispose);
 
       final bytes = File('dev/theme_examples/photo-first.odtheme')

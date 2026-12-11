@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/picture_codec.dart';
-import '../state/pack_inbox.dart' show judgePicturesOffThread;
+import '../state/pack_inbox.dart' show judgePictures;
 import '../state/pack_registry.dart';
 import '../theme_pack/pack_format.dart';
 import '../theme_pack/picture_check.dart';
@@ -59,8 +59,7 @@ class DevThemePreviewNotifier extends Notifier<DevThemePreview> {
       images[key] = coded.png;
     }
 
-    final judged = await judgePicturesOffThread(pack, pixels);
-    if (!ref.mounted) return;
+    final judged = judgePictures(pack, pixels);
     if (judged.refusal case final refusal?) {
       state = DevThemePreview(error: refusal.toString());
       return;

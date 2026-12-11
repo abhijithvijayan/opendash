@@ -10,7 +10,9 @@ import 'package:opendash/main.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/state/active_theme.dart';
+import 'package:opendash/state/scooter_capabilities.dart';
 import 'package:opendash/state/theme_state.dart';
+import 'package:opendash/state/widget_panel_state.dart';
 import 'package:opendash/themes/engine/core_kit.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
@@ -88,6 +90,8 @@ class _Ported extends DashSkin {
   @override
   List<PaletteSpec> get palettes => pack.palettes;
   @override
+  ThemeTour? get tour => pack.tour;
+  @override
   HostChoices get host => pack.host;
   @override
   List<ProtectedRegion> get protectedRegions => regions;
@@ -117,6 +121,8 @@ class _Over extends DashSkin {
   @override
   List<PaletteSpec> get palettes => base.palettes;
   @override
+  ThemeTour? get tour => base.tour;
+  @override
   List<ProtectedRegion> get protectedRegions => base.protectedRegions;
   @override
   BackgroundSpec background(DashPalette p) => ground(p);
@@ -134,7 +140,8 @@ void riding(VehicleNotifier v) => v
   ..setVehicleState(VehicleState.ready)
   ..setSideStand(false)
   ..setSpeed(52)
-  ..setPower(4.5);
+  ..setPower(4.5)
+  ..setCustomRideSetUp(true);
 
 void charging(VehicleNotifier v) => v
   ..setBattery(42)
@@ -219,6 +226,10 @@ Future<(Uint8List, Uint8List, Color)> frames(
       child: ProviderScope(
         overrides: [
           chosenSkinProvider.overrideWithValue(skin),
+          if (theme.id == 'classic')
+            scooterCapabilitiesProvider.overrideWithValue(
+              ScooterCapabilities(vehicleType: 3),
+            ),
           // Pinned, so a day palette is measured on the charger too, where core
           // would put the night palette up.
           if (palette != null) shownThemeProvider.overrideWithValue(palette),
@@ -233,6 +244,9 @@ Future<(Uint8List, Uint8List, Color)> frames(
   await tester.pump(const Duration(seconds: 6));
   scene(c.read(vehicleProvider.notifier));
   await tester.pump(const Duration(seconds: 2));
+  // Keep the battery aside visible so its declared protection region is
+  // measured against actual text instead of the empty slot on page zero.
+  c.read(widgetPageProvider.notifier).set(1);
   await tester.pump(const Duration(seconds: 1));
   final frame = await _frame(tester, key);
   final up = c.read(uiThemeProvider);
