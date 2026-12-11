@@ -2,9 +2,7 @@
 
 The foliage background came from the Wild Mood design handoff. The wildlife wreaths were generated from the theme’s design references.
 
-The charging face uses four transparent ImageGen cutouts in `charging/`, made from the charging design reference. The prompts called for a perched blue-and-orange kingfisher, a seated golden macaque with a curled tail, a Bengal tiger among monstera leaves, and a fresh tropical leaf sprig. Flutter draws the charging arc independently of the artwork.
-
-The composition refinement adds eleven WebP cutouts from two ImageGen atlases. The reference guided the realistic veins, green stems, single pointed and oval blades, paired leaves, branching and layered sprigs, curved and emerging leaves, and split-leaf monstera foliage.
+The charging face uses a split-leaf monstera cutout from a transparent ImageGen botanical atlas, layered in front of the tiger.
 
 The wildlife uses three `scene-*.webp` ImageGen cutouts. Separate prompts describe the kingfisher in its broad-leaf perch, a seated macaque with contact points on a rising diagonal, and a prominent Bengal tiger framed by lower monstera.
 
