@@ -944,6 +944,7 @@ void main() {
           'skipped': 0,
           'beta': false,
           'themeReceipts': 1,
+          'themeRatings': 1,
         });
         expect(usage.keys.toSet(), {'enabled', 'counted', 'url', 'payload', 'wcode_week'});
         expect(usage, containsPair('enabled', true));
