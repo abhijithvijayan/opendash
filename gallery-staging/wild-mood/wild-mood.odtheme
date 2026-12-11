@@ -1,11 +1,11 @@
 {
  "format": 1,
  "id": "wild-mood",
- "version": 1,
+ "version": 3,
  "name": "Wild Mood",
  "blurb": "A wildlife wreath round the speed, on foliage",
  "credits": {
-  "author": "the Wild Mood contributor (PR 16)",
+  "author": "himanshuksr0007",
   "license": "GPL-3.0",
   "note": "Foliage from the Wild Mood design handoff; the wreaths made from its design references.",
   "thirdParty": [
@@ -134,7 +134,8 @@
   }
  },
  "host": {
-  "statusStrip": "bottom",
+  "statusStrip": "top",
+  "quickControls": "topPull",
   "appsEntry": [
    "swipeUp"
   ],
@@ -150,81 +151,6 @@
    90,
    495
   ],
-  "strip": {
-   "clear": true,
-   "onCharging": true,
-   "slots": {
-    "leading": [
-     {
-      "kind": "readout",
-      "bind": "battery.soc",
-      "rect": [
-       8,
-       16,
-       200,
-       40
-      ],
-      "size": 29,
-      "family": "Archivo",
-      "weight": 600,
-      "color": "bone",
-      "align": "left",
-      "lineHeight": 1.12
-     }
-    ],
-    "centre": [
-     {
-      "kind": "readout",
-      "bind": "mode.label",
-      "rect": [
-       0,
-       16,
-       320,
-       40
-      ],
-      "size": 31,
-      "family": "Archivo",
-      "weight": 600,
-      "color": "bone",
-      "align": "center",
-      "lineHeight": 1.12,
-      "when": "riding"
-     },
-     {
-      "kind": "control",
-      "name": "trunkKey",
-      "rect": [
-       62,
-       4,
-       196,
-       64
-      ],
-      "when": "parked",
-      "style": {
-       "foreground": "bone",
-       "radius": 30,
-       "labelSize": 24
-      }
-     },
-     {
-      "kind": "control",
-      "name": "trunkKey",
-      "rect": [
-       62,
-       4,
-       196,
-       64
-      ],
-      "when": "charging",
-      "style": {
-       "foreground": "bone",
-       "radius": 30,
-       "labelSize": 24
-      }
-     }
-    ]
-   }
-  },
   "lock": {
    "layout": "centre",
    "palette": "wild-mood-lock"
@@ -232,6 +158,38 @@
  },
  "dash": {
   "elements": [
+   {
+    "kind": "control",
+    "name": "trunkKey",
+    "rect": [
+     1040,
+     688,
+     200,
+     80
+    ],
+    "when": "navIdle",
+    "style": {
+     "foreground": "bone",
+     "radius": 30,
+     "labelSize": 24
+    }
+   },
+   {
+    "kind": "control",
+    "name": "trunkKey",
+    "rect": [
+     1040,
+     688,
+     200,
+     80
+    ],
+    "when": "charging",
+    "style": {
+     "foreground": "bone",
+     "radius": 30,
+     "labelSize": 24
+    }
+   },
    {
     "kind": "image",
     "asset": "ride",
@@ -291,10 +249,13 @@
     "name": "modeBadge",
     "rect": [
      540,
-     566,
+     512,
      200,
      80
     ],
+    "style": {
+     "fill": "inkLift"
+    },
     "child": [
      {
       "kind": "readout",
@@ -312,14 +273,15 @@
       "align": "center",
       "lineHeight": 1.12
      }
-    ]
+    ],
+    "when": "navIdle"
    },
    {
     "kind": "readout",
     "bind": "battery.soc",
     "rect": [
      540,
-     650,
+     596,
      200,
      36
     ],
@@ -328,14 +290,16 @@
     "weight": 600,
     "color": "bone",
     "align": "center",
-    "lineHeight": 1.12
+    "lineHeight": 1.12,
+    "when": "navIdle"
    },
    {
     "kind": "pages",
     "id": "wild-mood-left",
+    "when": "navIdle",
     "rect": [
-     93,
-     260,
+     120,
+     280,
      256,
      324
     ],
@@ -564,9 +528,10 @@
    {
     "kind": "pages",
     "id": "wild-mood-data",
+    "when": "navIdle",
     "rect": [
      1012,
-     260,
+     280,
      200,
      208
     ],
@@ -743,12 +708,15 @@
     "rect": [
      930,
      486,
-     45,
-     45
+     48,
+     48
     ],
     "when": "navActive",
     "style": {
-     "foreground": "brand"
+     "fill": "inkLift",
+     "foreground": "bone",
+     "border": "slate",
+     "radius": 14
     }
    },
    {
@@ -805,10 +773,87 @@
      400,
      432
     ]
+   },
+   {
+    "kind": "shape",
+    "id": "wild-mood-nav-mode-backplate",
+    "shape": "rrect",
+    "rect": [
+     24,
+     216,
+     216,
+     64
+    ],
+    "fill": "inkLift",
+    "radius": 16,
+    "when": "navActive"
+   },
+   {
+    "kind": "shape",
+    "id": "wild-mood-nav-battery-backplate",
+    "shape": "rrect",
+    "rect": [
+     1024,
+     216,
+     216,
+     64
+    ],
+    "fill": "inkLift",
+    "radius": 16,
+    "when": "navActive"
+   },
+   {
+    "kind": "readout",
+    "id": "wild-mood-nav-mode",
+    "bind": "mode.label",
+    "rect": [
+     32,
+     224,
+     200,
+     48
+    ],
+    "size": 32,
+    "family": "Archivo",
+    "weight": 600,
+    "color": "bone",
+    "align": "left",
+    "when": "navActive"
+   },
+   {
+    "kind": "readout",
+    "id": "wild-mood-nav-battery",
+    "bind": "battery.soc",
+    "rect": [
+     1032,
+     224,
+     200,
+     48
+    ],
+    "size": 32,
+    "family": "Archivo",
+    "weight": 600,
+    "color": "bone",
+    "align": "right",
+    "when": "navActive"
    }
   ]
  },
  "charging": [
+  {
+   "kind": "control",
+   "name": "trunkKey",
+   "rect": [
+    1040,
+    592,
+    200,
+    80
+   ],
+   "style": {
+    "foreground": "bone",
+    "radius": 30,
+    "labelSize": 24
+   }
+  },
   {
    "kind": "image",
    "asset": "charge",

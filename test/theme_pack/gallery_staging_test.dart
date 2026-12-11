@@ -32,7 +32,8 @@ void main() {
     expect(checked.refusals, isEmpty, reason: checked.refusals.join('\n'));
     expect(pack.credits.thirdParty.map((t) => t.license), containsAll(['MIT', 'SVG Repo License', 'CC-BY-3.0']));
     expect(pack.appearance, 'both');
-    expect(pack.host.slots.keys, containsAll(['leading', 'centre']));
+    expect(pack.host.quickControls, 'topPull');
+    expect(pack.host.nav, 'cluster');
     expect(pack.host.lockLayout, 'centre');
     expect(pack.charging, isNotNull);
   });
