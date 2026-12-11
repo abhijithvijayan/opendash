@@ -46,7 +46,10 @@ void main() {
     (j['backgrounds'] as List).removeLast();
     final elements = (j['dash'] as Map)['elements'] as List;
     // A wide white picture in a tall rect, a label in the empty band under it.
-    elements.removeWhere((e) => (e as Map)['shape'] == 'poly');
+    elements.removeWhere((e) {
+      final element = e as Map;
+      return element['shape'] == 'poly' || element['kind'] == 'image';
+    });
     elements.add({'kind': 'image', 'asset': 'badge', 'rect': [304, 400, 90, 120], 'fit': 'contain'});
     elements.add({'kind': 'label', 'text': 'Low', 'rect': [304, 490, 90, 30], 'size': 20, 'color': 'bone'});
     final pack = _parse(j);
