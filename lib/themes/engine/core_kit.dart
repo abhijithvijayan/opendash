@@ -395,6 +395,7 @@ class CoreKit implements ClusterKit {
       size: _floor(size),
       style: style ?? const ControlStyle(),
       kind: _KeyKind.trunk,
+      labelBelow: size.width <= 112,
     );
   }
 
@@ -1617,12 +1618,14 @@ class _LabelKey extends ConsumerWidget {
     required this.size,
     required this.style,
     required this.kind,
+    this.labelBelow = false,
   });
   final String id;
   final String label;
   final Size size;
   final ControlStyle style;
   final _KeyKind kind;
+  final bool labelBelow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1668,6 +1671,7 @@ class _LabelKey extends ConsumerWidget {
         enabled: enabled,
         size: size,
         style: style,
+        labelBelow: labelBelow,
         fill: open ? p.warning.withValues(alpha: 0.2) : null,
         foreground: open ? p.warning : null,
         // The strip's and the shade's gear: one Settings glyph everywhere.
@@ -1692,6 +1696,7 @@ class _KeyFace extends ConsumerWidget {
     required this.style,
     required this.glyph,
     required this.label,
+    this.labelBelow = false,
     this.fill,
     this.foreground,
   });
@@ -1700,6 +1705,7 @@ class _KeyFace extends ConsumerWidget {
   final ControlStyle style;
   final Widget Function(Color)? glyph;
   final String label;
+  final bool labelBelow;
   final Color? fill;
   final Color? foreground;
 
@@ -1722,29 +1728,52 @@ class _KeyFace extends ConsumerWidget {
                 : Border.all(color: dim(style.border!), width: 2),
           ),
           alignment: Alignment.center,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if ((style.customGlyph ?? glyph) case final g?) ...[
-                g(fg),
-                const SizedBox(width: 8),
-              ],
-              Flexible(
-                child: Text(
-                  style.upperCase ? label.toUpperCase() : label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontFamily: style.fontFamily ?? DashText.family,
-                    fontSize: style.labelSize,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 2,
-                    color: fg,
-                  ),
+          child: labelBelow
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if ((style.customGlyph ?? glyph) case final g?) ...[
+                      SizedBox(height: 30, child: Center(child: g(fg))),
+                      const SizedBox(height: 2),
+                    ],
+                    Text(
+                      style.upperCase ? label.toUpperCase() : label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: style.fontFamily ?? DashText.family,
+                        fontSize: style.labelSize,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 2,
+                        color: fg,
+                      ),
+                    ),
+                  ],
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if ((style.customGlyph ?? glyph) case final g?) ...[
+                      g(fg),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        style.upperCase ? label.toUpperCase() : label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: style.fontFamily ?? DashText.family,
+                          fontSize: style.labelSize,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 2,
+                          color: fg,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
-          ),
         );
       },
     );

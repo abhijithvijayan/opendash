@@ -47,18 +47,28 @@ mkdir -p "$(dirname "$SYSTEM_OUT")"
 cp "$SYSTEM_SOURCE" "$SYSTEM_OUT"
 
 mkdir -p "$OUT"
-python3 - "$PACKS_DIR" "$OUT" <<'PY'
+python3 - "$PACKS_DIR" "$OUT" "$THEMES_DIR/catalog" <<'PY'
 import glob
 import hashlib
 import json
 import os
 import sys
 
-packs_dir, out = sys.argv[1:]
+packs_dir, out, catalog_dir = sys.argv[1:]
 ids = ['apex', 'pulse', 'ember', 'blades', 'ribbon', 'terrain', 'cockpit']
 manifest = {'version': 1, 'themes': {}}
 
 for theme_id in ids:
+    catalog_path = os.path.join(catalog_dir, theme_id + '.json')
+    try:
+        with open(catalog_path, encoding='utf-8') as source:
+            current = json.load(source)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f'Cannot read {theme_id} catalog entry: {error}')
+    expected_version = current.get('version')
+    if current.get('id') != theme_id or not isinstance(expected_version, int):
+        raise SystemExit(f'Invalid catalog entry for {theme_id}')
+
     choices = []
     for path in glob.glob(os.path.join(packs_dir, theme_id + '-*.odtheme')):
         try:
@@ -67,18 +77,18 @@ for theme_id in ids:
             pack = json.loads(data)
         except (OSError, ValueError):
             continue
-        if pack.get('id') == theme_id and isinstance(pack.get('version'), int):
-            choices.append((pack['version'], data, pack))
+        if pack.get('id') == theme_id and pack.get('version') == expected_version:
+            choices.append((data, pack))
     if not choices:
-        raise SystemExit(f'Missing assembled gallery pack for {theme_id}')
-    version, data, pack = max(choices, key=lambda item: item[0])
+        raise SystemExit(f'Missing assembled gallery pack for {theme_id} v{expected_version}')
+    data, pack = choices[0]
     if pack.get('assets'):
         raise SystemExit(f'{theme_id} has assets; migration bootstrap currently expects data-only packs')
     target = os.path.join(out, theme_id + '.odtheme')
     with open(target, 'wb') as dest:
         dest.write(data)
     manifest['themes'][theme_id] = {
-        'version': version,
+        'version': expected_version,
         'sha256': hashlib.sha256(data).hexdigest(),
     }
 

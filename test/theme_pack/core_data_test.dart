@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,31 +44,51 @@ class _Probe extends DashSkin {
 class _Slots extends _Probe {
   const _Slots(super.host);
   @override
-  Widget? buildStripSlot(StripSlot slot, ClusterKit kit, {bool charging = false}) => SizedBox.expand(key: ValueKey('slot-${slot.name}'));
+  Widget? buildStripSlot(
+    StripSlot slot,
+    ClusterKit kit, {
+    bool charging = false,
+  }) => SizedBox.expand(key: ValueKey('slot-${slot.name}'));
 }
 
-bool _near(Rect? a, Rect b) => a != null && [(a.left, b.left), (a.top, b.top), (a.right, b.right), (a.bottom, b.bottom)].every((p) => (p.$1 - p.$2).abs() < 0.5);
+bool _near(Rect? a, Rect b) =>
+    a != null &&
+    [
+      (a.left, b.left),
+      (a.top, b.top),
+      (a.right, b.right),
+      (a.bottom, b.bottom),
+    ].every((p) => (p.$1 - p.$2).abs() < 0.5);
 
-const _bothSlots = HostChoices(statusStrip: StripEdge.bottom, strip: StripStyle(slots: {StripSlot.leading, StripSlot.centre}));
+const _bothSlots = HostChoices(
+  statusStrip: StripEdge.bottom,
+  strip: StripStyle(slots: {StripSlot.leading, StripSlot.centre}),
+);
 
 const _hosts = {
-  'top pull with shade': HostChoices(quickControls: QuickControlsPull.topPull, shade: ShadeStyle()),
+  'top pull with shade': HostChoices(
+    quickControls: QuickControlsPull.topPull,
+    shade: ShadeStyle(),
+  ),
   'right edge': HostChoices(),
   'top-right pull': HostChoices(quickControls: QuickControlsPull.topRightPull),
   'bottom strip': HostChoices(statusStrip: StripEdge.bottom),
   'tell-tales after the lamps, apps key': HostChoices(
-      quickControls: QuickControlsPull.topPull, telltales: TelltaleAnchor.statusLeft, appsEntry: {AppsEntry.clusterKey}),
+    quickControls: QuickControlsPull.topPull,
+    telltales: TelltaleAnchor.statusLeft,
+    appsEntry: {AppsEntry.clusterKey},
+  ),
   'tell-tales in the strip': HostChoices(telltales: TelltaleAnchor.inStatus),
 };
 
 List<CoreLayer> _standing(HostChoices h, PackScene s) => PackCore.standing(
-      stripAtBottom: h.statusStrip == StripEdge.bottom,
-      telltales: h.telltales.name,
-      quickControls: h.quickControls.name,
-      nav: h.nav.name,
-      appsEntry: {for (final a in h.appsEntry) a.name},
-      scene: s,
-    );
+  stripAtBottom: h.statusStrip == StripEdge.bottom,
+  telltales: h.telltales.name,
+  quickControls: h.quickControls.name,
+  nav: h.nav.name,
+  appsEntry: {for (final a in h.appsEntry) a.name},
+  scene: s,
+);
 
 void main() {
   test('the floors are core\'s', () {
@@ -93,163 +114,312 @@ void main() {
   });
 
   test('Classic\'s protected regions', () {
-    expect([for (final r in PackCore.classicProtected) (r.id, r.rect, r.kind)],
-        [for (final r in classicTheme.protectedRegions) (r.id, r.rect, r.kind.name)]);
+    expect(
+      [for (final r in PackCore.classicProtected) (r.id, r.rect, r.kind)],
+      [
+        for (final r in classicTheme.protectedRegions)
+          (r.id, r.rect, r.kind.name),
+      ],
+    );
   });
 
-  test('the lock face', () => expect(PackCore.lockFace, const LockStyle().faceRect));
+  test(
+    'the lock face',
+    () => expect(PackCore.lockFace, const LockStyle().faceRect),
+  );
+
+  test('the fallback Trunk key uses the reserved left gutter', () {
+    expect(PackCore.trunkKeyRect, const Rect.fromLTWH(0, 488, 112, 80));
+    expect(
+      PackCore.trunkKeyRect.bottom,
+      lessThanOrEqualTo(568),
+      reason: 'above the navigation arrows',
+    );
+    expect(
+      PackCore.trunkKeyRect.top,
+      greaterThanOrEqualTo(488),
+      reason: 'below the hero readout',
+    );
+  });
 
   test('the alert reach is the banner and the call bar under the top band', () {
-    expect(PackCore.alertReach(stripAtBottom: false),
-        Rect.fromLTRB(0, StatusBar.height, 1280, StatusBar.height + AlertOverlay.height + ActiveCallBar.height));
-    expect(PackCore.alertReach(stripAtBottom: true), PackCore.alertReach(stripAtBottom: false));
+    expect(
+      PackCore.alertReach(stripAtBottom: false),
+      Rect.fromLTRB(
+        0,
+        StatusBar.height,
+        1280,
+        StatusBar.height + AlertOverlay.height + ActiveCallBar.height,
+      ),
+    );
+    expect(
+      PackCore.alertReach(stripAtBottom: true),
+      PackCore.alertReach(stripAtBottom: false),
+    );
   });
 
   test('the tell-tale band holds every lamp at once', () {
     // Each lamp is a cell of its icon and a gap; the speed limit lamp writes its figure beside it.
-    expect(PackCore.standing(stripAtBottom: false, telltales: 'belowStatus', quickControls: 'topPull', nav: 'bar', appsEntry: const {}, scene: PackScene.riding)
-            .firstWhere((l) => l.name == 'tell-tales').rect.height,
-        TelltaleStrip.height);
+    expect(
+      PackCore.standing(
+        stripAtBottom: false,
+        telltales: 'belowStatus',
+        quickControls: 'topPull',
+        nav: 'bar',
+        appsEntry: const {},
+        scene: PackScene.riding,
+      ).firstWhere((l) => l.name == 'tell-tales').rect.height,
+      TelltaleStrip.height,
+    );
   });
 
-  test('every control has a floor, and no floor is below what a theme is held to', () {
-    expect(PackCore.controlFloors.keys.toSet(), {
-      'modeBadge', 'modePicker', 'trip', 'temps', 'appsKey', 'settingsKey', 'trunkKey', 'shortcutKey', //
-      'mediaTransport', 'navClose', 'turnArrow', 'volumeKey', 'chargeLimitKey',
-    });
-    const keys = {
-      'modeBadge': 'mode-badge',
-      'trip': 'trip-key',
-      'temps': 'temps-key',
-      'appsKey': 'apps-key',
-      'settingsKey': 'settings-key',
-      'trunkKey': 'dash-trunk',
-      'shortcutKey': 'shortcut-key',
-      'navClose': 'nav-close',
-      'volumeKey': 'volume-key',
-      'chargeLimitKey': 'charge-limit-key',
-    };
-    for (final MapEntry(key: name, value: key) in keys.entries) {
-      final held = [for (final taps in tapsFor.values) ?taps[key]];
-      expect(held, isNotEmpty, reason: key);
-      final w = held.map((s) => s.$1).reduce((a, b) => a < b ? a : b);
-      final h = held.map((s) => s.$2).reduce((a, b) => a < b ? a : b);
-      expect(PackCore.controlFloors[name], Size(w, h), reason: name);
-    }
-    for (final key in const ['np-prev', 'np-play', 'np-next']) {
-      for (final taps in tapsFor.values) {
-        if (taps[key] case final s?) expect((PackCore.controlFloors['mediaTransport']!.width - 16) / 3, lessThanOrEqualTo(s.$1 + 0.01));
+  test(
+    'every control has a floor, and no floor is below what a theme is held to',
+    () {
+      expect(PackCore.controlFloors.keys.toSet(), {
+        'modeBadge',
+        'modePicker',
+        'trip',
+        'temps',
+        'appsKey',
+        'settingsKey',
+        'trunkKey',
+        'shortcutKey', //
+        'mediaTransport',
+        'navClose',
+        'turnArrow',
+        'volumeKey',
+        'chargeLimitKey',
+      });
+      const keys = {
+        'modeBadge': 'mode-badge',
+        'trip': 'trip-key',
+        'temps': 'temps-key',
+        'appsKey': 'apps-key',
+        'settingsKey': 'settings-key',
+        'trunkKey': 'dash-trunk',
+        'shortcutKey': 'shortcut-key',
+        'navClose': 'nav-close',
+        'volumeKey': 'volume-key',
+        'chargeLimitKey': 'charge-limit-key',
+      };
+      for (final MapEntry(key: name, value: key) in keys.entries) {
+        final held = [for (final taps in tapsFor.values) ?taps[key]];
+        expect(held, isNotEmpty, reason: key);
+        final w = held.map((s) => s.$1).reduce((a, b) => a < b ? a : b);
+        final h = held.map((s) => s.$2).reduce((a, b) => a < b ? a : b);
+        expect(PackCore.controlFloors[name], Size(w, h), reason: name);
       }
-    }
-  });
+      for (final key in const ['np-prev', 'np-play', 'np-next']) {
+        for (final taps in tapsFor.values) {
+          if (taps[key] case final s?)
+            expect(
+              (PackCore.controlFloors['mediaTransport']!.width - 16) / 3,
+              lessThanOrEqualTo(s.$1 + 0.01),
+            );
+        }
+      }
+    },
+  );
 
   group('the lock regions', () {
-  setUpAll(loadDashFonts);
-  testWidgets('are where the lock screen draws', (tester) async {
-    final d = await Dash.boot(tester, profiles.first);
-    d.vehicle.setLocked(true);
-    await d.settle();
-    Rect region(String id) => PackCore.lockRegions.firstWhere((r) => r.id == id).rect;
-    bool inside(Rect outer, Rect r) => outer.inflate(1).contains(r.topLeft) && outer.inflate(1).contains(r.bottomRight);
-    void near(Rect a, Rect b) {
-      for (final (x, y) in [(a.left, b.left), (a.top, b.top), (a.right, b.right), (a.bottom, b.bottom)]) {
-        expect(x, closeTo(y, 0.5), reason: '$a against $b');
+    setUpAll(loadDashFonts);
+    testWidgets('are where the lock screen draws', (tester) async {
+      final d = await Dash.boot(tester, profiles.first);
+      d.vehicle.setLocked(true);
+      await d.settle();
+      Rect region(String id) =>
+          PackCore.lockRegions.firstWhere((r) => r.id == id).rect;
+      bool inside(Rect outer, Rect r) =>
+          outer.inflate(1).contains(r.topLeft) &&
+          outer.inflate(1).contains(r.bottomRight);
+      void near(Rect a, Rect b) {
+        for (final (x, y) in [
+          (a.left, b.left),
+          (a.top, b.top),
+          (a.right, b.right),
+          (a.bottom, b.bottom),
+        ]) {
+          expect(x, closeTo(y, 0.5), reason: '$a against $b');
+        }
       }
-    }
 
-    near(d.rect('lock-emergency')!, region('emergency'));
-    near(d.rect('lock-brightness')!, region('brightness'));
-    expect(inside(region('heading'), d.rect('lock-heading')!), isTrue);
-    expect(region('way-out').left, region('emergency').right);
-    expect(region('way-out').right, const LockStyle().faceRect.right);
-  });
+      near(d.rect('lock-emergency')!, region('emergency'));
+      near(d.rect('lock-brightness')!, region('brightness'));
+      expect(inside(region('heading'), d.rect('lock-heading')!), isTrue);
+      expect(region('way-out').left, region('emergency').right);
+      expect(region('way-out').right, const LockStyle().faceRect.right);
+    });
 
-  testWidgets('with the keys in the middle, are where that lock screen draws', (tester) async {
-    const style = LockStyle(layout: LockLayout.centre);
-    final d = await Dash.boot(tester, profiles.first, theme: const _Probe(HostChoices(lock: style)));
-    d.vehicle
-      ..setConnected(false)
-      ..setLocked(true);
-    await d.settle();
-    Rect region(String id) => PackCore.lockRegionsCentre.firstWhere((r) => r.id == id).rect;
-    bool inside(Rect outer, Rect r) => outer.inflate(1).contains(r.topLeft) && outer.inflate(1).contains(r.bottomRight);
-    expect(PackCore.lockFaceCentre, style.faceRect);
-    expect(PackCore.lockFaceFor('centre'), style.faceRect);
-    expect(PackCore.lockRegionsFor('side'), PackCore.lockRegions);
-    expect(region('keypad'), style.keypadRect);
-    expect(region('face'), style.faceRect);
-    final emergency = d.rect('lock-emergency')!;
-    expect(_near(emergency, region('emergency')), isTrue, reason: '$emergency');
-    expect(emergency.height, DashTouch.critical);
-    expect(inside(region('brightness'), d.rect('lock-brightness')!), isTrue);
-    expect(inside(region('heading'), (d.rect('lock-heading') ?? d.rect('lock-not-connected'))!), isTrue);
-    expect(region('way-out'), style.wayOutRoom);
-    final stock = d.rect('lock-stock')!;
-    expect(inside(region('way-out'), stock), isTrue, reason: '$stock');
-    expect(stock.height, greaterThanOrEqualTo(DashTouch.min));
-    for (final k in ['lock-time', 'lock-soc', 'lock-range']) {
-      expect(inside(region('face'), d.rect(k)!), isTrue, reason: k);
-    }
-    expect(d.rect('lock-version')!.overlaps(region('face')), isFalse);
-    for (final a in PackCore.lockRegionsCentre) {
-      for (final b in PackCore.lockRegionsCentre) {
-        if (a.id.compareTo(b.id) < 0) expect(a.rect.deflate(0.5).overlaps(b.rect.deflate(0.5)), isFalse, reason: '${a.id} ${b.id}');
-      }
-    }
-  });
+    testWidgets(
+      'with the keys in the middle, are where that lock screen draws',
+      (tester) async {
+        const style = LockStyle(layout: LockLayout.centre);
+        final d = await Dash.boot(
+          tester,
+          profiles.first,
+          theme: const _Probe(HostChoices(lock: style)),
+        );
+        d.vehicle
+          ..setConnected(false)
+          ..setLocked(true);
+        await d.settle();
+        Rect region(String id) =>
+            PackCore.lockRegionsCentre.firstWhere((r) => r.id == id).rect;
+        List<Rect> regionsStartingWith(String prefix) => [
+          for (final r in PackCore.lockRegionsCentre)
+            if (r.id.startsWith(prefix)) r.rect,
+        ];
+        Rect bounds(List<Rect> rects) => Rect.fromLTRB(
+          rects.map((r) => r.left).reduce(math.min),
+          rects.map((r) => r.top).reduce(math.min),
+          rects.map((r) => r.right).reduce(math.max),
+          rects.map((r) => r.bottom).reduce(math.max),
+        );
+        bool inside(Rect outer, Rect r) =>
+            outer.inflate(1).contains(r.topLeft) &&
+            outer.inflate(1).contains(r.bottomRight);
+        expect(PackCore.lockFaceCentre, style.faceRect);
+        expect(PackCore.lockFaceFor('centre'), style.faceRect);
+        expect(PackCore.lockRegionsFor('side'), PackCore.lockRegions);
+        expect(bounds(regionsStartingWith('keypad-')), style.keypadRect);
+        expect(bounds(regionsStartingWith('face-')), style.faceRect);
+        final emergency = d.rect('lock-emergency')!;
+        expect(
+          _near(emergency, region('emergency')),
+          isTrue,
+          reason: '$emergency',
+        );
+        expect(emergency.height, DashTouch.critical);
+        expect(
+          inside(region('brightness'), d.rect('lock-brightness')!),
+          isTrue,
+        );
+        expect(
+          inside(
+            region('heading'),
+            (d.rect('lock-heading') ?? d.rect('lock-not-connected'))!,
+          ),
+          isTrue,
+        );
+        expect(region('way-out'), style.wayOutRoom);
+        final stock = d.rect('lock-stock')!;
+        expect(inside(region('way-out'), stock), isTrue, reason: '$stock');
+        expect(stock.height, greaterThanOrEqualTo(DashTouch.min));
+        for (final k in ['lock-time', 'lock-soc', 'lock-range']) {
+          expect(inside(style.faceRect, d.rect(k)!), isTrue, reason: k);
+        }
+        expect(d.rect('lock-version')!.overlaps(style.faceRect), isFalse);
+        for (final a in PackCore.lockRegionsCentre) {
+          for (final b in PackCore.lockRegionsCentre) {
+            if (a.id.compareTo(b.id) < 0)
+              expect(
+                a.rect.deflate(0.5).overlaps(b.rect.deflate(0.5)),
+                isFalse,
+                reason: '${a.id} ${b.id}',
+              );
+          }
+        }
+      },
+    );
   });
 
   test('the strip\'s slots and band are core\'s', () {
-    expect(PackCore.stripSlots, {for (final s in StripSlot.values) s.name: StripStyle.rectOf(s)});
+    expect(PackCore.stripSlots, {
+      for (final s in StripSlot.values) s.name: StripStyle.rectOf(s),
+    });
     expect(PackCore.stripBand, StripStyle.band);
-    expect(PackCore.stripBand, Rect.fromLTWH(0, 768 - StatusBar.height, 1280, StatusBar.height));
+    expect(
+      PackCore.stripBand,
+      Rect.fromLTWH(0, 768 - StatusBar.height, 1280, StatusBar.height),
+    );
     expect(PackCore.slotControls, StripStyle.slotControls);
     expect(PackCore.slotTouch, const Size(DashTouch.min, DashTouch.control));
     for (final r in PackCore.stripSlots.values) {
-      expect(PackCore.stripBand.contains(r.topLeft) && PackCore.stripBand.inflate(0.1).contains(r.bottomRight), isTrue);
+      expect(
+        PackCore.stripBand.contains(r.topLeft) &&
+            PackCore.stripBand.inflate(0.1).contains(r.bottomRight),
+        isTrue,
+      );
       expect(r.height, greaterThanOrEqualTo(PackCore.slotTouch.height));
     }
   });
 
   group('the strip\'s slots', () {
     setUpAll(loadDashFonts);
-    testWidgets('lie where the data says, the lamps after the leading one, the clock right of the centre', (tester) async {
-      final d = await Dash.boot(tester, profiles.first, theme: const _Slots(_bothSlots));
-      await d.settle();
-      for (final s in StripSlot.values) {
-        final r = d.rect('slot-${s.name}')!;
-        expect(_near(r, StripStyle.rectOf(s)), isTrue, reason: '${s.name}: $r');
-      }
-      final clock = d.rect('status-clock')!;
-      expect(clock.left, greaterThanOrEqualTo(StripStyle.centreRect.right));
-    });
+    testWidgets(
+      'lie where the data says, the lamps after the leading one, the clock right of the centre',
+      (tester) async {
+        final d = await Dash.boot(
+          tester,
+          profiles.first,
+          theme: const _Slots(_bothSlots),
+        );
+        await d.settle();
+        for (final s in StripSlot.values) {
+          final r = d.rect('slot-${s.name}')!;
+          expect(
+            _near(r, StripStyle.rectOf(s)),
+            isTrue,
+            reason: '${s.name}: $r',
+          );
+        }
+        final clock = d.rect('status-clock')!;
+        expect(clock.left, greaterThanOrEqualTo(StripStyle.centreRect.right));
+      },
+    );
 
-    testWidgets('the centre gives way while the lamps reach it, and the leading one never covers them', (tester) async {
-      final d = await Dash.boot(tester, profiles.first, theme: const _Slots(_bothSlots));
-      d.vehicle
-        ..setDerating(true)
-        ..setSideStand(true)
-        ..setTrunkOpen(true)
-        ..setServiceIndicator(true)
-        ..setHighBeam(true);
-      await d.settle();
-      expect(d.rect('slot-centre')?.width ?? 0, 0, reason: 'the lamps reach the centre slot');
-      final chip = d.rect('status-derated')!;
-      expect(chip.left, greaterThanOrEqualTo(StripStyle.leadingRect.right));
-      d.vehicle
-        ..setDerating(false)
-        ..setSideStand(false)
-        ..setTrunkOpen(false)
-        ..setServiceIndicator(false);
-      await d.settle();
-      expect(_near(d.rect('slot-centre'), StripStyle.centreRect), isTrue);
-      d.container.read(toastProvider.notifier).show('Park on level ground to turn on hill hold');
-      await d.settle();
-      expect(d.rect('slot-centre')?.width ?? 0, 0, reason: 'a message takes the clock\'s room and the centre\'s');
-    });
+    testWidgets(
+      'the centre gives way while the lamps reach it, and the leading one never covers them',
+      (tester) async {
+        final d = await Dash.boot(
+          tester,
+          profiles.first,
+          theme: const _Slots(_bothSlots),
+        );
+        d.vehicle
+          ..setDerating(true)
+          ..setSideStand(true)
+          ..setTrunkOpen(true)
+          ..setServiceIndicator(true)
+          ..setHighBeam(true);
+        await d.settle();
+        expect(
+          d.rect('slot-centre')?.width ?? 0,
+          0,
+          reason: 'the lamps reach the centre slot',
+        );
+        final chip = d.rect('status-derated')!;
+        expect(chip.left, greaterThanOrEqualTo(StripStyle.leadingRect.right));
+        d.vehicle
+          ..setDerating(false)
+          ..setSideStand(false)
+          ..setTrunkOpen(false)
+          ..setServiceIndicator(false);
+        await d.settle();
+        expect(_near(d.rect('slot-centre'), StripStyle.centreRect), isTrue);
+        d.container
+            .read(toastProvider.notifier)
+            .show('Park on level ground to turn on hill hold');
+        await d.settle();
+        expect(
+          d.rect('slot-centre')?.width ?? 0,
+          0,
+          reason: 'a message takes the clock\'s room and the centre\'s',
+        );
+      },
+    );
 
-    testWidgets('only along the bottom, and not over a full-screen page', (tester) async {
-      final d = await Dash.boot(tester, profiles.first, theme: const _Slots(HostChoices(strip: StripStyle(slots: {StripSlot.centre}))));
+    testWidgets('only along the bottom, and not over a full-screen page', (
+      tester,
+    ) async {
+      final d = await Dash.boot(
+        tester,
+        profiles.first,
+        theme: const _Slots(
+          HostChoices(strip: StripStyle(slots: {StripSlot.centre})),
+        ),
+      );
       await d.settle();
       expect(find.byKey(const ValueKey('slot-centre')), findsNothing);
     });
@@ -264,15 +434,28 @@ void main() {
         Future<void> measure(PackScene scene) async {
           await d.settle();
           final layers = _standing(host, scene);
-          bool inside(Rect r) => layers.any((l) => l.rect.inflate(1).contains(r.topLeft) && l.rect.inflate(1).contains(r.bottomRight));
-          for (final type in [StatusBar, HostTelltales, ControlPanel, TurnCorners, NavBar, EdgeHandle]) {
+          bool inside(Rect r) => layers.any(
+            (l) =>
+                l.rect.inflate(1).contains(r.topLeft) &&
+                l.rect.inflate(1).contains(r.bottomRight),
+          );
+          for (final type in [
+            StatusBar,
+            HostTelltales,
+            ControlPanel,
+            TurnCorners,
+            NavBar,
+            EdgeHandle,
+          ]) {
             for (final r in d.drawnUnder(find.byType(type))) {
               final shown = r.intersect(Offset.zero & PackCore.canvas);
-              if (shown.isEmpty || shown.width <= 0 || shown.height <= 0) continue;
+              if (shown.isEmpty || shown.width <= 0 || shown.height <= 0)
+                continue;
               if (!inside(shown)) misses.add('${scene.name} $type $shown');
             }
           }
-          if (d.rect('telltale-strip-position') case final t? when t.width > 0) {
+          if (d.rect('telltale-strip-position') case final t?
+              when t.width > 0) {
             if (!inside(t)) misses.add('${scene.name} tell-tales $t');
           }
         }
@@ -299,7 +482,10 @@ void main() {
           ..setFaultCode('P0A1F');
         await measure(PackScene.ridingAlert);
         d.vehicle.setFault(false);
-        d.vehicle.setNavDirection('Turn right onto Mahatma Gandhi Road', distance: '350 m');
+        d.vehicle.setNavDirection(
+          'Turn right onto Mahatma Gandhi Road',
+          distance: '350 m',
+        );
         await measure(PackScene.navActive);
         expect(misses, isEmpty);
       });

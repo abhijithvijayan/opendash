@@ -34,6 +34,9 @@ elements[:] = [e for e in elements if e['kind'] != 'art' and not (e['kind'] in (
 for e in elements:
     if e['kind'] == 'pages' or e.get('name') == 'trip':
         e['rect'][0] = 936
+    if e.get('name') == 'temps':
+        # Keep the core fallback Trunk key's left gutter clear.
+        e['rect'][0] = 120
 j['charging'] = [e for e in j['charging'] if e.get('name') != 'trunkKey']
 j['lock']['elements'] = [
     {'kind': 'readout', 'bind': 'lock.time', 'rect': [0, 0, 400, 80], 'size': 56, 'color': 'bone'},

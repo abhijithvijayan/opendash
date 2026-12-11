@@ -213,28 +213,34 @@ class PackTheme extends DashSkin {
     if (pack.hasDashboardTrunk) return face;
     final rect = PackCore.trunkKeyRect;
     final palette = kit.palette;
+    final fallback = Positioned.fromRect(
+      rect: rect,
+      child: WallpaperGlass(
+        tint: palette.ink,
+        strength: PackCore.trunkKeyGlassStrength,
+        radius: 14,
+        child: kit.trunkKey(
+          size: rect.size,
+          style: ControlStyle(
+            fill: const Color(0x00000000),
+            foreground: palette.bone,
+            border: palette.ash.withValues(alpha: 0.38),
+            radius: 14,
+            labelSize: PackCore.ridingLabel,
+          ),
+        ),
+      ),
+    );
     return Stack(
       clipBehavior: Clip.none,
       children: [
         face,
-        Positioned.fromRect(
-          rect: rect,
-          child: WallpaperGlass(
-            tint: palette.ink,
-            strength: PackCore.trunkKeyGlassStrength,
-            radius: 14,
-            child: kit.trunkKey(
-              size: rect.size,
-              style: ControlStyle(
-                fill: const Color(0x00000000),
-                foreground: palette.bone,
-                border: palette.ash.withValues(alpha: 0.38),
-                radius: 14,
-                labelSize: 18,
-              ),
-            ),
-          ),
-        ),
+        if (pack.hasNavIdleDashboardTrunk)
+          kit.nav(
+            (context, nav) => nav.active ? fallback : const SizedBox.shrink(),
+          )
+        else
+          fallback,
       ],
     );
   }
