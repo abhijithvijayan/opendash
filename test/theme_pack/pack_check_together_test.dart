@@ -227,21 +227,30 @@ void main() {
   });
 
   group('a shape covers only what it fills', () {
-    test('control: white under the speed is refused when the translucent cap cannot protect contrast', () {
-      final j = full();
-      whiteWall(j);
-      final r = checkPackFully(
-        packOf(j),
-        pictures: {'badge': flat(44), 'wall': band(31, 69)},
-      );
-      expect(
-        r.refusals.where((x) => x.where.contains('hero.text')),
-        isNotEmpty,
-        reason: r.refusals.join('\n'),
-      );
-    });
+    test(
+      'local glass keeps the speed readable over a white photo with a shape',
+      () {
+        final j = full();
+        whiteWall(j);
+        final r = checkPackFully(
+          packOf(j),
+          pictures: {'badge': flat(44), 'wall': band(31, 69)},
+        );
+        expect(
+          r.refusals.where((x) => x.where.contains('hero.text')),
+          isEmpty,
+          reason: r.refusals.join('\n'),
+        );
+        expect(
+          r.scrims.entries.any(
+            (e) => e.key.contains('hero.text') && e.value > 0,
+          ),
+          isTrue,
+        );
+      },
+    );
 
-    test('pure white is refused when the scrim cap cannot preserve reading contrast', () {
+    test('local glass keeps the speed readable over pure white', () {
       final j = full();
       whiteWall(j);
       final r = checkPackFully(
@@ -250,34 +259,42 @@ void main() {
       );
       expect(
         r.refusals.where((x) => x.where.contains('hero.text')),
-        isNotEmpty,
-      );
-    });
-    test('a sliver of a poly whose rect wraps the speed hides nothing of the picture', () {
-      final j = full();
-      whiteWall(j);
-      dash(j).insert(1, {
-        'kind': 'shape',
-        'shape': 'poly',
-        'rect': [470, 290, 340, 200],
-        'fill': 'ink',
-        'points': [
-          [0, 0],
-          [2, 0],
-          [0, 2],
-        ],
-      });
-      final r = checkPackFully(
-        packOf(j),
-        pictures: {'badge': flat(44), 'wall': band(31, 69)},
-      );
-      expect(
-        r.refusals.where((x) => x.where.contains('hero.text')),
-        isNotEmpty,
+        isEmpty,
         reason: r.refusals.join('\n'),
       );
+      expect(
+        r.scrims.entries.any((e) => e.key.contains('hero.text') && e.value > 0),
+        isTrue,
+      );
     });
-    test('a circle hides the picture only inside its round', () {
+    test(
+      'local glass keeps the speed readable over the uncovered part of a photo',
+      () {
+        final j = full();
+        whiteWall(j);
+        dash(j).insert(1, {
+          'kind': 'shape',
+          'shape': 'poly',
+          'rect': [470, 290, 340, 200],
+          'fill': 'ink',
+          'points': [
+            [0, 0],
+            [2, 0],
+            [0, 2],
+          ],
+        });
+        final r = checkPackFully(
+          packOf(j),
+          pictures: {'badge': flat(44), 'wall': band(31, 69)},
+        );
+        expect(
+          r.refusals.where((x) => x.where.contains('hero.text')),
+          isEmpty,
+          reason: r.refusals.join('\n'),
+        );
+      },
+    );
+    test('local glass keeps the speed readable outside a circular shape', () {
       final j = full();
       whiteWall(j);
       // The speed's corners lie outside the ellipse inscribed in this rect.
@@ -293,7 +310,7 @@ void main() {
       );
       expect(
         r.refusals.where((x) => x.where.contains('hero.text')),
-        isNotEmpty,
+        isEmpty,
         reason: r.refusals.join('\n'),
       );
     });

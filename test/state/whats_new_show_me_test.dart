@@ -206,6 +206,8 @@ List<String>? target(
   'wallpaper-restore' => null,
   // 0.6.0-beta.20: none has a Show me.
   'wallpaper-pack-preview' || 'wallpaper-core-controls' => null,
+  // 0.6.0-beta.21: neither wallpaper note has a Show me.
+  'wallpaper-auto-choice' || 'wallpaper-local-glass' => null,
   // 0.6.0-beta.18 and .17: neither line has a Show me.
   'companion-theme-inbox' ||
   'classic-system-removal' ||
@@ -282,6 +284,7 @@ void main() {
     '0.6.0-beta.18',
     '0.6.0-beta.19',
     '0.6.0-beta.20',
+    '0.6.0-beta.21',
   ];
 
   String previousNotesVersion(String version) => switch (version) {
@@ -299,6 +302,7 @@ void main() {
     '0.6.0-beta.18' => '0.6.0-beta.17',
     '0.6.0-beta.19' => '0.6.0-beta.18',
     '0.6.0-beta.20' => '0.6.0-beta.19',
+    '0.6.0-beta.21' => '0.6.0-beta.20',
     _ => '0',
   };
 

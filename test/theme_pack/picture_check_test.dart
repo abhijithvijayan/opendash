@@ -101,18 +101,20 @@ void main() {
     );
   });
 
-  test('a white picture is refused when grey captions need an opaque card', () {
+  test('local glass keeps grey captions readable over a white picture', () {
     final picture = flat(64, 64, 255, 255, 255);
+    final strength = scrimFor(
+      picture,
+      rect,
+      room: room,
+      ink: ink,
+      foreground: const Color(0xFF8A919C),
+      floor: 4.5,
+    );
+    expect(strength, isNotNull);
     expect(
-      scrimFor(
-        picture,
-        rect,
-        room: room,
-        ink: ink,
-        foreground: const Color(0xFF8A919C),
-        floor: 4.5,
-      ),
-      isNull,
+      glassHolds(picture, const Color(0xFF8A919C), 4.5, strength!),
+      isTrue,
     );
   });
 
@@ -177,26 +179,12 @@ void main() {
     });
   });
 
-  test('a white dashboard background is refused where text cannot read through glass', () {
+  test('local glass preserves dashboard readability over a white picture', () {
     final pack = minimalOverPicture();
     final pictures = {'sky': flat(32, 32, 255, 255, 255)};
     final checked = checkPackFully(pack, pictures: pictures);
-    expect(checked.refusals.map((r) => r.rule).toSet(), {PackRule.picture});
-    expect(
-      checked.refusals.map((r) => r.where),
-      containsAll([
-        'classic.widget-pages',
-        'classic.trip-odometer',
-        'classic.trip-value',
-        'classic.trip-aside',
-      ]),
-    );
-    expect(
-      checked.refusals.every(
-        (r) => r.message.contains('even over the theme surface'),
-      ),
-      isTrue,
-    );
+    expect(checked.refusals, isEmpty, reason: checked.refusals.join('\n'));
+    expect(checked.scrims.values.any((strength) => strength > 0), isTrue);
   });
 
   test('a near-ink picture under Classic passes with no scrim', () {

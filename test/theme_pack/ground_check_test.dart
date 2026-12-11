@@ -35,23 +35,16 @@ void main() {
     }
   });
 
-  test('a white picture is refused where translucent glass cannot hold text contrast', () {
+  test('local glass keeps text readable over a white picture', () {
     final r = checkGroundUnder(
       PackCore.classicProtected,
       [night],
       flat(255, 255, 255),
       where: 'own picture',
     );
-    expect(
-      r.refusals.map((x) => x.where),
-      containsAll([
-        'own picture.widget-pages',
-        'own picture.trip-odometer',
-        'own picture.trip-value',
-        'own picture.trip-aside',
-      ]),
-    );
+    expect(r.refusals, isEmpty, reason: r.refusals.join('\n'));
     expect(r.scrims.keys, contains('speed'));
+    expect(r.scrims.values.any((strength) => strength > 0), isTrue);
     expect(r.scrims.values.every((s) => s <= PackCore.scrimMax), isTrue);
   });
 

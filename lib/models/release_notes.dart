@@ -150,6 +150,12 @@ ReleaseNotes? upgradeGuideFor(String seen, String version) =>
 /// a 7-inch screen at a stop: up to 7 plain lines, each at most 90 letters.
 /// A version with no entry shows the newest entry before it, once.
 const releaseNotes = <String, ReleaseNotes>{
+  '0.6.0-beta.21': ReleaseNotes('0.6.0-beta.21', [
+    ReleaseNote('wallpaper-auto-choice', 'The photo editor now finds a passing layout and palette for you.',
+        kind: NoteKind.improved),
+    ReleaseNote('wallpaper-local-glass', 'More photos pass checks while the full wallpaper stays clear.',
+        kind: NoteKind.fixed),
+  ]),
   '0.6.0-beta.20': ReleaseNotes('0.6.0-beta.20', [
     ReleaseNote('wallpaper-pack-preview', 'Preview wallpaper packs on the dashboard before keeping one.',
         kind: NoteKind.improved),

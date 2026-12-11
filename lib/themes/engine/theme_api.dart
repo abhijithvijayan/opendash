@@ -563,8 +563,9 @@ class VolumeLook {
   List<String> _validate() {
     if (style != VolumeStyle.meter) return const [];
     final at = this.at;
-    if (at == null)
+    if (at == null) {
       return const ['a volume meter needs its place on the dashboard'];
+    }
     final r = at & meterSize;
     return [
       if (r.left < 0 || r.right > 1280 || r.top < 72 || r.bottom > 768)
@@ -919,7 +920,7 @@ abstract class ClusterKit {
 
   /// A picture OpenDash decoded and stored itself, as a still layer in the
   /// room it is given. Wallpaper stays visible while parked and riding; the
-  /// theme's contrast regions receive small frosted surfaces where needed.
+  /// theme's contrast regions receive local frosted surfaces where needed.
   Widget picture(String path, {BoxFit fit = BoxFit.fill, double opacity = 1});
 
   /// The in-memory form of [picture], used by the developer preview.

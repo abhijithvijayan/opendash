@@ -4,9 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme_pack/core_data.dart';
 
-/// A small frosted surface over a wallpaper where dashboard content needs
-/// extra contrast. Its tint never becomes an opaque card, so the image still
-/// reads through it.
+/// A local frosted surface over a wallpaper where dashboard content needs
+/// extra contrast. The photo stays clear across the rest of the screen.
 class WallpaperGlass extends StatelessWidget {
   const WallpaperGlass({
     super.key,
