@@ -523,6 +523,7 @@ void main() {
     tester,
   ) async {
     final dash = await Dash.boot(tester, profiles.first, theme: wild);
+    dash.container.read(themeProvider.notifier).setTheme(WildMood.night);
     dash.vehicle.setVehicleState(VehicleState.parked);
     await dash.settle();
     final trunkSlot = dash.rect('dash-trunk');
@@ -551,6 +552,14 @@ void main() {
     dash.vehicle.setSpeed(36);
     await dash.settle();
     await expectFooter(tester, dash, trunk: false);
+    dash.container.read(themeProvider.notifier).setTheme(WildMood.day);
+    await dash.settle();
+    final lightLabel = tester.widget<Text>(key('wild-drive-mode'));
+    expect(lightLabel.style!.color, const Color(0xFF000000));
+    expect(
+      (dash.rect('wild-drive-mode')!.center - trunkSlot.center).distance,
+      lessThan(0.5),
+    );
 
     dash.vehicle
       ..setSpeed(0)

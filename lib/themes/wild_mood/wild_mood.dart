@@ -169,32 +169,22 @@ class WildMood extends DashSkin {
     if (mode.kind == ModeKind.parked || mode.kind == ModeKind.charging) {
       return WildTrunk(kit);
     }
-    return kit.modeBadge((context, current, _) {
-      final label = Text(
-        current.label,
-        key: const ValueKey('wild-drive-mode'),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: wildText(31.25, const Color(0xFFFFFFFF)),
-      );
-      return Center(
-        child: kit.palette.isLight
-            ? DecoratedBox(
-                decoration: BoxDecoration(
-                  color: kit.palette.bone,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 2,
-                  ),
-                  child: label,
-                ),
-              )
-            : label,
-      );
-    });
+    return kit.modeBadge(
+      (context, current, _) => Center(
+        child: Text(
+          current.label,
+          key: const ValueKey('wild-drive-mode'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: wildText(
+            31.25,
+            kit.palette.isLight
+                ? const Color(0xFF000000)
+                : const Color(0xFFFFFFFF),
+          ),
+        ),
+      ),
+    );
   });
 
   @override
