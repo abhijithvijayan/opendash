@@ -190,7 +190,7 @@ List<GuideLine> tourFor(DashSkin to, {HostChoices? before}) {
     line(HostChange.appsEntry),
     if (tour?.panel case final p?) GuideLine('Swipe ${p.place}: ${p.names.join(', ')}'),
     if (tour != null) GuideLine('Mode: on ${tour.mode}; change it on the handlebar'),
-    if (tour?.shortcutKey ?? false) const GuideLine('Shortcut key: choose it in Settings → General'),
+    if (tour?.shortcutKey ?? false) GuideLine('Shortcut key ${tour!.shortcutPlace}: choose it in Settings → General'),
     if (moved.contains(HostChange.nav)) line(HostChange.nav),
   ];
   while (lines.length > ThemeGuide.most) {
