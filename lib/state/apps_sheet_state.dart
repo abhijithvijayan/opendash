@@ -39,6 +39,11 @@ enum AppsGroup {
 /// well as the app's usual group.
 AppsGroup groupOf(InstalledApp app, CatalogApp? entry) {
   if (entry != null && systemAppIds.contains(entry.id)) return AppsGroup.system;
+  if (entry != null && entry.group.isNotEmpty) {
+    for (final g in AppsGroup.values) {
+      if (g != AppsGroup.system && g != AppsGroup.all && g.name == entry.group) return g;
+    }
+  }
   if (entry?.usableWhileRiding ?? false) return AppsGroup.ride;
   if (app.audio) return AppsGroup.music;
   return AppsGroup.tools;
