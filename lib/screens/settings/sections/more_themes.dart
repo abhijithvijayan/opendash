@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../services/build_info.dart';
+import '../../../providers/mock_provider.dart' show vehicleProvider;
 import '../../../state/bundled_themes.dart';
 import '../../../state/gallery_state.dart';
 import '../../../state/qr_card.dart';
@@ -65,14 +66,19 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
         if (mounted) ref.read(galleryDotProvider.notifier).seen();
       });
     }
-    final bundledShown = !reachable || (entries.isEmpty && !view.looking && view.index == null);
+    // Theme downloads go over Wi-Fi only for now: on the scooter's mobile
+    // data the gallery's host stalls, so the themes OpenDash carries stand in.
+    final onWifi = ref.watch(vehicleProvider.select((v) => v.wifiConnected && v.wifiValidated));
+    final bundledShown = !onWifi || (entries.isEmpty && !view.looking && view.index == null);
     return _MoreColumn(
       photoInGrid: bundledShown || entries.isNotEmpty,
       children: [
-        if (!reachable)
-          const _Bundled(
-            key: ValueKey('more-themes-offline'),
-            lead: 'Not connected, so these come from OpenDash itself. Connect to Wi-Fi for the newest versions, or send themes from the OpenDash companion app.',
+        if (!onWifi)
+          _Bundled(
+            key: const ValueKey('more-themes-offline'),
+            lead: reachable
+                ? 'Connect to Wi-Fi to download themes: they can\'t download over mobile data yet. These come with OpenDash.'
+                : 'No internet. Connect to Wi-Fi to download themes. These come with OpenDash.',
           )
         else if (entries.isEmpty)
           view.looking

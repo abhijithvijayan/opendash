@@ -51,6 +51,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(k('more-themes-offline'), findsOneWidget);
+    expect(find.textContaining('Connect to Wi-Fi to download themes'), findsOneWidget);
     expect(k('bundled-card-apex'), findsOneWidget);
     expect(k('bundled-add-apex'), findsOneWidget);
 
