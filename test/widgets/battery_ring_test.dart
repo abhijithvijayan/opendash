@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/widgets/gauges/battery_ring.dart';
+import 'package:opendash/theme/typography.dart';
+import '../conformance/support.dart';
 
 void main() {
   testWidgets('100 percent stays inside the Classic battery ring', (
@@ -29,10 +31,8 @@ void main() {
     );
     expect(find.text('100'), findsOneWidget);
     expect(find.text('%'), findsOneWidget);
-    expect(
-      lane.width,
-      164,
-    ); // 216 px less the ring's 40 px inner-edge reserve and 12 px clearance.
+    // Narrower than the ring's middle row: the figure's corners stay off the arc.
+    expect(lane.width, lessThan(164));
     expect(value.width, lessThanOrEqualTo(lane.width));
   });
 
@@ -64,5 +64,36 @@ void main() {
     expect(tenth.fontWeight, whole.fontWeight);
     expect(percent.fontSize, 20);
     expect(percent.fontFamily, 'UnitFace');
+  });
+
+  // "81.3%" touched the charging ring's arc at its corners (owner, 2026-12-13).
+  group('with the real faces', () {
+  setUpAll(loadDashFonts);
+  for (final (diameter, stroke, size) in [(396.0, 14.0, 136.0), (240.0, 10.0, 80.0)]) {
+    testWidgets('the widest figure stays inside the ring at its full height: $diameter', (tester) async {
+      await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: BatteryRing(
+            soc: 99,
+            tenth: '.9',
+            accent: const Color(0xFF00FF00),
+            diameter: diameter,
+            stroke: stroke,
+            valueStyle: DashText.speed.copyWith(fontSize: size),
+          ),
+        ),
+      ));
+      await tester.pump(const Duration(seconds: 1));
+      final ring = tester.getRect(find.byType(BatteryRing));
+      final figure = tester.getRect(find.byKey(const ValueKey('battery-ring-value')));
+      // The track's inner edge: its centre line less half a stroke.
+      final inner = diameter / 2 - 2 * stroke - stroke / 2;
+      final digits = Rect.fromCenter(center: figure.center, width: figure.width, height: figure.height * 0.76);
+      for (final corner in [digits.topLeft, digits.topRight, digits.bottomLeft, digits.bottomRight]) {
+        expect((corner - ring.center).distance, lessThan(inner), reason: '$corner');
+      }
+    });
+  }
   });
 }
