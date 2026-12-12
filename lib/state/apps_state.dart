@@ -1701,6 +1701,8 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   };
 
   void _watchFront(bool covered) {
+    // Back in front, the next app over a locked scooter is returned from too.
+    if (!covered) _lockReturnFront = null;
     _frontTimer?.cancel();
     _frontTimer = null;
     _frontSeen = null;
@@ -1755,7 +1757,8 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
         // OpenDash's, and the helper and island show nothing while locked,
         // so a rider who woke the scooter found the app with no way back
         // (rider report, 2026-12-12). Read while the screen is lit, so the
-        // wake after standby is caught too. Once per app in front a lock.
+        // wake after standby is caught too. Once per covering, so a return
+        // Android refuses is not retried every second.
         _lockReturnFront = front;
         logEvent('apps', 'lock_return', {'id': _adoptable(front)?.id ?? 'other', 'via': 'front'});
         _bringBack();

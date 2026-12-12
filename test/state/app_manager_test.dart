@@ -964,7 +964,13 @@ void main() {
           expect(mockPlatform.broughtToFront, 1);
           expect(AnalyticsLogger.instance.recent('apps', 'lock_return').last['data'], {'id': 'other', 'via': 'front'});
           async.elapse(AppManagerNotifier.frontEvery * 5);
-          expect(mockPlatform.broughtToFront, 1, reason: 'not again for the same app');
+          expect(mockPlatform.broughtToFront, 1, reason: 'not again while the dash has not come back');
+          // The dash came back; the same app is started over it again.
+          c.read(promptSurfaceVisibleProvider.notifier).screenShown(true);
+          async.flushMicrotasks();
+          c.read(promptSurfaceVisibleProvider.notifier).screenShown(false);
+          async.elapse(AppManagerNotifier.frontEvery * 3);
+          expect(mockPlatform.broughtToFront, 2);
         });
       });
 
