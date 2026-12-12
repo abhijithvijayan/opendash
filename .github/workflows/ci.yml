@@ -175,4 +175,4 @@ jobs:
 
       - name: Kotlin unit tests
         working-directory: android
-        run: ./gradlew :app:testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest :helper:testDebugUnitTest
