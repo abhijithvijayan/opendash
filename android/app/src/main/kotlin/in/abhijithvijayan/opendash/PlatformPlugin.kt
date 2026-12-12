@@ -169,7 +169,9 @@ class PlatformPlugin private constructor(
                 else if (Build.VERSION.SDK_INT >= 29) openInOurTask(result, Intent(Settings.Panel.ACTION_WIFI)) else result.success(false)
             "openUsageAccessSettings" -> openInOurTask(result, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             "openAccessibilitySettings" -> openInOurTask(result, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            "islandBack" -> result.success(IslandBackService.back())
+            // OpenDash's own Back service, else the helper's (which carries
+            // it: the rider never switches ours on then).
+            "islandBack" -> result.success(IslandBackService.back() || HelperBridge.back())
             "installHelper" -> HelperBridge.installBundled(activity) { result.success(it) }
             "requestWifiNameAccess" -> (activity as? MainActivity)?.requestWifiNameAccess { result.success(it) } ?: result.success(false)
             "dismissWifiNameAccess" -> {
@@ -530,7 +532,7 @@ class PlatformPlugin private constructor(
         Settings.Secure.getString(activity.contentResolver, "enabled_notification_listeners")
             .orEmpty().split(":").any { it.startsWith(activity.packageName + "/") }
 
-    override fun hasIslandBack(): Boolean = IslandBackService.connected
+    override fun hasIslandBack(): Boolean = IslandBackService.connected || HelperBridge.canBack
 
     override fun canWriteSettings(): Boolean = Hotspot.canWriteSettings(activity)
 

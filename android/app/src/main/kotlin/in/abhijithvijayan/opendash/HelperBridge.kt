@@ -53,6 +53,17 @@ object HelperBridge {
     /// The helper can draw the island, and its service is on to do it.
     val drawsIsland: Boolean get() = service != null && connected && accessibilityOn && version >= HelperContract.ISLAND_SINCE
 
+    /// The helper can press Android's Back for OpenDash ([HelperContract.MSG_BACK]).
+    val canBack: Boolean get() = service != null && connected && accessibilityOn && version >= HelperContract.BACK_SINCE
+
+    /// Asks the helper for Android's Back; false when it cannot. Its answer
+    /// ([HelperContract.EV_BACK]) is logged as `helper.back`.
+    fun back(): Boolean {
+        if (!canBack) return false
+        send(HelperContract.MSG_BACK, Bundle.EMPTY)
+        return true
+    }
+
     private val inbox = Messenger(Handler(Looper.getMainLooper()) { msg ->
         val d = msg.data
         when (msg.what) {
@@ -65,7 +76,9 @@ object HelperBridge {
                 tell()
                 DashIsland.helperChanged()
             }
-            HelperContract.MSG_ISLAND_EVENT -> DashIsland.helperEvent(
+            HelperContract.MSG_ISLAND_EVENT -> if (d.getString(HelperContract.K_EVENT) == HelperContract.EV_BACK) {
+                Analytics.log("helper", "back", mapOf("pressed" to d.getBoolean(HelperContract.K_ON)))
+            } else DashIsland.helperEvent(
                 event = d.getString(HelperContract.K_EVENT),
                 id = d.getString(HelperContract.K_ID),
                 snap = d.getString(HelperContract.K_SNAP),

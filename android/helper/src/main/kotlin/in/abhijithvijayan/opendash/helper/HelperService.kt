@@ -125,6 +125,7 @@ class HelperService : AccessibilityService() {
             addDataScheme("package")
         })
         Hub.onChange = { update() }
+        Hub.onBack = { performGlobalAction(GLOBAL_ACTION_BACK) }
         Hub.accessibilityOn = true
         main.post(tick)
     }
@@ -142,6 +143,7 @@ class HelperService : AccessibilityService() {
     private fun stop() {
         main.removeCallbacks(tick)
         Hub.onChange = null
+        Hub.onBack = null
         Hub.accessibilityOn = false
         try {
             unregisterReceiver(packages)
