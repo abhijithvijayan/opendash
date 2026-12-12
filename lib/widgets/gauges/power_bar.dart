@@ -85,7 +85,9 @@ class PowerBar extends StatelessWidget {
                   width: 116,
                   child: Text(
                     regen ? 'regen' : 'power',
-                    style: DashText.caption(20, color: theme.ash),
+                    // Bone: over the dial's glow the caption grey reads about 3.5:1, as
+                    // the unit under the speed did.
+                    style: DashText.caption(20, color: theme.bone),
                     textAlign: TextAlign.right,
                   ),
                 ),

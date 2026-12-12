@@ -293,10 +293,9 @@ extension on _SpeedDialState {
           },
           key: const ValueKey('speed-unit'),
           style:
-              DashText.caption(
-                22,
-                color: mark == DialMark.reverse ? theme.bone : theme.ash,
-              ).copyWith(
+              // Bone, not the caption grey: over the dial's glow the grey
+              // read 3.45:1.
+              DashText.caption(22, color: theme.bone).copyWith(
                 shadows: widget.wallpaper
                     ? [
                         Shadow(
