@@ -2737,7 +2737,8 @@ class _PictureGroundState extends State<_PictureGround> {
           : texts.isEmpty
           ? (s.marks ? [s.rect] : null)
           : glassOption != 'ring' && !_cards.contains(id)
-          ? [for (final t in texts) snapPlate(t.inflate(_pillPad))]
+          // A figure and its unit or caption on one line are one reading.
+          ? groupPlates(texts, pad: _pillPad)
           : [snapPlate(unionOf(texts)!.inflate(_platePad))];
     }
     bool same(List<Rect>? a, List<Rect>? b) =>

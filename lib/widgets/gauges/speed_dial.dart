@@ -431,7 +431,7 @@ class _TrackPainter extends CustomPainter {
         deg(_startAngle),
         deg(_sweepAngle),
         false,
-        halo..strokeWidth = 18,
+        halo..strokeWidth = 14,
       );
       halo
         ..strokeWidth = 6
