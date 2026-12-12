@@ -121,8 +121,6 @@ object Rules {
         /// The island is saying "Tucking away" before it tucks: it carries
         /// the way back for that moment, and the row steps aside.
         val islandTucking: Boolean = false,
-        /// A finger has touched OpenDash's Apps sheet since it opened (`sheet_seen`).
-        val islandSheetSeen: Boolean = false,
         /// OpenDash has an island model up for the app in front
         /// ([HelperContract.K_ISLAND_UP]), whoever draws it, ghost or not.
         /// An OpenDash from before the key never says so; there
@@ -201,12 +199,12 @@ object Rules {
         // wins: a stale "in front" would leave the rider nothing to tap over
         // another app, as a hidden Apps sheet did on a Gen 3 (2026-12-07).
         if (i.locked || i.openDashTop || (i.ownFront && i.otherFrontMs < OWN_FRONT_TRUST_MS && i.notTopMs < OWN_FRONT_TRUST_MS)) return Shown.Nothing
-        // The sheet covers the app and carries its own way out, so nothing is
-        // drawn over it once a finger has proved it is on screen. Until then
-        // the row stays: Android hides app overlays over some of its pages
-        // without a word, and riders were left with nothing to tap for up to
-        // 18 s (a Gen 3, 2026-12-07; the owner, 2026-12-12).
-        if (i.islandSheet && i.islandSheetSeen) return Shown.Nothing
+        // The sheet covers the app and carries its own Dashboard and Back, so
+        // nothing is drawn over it: the row left up until the sheet was
+        // touched sat over its corner and took the rider's first tap on it
+        // (owner's Gen 1, 2026-12-12). Where Android may hide the sheet,
+        // OpenDash brings the dash with it if no finger lands on it soon.
+        if (i.islandSheet) return Shown.Nothing
         // The island the helper draws: OpenDash handed it over.
         val draws = i.islandModel
         val body = draws && !i.islandGhost

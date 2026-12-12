@@ -371,9 +371,6 @@ class DashIsland extends Notifier<IslandModel?> {
     on(stockChosenProvider);
     on(recentAppsProvider);
     on(islandGuideProvider);
-    ref.listen(overlaySheetSeenProvider, (_, seen) {
-      if (seen && ref.read(overlaySheetProvider) != null) _sync('sheet_seen');
-    });
     ref.listen(overlaySheetProvider, (was, now) {
       if (now != null) {
         _panelOpen = false;
@@ -797,7 +794,7 @@ class DashIsland extends Notifier<IslandModel?> {
         'app': app.id,
         'state': sheetUp ? 'sheet' : tucked ? 'tucked' : showControls ? 'controls' : 'compact',
         'tucked': tucked,
-        if (sheetUp) 'sheet_seen': ref.read(overlaySheetSeenProvider),
+        if (sheetUp) 'sheet_seen': true,
         'tucking': _tuckPhase > 0 && !tucked,
         'pill': true,
         // It may be moved unless the scooter is known to be moving. Over
@@ -904,8 +901,12 @@ class DashIsland extends Notifier<IslandModel?> {
       // dial), which the native side otherwise suppresses while in front.
       'over_self': diagnostics,
       'tucked': tucked,
-      // The helper keeps its way back over a sheet nobody has touched.
-      if (sheetUp) 'sheet_seen': ref.read(overlaySheetSeenProvider),
+      // Nothing of the helper's goes over the sheet: its Dashboard key sat
+      // over the sheet's corner and took a tap meant for the sheet (owner's
+      // Gen 1, 2026-12-12). A helper of contract 5 or 6 keeps its row until
+      // the sheet is said to be seen, so it is always said to be. A sheet
+      // Android hides is OpenDash's to notice ([OverlaySheet.open]).
+      if (sheetUp) 'sheet_seen': true,
       // "Tucking away" on the island: the helper's row steps aside under it.
       'tucking': _tuckPhase > 0 && !tucked,
       // The sheet up over the app: the island draws nothing but its window

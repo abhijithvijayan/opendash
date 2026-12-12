@@ -223,8 +223,8 @@ class RulesTest {
 
     private fun handed(front: String? = carplay) = alive(front).copy(islandModel = true)
 
-    @Test fun `with the sheet up and touched the helper shows neither island nor row`() =
-        assertEquals(Shown.Nothing, Rules.decide(handed().copy(islandSheet = true, islandSheetSeen = true)).shown)
+    @Test fun `with the sheet up the helper shows neither island nor row`() =
+        assertEquals(Shown.Nothing, Rules.decide(handed().copy(islandSheet = true)).shown)
 
     @Test fun `the island and row come back when the sheet goes`() =
         assertTrue(Rules.decide(handed().copy(islandSheet = false)).shown is Shown.Row)
@@ -376,14 +376,14 @@ class RulesTest {
     }
 
     @Test
-    fun aSheetNobodyTouchedKeepsTheWayBackUntilItIsSeen() {
-        // Android hides app overlays over some of its pages without a word:
-        // until a finger lands on the sheet, the row stays (audit 2026-12-12 I3).
-        val i = handed().copy(islandSheet = true)
-        val back = Rules.decide(i).shown as Shown.Row
-        assertEquals(listOf(Button.DASHBOARD, Button.BACK), back.buttons)
-        assertFalse("the sheet is already up: no Apps key over it", back.buttons.contains(Button.APPS))
-        assertEquals("a touched sheet is on screen", Shown.Nothing, Rules.decide(i.copy(islandSheetSeen = true)).shown)
+    fun nothingGoesOverTheSheetEvenBeforeItIsTouched() {
+        // The row left over an untouched sheet took the rider's first tap on
+        // the sheet's corner (owner's Gen 1, 2026-12-12): never over it, over
+        // any app, an OpenDash-drawn island or the helper's own.
+        for (i in listOf(handed(), alive(carplay).copy(islandShowing = true), handed().copy(islandGhost = true))) {
+            assertEquals(Shown.Nothing, Rules.decide(i.copy(islandSheet = true)).shown)
+        }
+        assertTrue("it comes back when the sheet goes", Rules.decide(handed()).shown is Shown.Row)
     }
 
     @Test
