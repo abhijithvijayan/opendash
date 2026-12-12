@@ -13,7 +13,7 @@ void main() {
   });
   tearDown(PrefsService.resetForTest);
 
-  test('with tenths on while charging, every whole percent is the one the tenths are read from', () {
+  test('with tenths on, every whole percent is the one the tenths are read from', () {
     final c = ProviderContainer();
     addTearDown(c.dispose);
     c.listen(shownSocProvider, (_, _) {});
@@ -26,7 +26,10 @@ void main() {
     c.read(chargingPercentDecimalProvider.notifier).set(true);
     expect(c.read(shownSocProvider), 84, reason: '84.3 is drawn, so 84 everywhere');
     expect(socPrecise(c.read(vehicleProvider)), (84, '.3'));
+    // Riding too, since the rider asked for tenths there (2026-12-12).
     c.read(vehicleProvider.notifier).setCharging(false);
+    expect(c.read(shownSocProvider), 84);
+    c.read(chargingPercentDecimalProvider.notifier).set(false);
     expect(c.read(shownSocProvider), 85);
   });
 }

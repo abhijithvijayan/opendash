@@ -69,8 +69,9 @@ class UseFahrenheit extends Notifier<bool> {
   }
 }
 
-/// Whether the charging and lock screens show a tenth of a battery percent.
-/// Off by default, so existing layouts keep their whole-number readout.
+/// Whether the battery shows a tenth of a percent where core draws it with
+/// room for one: Classic's battery panel, the charging and lock screens.
+/// A theme's own readouts stay whole. Off by default.
 final chargingPercentDecimalProvider = NotifierProvider<ChargingPercentDecimal, bool>(ChargingPercentDecimal.new);
 
 class ChargingPercentDecimal extends Notifier<bool> {

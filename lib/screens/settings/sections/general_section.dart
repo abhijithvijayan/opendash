@@ -78,8 +78,8 @@ class GeneralSection extends ConsumerWidget {
         const SizedBox(height: 12),
         ToggleRow(
           key: const ValueKey('charging-percent-decimal'),
-          label: 'Charging battery decimal',
-          caption: 'Show tenths of a percent on the charging and lock screens.',
+          label: 'Battery decimal',
+          caption: 'Show tenths of a percent, like 84.7%, on the battery panel and the charging and lock screens.',
           value: ref.watch(chargingPercentDecimalProvider),
           onChanged: ref.read(chargingPercentDecimalProvider.notifier).set,
         ),
