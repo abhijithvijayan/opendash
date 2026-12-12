@@ -23,6 +23,7 @@ class PackTheme extends DashSkin {
     this.backgroundNames = const {},
     this.backgroundPalettes = const {},
     this.lockGrounds = const {},
+    this.lockSetGrounds = const {},
     this.credits,
     this.family,
     this.origin = '',
@@ -84,6 +85,11 @@ class PackTheme extends DashSkin {
 
   /// Palette name: the ground under the lock screen.
   final Map<String, BackgroundSpec> lockGrounds;
+
+  /// Where the lock follows the picture the rider picked (a picture set
+  /// with no lock background of its own): background id, then the name of
+  /// each palette the lock is drawn in over it.
+  final Map<String, Map<String, BackgroundSpec>> lockSetGrounds;
   @override
   final ThemeCredits? credits;
   @override
@@ -263,7 +269,19 @@ class PackTheme extends DashSkin {
   @override
   BackgroundSpec background(DashPalette p) => groundIn(p, null);
   @override
-  BackgroundSpec? lockBackground(DashPalette p) => lockGrounds[p.name];
+  BackgroundSpec? lockBackground(DashPalette p) => lockGroundIn(p, null);
+
+  /// The ground under the lock screen in [p] with [choice] picked: where the
+  /// lock follows the picture, the chosen one if it was judged under [p]
+  /// there, else the first that was, else none (the ink).
+  BackgroundSpec? lockGroundIn(DashPalette p, String? choice) {
+    if (lockSetGrounds.isEmpty) return lockGrounds[p.name];
+    bool holds(String? id) => lockSetGrounds[id]?.containsKey(p.name) ?? false;
+    final id = holds(choice)
+        ? choice
+        : lockSetGrounds.keys.where(holds).firstOrNull;
+    return lockSetGrounds[id]?[p.name];
+  }
 
   @override
   Widget buildCluster(ClusterKit kit) {

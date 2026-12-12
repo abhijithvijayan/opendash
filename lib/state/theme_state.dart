@@ -174,20 +174,20 @@ final keyboardThemeProvider = Provider<void>((ref) {
 /// charging screen follows the rider's mood, so Light now means light
 /// (2026-12-07).
 final shownThemeProvider = Provider<DashTheme>((ref) {
-  // A theme may give the lock screen one of its own palettes, whatever the
-  // appearance (`LockStyle.palette`).
+  // A theme may give the lock screen one of its own palettes, for both
+  // appearances or one for each (`LockStyle.paletteFor`).
+  final active = ref.watch(activePaletteProvider);
   final lockPalette = ref.watch(
-    activeSkinProvider.select(
-      (t) => t.host.lock.palette == null
-          ? null
-          : t.palette(t.host.lock.palette!)?.palette,
-    ),
+    activeSkinProvider.select((t) {
+      final id = t.host.lock.paletteFor(light: active.isLight);
+      return id == null ? null : t.palette(id)?.palette;
+    }),
   );
   if (lockPalette != null &&
       ref.watch(screenStateProvider) == ScreenState.locked) {
     return lockPalette;
   }
-  return ref.watch(activePaletteProvider);
+  return active;
 });
 
 final uiThemeProvider = NotifierProvider<UiThemeNotifier, DashTheme>(

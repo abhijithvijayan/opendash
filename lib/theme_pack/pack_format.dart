@@ -228,6 +228,7 @@ class PackHost {
     this.stripOnCharging = false,
     this.lockLayout = 'side',
     this.lockPalette,
+    this.lockPaletteLight,
     this.lockLook = const PackLockLook(),
     this.settings = const PackSettingsLook(),
     this.chromeFamily,
@@ -253,9 +254,17 @@ class PackHost {
   final Map<String, List<PackElement>> slots;
   final bool stripClear, stripOnCharging;
 
-  /// `lock.layout`, and `lock.palette`: one of the pack's palettes by id.
+  /// `lock.layout`, and `lock.palette`: one of the pack's palettes by id,
+  /// or `{dark, light}`, one for each appearance of the dash.
   final String lockLayout;
   final String? lockPalette;
+
+  /// `lock.palette.light`: the lock's palette while the dash is light;
+  /// null: [lockPalette] whatever the appearance.
+  final String? lockPaletteLight;
+
+  String? lockPaletteFor({required bool light}) =>
+      light ? lockPaletteLight ?? lockPalette : lockPalette;
 
   /// The rest of `host.lock`, and `host.settings`, `host.chrome`,
   /// `host.volume`, `host.badge`, `host.noticeAt`: core's own choices,
@@ -301,6 +310,7 @@ class PackHost {
     stripOnCharging: stripOnCharging,
     lockLayout: lockLayout,
     lockPalette: lockPalette,
+    lockPaletteLight: lockPaletteLight,
     lockLook: lockLook,
     settings: settings,
     chromeFamily: chromeFamily,
@@ -936,6 +946,38 @@ class Pack {
   final List<PackElement>? charging;
   final PackLock? lock;
 
+  /// Whether the lock screen shows the background the rider picked: a
+  /// picture set that gives no `lock.background` of its own.
+  bool get lockFollowsPicture =>
+      lock?.background == null && backgrounds.any((b) => b.paired);
+
+  /// The palette the lock screen is drawn in while [p] is the dash's: a
+  /// layout's `lock.palette` for [p]'s side, else [p]. Over Classic, its
+  /// lock keeps the dash's.
+  String lockPaletteWith(PackPalette p) =>
+      (dash is PackElements
+          ? effectiveHost.lockPaletteFor(light: p.light)
+          : null) ??
+      p.id;
+
+  /// With [lockFollowsPicture], each background the lock screen can show
+  /// as a picture, with each palette it is drawn under there: the lock's
+  /// palette for every palette worn with it. Its picture is the side of
+  /// that palette, as a lock background's is.
+  List<(PackBackground, PackPalette)> get lockPictures {
+    if (!lockFollowsPicture) return const [];
+    final byId = {for (final p in palettes) p.id: p};
+    return [
+      for (final b in backgrounds)
+        for (final id in {
+          for (final p in palettes)
+            if (b.wornWith(p)) lockPaletteWith(p),
+        })
+          if (byId[id] case final l?)
+            if ((l.light ? b.light : b.dark) is PackImage) (b, l),
+    ];
+  }
+
   /// Whether this layout has an unconditional dashboard Trunk key. If not,
   /// core draws one in its fixed reserved location.
   bool get hasDashboardTrunk {
@@ -1201,7 +1243,7 @@ class _Reader {
   Set<String> assetKeys = {};
   bool complete = false;
   final usedAssets = <(String, String)>[];
-  Set<String> paletteIds = {};
+  Set<String> paletteIds = {}, lightPaletteIds = {};
 
   void refuse(PackRule rule, String where, String message) =>
       refusals.add(PackRefusal(rule, where, message));
@@ -1801,6 +1843,7 @@ class _Reader {
         bad(_join(at, 'id'), 'Two palettes are "$pid".');
       }
       final light = boolean(pm, 'light', at);
+      if (pid != null && light == true) lightPaletteIds.add(pid);
       final pname = str(pm, 'name', at, max: 24);
       if (!names.add(pname ?? pid ?? '$i')) {
         bad(_join(at, 'name'), 'Two palettes read "${pname ?? pid}".');
@@ -2093,7 +2136,7 @@ class _Reader {
       }
     }
     var lockLayout = 'side';
-    String? lockPalette;
+    String? lockPalette, lockPaletteLight;
     var lockLook = const PackLockLook();
     if (m['lock'] != null) {
       const at = 'host.lock';
@@ -2113,14 +2156,38 @@ class _Reader {
       if (lm != null) {
         lockLayout =
             str(lm, 'layout', at, oneOf: PackHost.lockLayouts) ?? 'side';
-        lockPalette = str(lm, 'palette', at, max: 24);
-        if (lockPalette != null &&
-            complete &&
-            !paletteIds.contains(lockPalette)) {
-          bad(
-            'host.lock.palette',
-            '"$lockPalette" is not one of the pack\'s palettes.',
-          );
+        if (lm['palette'] is Map) {
+          const pat = '$at.palette';
+          final pm = map(lm['palette'], pat, const {
+            'dark',
+            'light',
+          }, required: const {'dark', 'light'});
+          if (pm != null) {
+            lockPalette = str(pm, 'dark', pat, max: 24);
+            lockPaletteLight = str(pm, 'light', pat, max: 24);
+            for (final (side, id, light) in [
+              ('dark', lockPalette, false),
+              ('light', lockPaletteLight, true),
+            ]) {
+              if (id == null || !complete || !paletteIds.contains(id)) continue;
+              if (lightPaletteIds.contains(id) != light) {
+                bad(
+                  '$pat.$side',
+                  '"$id" is not one of the pack\'s $side palettes.',
+                );
+              }
+            }
+          }
+        } else {
+          lockPalette = str(lm, 'palette', at, max: 24);
+        }
+        for (final id in {?lockPalette, ?lockPaletteLight}) {
+          if (complete && !paletteIds.contains(id)) {
+            bad(
+              'host.lock.palette',
+              '"$id" is not one of the pack\'s palettes.',
+            );
+          }
         }
         lockLook = PackLockLook(
           keyShape:
@@ -2308,6 +2375,7 @@ class _Reader {
       stripOnCharging: onCharging,
       lockLayout: lockLayout,
       lockPalette: lockPalette,
+      lockPaletteLight: lockPaletteLight,
       lockLook: lockLook,
       settings: settings,
       chromeFamily: chromeFamily,
