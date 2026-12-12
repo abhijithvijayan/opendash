@@ -1043,10 +1043,10 @@ bool _hasTrunkWhen(List<PackElement> elements, String when) {
     return (
       pack: null,
       refusals: [
-        const PackRefusal(
+        PackRefusal(
           PackRule.tooBig,
           'file',
-          'A pack may be at most 3 MB.',
+          'A pack may be at most ${PackCore.maxBytes >> 20} MB.',
         ),
       ],
     );

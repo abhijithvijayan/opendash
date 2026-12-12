@@ -155,19 +155,19 @@ void main() {
       'assets',
     );
     refuses(
-      'five assets',
+      'nine assets',
       (j) {
         final a = (j['assets'] as Map)['badge'];
-        j['assets'] = {for (var i = 0; i < 5; i++) 'a$i': a, 'badge': a};
+        j['assets'] = {for (var i = 0; i < 8; i++) 'a$i': a, 'badge': a};
       },
       PackRule.cap,
       'assets',
     );
     refuses(
-      'five backgrounds',
+      'nine backgrounds',
       (j) {
         j['backgrounds'] = [
-          for (var i = 0; i < 5; i++)
+          for (var i = 0; i < 9; i++)
             {'id': 'b$i', 'name': 'B', 'color': 'ink'},
         ];
       },
@@ -559,10 +559,36 @@ void main() {
     );
   });
 
-  test('a file past 3 MB is refused before it is read', () {
-    final bytes = List.filled(3 * 1024 * 1024 + 1, 0x7B);
+  test('a file past 4 MB is refused before it is read', () {
+    final bytes = List.filled(4 * 1024 * 1024 + 1, 0x7B);
     final r = parsePack(bytes).refusals;
     expect(r.map((x) => x.rule), [PackRule.tooBig]);
+    expect(r.single.message, contains('4 MB'));
+    expect(
+      parsePack(List.filled(3 * 1024 * 1024 + 1, 0x7B)).refusals.map((x) => x.rule),
+      isNot(contains(PackRule.tooBig)),
+    );
+  });
+
+  test('a picture set of eight: eight pictures, eight backgrounds', () {
+    final j = full();
+    final a = (j['assets'] as Map)['badge'];
+    j['assets'] = {for (var i = 0; i < 7; i++) 'a$i': a, 'badge': a};
+    j['backgrounds'] = [
+      for (var i = 0; i < 8; i++)
+        {'id': 'b$i', 'name': 'B$i', 'image': i < 7 ? 'a$i' : 'badge'},
+    ];
+    final p = parsePack(utf8.encode(jsonEncode(j)));
+    expect(p.refusals, isEmpty, reason: p.refusals.join('\n'));
+    expect(p.pack!.backgrounds, hasLength(8));
+  });
+
+  test('the head unit fetches a pack as big as a pack may be', () {
+    final kt = File(
+      'android/app/src/main/kotlin/in/abhijithvijayan/opendash/PlatformPlugin.kt',
+    ).readAsStringSync();
+    final cap = RegExp(r'FETCH_BYTES_CAP = (\d+)L shl 20').firstMatch(kt)!;
+    expect(int.parse(cap[1]!) << 20, PackCore.maxBytes);
   });
 
   test('nesting past 12 is unreadable, and costs nothing', () {

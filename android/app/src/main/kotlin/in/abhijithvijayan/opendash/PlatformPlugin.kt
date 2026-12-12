@@ -59,7 +59,7 @@ class PlatformPlugin private constructor(
         private const val FETCH_TEXT_CAP = 1L shl 20
         /// A theme pack is at most 3 MB (`PackCore.maxBytes`); nothing
         /// fetched as bytes is larger.
-        private const val FETCH_BYTES_CAP = 3L shl 20
+        private const val FETCH_BYTES_CAP = 4L shl 20
 
         // Both: on Android 9 and 10 an APK file read with the newer flag
         // alone can come back with no signing info.
