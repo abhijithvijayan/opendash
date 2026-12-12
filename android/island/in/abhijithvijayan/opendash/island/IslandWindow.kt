@@ -469,7 +469,7 @@ class IslandWindow(
             speed = measure(speed, numeral, 50f),
             speedRoom = if (speed.all { it.isDigit() }) measure("88", numeral, 50f) else 0f,
             label = maxOf(measure(str("unit"), caption, 20f), measure(str("mode"), label, 20f)),
-            socNumber = if (soc == null) 0f else measure(soc.toInt().toString(), numeral, 30f),
+            socNumber = if (soc == null) 0f else measure(model["socText"] as? String ?: soc.toInt().toString(), numeral, 30f),
             percent = if (soc == null) 0f else measure("%", caption, 20f),
             trunk = bool("trunk") && compact,
             lamps = listOf("highBeam", "trunkOpen").count { bool(it) },
@@ -942,7 +942,7 @@ class IslandWindow(
             text.typeface = numeral
             text.textSize = 30f
             text.color = bone
-            val value = soc.toInt().toString()
+            val value = model["socText"] as? String ?: soc.toInt().toString()
             canvas.drawText(value, x, mid + 11f, text)
             x += text.measureText(value) + 3f
             text.typeface = caption

@@ -735,6 +735,7 @@ final batteryViewProvider = Provider<BatteryView>((ref) {
       : (soc < 10 ? Level.critical : Level.warning);
   return BatteryView(
     soc: soc,
+    tenth: live == null ? null : ref.watch(shownSocTenthProvider),
     level: level,
     charging: charging,
     seen: live == null && soc != null,
@@ -991,6 +992,18 @@ final shownSocProvider = Provider<int?>((ref) {
     }),
   );
 });
+
+/// The tenth to follow [shownSocProvider]'s whole, ".7", while the rider
+/// asked for tenths and the scooter's figure has one; else null. Every
+/// battery figure core draws reads it, so "84.7%" shows everywhere or
+/// nowhere (rider report, 2026-12-12).
+final shownSocTenthProvider = Provider<String?>((ref) {
+  if (!ref.watch(chargingPercentDecimalProvider)) return null;
+  return ref.watch(vehicleProvider.select((v) => socPrecise(v)?.$2));
+});
+
+/// "84.7" or "84": the whole and its tenth, as [shownSocTenthProvider].
+String socFigure(int soc, String? tenth) => '$soc${tenth ?? ''}';
 
 (int, String)? socPrecise(VehicleData v) {
   final raw = v.rawBatterySoc;

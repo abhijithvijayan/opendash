@@ -13,7 +13,7 @@ import '../overlays/toast_overlay.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 import 'status_icons.dart';
-import '../../themes/engine/core_kit.dart' show shownSocProvider;
+import '../../themes/engine/core_kit.dart' show shownSocProvider, shownSocTenthProvider, socFigure;
 
 /// Slim strip that stands in for the status bar while a full-screen
 /// overlay is up: back, the overlay's title, clock and battery. Nothing
@@ -121,7 +121,7 @@ class _OverlayToolbarState extends ConsumerState<OverlayToolbar> {
                         const SizedBox(width: 16),
                         BatteryIcon(soc: soc ?? 0, height: 16, color: theme.ash),
                         const SizedBox(width: 6),
-                        Text(soc == null ? '—' : '$soc%', key: const ValueKey('toolbar-battery'), style: DashText.caption(DashType.floor, color: theme.ash)),
+                        Text(soc == null ? '—' : '${socFigure(soc, ref.watch(shownSocTenthProvider))}%', key: const ValueKey('toolbar-battery'), style: DashText.caption(DashType.floor, color: theme.ash)),
                         const SizedBox(width: DashSpace.gutter),
                       ],
                     ),
