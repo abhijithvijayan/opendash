@@ -11,7 +11,6 @@ import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/apps_passcode.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/passcode_gate.dart';
-import 'package:opendash/state/settings_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/accepted_terms.dart';
