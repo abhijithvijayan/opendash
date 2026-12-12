@@ -95,7 +95,9 @@ class RidingSection extends ConsumerWidget {
           ),
         ),
         SectionHeader('Riding aids', key: ValueKey('riding-group-${RidingFeature.adaptivePowerBoost.name}')),
-        const ParkOnly(child: FeatureRows([RidingFeature.adaptivePowerBoost, RidingFeature.smartPark, RidingFeature.predictedRange])),
+        const ParkOnly(child: FeatureRows([RidingFeature.adaptivePowerBoost, RidingFeature.smartPark])),
+        // OpenDash's own estimate: a stop is enough.
+        const FeatureRows([RidingFeature.predictedRange]),
       ],
     );
   }

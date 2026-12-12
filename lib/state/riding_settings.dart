@@ -413,8 +413,24 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
   bool _refused(String flow) =>
       refuseUnlessParkedForSettings(ref, ref.read(vehicleProvider), flow);
 
+  /// Lights, the screen and OpenDash's own range estimate touch neither
+  /// the motor nor the brakes: a stop is enough for those, as before.
+  static const stopIsEnough = {
+    RidingFeature.smartHeadlight,
+    RidingFeature.smartDrl,
+    RidingFeature.autoHeadlight,
+    RidingFeature.autoTurnOff,
+    RidingFeature.takeMeHome,
+    RidingFeature.autoBrightness,
+    RidingFeature.predictedRange,
+  };
+
+  bool _refusedFor(RidingFeature f, String flow) => stopIsEnough.contains(f)
+      ? refuseUnlessStopped(ref, ref.read(vehicleProvider), flow, 'Stop to change riding settings')
+      : _refused(flow);
+
   void setFeature(RidingFeature f, bool on) {
-    if (_refused('riding_feature')) return;
+    if (_refusedFor(f, 'riding_feature')) return;
     if (f == RidingFeature.hillHold && on && !_levelForHillHold()) return;
     if (f == RidingFeature.hillHold && on && !state.hillHoldAcknowledged) {
       state = state.copyWith(hillHoldPrompt: true);
@@ -474,7 +490,7 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
   void confirmOff() {
     final f = state.offPrompt;
     state = state.copyWith(offPrompt: () => null);
-    if (f == null || _refused('riding_feature')) return;
+    if (f == null || _refusedFor(f, 'riding_feature')) return;
     _apply(f, false);
   }
 
