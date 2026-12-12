@@ -47,6 +47,7 @@ void main() {
       ..vehicle.setVehicleState(VehicleState.riding)
       ..vehicle.setSideStand(false)
       ..vehicle.setSpeed(46)),
+    ('charging', (d) => d.vehicle.setCharging(true)),
   ]) {
     testWidgets('classic over the picture: $name', (tester) async {
       final d = await Dash.boot(tester, profile, theme: classicTheme);

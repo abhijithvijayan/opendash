@@ -2585,6 +2585,9 @@ class _PictureGroundState extends State<_PictureGround> {
   /// Each region's plate fitted to the text it backs (null: no text there,
   /// no plate); a region not measured yet keeps its whole rect.
   Map<int, Rect?> _fitted = const {};
+
+  /// For a scrim with the id [autoScrim]: one plate per group of text in it.
+  List<Rect> _auto = const [];
   bool _fitQueued = false;
   final _sinceFit = Stopwatch();
   static const _fitEvery = Duration(milliseconds: 250);
@@ -2615,8 +2618,16 @@ class _PictureGroundState extends State<_PictureGround> {
     if (root == null || !root.attached || !root.hasSize) return;
     final scrims = widget.image.scrims;
     final next = <int, Rect?>{};
+    var auto = <Rect>[];
     for (final (i, s) in scrims.indexed) {
       if (s.id?.startsWith('keypad-') == true) continue;
+      if (s.id == autoScrim) {
+        auto = groupPlates(
+          drawnText(root, root, within: s.rect).map((t) => t.intersect(s.rect)),
+          pad: _platePad,
+        );
+        continue;
+      }
       final region = s.rect.inflate(8);
       final text = unionOf([
         for (final t in drawnText(root, root, within: region))
@@ -2633,7 +2644,15 @@ class _PictureGroundState extends State<_PictureGround> {
         next.entries.any(
           (e) => !_fitted.containsKey(e.key) || e.value != _fitted[e.key],
         );
-    if (changed) setState(() => _fitted = next);
+    final autoChanged =
+        auto.length != _auto.length ||
+        [for (var i = 0; i < auto.length; i++) auto[i] != _auto[i]].any((x) => x);
+    if (changed || autoChanged) {
+      setState(() {
+        _fitted = next;
+        _auto = auto;
+      });
+    }
   }
 
   @override
@@ -2750,8 +2769,22 @@ class _PictureGroundState extends State<_PictureGround> {
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
+        for (final s in image.scrims)
+          if (s.id == autoScrim)
+            for (final (j, plate) in _auto.indexed)
+              Positioned.fromRect(
+                key: ValueKey('auto-scrim-$j'),
+                rect: plate,
+                child: WallpaperGlass(
+                  tint: image.ink,
+                  strength: s.opacity,
+                  radius: DashRadius.dialog,
+                  child: const SizedBox.expand(),
+                ),
+              ),
         for (final (i, s) in image.scrims.indexed)
-          if (s.id?.startsWith('keypad-') != true &&
+          if (s.id != autoScrim &&
+              s.id?.startsWith('keypad-') != true &&
               (!_fitted.containsKey(i) || _fitted[i] != null))
             Positioned.fromRect(
               key: ValueKey('scrim-$i'),

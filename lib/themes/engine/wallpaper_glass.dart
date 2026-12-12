@@ -342,3 +342,31 @@ class _FittedGlassState extends State<FittedGlass> {
     );
   }
 }
+
+/// A scrim's id for a face whose regions no check measured (Classic's
+/// charging screen): every group of text in its rect gets a plate.
+const autoScrim = 'auto';
+
+/// One plate per group of [texts]: those within [pad] * 2 of each other
+/// share one, each grown by [pad] and snapped ([snapPlate]).
+List<Rect> groupPlates(Iterable<Rect> texts, {required double pad}) {
+  final groups = <Rect>[];
+  for (final t in texts) {
+    if (t.isEmpty) continue;
+    var g = t.inflate(pad);
+    var merged = true;
+    while (merged) {
+      merged = false;
+      for (var i = 0; i < groups.length; i++) {
+        if (groups[i].overlaps(g.inflate(pad))) {
+          g = g.expandToInclude(groups.removeAt(i));
+          merged = true;
+          break;
+        }
+      }
+    }
+    groups.add(g);
+  }
+  groups.sort((a, b) => a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left));
+  return [for (final g in groups) snapPlate(g)];
+}

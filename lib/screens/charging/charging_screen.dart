@@ -22,7 +22,7 @@ import '../../state/range_readout.dart';
 import '../../state/active_theme.dart';
 import '../../state/ground.dart';
 import '../../themes/engine/core_kit.dart';
-import '../../themes/engine/wallpaper_glass.dart' show GlassScope;
+import '../../themes/engine/wallpaper_glass.dart' show GlassScope, autoScrim;
 import '../../themes/engine/theme_api.dart';
 
 /// Core's charging screen. A theme with its own face
@@ -65,6 +65,39 @@ class _ChargingFaceState extends ConsumerState<ChargingScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) ref.read(chargingFaceKeysProvider.notifier).set(const {});
       });
+      // The rider's picture under Classic's charging face too, each group of
+      // its text on glass as strong as the dash's strongest.
+      if (ground is ImageBackground) {
+        final strongest = ground.scrims.fold<double>(
+          0,
+          (m, s) => s.opacity > m ? s.opacity : m,
+        );
+        return GlassScope(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: BackgroundLayer(
+                  ImageBackground(
+                    ground.path,
+                    bytes: ground.bytes,
+                    ink: ground.ink,
+                    scrims: [
+                      // Never under 0.7: its captions are dimmer than the
+                      // dash's readings the check measured.
+                      ScrimRegion(
+                        const Rect.fromLTRB(0, StatusBar.height, 1280, 768),
+                        strongest < 0.7 ? 0.7 : strongest,
+                        id: autoScrim,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const Positioned.fill(child: _ClassicCharging()),
+            ],
+          ),
+        );
+      }
       return const _ClassicCharging();
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
