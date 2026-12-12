@@ -433,10 +433,6 @@ class HostChoices {
     if (statusStrip == StripEdge.bottom &&
         telltales != TelltaleAnchor.belowStatus)
       'tell-tales in a bottom strip would sit at the edge furthest from the road',
-    // The top-right panel hangs under the strip, clear of the corner,
-    // with no room beside its keys.
-    if (shade != null && quickControls == QuickControlsPull.topRightPull)
-      'a quick shade has no room in the panel pulled from the top-right',
     ...volume._validate(),
     ...?badge?._validate(),
   ];

@@ -1075,7 +1075,11 @@ class _StripGround extends ConsumerWidget {
       return ColoredBox(color: const Color(0x00000000), child: child);
     }
     final palette = ref.watch(uiThemeProvider);
-    if (ref.watch(stripOnGlassProvider)) {
+    // With the quick shade pulled down, the strip is its top: one solid
+    // panel in the shade's ink, as on every theme without a picture, not
+    // frosted glass over the shade (owner, 2026-12-13).
+    final shadeDown = ref.watch(controlPanelOpenProvider) && !ref.watch(stripAtBottomProvider);
+    if (ref.watch(stripOnGlassProvider) && !shadeDown) {
       final to = ref.watch(shownThemeProvider);
       return StripGlass(
         tint: palette.ink,
