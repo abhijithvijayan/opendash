@@ -692,22 +692,16 @@ class PlateFit {
 /// charging screen): every group of text in its rect gets a plate.
 const autoScrim = 'auto';
 
-/// Prototype for the owner to choose (2026-12-13): `A` a halo on text and
-/// marks first, a pill only under an item a halo cannot hold; `B` a pill
-/// under every item over the picture; `ring` the earlier plates and band.
-const glassOption = String.fromEnvironment('CLASSIC_GLASS', defaultValue: 'A');
-
 /// One radius for every pill, so they read as one design detail.
 const pillRadius = 10.0;
 
-/// Under option B, the least a pill is drawn at, so every item has one.
-const pillLeast = 0.2;
-
-/// The halo behind light text or marks over a picture: the palette's ink,
-/// tight to the glyph. [PackCore.haloOpacity] is what the check holds it to.
+/// Over a picture (owner, 2026-12-13), what core draws reads first by a
+/// halo: the palette's ink, tight to the glyph, strongest at its edge, so
+/// the photo stays whole. Where a halo does not hold on a picture, the item
+/// gets its own pill. [PackCore.haloOpacity] is what the check holds it to.
 List<Shadow> haloShadows(Color ink) => [
-  Shadow(color: ink.withValues(alpha: 0.9), blurRadius: 2),
-  Shadow(color: ink.withValues(alpha: 0.8), blurRadius: 4),
+  Shadow(color: ink, blurRadius: 1.5),
+  Shadow(color: ink.withValues(alpha: 0.85), blurRadius: 3),
 ];
 
 /// One plate per group of [texts]: those within [pad] * 4 of each other

@@ -19,7 +19,7 @@ import '../../state/active_theme.dart';
 import '../../state/ground.dart';
 import '../../themes/registry.dart' show classicTheme;
 import '../../themes/engine/core_kit.dart';
-import '../../themes/engine/wallpaper_glass.dart' show GlassScope, glassOption, haloShadows;
+import '../../themes/engine/wallpaper_glass.dart' show GlassScope, haloShadows;
 import '../../themes/engine/theme_api.dart';
 import '../../themes/pack/pack_theme.dart';
 import '../../widgets/status_bar/status_bar.dart';
@@ -84,9 +84,9 @@ class DashboardScreen extends ConsumerWidget {
 }
 
 /// Over a picture under Classic's layout, a halo on every word that has no
-/// shadow of its own ([glassOption]).
+/// shadow of its own ([haloShadows]).
 Widget _haloOver(BackgroundSpec ground, DashSkin skin, DashPalette palette, Widget child) =>
-    ground is ImageBackground && glassOption != 'ring' && skin.protectedRegions.any((r) => r.id == 'dial-arc')
+    ground is ImageBackground && skin.protectedRegions.any((r) => r.id == 'dial-arc')
     ? DefaultTextStyle.merge(style: TextStyle(shadows: haloShadows(palette.ink)), child: child)
     : child;
 

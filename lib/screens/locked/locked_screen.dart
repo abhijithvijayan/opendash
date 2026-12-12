@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,7 +12,7 @@ import '../../state/ground.dart';
 import '../../themes/engine/core_kit.dart'
     show BackgroundLayer, classicGlass, lockEmergencyRegion;
 import '../../themes/engine/wallpaper_glass.dart'
-    show GlassScope, WallpaperGlass, glassOption, haloShadows, pillLeast;
+    show GlassScope, WallpaperGlass, haloShadows;
 import '../../state/backup_controls.dart';
 import '../../state/crash_recovery.dart';
 import '../../state/format_settings.dart';
@@ -153,15 +152,10 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
     final dots = ground is ImageBackground
         ? ground.scrims.where((s) => s.id == 'pin-dots').firstOrNull
         : null;
-    final dotsBacking = ground is! ImageBackground || glassOption == 'ring'
-        ? 0.0
-        : switch (glassOption) {
-            'B' => math.max(dots?.opacity ?? 0, pillLeast),
-            _ => dots == null || dots.halo ? 0.0 : dots.opacity,
-          };
+    final dotsBacking = dots == null || dots.halo ? 0.0 : dots.opacity;
     return GlassScope(
       child: DefaultTextStyle.merge(
-      style: ground is ImageBackground && glassOption != 'ring'
+      style: ground is ImageBackground
           ? TextStyle(shadows: haloShadows(ground.ink))
           : null,
       child: Stack(
@@ -275,7 +269,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
                     color: dotColor,
                     slanted: lockStyle.slantedSlots,
                     backing: dotsBacking,
-                    halo: ground is ImageBackground && glassOption != 'ring' ? ground.ink : null,
+                    halo: ground is ImageBackground ? ground.ink : null,
                   ),
           ),
         ),

@@ -118,13 +118,28 @@ abstract final class PackCore {
   static const glassBlur = 12.0, glassMinOpacity = 0.10, glassMaxOpacity = 0.90;
   static const scrimStep = 0.05, scrimMax = 1.0;
 
-  /// How far a halo darkens (or, under dark text, lightens) the picture
-  /// right around a glyph or mark: two tight shadows in the ink.
+  /// How far core's halo (`haloShadows`, and the dial's under its marks)
+  /// darkens, or under dark text lightens, the picture right at a glyph's
+  /// or mark's edge: the least measured on rendered pixels
+  /// (`test/themes/halo_model_test.dart`).
   static const haloOpacity = 0.7;
 
-  /// The key beside a region's path that says a halo alone holds it ([halo]
-  /// 1) or does not (0).
-  static String halo(String path) => '$path#halo';
+  /// A halo is held to its floor this much over: where it only just
+  /// reaches it on a busy picture, the glyph reads smudgy and gets a pill.
+  static const haloMargin = 1.15;
+
+  /// Set to 1 beside a region's path ([pill]) when a halo alone does not
+  /// hold it over that picture: the item gets its own pill.
+  static const pillMark = '#pill';
+  static String pill(String path) => '$path$pillMark';
+
+  /// Regions core draws no halo in (the page dots, the brightness key): a
+  /// picture that needs anything there gets a pill.
+  static const unhaloed = {'page-dots', 'brightness'};
+
+  /// Whether core draws a halo on what lies in the region at [path].
+  static bool haloed(String path) =>
+      !unhaloed.contains(path.substring(path.indexOf('.') + 1));
 
   static double glassOpacity(double strength) => strength <= 0
       ? 0
@@ -480,24 +495,38 @@ abstract final class PackCore {
     CoreRegion('mode-ladder-2', Rect.fromLTWH(72, 268, 232, 60), 'accentText'),
     CoreRegion('mode-ladder-3', Rect.fromLTWH(72, 338, 232, 60), 'accentText'),
     CoreRegion('mode-ladder-4', Rect.fromLTWH(72, 408, 232, 60), 'accentText'),
-    // A single low-opacity glass column groups the side panel's changing
-    // readings. It starts at its content rather than blurring empty space.
-    CoreRegion('widget-pages', Rect.fromLTWH(1016, 168, 200, 428), 'text'),
+    // The side panel's pages: the battery ring and each reading read by
+    // their halo; a reading the halo does not hold gets its own pill, never
+    // one card over the column.
+    CoreRegion(
+      'widget-pages',
+      Rect.fromLTWH(1016, 168, 200, 428),
+      'text',
+      inks: {'ash': textContrast, 'accent': gaugeContrast},
+    ),
     CoreRegion('trip-odometer', Rect.fromLTWH(72, 680, 290, 64), 'text'),
     // The trip's figure follows the odometer's: it starts where that one
     // may end.
     CoreRegion('trip-value', Rect.fromLTWH(340, 680, 358, 64), 'text'),
     CoreRegion('trip-aside', Rect.fromLTWH(820, 680, 396, 64), 'text'),
-    // The speed's arc and the scale's ticks: a band under them only, from
-    // inside the arc to past the longest tick, as `SpeedDial` lays them out
-    // (centre 640, 430; arc radius 280, ticks to 306). The dial draws its
-    // own glass there, as a band. The rect is the ring's bounds.
+    // The speed's arc, as `SpeedDial` draws it (centre 640, 430; radius
+    // 280, a 12 px stroke), and the scale's ticks (r 290-306). Each reads by
+    // its halo; where that does not hold, the dial draws a thin band under
+    // the arc's line and a sliver under each tick. The rect is the ring's
+    // bounds.
     CoreRegion(
       'dial-arc',
-      Rect.fromLTRB(330, 120, 950, 595),
+      Rect.fromLTRB(346, 136, 934, 586),
       'gauge',
-      inks: {'ash': gaugeContrast, 'accent': gaugeContrast},
-      ring: CoreRing(Offset(640, 430), 266, 310, 148, 244),
+      inks: {'accent': gaugeContrast},
+      ring: CoreRing(Offset(640, 430), 266, 294, 148, 244),
+    ),
+    CoreRegion(
+      'dial-ticks',
+      Rect.fromLTRB(328, 118, 952, 600),
+      'gauge',
+      inks: {'ash': gaugeContrast},
+      ring: CoreRing(Offset(640, 430), 284, 312, 147, 246),
     ),
     // The scale's numerals, of every scale 80-200 km/h and 40-120 mph,
     // from 312 out, the widest inked to 361. Measured over the whole ring,

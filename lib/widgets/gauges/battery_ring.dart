@@ -24,7 +24,12 @@ class BatteryRing extends StatelessWidget {
     this.glowAnimation,
     this.glowOf,
     this.stale = false,
+    this.halo,
   });
+
+  /// Over a picture: a halo in this colour, the palette's ink, under the
+  /// ring and its figure.
+  final Color? halo;
 
   /// Null while the vehicle has not reported it: empty ring and '—'.
   final int? soc;
@@ -95,6 +100,7 @@ class BatteryRing extends StatelessWidget {
                       theme.slate,
                       glowOf: glowOf == null ? null : () => glowOf!() * theme.glowScale,
                       repaint: glowAnimation,
+                      halo: halo,
                     ),
                   ),
                 ),
@@ -151,7 +157,8 @@ class BatteryRing extends StatelessWidget {
 }
 
 class _RingPainter extends CustomPainter {
-  _RingPainter(this.soc, this.color, this.stroke, this.glow, this.track, {this.glowOf, super.repaint});
+  _RingPainter(this.soc, this.color, this.stroke, this.glow, this.track, {this.glowOf, this.halo, super.repaint});
+  final Color? halo;
   final double soc;
   final Color color;
   final double stroke;
@@ -164,6 +171,19 @@ class _RingPainter extends CustomPainter {
     final c = size.center(Offset.zero);
     final r = size.width / 2 - stroke * 2;
     final rect = Rect.fromCircle(center: c, radius: r);
+    if (halo case final h?) {
+      canvas.drawArc(
+        rect,
+        deg(_startAngle),
+        deg(_sweepAngle),
+        false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke + 8
+          ..color = h.withValues(alpha: 0.8)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+      );
+    }
     canvas.drawArc(
       rect,
       deg(_startAngle),
@@ -187,5 +207,5 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RingPainter old) =>
-      old.soc != soc || old.color != color || old.glow != glow || old.stroke != stroke || old.track != track;
+      old.soc != soc || old.color != color || old.glow != glow || old.stroke != stroke || old.track != track || old.halo != halo;
 }

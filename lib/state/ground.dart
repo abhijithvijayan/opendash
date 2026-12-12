@@ -122,7 +122,13 @@ ImageBackground? _picture(
               when value is num && value > 0 && value <= 1)
             () {
               final id = key.replaceFirst(RegExp(r'^(?:lock|dash|classic)\.'), '');
-              return ScrimRegion.shaped(rect, value.toDouble(), id, shapes[id]);
+              return ScrimRegion.shaped(
+                rect,
+                value.toDouble(),
+                id,
+                shapes[id],
+                halo: scrims[PackCore.pill(key)] != 1,
+              );
             }(),
     ],
   );

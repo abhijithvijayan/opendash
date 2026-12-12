@@ -122,6 +122,7 @@ double? scrimFor(
     }
   }
   final fg = foreground.computeLuminance();
+  final need = halo ? floor * PackCore.haloMargin : floor;
   final allowed = (clearPixels.length * 0.05).floor();
   bool passes(List<(double, double, double)> pixels, double opacity) {
     var low = 0;
@@ -131,7 +132,7 @@ double? scrimFor(
           0.7152 * _lin(g * (1 - opacity) + ink.g * opacity) +
           0.0722 * _lin(b * (1 - opacity) + ink.b * opacity);
       final c = (math.max(l, fg) + 0.05) / (math.min(l, fg) + 0.05);
-      if (c < floor && ++low > allowed) return false;
+      if (c < need && ++low > allowed) return false;
     }
     return low <= allowed;
   }

@@ -7,7 +7,7 @@ import '../../theme/dash_theme.dart';
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
 import '../../themes/engine/wallpaper_glass.dart'
-    show ShapedGlass, glassOption, haloShadows, pillLeast;
+    show ShapedGlass, haloShadows, pillRadius;
 import 'arc_paint.dart';
 
 const _startAngle = 150.0;
@@ -46,8 +46,11 @@ class SpeedDial extends StatefulWidget {
     this.cruiseSet,
     required this.scaleMax,
     this.arcGlass = 0,
+    this.tickGlass = 0,
     this.numeralGlass = 0,
-    this.numeralHalo = false,
+    this.arcHalo = true,
+    this.tickHalo = true,
+    this.numeralHalo = true,
   });
 
   final int speed;
@@ -77,12 +80,14 @@ class SpeedDial extends StatefulWidget {
   /// [scaleMax] in km/h, the unit every angle is worked out in.
   double get scaleKmh => useMiles ? scaleMax * kmPerMile : scaleMax.toDouble();
 
-  /// Over a picture, the glass the check found it needs under the arc and
-  /// ticks (`dial-arc`) and under the numerals (`dial-numerals`); 0: none.
-  final double arcGlass, numeralGlass;
+  /// Over a picture, the glass the check found the arc (`dial-arc`), the
+  /// ticks (`dial-ticks`) and the numerals (`dial-numerals`) need where
+  /// their halo alone does not hold them; 0: none.
+  final double arcGlass, tickGlass, numeralGlass;
 
-  /// A halo alone holds the numerals over this picture.
-  final bool numeralHalo;
+  /// The halo alone holds the arc, the ticks, the numerals over this
+  /// picture: no glass under them.
+  final bool arcHalo, tickHalo, numeralHalo;
 
   static const size = Size(680, 560);
   static const center = Offset(340, 340);
@@ -111,55 +116,46 @@ class _SpeedDialState extends State<SpeedDial>
     super.dispose();
   }
 
-  /// The glass under the arc and ticks, and the plates under the numerals,
-  /// for the scale they are drawn for.
-  /// [plates] with the band cut out, for plates beside a band of their own.
-  ({Path band, Path plates, Path beside})? _glass;
+  /// The dial's glass for the scale it is drawn for ([dialGlass]).
+  ({Path band, Path ticks, Path plates})? _glass;
   (int, bool)? _glassFor;
 
-  ({Path band, Path plates, Path beside}) _glassPaths() {
+  ({Path band, Path ticks, Path plates}) _glassPaths() {
     final key = (widget.scaleMax, widget.useMiles);
     if (_glassFor == key) return _glass!;
     _glassFor = key;
-    final g = dialGlass(widget.scaleMax, useMiles: widget.useMiles);
-    return _glass = (
-      band: g.band,
-      plates: g.plates,
-      beside: Path.combine(PathOperation.difference, g.plates, g.band),
-    );
+    return _glass = dialGlass(widget.scaleMax, useMiles: widget.useMiles);
   }
 
   @override
   Widget build(BuildContext context) {
-    final arc = widget.wallpaper && glassOption == 'ring' ? widget.arcGlass : 0.0;
-    final numerals = !widget.wallpaper
-        ? 0.0
-        : switch (glassOption) {
-            'A' => widget.numeralHalo ? 0.0 : widget.numeralGlass,
-            'B' => math.max(widget.numeralGlass, pillLeast),
-            _ => widget.numeralGlass,
-          };
-    final glass = arc > 0 || numerals > 0 ? _glassPaths() : null;
+    double need(double glass, bool halo) => widget.wallpaper && !halo ? glass : 0.0;
+    final parts = [
+      (need(widget.arcGlass, widget.arcHalo), 'band'),
+      (need(widget.tickGlass, widget.tickHalo), 'ticks'),
+      (need(widget.numeralGlass, widget.numeralHalo), 'plates'),
+    ];
+    final glass = parts.any((p) => p.$1 > 0) ? _glassPaths() : null;
     return SizedBox.fromSize(
       size: SpeedDial.size,
       child: Stack(
         children: [
-          if (glass != null && arc > 0)
-            Positioned.fill(
-              child: RepaintBoundary(
-                child: ShapedGlass(tint: widget.theme.ink, strength: arc, path: glass.band),
-              ),
-            ),
-          if (glass != null && numerals > 0)
-            Positioned.fill(
-              child: RepaintBoundary(
-                child: ShapedGlass(
-                  tint: widget.theme.ink,
-                  strength: numerals,
-                  path: arc > 0 ? glass.beside : glass.plates,
+          if (glass != null)
+            for (final (strength, part) in parts)
+              if (strength > 0)
+                Positioned.fill(
+                  child: RepaintBoundary(
+                    child: ShapedGlass(
+                      tint: widget.theme.ink,
+                      strength: strength,
+                      path: switch (part) {
+                        'band' => glass.band,
+                        'ticks' => glass.ticks,
+                        _ => glass.plates,
+                      },
+                    ),
+                  ),
                 ),
-              ),
-            ),
           Positioned.fill(child: _dial()),
         ],
       ),
@@ -347,19 +343,27 @@ Offset scaleNumeralCenter(double value, Size textSize, {double maxKmh = 120}) {
   return onArc(SpeedDial.center, numeralInnerRadius + inset, a);
 }
 
-/// The glass a dial of [scaleMax] draws over a picture, in its own box: a
-/// band from inside the arc to past the longest tick, and a plate under the
-/// ink of each numeral.
-({Path band, Path plates}) dialGlass(int scaleMax, {bool useMiles = false}) {
+/// The glass a dial of [scaleMax] draws over a picture where a halo alone
+/// does not hold, in its own box: a thin band under the arc's line, a
+/// sliver under each tick, a pill under the ink of each numeral.
+({Path band, Path ticks, Path plates}) dialGlass(int scaleMax, {bool useMiles = false}) {
   const c = SpeedDial.center, r = SpeedDial.radius;
   final maxKmh = useMiles ? scaleMax * kmPerMile : scaleMax.toDouble();
   final rad = math.pi / 180;
-  // The arc's stroke and glow out to 8 from it, the ticks to r + 26.
-  const inner = r - 10, outer = r + 28, over = 2.0;
+  // The arc's 12 px stroke, and 2 past each edge.
+  const inner = r - 8, outer = r + 8, over = 2.0;
   final band = Path()
     ..addArc(Rect.fromCircle(center: c, radius: outer), (_startAngle - over) * rad, (_sweepAngle + 2 * over) * rad)
     ..arcTo(Rect.fromCircle(center: c, radius: inner), (_startAngle + _sweepAngle + over) * rad, -(_sweepAngle + 2 * over) * rad, false)
     ..close();
+  final ticks = Path();
+  for (var v = 0; v <= scaleMax; v += 5) {
+    final a = _angleFor(useMiles ? v * kmPerMile : v.toDouble(), maxKmh);
+    final major = v % (useMiles ? 10 : 20) == 0;
+    final from = onArc(c, r + (major ? 10 : 12) - 3, a), to = onArc(c, r + (major ? 26 : 18) + 3, a);
+    final across = Offset(-math.sin(a), math.cos(a)) * 4;
+    ticks.addPolygon([from + across, to + across, to - across, from - across], true);
+  }
   var plates = Path();
   for (var v = 0; v <= scaleMax; v += useMiles ? 10 : 20) {
     final kmh = useMiles ? v * kmPerMile : v.toDouble();
@@ -376,13 +380,14 @@ Offset scaleNumeralCenter(double value, Size textSize, {double maxKmh = 120}) {
     plates = Path.combine(
       PathOperation.union,
       plates,
-      Path()..addRRect(RRect.fromRectAndRadius(ink.inflate(5), const Radius.circular(10))),
+      Path()..addRRect(RRect.fromRectAndRadius(ink.inflate(5), const Radius.circular(pillRadius))),
     );
   }
   // In the dial's own box: Classic's keys start where it ends.
   final box = Path()..addRect(Offset.zero & SpeedDial.size);
   return (
     band: Path.combine(PathOperation.intersect, band, box),
+    ticks: Path.combine(PathOperation.intersect, ticks, box),
     plates: Path.combine(PathOperation.intersect, plates, box),
   );
 }
@@ -421,20 +426,20 @@ class _TrackPainter extends CustomPainter {
     final maxKmh = useMiles ? scaleMax * kmPerMile : scaleMax.toDouble();
     // Over a picture, a halo in the ink under the arc's channel and each
     // tick, tight to them: the photo stays, the marks stand off it.
-    if (wallpaper && glassOption != 'ring') {
+    if (wallpaper) {
       final halo = Paint()
         ..style = PaintingStyle.stroke
-        ..color = theme.ink.withValues(alpha: 0.75)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+        ..color = theme.ink.withValues(alpha: 0.85)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
       canvas.drawArc(
         Rect.fromCircle(center: c, radius: r),
         deg(_startAngle),
         deg(_sweepAngle),
         false,
-        halo..strokeWidth = 14,
+        halo..strokeWidth = 22,
       );
       halo
-        ..strokeWidth = 6
+        ..strokeWidth = 8
         ..strokeCap = StrokeCap.round;
       for (var i = 0; i <= scaleMax ~/ 5; i++) {
         final v = i * 5;

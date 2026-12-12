@@ -113,7 +113,7 @@ class CoreKit implements ClusterKit {
     return _ClassicParts(
       wallpaper: ground is ImageBackground,
       glass: {
-        for (final id in [classicKeysRegion, classicArcRegion, classicNumeralsRegion])
+        for (final id in [classicKeysRegion, classicArcRegion, classicTicksRegion, classicNumeralsRegion])
           id: classicGlass(ground, id),
       },
       halo: {
@@ -2464,7 +2464,10 @@ class _ClassicParts implements ClassicParts {
         ),
         scaleMax: ref.watch(heroViewProvider.select((h) => h.dialMax)),
         arcGlass: glass[classicArcRegion] ?? 0,
+        tickGlass: glass[classicTicksRegion] ?? 0,
         numeralGlass: glass[classicNumeralsRegion] ?? 0,
+        arcHalo: halo.contains(classicArcRegion),
+        tickHalo: halo.contains(classicTicksRegion),
         numeralHalo: halo.contains(classicNumeralsRegion),
       ),
     ),
@@ -2472,7 +2475,7 @@ class _ClassicParts implements ClassicParts {
 
   /// Over a picture, a halo on every word of [child] that has no shadow
   /// of its own.
-  Widget _halo(Widget child) => !wallpaper || glassOption == 'ring'
+  Widget _halo(Widget child) => !wallpaper
       ? child
       : Consumer(
           builder: (context, ref, child) => DefaultTextStyle.merge(
@@ -2642,7 +2645,9 @@ const classicKeysRegion = 'left-keys';
 
 /// Classic's regions under the dial's arc and ticks, and its numerals, whose
 /// glass the dial draws itself, hugging what it draws.
-const classicArcRegion = 'dial-arc', classicNumeralsRegion = 'dial-numerals';
+const classicArcRegion = 'dial-arc',
+    classicTicksRegion = 'dial-ticks',
+    classicNumeralsRegion = 'dial-numerals';
 
 /// The lock's region under Emergency, which draws its own glass.
 const lockEmergencyRegion = 'emergency';
@@ -2702,10 +2707,10 @@ class _PictureGroundState extends State<_PictureGround> {
 
   /// For a scrim with the id [autoScrim]: one plate per group of text in it.
   List<Rect> _auto = const [];
-  static const _platePad = 10.0, _seam = 8.0, _pillPad = 6.0;
+  static const _platePad = 10.0, _pillPad = 6.0;
 
   /// Regions that are a card in the design: one panel, never pills.
-  static const _cards = {'widget-pages'};
+  static const _cards = {StripStyle.regionId};
 
   /// Readings change width as they change ([PlateFit]).
   late final _plateFit = PlateFit(() => mounted, _fit);
@@ -2717,7 +2722,7 @@ class _PictureGroundState extends State<_PictureGround> {
     final next = <int, List<Rect>?>{};
     var auto = <Rect>[];
     for (final (i, s) in scrims.indexed) {
-      if (_ownGlass(s) || s.ring != null) continue;
+      if (_ownGlass(s) || s.halo) continue;
       if (s.id == autoScrim) {
         auto = groupPlates(
           drawnText(root, root, within: s.rect, skipGlass: true).map((t) => t.intersect(s.rect)),
@@ -2735,11 +2740,9 @@ class _PictureGroundState extends State<_PictureGround> {
           if (region.contains(t.center)) t,
       ];
       final id = s.id?.replaceFirst('classic.', '');
-      next[i] = glassOption == 'A' && s.halo
-          ? null
-          : texts.isEmpty
+      next[i] = texts.isEmpty
           ? (s.marks ? [s.rect] : null)
-          : glassOption != 'ring' && !_cards.contains(id)
+          : !_cards.contains(id)
           // A figure and its unit or caption on one line are one reading.
           ? groupPlates(texts, pad: _pillPad)
           : [snapPlate(unionOf(texts)!.inflate(_platePad))];
@@ -2894,151 +2897,46 @@ class _PictureGroundState extends State<_PictureGround> {
                 ),
               ),
         for (final g in _glass(image))
-          if (g.shape == null)
-            Positioned.fromRect(
-              key: ValueKey('scrim-${g.first}'),
-              rect: g.bounds,
-              child: WallpaperGlass(
-                key: ValueKey('wallpaper-glass-${g.first}'),
-                tint: image.ink,
-                strength: g.strength,
-                radius: glassOption == 'ring' || g.first ~/ 100 == _cardIndex(image)
-                    ? DashRadius.dialog
-                    : pillRadius,
-                child: const SizedBox.expand(),
-              ),
-            )
-          else
-            Positioned.fromRect(
-              key: ValueKey('scrim-${g.first}'),
-              rect: g.bounds,
-              child: ShapedGlass(
-                key: ValueKey('wallpaper-glass-${g.first}'),
-                tint: image.ink,
-                strength: g.strength,
-                path: g.shape!.shift(-g.bounds.topLeft),
-              ),
+          Positioned.fromRect(
+            key: ValueKey('scrim-${g.first}'),
+            rect: g.bounds,
+            child: WallpaperGlass(
+              key: ValueKey('wallpaper-glass-${g.first}'),
+              tint: image.ink,
+              strength: g.strength,
+              radius: g.card ? DashRadius.dialog : pillRadius,
+              child: const SizedBox.expand(),
             ),
+          ),
       ],
     );
   }
 
-  /// The strip across the seam between plates [a] and [b], where they face
-  /// each other.
-  static Rect _bridge(Rect a, Rect b) {
-    final r = DashRadius.dialog;
-    if (a.bottom <= b.top || b.bottom <= a.top) {
-      final top = a.bottom <= b.top ? a : b, low = identical(top, a) ? b : a;
-      return Rect.fromLTRB(
-        math.max(top.left, low.left) + r,
-        top.bottom - r,
-        math.min(top.right, low.right) - r,
-        low.top + r,
-      );
-    }
-    final left = a.right <= b.left ? a : b, right = identical(left, a) ? b : a;
-    return Rect.fromLTRB(
-      left.right - r,
-      math.max(left.top, right.top) + r,
-      right.left + r,
-      math.min(left.bottom, right.bottom) - r,
-    );
-  }
-
-  int _cardIndex(ImageBackground image) => image.scrims.indexWhere(
-    (s) => _cards.contains(s.id?.replaceFirst('classic.', '')),
-  );
-
   /// A region drawn with glass of its own by the part that lies there.
-  static bool _ownGlassOf(ScrimRegion s) {
+  static bool _ownGlass(ScrimRegion s) {
     final id = s.id?.replaceFirst('classic.', '');
     return id != null && (id.startsWith('keypad-') || _ownGlassIds.contains(id));
   }
 
-  static bool _ownGlass(ScrimRegion s) => _ownGlassOf(s) || (glassOption != 'ring' && s.id == 'pin-dots');
-
   static const _ownGlassIds = {
     classicKeysRegion,
     classicArcRegion,
+    classicTicksRegion,
     classicNumeralsRegion,
     lockEmergencyRegion,
+    'pin-dots',
   };
 
-  /// The glass under the regions, as drawn: a plate fitted to each one's
-  /// text, a ring as it is; those that meet one glass, at the strongest
-  /// strength among them, so no two lie over each other.
-  List<({int first, Rect bounds, Path? shape, double strength})> _glass(
+  /// The glass under the regions a halo does not hold: a pill under each
+  /// reading, one plate under a card; never one shape over several.
+  List<({int first, Rect bounds, double strength, bool card})> _glass(
     ImageBackground image,
-  ) {
-    final parts = <({int first, Rect bounds, Path? shape, double strength})>[];
-    for (final (i, s) in image.scrims.indexed) {
-      if (s.id == autoScrim || _ownGlass(s)) continue;
-      if (s.ring case final ring?) {
-        parts.add((first: i, bounds: ring.bounds, shape: ring.path, strength: s.opacity));
-        continue;
-      }
-      if (_fitted.containsKey(i) && _fitted[i] == null) continue;
-      if (glassOption == 'A' && s.halo) continue;
-      for (final (j, plate) in (_fitted[i] ?? [s.rect.inflate(8)]).indexed) {
-        parts.add((
-          first: i * 100 + j,
-          bounds: plate,
-          shape: null,
-          strength: glassOption == 'B' ? math.max(s.opacity, pillLeast) : s.opacity,
-        ));
-      }
-    }
-    // Each item its own pill: never one shape over several.
-    if (glassOption != 'ring') return parts;
-    Path outline(({int first, Rect bounds, Path? shape, double strength}) p) =>
-        p.shape ??
-        (Path()..addRRect(
-          RRect.fromRectAndRadius(p.bounds, const Radius.circular(DashRadius.dialog)),
-        ));
-    bool meet(
-      ({int first, Rect bounds, Path? shape, double strength}) a,
-      ({int first, Rect bounds, Path? shape, double strength}) b,
-    ) {
-      // Plates a few pixels apart read as one card broken by a seam.
-      if (!a.bounds.inflate(_seam).overlaps(b.bounds)) return false;
-      if (a.shape == null && b.shape == null) return true;
-      return !Path.combine(PathOperation.intersect, outline(a), outline(b))
-          .getBounds()
-          .isEmpty;
-    }
-
-    final out = <({int first, Rect bounds, Path? shape, double strength})>[];
-    for (final p in parts) {
-      var g = p;
-      var merged = true;
-      while (merged) {
-        merged = false;
-        for (var j = 0; j < out.length; j++) {
-          if (meet(out[j], g)) {
-            final o = out.removeAt(j);
-            final bridge = o.shape == null && g.shape == null && !o.bounds.overlaps(g.bounds)
-                ? _bridge(o.bounds, g.bounds)
-                : null;
-            final apart = bridge != null && bridge.width > 0 && bridge.height > 0;
-            g = (
-              first: math.min(o.first, g.first),
-              bounds: o.bounds.expandToInclude(g.bounds),
-              shape: Path.combine(
-                PathOperation.union,
-                outline(o),
-                apart ? (Path()..addRect(bridge)..addPath(outline(g), Offset.zero)) : outline(g),
-              ),
-              strength: math.max(o.strength, g.strength),
-            );
-            merged = true;
-            break;
-          }
-        }
-      }
-      out.add(g);
-    }
-    return out;
-  }
+  ) => [
+    for (final (i, s) in image.scrims.indexed)
+      if (s.id != autoScrim && !_ownGlass(s) && !s.halo && !(_fitted.containsKey(i) && _fitted[i] == null))
+        for (final (j, plate) in (_fitted[i] ?? [s.rect.inflate(8)]).indexed)
+          (first: i * 100 + j, bounds: plate, strength: s.opacity, card: _cards.contains(s.id)),
+  ];
 }
 
 // ---------------------------------------------------------------- entrance
