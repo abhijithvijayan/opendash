@@ -246,14 +246,15 @@ void main() {
       expect(k('active-call'), findsNothing);
     });
 
-    testWidgets('display section opens on the brightness controls', (tester) async {
+    testWidgets('display section opens on Themes, with the brightness controls on the same screen', (tester) async {
       await openSettings(tester);
       container.read(settingsSectionProvider.notifier).set(SettingsSection.display);
       await settle(tester);
       final brightness = tester.getRect(find.text('Brightness'));
       final appearance = tester.getRect(find.text('APPEARANCE'));
       expect(brightness.top, lessThan(appearance.top));
-      expect(designTop(tester, find.text('Auto brightness')), lessThan(200));
+      expect(designTop(tester, k('theme-library-link')), lessThan(200));
+      expect(designTop(tester, find.text('Auto brightness')), lessThan(400));
     });
 
     testWidgets('auto brightness swaps the one slider for a day and a night level', (tester) async {

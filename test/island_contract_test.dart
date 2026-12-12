@@ -8,7 +8,7 @@ void main() {
   final gesture = File('android/island/in/abhijithvijayan/opendash/island/IslandGesture.kt').readAsStringSync();
 
   test('Dart and the helper contract agree on the sheet version', () {
-    expect(contract, contains('const val VERSION = 5'));
+    expect(contract, contains('const val VERSION = 6'));
     expect(contract, contains('const val SHEET_SINCE = ${DashIsland.sheetSince}'));
     expect(contract, contains('const val EV_PULL = "pull"'));
     expect(contract, contains('const val EV_GUIDE = "guide"'));

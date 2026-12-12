@@ -180,7 +180,7 @@ void main() {
     await pumpApp(tester);
     await openPanel(tester);
     await tester.tap(btn('lock'));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('LOCK?'), findsOneWidget);
     expect(container.read(vehicleProvider).locked, isFalse);
     await tester.tap(btn('lock'));
