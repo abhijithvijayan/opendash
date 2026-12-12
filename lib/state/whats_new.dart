@@ -423,7 +423,7 @@ void runShowMe(Ref ref, ShowMe? showMe, {String? theme}) {
       ref.read(diagnosticsOpenProvider.notifier).close();
       ref.read(settingsScreenOpenProvider.notifier).open();
     case ShowMe.shortcutKey:
-      settings(SettingsSection.general);
+      settings(SettingsSection.display);
       ref.read(shortcutFocusProvider.notifier).open();
     case null:
       break;

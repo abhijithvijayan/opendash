@@ -9,6 +9,7 @@ import '../../../state/settings_state.dart';
 import '../../../theme/colors.dart';
 import '../../../theme/typography.dart';
 import '../widgets.dart';
+import 'general_section.dart' show ShortcutChoiceSection;
 import '../../../theme/tokens.dart';
 import '../theme_library_screen.dart';
 import '../../../state/theme_state.dart';
@@ -171,6 +172,9 @@ class DisplaySection extends ConsumerWidget {
                   ),
                 ),
         ),
+        const SizedBox(height: 24),
+        const SectionHeader('Shortcut key'),
+        const ShortcutChoiceSection(),
       ],
     );
   }

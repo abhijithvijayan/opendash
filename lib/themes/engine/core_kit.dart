@@ -349,7 +349,9 @@ class CoreKit implements ClusterKit {
         if (ref.watch(shortcutIsLockProvider))
           return place(
             context,
-            _LockShortcutKey(
+            !ref.watch(lockKeyUsableProvider)
+                ? null
+                : _LockShortcutKey(
               size: _floor(size),
               style: style ?? const ControlStyle(),
             ),
@@ -962,6 +964,12 @@ final todayViewProvider = Provider<TodayView>((ref) {
 /// 0.01 % steps), cut to a tenth. Null at 100 % (stock shows it as it is),
 /// while it is not known, or if it is more than a percent from the whole
 /// number the scooter shows (never seen; a sign it is stale).
+/// Whether a Lock shortcut key is shown: only where a tap could lock, in
+/// Park or on charge. In Ready (a stop, hill hold) it could only refuse.
+final lockKeyUsableProvider = Provider<bool>(
+  (ref) => ref.watch(vehicleProvider.select((v) => lockStateAllowed(v) && !v.locked)),
+);
+
 /// The battery's whole percent wherever it is shown: with tenths on, the
 /// whole of the figure the tenths are read from, so a "84.7%" ring never
 /// sits beside an "85%" elsewhere; else the scooter's.
@@ -2498,7 +2506,7 @@ class _ClassicParts implements ClassicParts {
     builder: (context, ref, _) {
       final shortcut =
           ref.watch(shortcutAppProvider) != null ||
-          ref.watch(shortcutIsLockProvider);
+          (ref.watch(shortcutIsLockProvider) && ref.watch(lockKeyUsableProvider));
       return Row(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2514,7 +2522,9 @@ class _ClassicParts implements ClassicParts {
   Widget shortcutKey() => Consumer(
     builder: (context, ref, _) {
       if (ref.watch(shortcutIsLockProvider))
-        return RepaintBoundary(
+        return !ref.watch(lockKeyUsableProvider)
+            ? const SizedBox.shrink()
+            : RepaintBoundary(
           child: _LockShortcutKey(
             size: classicShortcutSize,
             classic: true,

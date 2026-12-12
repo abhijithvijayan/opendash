@@ -35,7 +35,7 @@ final shortcutChoicesProvider = Provider<List<CatalogApp>>(
 
 final shortcutChoiceProvider = NotifierProvider<ShortcutChoice, String?>(ShortcutChoice.new);
 
-/// What the rider chose in Settings → General: an app id, [shortcutLock],
+/// What the rider chose in Settings → Display: an app id, [shortcutLock],
 /// [shortcutNone], or null while never chosen.
 class ShortcutChoice extends Notifier<String?> {
   @override
@@ -67,7 +67,7 @@ final shortcutAppProvider = Provider<CatalogApp?>((ref) {
 /// Never chosen (nothing stored), the key is Lock (2026-12-07, the owner's call: the one key
 /// every rider has a use for, with nothing to install); Classic shows none,
 /// its dash stays as riders know it and the key is one choice away in
-/// Settings → General.
+/// Settings → Display.
 final shortcutIsLockProvider = Provider<bool>((ref) {
   final chosen = ref.watch(shortcutChoiceProvider);
   if (chosen != null) return chosen == shortcutLock;

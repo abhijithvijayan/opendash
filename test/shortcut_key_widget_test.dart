@@ -167,6 +167,12 @@ void main() {
 
       testWidgets('never chosen, CarPlay installed: Lock on Apex, nothing on Classic', (tester) async {
         final c = await boot(tester, theme, installed: ['carplay']);
+        // Lock shows only where it could lock: Park.
+        c.read(vehicleProvider.notifier).setVehicleState(VehicleState.ready);
+        await settle(tester);
+        if (apex) expect(k('shortcut-key'), findsNothing, reason: 'Lock out of Park could only refuse');
+        c.read(vehicleProvider.notifier).setVehicleState(VehicleState.parked);
+        await settle(tester);
         if (apex) {
           expect(c.read(shortcutIsLockProvider), isTrue);
           expect(k('shortcut-key'), findsOneWidget);
@@ -370,12 +376,12 @@ void main() {
     }
   }
 
-  group('Settings → General', () {
+  group('Settings → Display', () {
     testWidgets('Shortcut key: the installed apps and None, then a way to Apps for the rest; a tap chooses', (tester) async {
       final c = await boot(tester, classicTheme, installed: ['maps']);
       c.read(settingsScreenOpenProvider.notifier).open();
       await settle(tester);
-      await tester.tap(k('section-general'));
+      await tester.tap(k('section-display'));
       await settle(tester);
       await tester.ensureVisible(k('shortcut-key-choice'));
       await settle(tester);
@@ -418,11 +424,13 @@ void main() {
     ('cockpit', 'One tap on the dashboard, at the top right.'),
     ('wild-mood', 'This theme has no shortcut key.'),
   ]) {
-    testWidgets('Settings → General on $id: the key\'s caption says "$says"', (tester) async {
+    testWidgets('Settings → Display on $id: the key\'s caption says "$says"', (tester) async {
       final c = await boot(tester, id == 'wild-mood' ? _withoutPictures(id) : themeById(id));
       c.read(settingsScreenOpenProvider.notifier).open();
       await settle(tester);
-      await tester.tap(k('section-general'));
+      await tester.tap(k('section-display'));
+      await settle(tester);
+      await tester.ensureVisible(k('shortcut-key-description'));
       await settle(tester);
       expect(tester.widget<Text>(k('shortcut-key-description')).data, startsWith(says));
     });
@@ -430,7 +438,10 @@ void main() {
 
   group('Apex bottom row', () {
     testWidgets('with the key: media, the shortcut, APPS, SETTINGS, TRUNK across the row', (tester) async {
-      await boot(tester, apexTheme, installed: ['maps']);
+      final c = await boot(tester, apexTheme, installed: ['maps']);
+      // The key is Lock, which shows in Park.
+      c.read(vehicleProvider.notifier).setVehicleState(VehicleState.parked);
+      await settle(tester);
       final keys = ['shortcut-key', 'apps-key', 'settings-key', 'dash-trunk'];
       expect(rect(tester, 'apex-media').left, ApexLayout.left);
       expect(rect(tester, 'dash-trunk').right, ApexLayout.right + ApexLayout.rightWidth);

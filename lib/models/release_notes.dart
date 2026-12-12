@@ -48,7 +48,7 @@ enum ShowMe {
   /// Settings, on the page it opens on.
   settings,
 
-  /// Settings → General, where the shortcut key is chosen.
+  /// Settings → Display, where the shortcut key is chosen.
   shortcutKey,
 }
 
@@ -309,7 +309,7 @@ const releaseNotes = <String, ReleaseNotes>{
         kind: NoteKind.added),
     ReleaseNote('store-needs-you', "The Store puts updates first, with Update all, and shows each download's progress.",
         kind: NoteKind.improved, showMe: ShowMe.apps),
-    ReleaseNote('shortcut-lock-default', 'The shortcut key is Lock now. Pick an app for it in Settings, General.',
+    ReleaseNote('shortcut-lock-default', 'The shortcut key is Lock now. Pick an app for it in Settings, Display.',
         kind: NoteKind.improved),
     // No Show me: the change is seen on the charger, and the Appearance
     // setting it opened said nothing about it (owner, 2026-12-07).
