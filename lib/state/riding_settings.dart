@@ -411,7 +411,7 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
   /// that offers them does. Not what the scooter, the phone app or OpenDash
   /// itself sends through here ([_apply], [_regen]): those ride.
   bool _refused(String flow) =>
-      refuseUnlessStopped(ref, ref.read(vehicleProvider), flow, 'Stop to change riding settings');
+      refuseUnlessParkedForSettings(ref, ref.read(vehicleProvider), flow);
 
   void setFeature(RidingFeature f, bool on) {
     if (_refused('riding_feature')) return;

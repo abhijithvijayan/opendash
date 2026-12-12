@@ -88,6 +88,26 @@ void main() {
     return k('riding-$id');
   }
 
+  testWidgets('with the motor on, even stopped, riding settings say Park and take no tap', (tester) async {
+    await openRiding(tester, software: 'gen3-moveos5-7.1.30');
+    v().setVehicleState(VehicleState.ready);
+    await settle(tester);
+    expect(k('riding-park-only'), findsOneWidget);
+    final before = container.read(ridingSettingsProvider).regenMode;
+    await tester.ensureVisible(k('riding-regenMode'));
+    await settle(tester);
+    // The mode furthest from the current one.
+    await tester.tap(find.descendant(of: k('riding-regenMode'), matching: find.text(RegenMode.city.label)), warnIfMissed: false);
+    await tester.tap(find.descendant(of: k('riding-regenMode'), matching: find.text(RegenMode.off.label)), warnIfMissed: false);
+    await settle(tester);
+    expect(container.read(ridingSettingsProvider).regenMode, before);
+    expect(container.read(ridingSettingsProvider).regenPending, isNull);
+
+    v().setVehicleState(VehicleState.parked);
+    await settle(tester);
+    expect(k('riding-park-only'), findsNothing);
+  });
+
   testWidgets('tyre pressure: the estimate and its switch on MoveOS 5 only', (tester) async {
     await openRiding(tester, software: 'gen1-moveos4-4.6.14', section: SettingsSection.safety);
     expect(k('riding-tyrePressure'), findsNothing);

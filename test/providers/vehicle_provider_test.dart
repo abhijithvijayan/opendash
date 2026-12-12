@@ -1950,6 +1950,10 @@ void main() {
 
   test('each regen mode sends one REGEN_SETTINGS_UPDATE(41) with its RegenState value', () async {
     final h = _Harness();
+    // Parked and still: the only time a regen change goes.
+    h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 3, 'INT_VEHICLE_SPEED': 0});
+    await Future<void>.delayed(Duration.zero);
+    h.calls.clear();
     for (final m in RegenMode.values) {
       h.notifier.sendRegenMode(m);
     }
@@ -1961,6 +1965,17 @@ void main() {
       'sendIntCmd {cmd: REGEN_SETTINGS_UPDATE, value: 2}',
       'sendIntCmd {cmd: REGEN_SETTINGS_UPDATE, value: 3}',
     ]);
+    h.dispose();
+  });
+
+  test('a regen change never goes with the motor on, even stopped', () async {
+    final h = _Harness();
+    h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4, 'INT_VEHICLE_SPEED': 0});
+    await Future<void>.delayed(Duration.zero);
+    h.calls.clear();
+    h.notifier.sendRegenMode(RegenMode.city);
+    await Future<void>.delayed(Duration.zero);
+    expect(h.calls.where((c) => c.contains('REGEN_SETTINGS_UPDATE')), isEmpty);
     h.dispose();
   });
 
