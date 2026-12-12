@@ -62,6 +62,11 @@ class PackTheme extends DashSkin {
 
   bool get pictureSet => backgroundPalettes.isNotEmpty;
 
+  /// The backgrounds that are pictures, under any palette.
+  int get pictureCount => grounds.values
+      .where((g) => g.values.any((s) => s is ImageBackground))
+      .length;
+
   PaletteSpec? _firstPair({required bool light}) {
     final pair = backgroundPalettes.values.firstOrNull;
     final id = light ? pair?.light : pair?.dark;

@@ -157,6 +157,7 @@ class ThemeList extends ConsumerWidget {
                     : pack.origin,
                 if (t.onlySide case final side?)
                   '${side == 'dark' ? 'Dark' : 'Light'} only',
+                if (pack.pictureCount > 1) '${pack.pictureCount} pictures',
                 if (update != null) 'version ${update.version} out',
               ].where((s) => s.isNotEmpty).join(' · '),
         overlayAction: menu,

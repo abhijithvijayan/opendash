@@ -144,4 +144,9 @@ void main() {
     expect((c.read(groundProvider) as ImageBackground).path, endsWith('emberLight.png'));
     expect(ThemeChoice.load().night, 'ember-night');
   });
+
+  testWidgets('its card among the themes says how many pictures', (tester) async {
+    await open(tester);
+    expect(find.descendant(of: k('theme-family-$id'), matching: find.textContaining('3 pictures')), findsOneWidget);
+  });
 }
