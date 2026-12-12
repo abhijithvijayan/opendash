@@ -208,6 +208,14 @@ List<String>? target(
   'wallpaper-pack-preview' || 'wallpaper-core-controls' => null,
   // 0.6.0-beta.21: neither wallpaper note has a Show me.
   'wallpaper-auto-choice' || 'wallpaper-local-glass' => null,
+  // 0.6.0-beta.22: none has a Show me.
+  'picture-sets' ||
+  'photo-labels' ||
+  'tenths-everywhere' ||
+  'apps-themes-info' ||
+  'shortcut-display' ||
+  'pin-hold-clear' ||
+  'apps-over-settings' => null,
   // 0.6.0, for beta riders.
   'v060-quick' => ['quick-shade'],
   'v060-themes' => ['theme-library-body', 'theme-family-classic'],
@@ -291,6 +299,7 @@ void main() {
     '0.6.0-beta.19',
     '0.6.0-beta.20',
     '0.6.0-beta.21',
+    '0.6.0-beta.22',
     '0.6.0',
   ];
 
@@ -310,7 +319,8 @@ void main() {
     '0.6.0-beta.19' => '0.6.0-beta.18',
     '0.6.0-beta.20' => '0.6.0-beta.19',
     '0.6.0-beta.21' => '0.6.0-beta.20',
-    '0.6.0' => '0.6.0-beta.21',
+    '0.6.0-beta.22' => '0.6.0-beta.21',
+    '0.6.0' => '0.6.0-beta.22',
     _ => '0',
   };
 
