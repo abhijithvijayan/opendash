@@ -719,9 +719,10 @@ class _ThemeRatingState extends ConsumerState<_ThemeRating> {
 
   @override
   Widget build(BuildContext context) {
-    if (!themeRatingsEnabled || !ratedThemeIds.contains(widget.themeId))
-      return const SizedBox.shrink();
     final ratings = ref.watch(themeRatingsProvider);
+    // Only a theme the server takes a vote for.
+    if (!themeRatingsEnabled || !ratings.rated.contains(widget.themeId))
+      return const SizedBox.shrink();
     final previous = ratings.votes[widget.themeId];
     final selected = _draft == 0 ? previous ?? 0 : _draft;
     final summary = ratings.summaries[widget.themeId];

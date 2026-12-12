@@ -12,7 +12,6 @@ import '../services/analytics_logger.dart';
 import '../services/build_info.dart';
 import '../services/picture_codec.dart';
 import '../services/platform_provider.dart';
-import '../services/prefs_service.dart';
 import '../theme/pack_colors.dart';
 import '../theme_pack/core_data.dart';
 import '../theme_pack/ground_check.dart';
@@ -30,6 +29,7 @@ import 'riding_lockout.dart';
 import 'theme_choice.dart';
 import 'theme_states.dart';
 import 'active_theme.dart';
+import 'theme_ratings.dart' show RaterIds;
 import 'theme_trial.dart';
 import 'toast_state.dart';
 import '../models/catalog_format.dart' show withdrawnMatch;
@@ -169,19 +169,41 @@ readOwnPicturePending(String raw) {
   }
 }
 
-/// A shared rating id handed over only by Companion while connected to a
-/// verified OpenDash install. The 256-bit id is a private bearer credential.
-({String voter, String request})? readThemeRatingPairPending(String raw) {
+/// The id of this scooter and the phone, handed over only by Companion
+/// while connected to a verified OpenDash install. The 256-bit id is a
+/// private bearer credential. v 2: the phone derived it for this pair and
+/// merges what waits; v 1 (older companions): the phone's own id.
+({String voter, String request, int v})? readThemeRatingPairPending(
+  String raw,
+) {
   try {
     final value = jsonDecode(raw);
-    if (value is! Map || value['v'] != 1) return null;
+    if (value is! Map || (value['v'] != 1 && value['v'] != 2)) return null;
     final voter = value['voter'], request = value['request'];
     if (voter is! String ||
         !_sha.hasMatch(voter) ||
         request is! String ||
         !_request.hasMatch(request))
       return null;
-    return (voter: voter, request: request);
+    return (voter: voter, request: request, v: value['v'] as int);
+  } on FormatException {
+    return null;
+  }
+}
+
+/// `theme-rating-merged.json`: the phone merged these ids' votes into
+/// [voter] on the server.
+({String voter, List<String> merged})? readThemeRatingMerged(String raw) {
+  try {
+    final value = jsonDecode(raw);
+    if (value is! Map || value['v'] != 1) return null;
+    final voter = value['voter'], merged = value['merged'];
+    if (voter is! String || !_sha.hasMatch(voter) || merged is! List)
+      return null;
+    if (merged.length > 32 ||
+        merged.any((id) => id is! String || !_sha.hasMatch(id)))
+      return null;
+    return (voter: voter, merged: merged.cast<String>());
   } on FormatException {
     return null;
   }
@@ -373,8 +395,12 @@ class PackInbox extends Notifier<void> {
     if (dir == null) return;
     final packs = File('${dir.path}/theme-pack-pending.json'),
         own = File('${dir.path}/own-picture-pending.json'),
-        ratingPair = File('${dir.path}/theme-rating-pair-pending.json');
-    if (!packs.existsSync() && !own.existsSync() && !ratingPair.existsSync())
+        ratingPair = File('${dir.path}/theme-rating-pair-pending.json'),
+        ratingMerged = File('${dir.path}/theme-rating-merged.json');
+    if (!packs.existsSync() &&
+        !own.existsSync() &&
+        !ratingPair.existsSync() &&
+        !ratingMerged.existsSync())
       return;
     if (_held) {
       _waiting = true;
@@ -386,6 +412,12 @@ class PackInbox extends Notifier<void> {
     if (own.existsSync()) await _own(dir, own);
     if (!ref.mounted) return;
     if (ratingPair.existsSync()) await _ratingPair(dir, ratingPair);
+    if (!ref.mounted) return;
+    if (ratingMerged.existsSync()) {
+      final raw = _take(ratingMerged, _pendingMax);
+      final merged = raw == null ? null : readThemeRatingMerged(raw);
+      if (merged != null) await RaterIds.merged(merged.voter, merged.merged);
+    }
   }
 
   String? _take(File f, int max) {
@@ -1358,16 +1390,20 @@ class PackInbox extends Notifier<void> {
     final raw = _take(pendingFile, _pendingMax);
     final pending = raw == null ? null : readThemeRatingPairPending(raw);
     if (pending == null) return;
-    final current = PrefsService.getString(PrefsKeys.themeRaterId, '');
-    if (_sha.hasMatch(current) && current != pending.voter) {
-      await PrefsService.setString(PrefsKeys.themeRaterPreviousId, current);
-    }
-    await PrefsService.setString(PrefsKeys.themeRaterId, pending.voter);
+    // This install's own id stays its own; what it voted as before waits
+    // to be merged, and only the phone that derived this pair's id (v 2)
+    // is told which ids those are, to merge them while it is online.
+    final waiting = await RaterIds.takePair(pending.voter);
     final result = File('${dir.path}/theme-rating-pair-result.json');
     final part = File('${result.path}.part');
     try {
       await part.writeAsString(
-        jsonEncode({'v': 1, 'request': pending.request, 'paired': true}),
+        jsonEncode({
+          'v': 1,
+          'request': pending.request,
+          'paired': true,
+          if (pending.v == 2) 'merge': waiting,
+        }),
       );
       await part.rename(result.path);
     } on FileSystemException {
@@ -1512,4 +1548,19 @@ judgePicturesOffThread(Pack pack, Map<String, PackPicture> pictures) async {
     }
   }
   return (refusal: null, scrims: scrims);
+}
+
+/// The version of each theme the rider made on a phone (`local` space) that
+/// is here, installed or waiting for Keep: the companion sends the next one
+/// above it (`accepts.json`).
+Map<String, int> localPackVersions(PackStore? store) {
+  if (store == null) return const {};
+  const prefix = 'pack:local/';
+  final out = <String, int>{};
+  for (final p in [...store.index(), ?store.staged()]) {
+    if (!p.storedId.startsWith(prefix)) continue;
+    final id = p.storedId.substring(prefix.length);
+    if ((out[id] ?? 0) < p.version) out[id] = p.version;
+  }
+  return out;
 }

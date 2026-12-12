@@ -9,20 +9,111 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../constants.dart';
 import '../services/platform_provider.dart';
 import '../services/prefs_service.dart';
+import '../theme_pack/core_data.dart';
 
-const ratedThemeIds = {
-  'classic',
-  'apex',
-  'pulse',
-  'ember',
-  'cockpit',
-  'blades',
-  'ribbon',
-  'terrain',
-};
-
-const _proofBits = 22;
+/// The server's proof of work for a vote (`server/usage`): 18 bits, a few
+/// seconds on the head unit (22 took 40-90 s there).
+const ratingProofBits = 18;
 final _raterPattern = RegExp(r'^[0-9a-f]{64}$');
+
+/// The ids asked about when the server does not say which may be rated
+/// (one deployed before it did): every theme this build knows.
+List<String> get _knownThemeIds => ['classic', ...PackCore.galleryThemeIds];
+
+String _newId() {
+  final random = Random.secure();
+  return List<String>.generate(
+    32,
+    (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+}
+
+/// Who this scooter votes as. Its own id is its own for good, never handed
+/// over or replaced. A phone that pairs gives it the id of that scooter and
+/// phone pair (the phone derives it from its own secret and [pairKey]), and
+/// votes go out as the pair's from then on. An id this scooter stops voting
+/// as is kept in [unmerged] until the server has moved its votes over; it
+/// is never dropped before.
+class RaterIds {
+  /// This install's own id: made once, never replaced.
+  static Future<String> own() async {
+    final saved = PrefsService.getString(PrefsKeys.themeRaterId, '');
+    if (_raterPattern.hasMatch(saved)) return saved;
+    final id = _newId();
+    await PrefsService.setString(PrefsKeys.themeRaterId, id);
+    return id;
+  }
+
+  /// The pair id a phone gave; null while none has.
+  static String? pair() {
+    final saved = PrefsService.getString(PrefsKeys.themeRaterPairId, '');
+    return _raterPattern.hasMatch(saved) ? saved : null;
+  }
+
+  /// The id votes go out as now.
+  static Future<String> active() async => pair() ?? await own();
+
+  /// Not secret: published to the companion (`accepts.json`), which derives
+  /// the pair's id from it and its own secret. Made once.
+  static String pairKey() {
+    final saved = PrefsService.getString(PrefsKeys.themeRatingKey, '');
+    if (_raterPattern.hasMatch(saved)) return saved;
+    final key = _newId();
+    unawaited(PrefsService.setString(PrefsKeys.themeRatingKey, key));
+    return key;
+  }
+
+  /// Ids whose votes still have to move to the active one; the single
+  /// "previous" slot of 0.6 betas is read in too.
+  static List<String> unmerged() {
+    final out = <String>[];
+    try {
+      final list = jsonDecode(
+        PrefsService.getString(PrefsKeys.themeRaterUnmerged, '[]'),
+      );
+      if (list is List) {
+        for (final id in list) {
+          if (id is String && _raterPattern.hasMatch(id) && !out.contains(id)) {
+            out.add(id);
+          }
+        }
+      }
+    } on FormatException {
+      // Read as none; the legacy slot below is still kept.
+    }
+    final legacy = PrefsService.getString(PrefsKeys.themeRaterPreviousId, '');
+    if (_raterPattern.hasMatch(legacy) && !out.contains(legacy)) out.add(legacy);
+    return out;
+  }
+
+  static Future<void> _saveUnmerged(List<String> ids) async {
+    await PrefsService.setString(PrefsKeys.themeRaterUnmerged, jsonEncode(ids));
+    await PrefsService.remove(PrefsKeys.themeRaterPreviousId);
+  }
+
+  /// A phone paired as [voter]: votes go out as it from now on, and the id
+  /// voted as before waits to be merged. What waits, for the phone to merge.
+  static Future<List<String>> takePair(String voter) async {
+    final before = await active();
+    final waiting = unmerged();
+    if (before != voter && !waiting.contains(before)) waiting.add(before);
+    waiting.remove(voter);
+    await _saveUnmerged(waiting);
+    await PrefsService.setString(PrefsKeys.themeRaterPairId, voter);
+    return waiting;
+  }
+
+  /// The server moved [ids]' votes to [voter]: they wait no more, but only
+  /// if [voter] is still the one voted as.
+  static Future<void> merged(String voter, Iterable<String> ids) async {
+    if (await active() != voter) return;
+    final gone = ids.toSet();
+    await _saveUnmerged([
+      for (final id in unmerged())
+        if (!gone.contains(id)) id,
+    ]);
+  }
+}
 
 bool get themeRatingsEnabled => _ratingsEndpoint('ratings') != null;
 
@@ -67,6 +158,7 @@ class ThemeRatingSummary {
 class ThemeRatingsState {
   const ThemeRatingsState({
     this.summaries = const {},
+    this.rated = const {},
     this.votes = const {},
     this.loading = false,
     this.submitting = false,
@@ -74,12 +166,17 @@ class ThemeRatingsState {
   });
 
   final Map<String, ThemeRatingSummary> summaries;
+
+  /// The ids the server takes a vote for: a theme is offered a rating only
+  /// when it is one.
+  final Set<String> rated;
   final Map<String, int> votes;
   final bool loading, submitting;
   final String? error;
 
   ThemeRatingsState copyWith({
     Map<String, ThemeRatingSummary>? summaries,
+    Set<String>? rated,
     Map<String, int>? votes,
     bool? loading,
     bool? submitting,
@@ -87,6 +184,7 @@ class ThemeRatingsState {
     bool clearError = false,
   }) => ThemeRatingsState(
     summaries: summaries ?? this.summaries,
+    rated: rated ?? this.rated,
     votes: votes ?? this.votes,
     loading: loading ?? this.loading,
     submitting: submitting ?? this.submitting,
@@ -113,7 +211,7 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
     state = state.copyWith(loading: true, clearError: true);
     try {
       final url = endpoint.replace(
-        queryParameters: {'themes': ratedThemeIds.join(',')},
+        queryParameters: {'themes': _knownThemeIds.join(',')},
       );
       final response = await ref
           .read(platformServiceProvider)
@@ -126,17 +224,11 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
       if (body is! Map || body['ratings'] is! Map) {
         throw const FormatException('invalid ratings response');
       }
-      final summaries = <String, ThemeRatingSummary>{};
-      for (final entry in (body['ratings'] as Map).entries) {
-        if (entry.key is! String || !ratedThemeIds.contains(entry.key)) {
-          continue;
-        }
-        final summary = ThemeRatingSummary.parse(entry.value);
-        if (summary != null) summaries[entry.key as String] = summary;
-      }
+      final (:rated, :summaries) = readRatingsAnswer(body);
       if (!ref.mounted) return;
       state = state.copyWith(
         summaries: summaries,
+        rated: rated,
         loading: false,
         clearError: true,
       );
@@ -152,7 +244,7 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
 
   Future<String?> rate(String theme, int stars) async {
     final endpoint = _ratingsEndpoint('rating');
-    if (endpoint == null || !ratedThemeIds.contains(theme)) {
+    if (endpoint == null || !state.rated.contains(theme)) {
       return 'Theme ratings are unavailable.';
     }
     if (stars < 1 || stars > 5) {
@@ -164,9 +256,9 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
     state = state.copyWith(submitting: true, clearError: true);
     String? voter;
     try {
-      voter = await _raterId();
+      voter = await RaterIds.active();
       final vote = jsonEncode({'theme': theme, 'stars': stars, 'voter': voter});
-      final nonce = await Isolate.run(() => _proofOfWork(vote));
+      final nonce = await Isolate.run(() => proofOfWork(vote));
       final body = jsonEncode({'vote': vote, 'n': nonce});
       final status = await ref
           .read(platformServiceProvider)
@@ -201,8 +293,8 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
     final endpoint = _ratingsEndpoint('my-ratings');
     if (endpoint == null) return;
     try {
-      final id = voter ?? await _raterId();
-      await _mergePreviousIdentity(id);
+      final id = voter ?? await RaterIds.active();
+      await _mergeWaiting(id);
       final response = await ref
           .read(platformServiceProvider)
           .fetchText(
@@ -216,7 +308,6 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
       final votes = <String, int>{};
       for (final entry in (body['votes'] as Map).entries) {
         if (entry.key is String &&
-            ratedThemeIds.contains(entry.key) &&
             entry.value is int &&
             entry.value >= 1 &&
             entry.value <= 5) {
@@ -234,26 +325,27 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
     }
   }
 
-  Future<void> _mergePreviousIdentity(String current) async {
-    final previous = PrefsService.getString(PrefsKeys.themeRaterPreviousId, '');
-    if (!_raterPattern.hasMatch(previous) || previous == current) return;
+  /// Moves the votes of ids this scooter no longer votes as to [current],
+  /// when the scooter is online. The paired phone usually has already.
+  Future<void> _mergeWaiting(String current) async {
     final endpoint = _ratingsEndpoint('rating/pair');
     if (endpoint == null) return;
-    try {
-      final pair = jsonEncode({'voter': current, 'previous': previous});
-      final nonce = await Isolate.run(() => _proofOfWork(pair));
-      final status = await ref
-          .read(platformServiceProvider)
-          .usagePingStaged(
-            endpoint.toString(),
-            jsonEncode({'pair': pair, 'n': nonce}),
-          )
-          .timeout(const Duration(seconds: 25));
-      if (status == 204) {
-        await PrefsService.remove(PrefsKeys.themeRaterPreviousId);
+    for (final previous in RaterIds.unmerged()) {
+      if (previous == current) continue;
+      try {
+        final pair = jsonEncode({'voter': current, 'previous': previous});
+        final nonce = await Isolate.run(() => proofOfWork(pair));
+        final status = await ref
+            .read(platformServiceProvider)
+            .usagePingStaged(
+              endpoint.toString(),
+              jsonEncode({'pair': pair, 'n': nonce}),
+            )
+            .timeout(const Duration(seconds: 25));
+        if (status == 204) await RaterIds.merged(current, [previous]);
+      } catch (_) {
+        // Tried again on the next refresh; the id stays waiting.
       }
-    } catch (_) {
-      // Retry on the next ratings refresh; both identities remain available.
     }
   }
 
@@ -268,7 +360,6 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
       return {
         for (final entry in json.entries)
           if (entry.key is String &&
-              ratedThemeIds.contains(entry.key) &&
               entry.value is int &&
               entry.value >= 1 &&
               entry.value <= 5)
@@ -278,21 +369,32 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
       return const {};
     }
   }
-
-  Future<String> _raterId() async {
-    final saved = PrefsService.getString(PrefsKeys.themeRaterId, '');
-    if (_raterPattern.hasMatch(saved)) return saved;
-    final random = Random.secure();
-    final id = List<String>.generate(
-      32,
-      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ).join();
-    await PrefsService.setString(PrefsKeys.themeRaterId, id);
-    return id;
-  }
 }
 
-int _proofOfWork(String vote) {
+/// What `/v1/ratings` answered: the themes that may be rated (the server's
+/// `themes`; from a server that does not say, those it has summaries of)
+/// and each one's summary.
+({Set<String> rated, Map<String, ThemeRatingSummary> summaries})
+readRatingsAnswer(Map body) {
+  final summaries = <String, ThemeRatingSummary>{};
+  for (final entry in (body['ratings'] as Map).entries) {
+    if (entry.key is! String) continue;
+    final summary = ThemeRatingSummary.parse(entry.value);
+    if (summary != null) summaries[entry.key as String] = summary;
+  }
+  final listed = body['themes'];
+  final rated = listed is List
+      ? {
+          for (final id in listed)
+            if (id is String && RegExp(r'^[a-z][a-z0-9-]{0,23}$').hasMatch(id))
+              id,
+        }
+      : summaries.keys.toSet();
+  summaries.removeWhere((id, _) => !rated.contains(id));
+  return (rated: rated, summaries: summaries);
+}
+
+int proofOfWork(String vote, {int bits = ratingProofBits}) {
   var nonce =
       (Random.secure().nextInt(1 << 32) << 8) | Random.secure().nextInt(1 << 8);
   while (true) {
@@ -306,7 +408,7 @@ int _proofOfWork(String vote) {
         break;
       }
     }
-    if (zeroBits >= _proofBits) return nonce;
+    if (zeroBits >= bits) return nonce;
     nonce++;
   }
 }
