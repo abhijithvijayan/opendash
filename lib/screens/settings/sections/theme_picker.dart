@@ -89,10 +89,28 @@ class ThemeList extends ConsumerWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(DashRadius.card),
               ),
-              icon: Icon(
-                Icons.more_horiz_rounded,
-                color: DashColors.bone,
-                size: 30,
+              // The whole corner is the target; the disc stays small, so
+              // it no longer covers the middle of the preview.
+              child: SizedBox.square(
+                dimension: DashTouch.min,
+                child: Align(
+                  alignment: Alignment.bottomRight,
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    margin: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: DashColors.ink.withValues(alpha: 0.9),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: DashColors.slate),
+                    ),
+                    child: Icon(
+                      Icons.more_horiz_rounded,
+                      color: DashColors.bone,
+                      size: 28,
+                    ),
+                  ),
+                ),
               ),
               itemBuilder: (_) => [
                 if (update != null)
@@ -138,18 +156,7 @@ class ThemeList extends ConsumerWidget {
                   '${side == 'dark' ? 'Dark' : 'Light'} only',
                 if (update != null) 'version ${update.version} out',
               ].where((s) => s.isNotEmpty).join(' · '),
-        overlayAction: menu == null
-            ? null
-            : Container(
-                width: DashTouch.min,
-                height: DashTouch.min,
-                decoration: BoxDecoration(
-                  color: DashColors.ink.withValues(alpha: 0.9),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: DashColors.slate),
-                ),
-                child: menu,
-              ),
+        overlayAction: menu,
         cardWidth: cardWidth,
         key: ValueKey('theme-family-${t.id}'),
         label: t.name,
@@ -669,7 +676,7 @@ class _Card extends StatelessWidget {
               ),
             ),
             if (overlayAction != null)
-              Positioned(right: 4, bottom: 4, child: overlayAction!),
+              Positioned(right: 0, bottom: 0, child: overlayAction!),
           ],
         ),
       ),
