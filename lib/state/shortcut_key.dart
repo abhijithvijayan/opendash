@@ -41,7 +41,7 @@ class ShortcutChoice extends Notifier<String?> {
   @override
   String? build() {
     final stored = PrefsService.getString(PrefsKeys.shortcutKey, '');
-    return stored == shortcutNone || stored == shortcutLock || ref.watch(shortcutChoicesProvider).any((a) => a.id == stored) ? stored : null;
+    return stored.isEmpty ? null : stored;
   }
 
   void choose(String id) {
@@ -52,13 +52,19 @@ class ShortcutChoice extends Notifier<String?> {
 }
 
 /// The app on the shortcut key; null when the key is Lock or none.
+/// Held back until the apps have been looked at once: before that every app
+/// reads as not installed, and an app from outside the catalogue is not
+/// offered at all. An app that is no longer offered leaves no key, never
+/// Lock in its place.
 final shortcutAppProvider = Provider<CatalogApp?>((ref) {
   final chosen = ref.watch(shortcutChoiceProvider);
   if (chosen == null || chosen == shortcutNone || chosen == shortcutLock) return null;
-  return ref.watch(shortcutChoicesProvider).where((a) => a.id == chosen).firstOrNull;
+  final choices = ref.watch(shortcutChoicesProvider);
+  if (!ref.watch(appsScannedProvider)) return null;
+  return choices.where((a) => a.id == chosen).firstOrNull;
 });
 
-/// Never chosen, the key is Lock (2026-12-07, the owner's call: the one key
+/// Never chosen (nothing stored), the key is Lock (2026-12-07, the owner's call: the one key
 /// every rider has a use for, with nothing to install); Classic shows none,
 /// its dash stays as riders know it and the key is one choice away in
 /// Settings → General.

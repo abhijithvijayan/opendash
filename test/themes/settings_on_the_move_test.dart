@@ -129,7 +129,8 @@ void main() {
     testWidgets('the shortcut, GET MAPS, still stands back on the move', (tester) async {
       final c = await boot(tester, themeById('apex'));
       c.read(shortcutChoiceProvider.notifier).choose('maps');
-      await tester.pump(const Duration(milliseconds: 600));
+      // The key waits for the first look at the apps, which this choice starts.
+      await settle(tester);
       expect(keyStrength(tester, k('shortcut-key')), lessThan(1));
     });
   });

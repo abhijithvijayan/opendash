@@ -85,7 +85,8 @@ void main() {
       expect(ids, isNot(contains('weather')));
       expect(ids, isNot(contains('browser')));
       expect(ids, contains('brave'));
-      expect(c.read(shortcutIsLockProvider), isTrue, reason: 'a stored withdrawn app reads as the default');
+      expect(c.read(shortcutAppProvider), isNull);
+      expect(c.read(shortcutIsLockProvider), isFalse, reason: 'a stored withdrawn app leaves no key, never Lock');
     });
 
     for (final beta in [false, true]) {
@@ -208,10 +209,29 @@ void main() {
       expect(again.read(shortcutAppProvider), isNull);
     });
 
-    test('a stored id no longer offered reads as the default', () async {
+    test('a stored id no longer offered leaves no key, never Lock', () async {
       final c = await start(installed: ['carplay'], prefs: {PrefsKeys.shortcutKey: 'terminal'});
       expect(c.read(shortcutAppProvider), isNull);
-      expect(c.read(shortcutIsLockProvider), isTrue);
+      expect(c.read(shortcutIsLockProvider), isFalse);
+    });
+
+    // SK4: at boot every app reads as not installed until the first look.
+    test('an app on the key waits for the first look at the apps, never Lock meanwhile', () async {
+      SharedPreferences.setMockInitialValues({PrefsKeys.shortcutKey: 'maps'});
+      await PrefsService.init();
+      final p = MockPlatformService()..setInstalled(app('maps').package);
+      final c = ProviderContainer(overrides: [
+        platformServiceProvider.overrideWithValue(p),
+        chosenSkinProvider.overrideWithValue(themeById('apex')),
+      ]);
+      addTearDown(c.dispose);
+      c.listen(shortcutAppProvider, (_, _) {});
+      expect(c.read(shortcutIsLockProvider), isFalse);
+      expect(c.read(shortcutAppProvider), isNull, reason: 'held, not "Get Maps"');
+      await pumpEventQueue();
+      expect(c.read(appsScannedProvider), isTrue);
+      expect(c.read(shortcutAppProvider)?.id, 'maps');
+      expect(c.read(shortcutIsLockProvider), isFalse);
     });
   });
 }
