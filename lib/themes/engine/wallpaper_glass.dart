@@ -699,9 +699,21 @@ const pillRadius = 10.0;
 /// halo: the palette's ink, tight to the glyph, strongest at its edge, so
 /// the photo stays whole. Where a halo does not hold on a picture, the item
 /// gets its own pill. [PackCore.haloOpacity] is what the check holds it to.
+/// The halo under a mark [width] wide (an arc, a tick, a ring): a stroke
+/// [markHaloSpread] wider each side, softened at its edge.
+Paint markHalo(Color ink, double width) => Paint()
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = width + 2 * markHaloSpread
+  ..color = ink
+  ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5);
+const markHaloSpread = 4.0;
+
 List<Shadow> haloShadows(Color ink) => [
-  Shadow(color: ink, blurRadius: 1.5),
-  Shadow(color: ink.withValues(alpha: 0.85), blurRadius: 3),
+  // Stacked tight shadows stand in for a dilation of the glyph: one soft
+  // shadow reached only a third of the way to the ink at its edge.
+  for (final o in const [Offset(1, 0), Offset(-1, 0), Offset(0, 1), Offset(0, -1)])
+    Shadow(color: ink, offset: o, blurRadius: 1),
+  Shadow(color: ink, blurRadius: 2.5),
 ];
 
 /// One plate per group of [texts]: those within [pad] * 4 of each other

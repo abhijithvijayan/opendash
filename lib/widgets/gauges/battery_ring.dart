@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../../theme/dash_theme.dart';
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
+import '../../themes/engine/wallpaper_glass.dart' show markHalo;
 import 'arc_paint.dart';
 
 const _startAngle = 120.0;
@@ -177,11 +178,7 @@ class _RingPainter extends CustomPainter {
         deg(_startAngle),
         deg(_sweepAngle),
         false,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = stroke + 8
-          ..color = h.withValues(alpha: 0.8)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+        markHalo(h, stroke),
       );
     }
     canvas.drawArc(

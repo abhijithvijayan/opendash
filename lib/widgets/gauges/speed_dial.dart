@@ -7,7 +7,7 @@ import '../../theme/dash_theme.dart';
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
 import '../../themes/engine/wallpaper_glass.dart'
-    show ShapedGlass, haloShadows, pillRadius;
+    show ShapedGlass, haloShadows, markHalo, pillRadius;
 import 'arc_paint.dart';
 
 const _startAngle = 150.0;
@@ -427,20 +427,14 @@ class _TrackPainter extends CustomPainter {
     // Over a picture, a halo in the ink under the arc's channel and each
     // tick, tight to them: the photo stays, the marks stand off it.
     if (wallpaper) {
-      final halo = Paint()
-        ..style = PaintingStyle.stroke
-        ..color = theme.ink.withValues(alpha: 0.85)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
       canvas.drawArc(
         Rect.fromCircle(center: c, radius: r),
         deg(_startAngle),
         deg(_sweepAngle),
         false,
-        halo..strokeWidth = 22,
+        markHalo(theme.ink, 12),
       );
-      halo
-        ..strokeWidth = 8
-        ..strokeCap = StrokeCap.round;
+      final halo = markHalo(theme.ink, 2)..strokeCap = StrokeCap.round;
       for (var i = 0; i <= scaleMax ~/ 5; i++) {
         final v = i * 5;
         final a = _angleFor(useMiles ? v * kmPerMile : v.toDouble(), maxKmh);
