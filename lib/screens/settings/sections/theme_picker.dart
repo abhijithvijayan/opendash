@@ -54,14 +54,6 @@ class ThemeList extends ConsumerWidget {
     final palette = ref.watch(themeProvider);
     final states = ref.watch(themeStatesProvider);
     final themes = ref.watch(selectableThemesProvider);
-    if (ref.watch(themeListFocusProvider)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!context.mounted) return;
-        // A jump, not a glide: the page has only just opened.
-        Scrollable.ensureVisible(context, alignment: 0.05);
-        ref.read(themeListFocusProvider.notifier).done();
-      });
-    }
 
     final galleryIndex = ref.watch(galleryProvider.select((v) => v.index));
     final stored = {

@@ -178,6 +178,7 @@ class _Body extends ConsumerWidget {
               children: [
                 Text(
                   'Tap a theme to try it on the dash for 30 seconds. Keep it to save it.',
+                  key: const ValueKey('theme-library-intro'),
                   style: DashText.caption(20, color: DashColors.ash),
                 ),
                 const SizedBox(height: 12),
