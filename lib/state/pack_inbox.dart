@@ -1477,6 +1477,7 @@ class PackInbox extends Notifier<void> {
         }),
       );
       await part.rename(result.path);
+      logEvent('theme', 'rating_pair', {'v': pending.v, 'merge': waiting.length});
     } on FileSystemException {
       logEvent('theme', 'rating_pair_receipt_failed', {});
     }
