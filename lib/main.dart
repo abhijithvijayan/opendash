@@ -97,7 +97,9 @@ import 'state/whats_new.dart';
 import 'state/hints.dart';
 import 'state/control_panel.dart';
 import 'state/diagnostics_absent.dart';
+import 'theme/signal_colors.dart';
 import 'themes/engine/theme_api.dart' show AppsEntry, LockStyle, QuickControlsPull;
+import 'themes/engine/wallpaper_glass.dart' show GlassScope, StripGlass;
 import 'state/strip_edge.dart';
 import 'widgets/controls/apps_swipe_zone.dart';
 import 'state/safety_watchdog.dart';
@@ -988,10 +990,7 @@ class _ChromeState extends ConsumerState<_Chrome> {
               : 0,
           height: StatusBar.height,
           child: RepaintBoundary(
-            child: ColoredBox(
-              color: ref.watch(stripClearProvider)
-                  ? const Color(0x00000000)
-                  : ref.watch(uiThemeProvider).ink,
+            child: _StripGround(
               // At the bottom edge the swipe up into Apps starts on the
               // strip itself; it only listens, so the cells under it
               // still take their taps.
@@ -1060,6 +1059,44 @@ class _ChromeState extends ConsumerState<_Chrome> {
           ),
       ],
     );
+  }
+}
+
+/// What the status strip lies on: the palette's ink, nothing for a clear
+/// strip, and over a picture the glass the readings sit on, as strong as
+/// that picture needs, so the strip is no band across the photo.
+class _StripGround extends ConsumerWidget {
+  const _StripGround({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(stripClearProvider)) {
+      return ColoredBox(color: const Color(0x00000000), child: child);
+    }
+    final palette = ref.watch(uiThemeProvider);
+    if (ref.watch(stripOnGlassProvider)) {
+      final to = ref.watch(shownThemeProvider);
+      return StripGlass(
+        tint: palette.ink,
+        fitTint: to.ink,
+        // What the strip writes and draws in. Its words in a lamp's or a
+        // warning's colour carry the ink of their own.
+        text: [to.bone],
+        marks: [
+          to.ash,
+          to.warning,
+          to.critical,
+          SignalColors.lowBeamFor(light: to.isLight),
+          SignalColors.highBeamFor(light: to.isLight),
+        ],
+        band: ref.watch(stripAtBottomProvider)
+            ? const Rect.fromLTWH(0, 768 - StatusBar.height, 1280, StatusBar.height)
+            : const Rect.fromLTWH(0, 0, 1280, StatusBar.height),
+        child: child,
+      );
+    }
+    return ColoredBox(color: palette.ink, child: child);
   }
 }
 
@@ -1184,7 +1221,8 @@ class _Root extends ConsumerWidget {
 
     return KeyedSubtree(
       key: ValueKey('theme-$themeName'),
-      child: Stack(
+      child: GlassScope.relay(
+        child: Stack(
         fit: StackFit.expand,
         children: [
           RepaintBoundary(
@@ -1331,6 +1369,7 @@ class _Root extends ConsumerWidget {
           if (devPanel) const IslandPreview(),
           if (devPanel) const DevPanel(),
         ],
+        ),
       ),
     );
   }

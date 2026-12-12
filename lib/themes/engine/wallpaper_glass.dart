@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui show Image;
 import 'dart:ui' show ImageFilter, TileMode;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -95,8 +98,15 @@ class _RenderGlassMark extends RenderProxyBox {}
 /// its blurred copy here, made once per picture, and every [WallpaperGlass]
 /// under the scope draws its piece of it. The ground covers the scope's box.
 class GlassScope extends StatefulWidget {
-  const GlassScope({super.key, required this.child});
+  const GlassScope({super.key, required this.child}) : relay = false;
   final Widget child;
+
+  /// Above the screens, for core's status strip, which is drawn outside
+  /// them: holds the copy of whichever screen's ground published last, and
+  /// is no scope to the grounds and glass under it ([StripGlass] reads it).
+  const GlassScope.relay({super.key, required this.child}) : relay = true;
+
+  final bool relay;
 
   static _GlassScopeState? _of(BuildContext context) => context
       .getInheritedWidgetOfExactType<_GlassScopeMarker>()
@@ -129,10 +139,27 @@ abstract interface class GlassSink {
 class _GlassScopeState extends State<GlassScope> implements GlassSink {
   final blurred = ValueNotifier<ui.Image?>(null);
   Object? _owner;
+  _GlassScopeState? _relay;
+  ui.Image? _published;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.relay) return;
+    // Kept: a ground takes its copy back while this scope is unmounting.
+    // A dependency, so a screen moved under a new relay (the dash's
+    // boundary has a global key) hands its copy on.
+    final relay = context.dependOnInheritedWidgetOfExactType<_GlassRelayMarker>()?.state;
+    if (relay == _relay) return;
+    _relay = relay;
+    if ((_published, _owner) case (final image?, final owner?)) relay?.publish(image, owner);
+  }
 
   @override
   void publish(ui.Image? image, Object owner) {
+    _relay?.publish(image, owner);
     if (image == null && _owner != owner) return;
+    _published = image;
     _owner = image == null ? null : owner;
     // A ground taken away mid-frame (being unmounted) says so after it.
     if (SchedulerBinding.instance.schedulerPhase ==
@@ -157,8 +184,9 @@ class _GlassScopeState extends State<GlassScope> implements GlassSink {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _GlassScopeMarker(state: this, child: widget.child);
+  Widget build(BuildContext context) => widget.relay
+      ? _GlassRelayMarker(state: this, child: widget.child)
+      : _GlassScopeMarker(state: this, child: widget.child);
 }
 
 class _GlassScopeMarker extends InheritedWidget {
@@ -169,10 +197,170 @@ class _GlassScopeMarker extends InheritedWidget {
   bool updateShouldNotify(_GlassScopeMarker old) => old.state != state;
 }
 
+class _GlassRelayMarker extends InheritedWidget {
+  const _GlassRelayMarker({required this.state, required super.child});
+  final _GlassScopeState state;
+
+  @override
+  bool updateShouldNotify(_GlassRelayMarker old) => old.state != state;
+}
+
+/// Core's status strip over a picture ground: the relay's piece of the
+/// screen's blurred copy under an even [tint], the glass the readings sit on
+/// without its gradient and edge, which would mark a band across the screen.
+/// The tint is as strong as the picture under [band] needs for every one of
+/// [text] to keep the text floor, and of [marks] the gauge floor, over
+/// [fitTint] ([stripGlassOpacity]); solid until the copy has been read.
+class StripGlass extends StatefulWidget {
+  const StripGlass({
+    super.key,
+    required this.tint,
+    required this.fitTint,
+    required this.text,
+    this.marks = const [],
+    required this.band,
+    required this.child,
+  });
+
+  /// The ink as drawn, and the ink of the palette it is easing to: the
+  /// glass is fitted once per palette, not on each step of a fade.
+  final Color tint, fitTint;
+  final List<Color> text, marks;
+
+  /// Where the strip lies on the canvas.
+  final Rect band;
+  final Widget child;
+
+  @override
+  State<StripGlass> createState() => _StripGlassState();
+}
+
+class _StripGlassState extends State<StripGlass> {
+  _GlassScopeState? _relay;
+  ui.Image? _image;
+  (ui.Image, Uint8List)? _pixels;
+  (Object, Color, Rect, List<Color>, List<Color>, double)? _fitted;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final relay = context.dependOnInheritedWidgetOfExactType<_GlassRelayMarker>()?.state;
+    if (relay == _relay) return;
+    _relay?.blurred.removeListener(_changed);
+    _relay = relay?..blurred.addListener(_changed);
+    _take();
+  }
+
+  @override
+  void dispose() {
+    _relay?.blurred.removeListener(_changed);
+    super.dispose();
+  }
+
+  void _changed() => setState(_take);
+
+  void _take() {
+    final image = _relay?.blurred.value;
+    if (identical(image, _image)) return;
+    _image = image;
+    if (image == null) return;
+    // Read once per copy: what the strip needs is judged on its pixels.
+    image.toByteData().then((data) {
+      if (data == null || !mounted || !identical(_image, image)) return;
+      setState(() => _pixels = (image, data.buffer.asUint8List()));
+    }, onError: (_) {});
+  }
+
+  double _opacity(ui.Image image, Uint8List rgba) {
+    final w = widget;
+    final f = _fitted;
+    if (f != null &&
+        identical(f.$1, rgba) &&
+        f.$2 == w.fitTint &&
+        f.$3 == w.band &&
+        listEquals(f.$4, w.text) &&
+        listEquals(f.$5, w.marks)) {
+      return f.$6;
+    }
+    final o = stripGlassOpacity(rgba, image.width, image.height, w.band, w.fitTint, w.text, marks: w.marks);
+    _fitted = (rgba, w.fitTint, w.band, w.text, w.marks, o);
+    return o;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final relay = _relay;
+    if (relay == null) return ColoredBox(color: widget.tint, child: widget.child);
+    final image = _image;
+    final pixels = _pixels;
+    final read = image != null && pixels != null && identical(pixels.$1, image);
+    final opacity = read ? _opacity(image, pixels.$2) : 1.0;
+    // One shape with or without the copy, so the strip keeps its state.
+    return _GlassMark(
+      child: _GlassPiece(
+        image: opacity < 1 ? image : null,
+        scope: relay,
+        child: ColoredBox(color: widget.tint.withValues(alpha: opacity), child: widget.child),
+      ),
+    );
+  }
+}
+
+/// The least glass, in steps of 0.05 from [floor] to a solid [tint], over
+/// which every colour of [text] keeps [PackCore.textContrast], and of [marks]
+/// [PackCore.gaugeContrast], on every pixel of [band] (canvas coordinates) in
+/// [rgba], the blurred copy of the ground ([width] by [height], covering the
+/// 1280x768 canvas). The text sits on that copy as drawn, so these pixels
+/// are what it is read against.
+double stripGlassOpacity(
+  Uint8List rgba,
+  int width,
+  int height,
+  Rect band,
+  Color tint,
+  List<Color> text, {
+  List<Color> marks = const [],
+  double floor = 0.5,
+}) {
+  final x0 = (band.left / 1280 * width).floor().clamp(0, width);
+  final x1 = (band.right / 1280 * width).ceil().clamp(0, width);
+  final y0 = (band.top / 768 * height).floor().clamp(0, height);
+  final y1 = (band.bottom / 768 * height).ceil().clamp(0, height);
+  final floors = [
+    for (final c in text) (c.computeLuminance(), PackCore.textContrast),
+    for (final c in marks) (c.computeLuminance(), PackCore.gaugeContrast),
+  ];
+  // The glass is composited in 8 bits: one channel's linear value by level.
+  final lin = List<double>.generate(256, (v) {
+    final s = v / 255;
+    return s <= 0.04045 ? s / 12.92 : math.pow((s + 0.055) / 1.055, 2.4).toDouble();
+  });
+  bool passes(double o) {
+    final tr = tint.r * 255 * o, tg = tint.g * 255 * o, tb = tint.b * 255 * o, k = 1 - o;
+    for (var y = y0; y < y1; y++) {
+      for (var x = x0; x < x1; x++) {
+        final i = (y * width + x) * 4;
+        final l = 0.2126 * lin[(tr + rgba[i] * k).round()] +
+            0.7152 * lin[(tg + rgba[i + 1] * k).round()] +
+            0.0722 * lin[(tb + rgba[i + 2] * k).round()];
+        for (final (t, min) in floors) {
+          if ((math.max(l, t) + 0.05) / (math.min(l, t) + 0.05) < min) return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  for (var step = (floor * 20).round(); step < 20; step++) {
+    if (passes(step / 20)) return step / 20;
+  }
+  return 1;
+}
+
 class _GlassPiece extends SingleChildRenderObjectWidget {
   const _GlassPiece({required this.image, required this.scope, super.child});
-  final ui.Image image;
-  final _GlassScopeState scope;
+  final ui.Image? image;
+  final GlassSink scope;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
@@ -187,10 +375,10 @@ class _GlassPiece extends SingleChildRenderObjectWidget {
 class _RenderGlassPiece extends RenderProxyBox {
   _RenderGlassPiece(this._image, this.scope);
 
-  ui.Image _image;
-  _GlassScopeState scope;
+  ui.Image? _image;
+  GlassSink scope;
 
-  set image(ui.Image v) {
+  set image(ui.Image? v) {
     if (identical(v, _image)) return;
     _image = v;
     markNeedsPaint();
@@ -199,11 +387,12 @@ class _RenderGlassPiece extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final root = scope.box;
-    if (root != null && root.attached && size != Size.zero) {
+    final image = _image;
+    if (image != null && root != null && root.attached && size != Size.zero) {
       final toRoot = getTransformTo(root);
       final inRoot = MatrixUtils.transformRect(toRoot, Offset.zero & size);
-      final sx = _image.width / root.size.width;
-      final sy = _image.height / root.size.height;
+      final sx = image.width / root.size.width;
+      final sy = image.height / root.size.height;
       final from = Rect.fromLTRB(
         inRoot.left * sx,
         inRoot.top * sy,
@@ -211,7 +400,7 @@ class _RenderGlassPiece extends RenderProxyBox {
         inRoot.bottom * sy,
       );
       context.canvas.drawImageRect(
-        _image,
+        image,
         from,
         offset & size,
         Paint()..filterQuality = FilterQuality.low,
