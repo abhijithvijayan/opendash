@@ -135,6 +135,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       expect(c.read(settingsScreenOpenProvider), isTrue, reason: '$show');
       if (section != null) expect(c.read(settingsSectionProvider), section);
+      if (show == ShowMe.shortcutKey) {
+        await tester.pump(const Duration(milliseconds: 600));
+        final chooser = tester.getRect(k('shortcut-key-choice'));
+        expect(chooser.top, greaterThanOrEqualTo(0), reason: 'scrolled to the chooser');
+        expect(chooser.bottom, lessThanOrEqualTo(768), reason: 'scrolled to the chooser');
+      }
       c.read(settingsScreenOpenProvider.notifier).close();
       await tester.pump(const Duration(seconds: 1));
     }

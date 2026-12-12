@@ -261,7 +261,12 @@ class ScrimRegion {
 /// The guide's words for a theme ("Where things are on" it), beside
 /// what core says from the host choices.
 class ThemeTour {
-  const ThemeTour({this.panel, required this.mode, this.shortcutKey = false});
+  const ThemeTour({
+    this.panel,
+    required this.mode,
+    this.shortcutKey = false,
+    this.shortcutPlace = 'on the dashboard',
+  });
 
   final PanelPages? panel;
 
@@ -270,6 +275,9 @@ class ThemeTour {
 
   /// The cluster places the rider's shortcut key.
   final bool shortcutKey;
+
+  /// Where that key is, as Settings says it: 'beside the trunk'.
+  final String shortcutPlace;
 }
 
 /// The cluster's swiped pages ([ClusterKit.pages], or Classic's widget

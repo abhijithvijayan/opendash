@@ -12,11 +12,13 @@ import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/control_panel.dart' show lockingProvider;
+import 'package:opendash/state/pack_registry.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/state/shortcut_key.dart';
 import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/theme/tokens.dart';
+import 'package:opendash/theme_pack/pack_format.dart';
 import 'package:opendash/theme/typography.dart';
 import 'package:opendash/themes/engine/core_kit.dart' show shortcutGate;
 import 'package:opendash/themes/engine/theme_api.dart';
@@ -24,6 +26,7 @@ import 'package:opendash/themes/registry.dart';
 
 import 'conformance/support.dart';
 import 'helpers/apex.dart';
+import 'theme_pack/gallery_fixtures.dart';
 import 'themes/classic_layout_fixture.dart';
 
 Finder k(String key) => find.byKey(ValueKey(key));
@@ -33,6 +36,25 @@ CatalogApp app(String id) => appCatalog.firstWhere((a) => a.id == id);
 Future<void> settle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 600));
+}
+
+/// A pack with pictures built with stand-in paths: only its layout is read.
+DashSkin _withoutPictures(String id) {
+  final assets = <String>{};
+  void walk(Object? o) {
+    if (o is Map) {
+      if (o['asset'] case final String a) assets.add(a);
+      o.values.forEach(walk);
+    } else if (o is List) {
+      o.forEach(walk);
+    }
+  }
+
+  final json = GalleryFixtures.json(id);
+  walk(json);
+  assets.addAll((json['assets'] as Map).keys.cast<String>());
+  final pack = parsePack(GalleryFixtures.bytes(id)).pack!;
+  return PackRegistry.fromPack('pack-$id', pack, {for (final a in assets) a: 'none.png'}, const {})!;
 }
 
 Future<ProviderContainer> boot(WidgetTester tester, DashSkin theme, {List<String> installed = const [], String? choose}) async {
@@ -365,7 +387,7 @@ void main() {
       expect(chips, ['Maps', 'Lock', 'None'], reason: 'no "X, not installed" chips; Lock always, before None');
       expect(
         tester.widget<Text>(k('shortcut-key-description')).data,
-        endsWith('Lock: tap, then tap again within 3 s to lock.'),
+        allOf(startsWith('One tap on the dashboard, beside the trunk.'), endsWith('Lock: tap, then tap again within 3 s to lock.')),
       );
       final more = c.read(shortcutChoicesProvider).length - 1;
       expect(find.text('$more more apps can go here. Get them in Apps ›'), findsOneWidget);
@@ -389,6 +411,22 @@ void main() {
       expect(c.read(appLauncherOpenProvider), isTrue);
     });
   });
+
+  // SK3: where the key is comes from the theme, and a theme without one says so.
+  for (final (id, says) in [
+    ('apex', 'One tap on the dashboard, at the bottom.'),
+    ('cockpit', 'One tap on the dashboard, at the top right.'),
+    ('wild-mood', 'This theme has no shortcut key.'),
+  ]) {
+    testWidgets('Settings → General on $id: the key\'s caption says "$says"', (tester) async {
+      final c = await boot(tester, id == 'wild-mood' ? _withoutPictures(id) : themeById(id));
+      c.read(settingsScreenOpenProvider.notifier).open();
+      await settle(tester);
+      await tester.tap(k('section-general'));
+      await settle(tester);
+      expect(tester.widget<Text>(k('shortcut-key-description')).data, startsWith(says));
+    });
+  }
 
   group('Apex bottom row', () {
     testWidgets('with the key: media, the shortcut, APPS, SETTINGS, TRUNK across the row', (tester) async {

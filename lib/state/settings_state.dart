@@ -195,6 +195,16 @@ class RestartFocus extends Notifier<bool> {
   }
 }
 
+/// Settings → General scrolled to the shortcut key's chooser, once.
+final shortcutFocusProvider = NotifierProvider<ShortcutFocus, bool>(ShortcutFocus.new);
+
+class ShortcutFocus extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void done() => state = false;
+  void open() => state = true;
+}
+
 final settingsSectionProvider =
     NotifierProvider<SettingsSectionNotifier, SettingsSection>(SettingsSectionNotifier.new);
 
