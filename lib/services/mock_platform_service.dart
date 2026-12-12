@@ -252,14 +252,17 @@ class MockPlatformService implements PlatformService {
   /// Whether the overlay window would open (false: a system page that
   /// hides app overlays).
   bool overlayOpens = true;
+
+  /// Kotlin's reason when it does not.
+  String overlayRefusal = 'activity_visible';
   final overlayFocusable = <bool>[];
 
   @override
-  Future<bool> openAppsOverlay() async {
+  Future<String?> openAppsOverlay() async {
     callOrder.add('openAppsOverlay');
-    if (!overlayOpens) return false;
+    if (!overlayOpens) return overlayRefusal;
     overlayCalls.add('open');
-    return true;
+    return null;
   }
 
   @override

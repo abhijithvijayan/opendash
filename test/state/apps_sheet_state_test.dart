@@ -106,6 +106,49 @@ void handOverTests() {
     expect(platform.broughtToFront, 1);
   });
 
+  // The Wi-Fi panel only paused the dashboard; Back there brought it forward
+  // with the sheet left over it, engine lent (audit 2026-12-12 I2).
+  for (final reason in OverlaySheet.dashInFront) {
+    test('the dashboard coming forward under the sheet ($reason) keeps Apps open, on the dash', () async {
+      await up();
+      c.read(overlaySheetProvider.notifier).closedByKotlin(reason);
+      await pumpEventQueue();
+      expect(c.read(overlaySheetProvider), isNull);
+      expect(c.read(appLauncherOpenProvider), isTrue);
+      expect(platform.broughtToFront, 0, reason: 'it is already in front');
+      expect(AnalyticsLogger.instance.recent('apps', 'sheet_fallback').last['data'], {'from': 'island', 'reason': reason});
+    });
+  }
+
+  test('a touch outside closes the sheet and opens nothing', () async {
+    await up();
+    c.read(overlaySheetProvider.notifier).closedByKotlin('outside');
+    await pumpEventQueue();
+    expect(c.read(appLauncherOpenProvider), isFalse);
+  });
+
+  test('locked meanwhile, the dashboard coming forward does not reopen Apps', () async {
+    await up();
+    c.read(vehicleProvider.notifier).setLocked(true);
+    c.read(overlaySheetProvider.notifier).closedByKotlin('activity_resume');
+    await pumpEventQueue();
+    expect(c.read(appLauncherOpenProvider), isFalse);
+  });
+
+  test('Back logs whether anything pressed it', () async {
+    platform.islandBackOn = false;
+    await up();
+    await c.read(overlaySheetProvider.notifier).back();
+    expect(AnalyticsLogger.instance.recent('apps', 'sheet_back').single['data'], {'pressed': false});
+  });
+
+  test('Kotlin\'s refusal is kept for the island to act on', () async {
+    platform.overlayOpens = false;
+    platform.overlayRefusal = 'own_page';
+    expect(await c.read(overlaySheetProvider.notifier).open(SheetOrigin.nav), isFalse);
+    expect(c.read(overlaySheetProvider.notifier).refusal, 'own_page');
+  });
+
   test('a sheet nobody touches in 15 s may not be on screen: the dash comes forward with it', () {
     expect(OverlaySheet.unseenAfter, const Duration(seconds: 15), reason: 'a rider reading for 8 s was moved (2026-12-07)');
     fakeAsync((async) {

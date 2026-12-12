@@ -1,6 +1,7 @@
 package `in`.abhijithvijayan.opendash
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.PixelFormat
 import android.os.SystemClock
@@ -93,7 +94,8 @@ object AppsOverlay {
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL).also {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "open" -> result.success(open())
+                    // true, or why it did not open.
+                    "open" -> result.success(open() ?: true)
                     "close" -> result.success(close("dart"))
                     "focusable" -> {
                         focusable(call.arguments == true)
@@ -120,7 +122,8 @@ object AppsOverlay {
         }
     }
 
-    fun open(): Boolean {
+    /// Null when the window is up; else why not.
+    fun open(): String? {
         val started = SystemClock.uptimeMillis()
         val host = activity?.get()
         val engine = FlutterEngineCache.getInstance().get(ENGINE_ID)
@@ -131,11 +134,15 @@ object AppsOverlay {
             !host.covered && !host.stopped -> "activity_visible"
             engine == null -> "no_engine"
             !Settings.canDrawOverlays(host) -> "no_overlay_permission"
+            // Android's installer or permission page in OpenDash's own task
+            // hides app overlays, and the way to the dash from there
+            // (CLEAR_TOP) would end it unanswered (audit 2026-12-12 I7).
+            ownPageOnTop(host) -> "own_page"
             else -> null
         }
         if (refused != null) {
             Analytics.log("apps", "sheet_refused", mapOf("why" to refused))
-            return false
+            return refused
         }
         val context = host!!.applicationContext
         val wm = context.getSystemService(WindowManager::class.java)
@@ -179,10 +186,24 @@ object AppsOverlay {
         } catch (e: Exception) {
             Analytics.log("apps", "sheet_refused", mapOf("why" to "add_failed"))
             close("add_failed")
-            return false
+            return "add_failed"
         }
         holder.postDelayed({ if (window === holder && holder.windowVisibility != View.VISIBLE) close("hidden") }, VISIBLE_WITHIN_MS)
-        return true
+        return null
+    }
+
+    /// Another app's page (the installer's confirmation, a permission
+    /// dialog) above the dashboard in OpenDash's own task.
+    private fun ownPageOnTop(host: MainActivity): Boolean = try {
+        host.getSystemService(ActivityManager::class.java).appTasks.any {
+            val info = it.taskInfo
+            @Suppress("DEPRECATION")
+            val id = if (android.os.Build.VERSION.SDK_INT >= 29) info.taskId else info.id
+            val top = info.topActivity
+            id == host.taskId && top != null && top.className != MainActivity::class.java.name
+        }
+    } catch (_: Exception) {
+        false
     }
 
     /// Key input (the search field's keyboard) only while Dart says the
@@ -217,7 +238,11 @@ object AppsOverlay {
         }
         if (engine != null && host != null && !host.isDestroyed) {
             host.findViewById<FlutterView>(FlutterActivity.FLUTTER_VIEW_ID)?.attachToFlutterEngine(engine)
-            if (host.stopped || host.covered) engine.lifecycleChannel.appIsPaused() else engine.lifecycleChannel.appIsResumed()
+            // The engine was resumed for the sheet: a dashboard already in
+            // front hears a pause and a resume, or Flutter, which only
+            // reports changes, would never tell Dart its own screen is back.
+            engine.lifecycleChannel.appIsPaused()
+            if (!host.stopped && !host.covered) engine.lifecycleChannel.appIsResumed()
         }
         Analytics.log("apps", "overlay_close", buildMap {
             put("why", why)

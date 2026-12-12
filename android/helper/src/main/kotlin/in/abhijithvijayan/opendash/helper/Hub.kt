@@ -45,6 +45,16 @@ object Hub {
     /// HelperService redraws when anything here changes.
     var onChange: (() -> Unit)? = null
 
+    /// HelperService presses Android's Back; null while it is off.
+    var onBack: (() -> Boolean)? = null
+
+    /// OpenDash asked for Android's Back ([HelperContract.MSG_BACK]): pressed
+    /// if the service is on, and OpenDash hears whether it was.
+    fun back() {
+        val done = onBack?.invoke() ?: false
+        islandEvent(HelperContract.EV_BACK) { putBoolean(HelperContract.K_ON, done) }
+    }
+
     fun hello(replyTo: Messenger) {
         unlink()
         island = null

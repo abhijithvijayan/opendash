@@ -54,6 +54,7 @@ Future<(ProviderContainer, MockPlatformService)> pumpSheet(
   Duration iconDelay = Duration.zero,
   bool warned = true,
   bool asOverlayRoot = false,
+  bool canBack = true,
 }) async {
   AnalyticsLogger.instance.resetForTest();
   t.view.physicalSize = const Size(1280, 768);
@@ -62,6 +63,7 @@ Future<(ProviderContainer, MockPlatformService)> pumpSheet(
   final platform = MockPlatformService()
     ..recent = recent
     ..iconDelay = iconDelay
+    ..islandBackOn = canBack
     ..addLaunchable(const InstalledApp(package: 'org.videolan.vlc', label: 'VLC', audio: true));
   for (var i = 1; i < others; i++) {
     platform.addLaunchable(InstalledApp(package: 'org.app$i', label: 'App ${i.toString().padLeft(2, '0')}'));
@@ -115,6 +117,14 @@ void main() {
     await pumpSheet(t, surface: AppSurface.overlay);
     expect(k('apps-sheet-dashboard'), findsOneWidget);
     expect(k('apps-sheet-back'), findsOneWidget);
+  });
+
+  // With the helper carrying Back, OpenDash's own Back service is off; a
+  // Back key nothing can press did nothing (audit 2026-12-12 I4).
+  testWidgets('over an app with nothing to press Android\'s Back: no Back key', (t) async {
+    await pumpSheet(t, surface: AppSurface.overlay, canBack: false);
+    expect(k('apps-sheet-dashboard'), findsOneWidget);
+    expect(k('apps-sheet-back'), findsNothing);
   });
 
   testWidgets('14 tiles a page, and the next page has the rest', (t) async {

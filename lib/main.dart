@@ -398,14 +398,10 @@ Future<void> _startAnalytics() async {
     const {'stock_packages', 'props', 'sensors'},
   );
   // Kept alive for the whole process; there is no detach-and-rebuild.
-  // The Apps sheet over another app keeps the lent engine resumed
-  // (`AppsOverlay.kt`): that is not OpenDash in front, so none of it may
-  // reach what follows the dashboard's own screen (the island would hide,
-  // the scooter's HHMIS slot would be claimed back).
-  var borrowed = false;
   bool overlaid() =>
       !_systemThemeRecovery &&
       _currentContainer?.read(appSurfaceProvider) == AppSurface.overlay;
+  final gate = OverlayLifecycleGate(overlaid);
   AppLifecycleListener(
     onStateChange: (state) => logger.log('app', 'lifecycle', {
       'state': state.name,
@@ -414,11 +410,7 @@ Future<void> _startAnalytics() async {
     // The HHMIS slot watchdog runs only while we are in front; paused, the
     // stock dashboard may own the slot.
     onResume: () {
-      // Before anything that means "in front": the sheet's resume is not.
-      if (overlaid()) {
-        borrowed = true;
-        return;
-      }
+      if (!gate.resume()) return;
       _foreground = true;
       _aidlVehicle()?.onLifecycleResume();
       if (_systemThemeRecovery) return;
@@ -436,15 +428,11 @@ Future<void> _startAnalytics() async {
       _currentContainer?.read(appManagerProvider.notifier).onResume();
     },
     onInactive: () {
-      if (_systemThemeRecovery || overlaid() || borrowed) return;
+      if (_systemThemeRecovery || !gate.inactive()) return;
       _currentContainer?.read(appManagerProvider.notifier).onInactive();
     },
     onPause: () {
-      // The lent engine handed back to a dashboard that is still behind.
-      if (borrowed) {
-        borrowed = false;
-        return;
-      }
+      if (!gate.pause()) return;
       _foreground = false;
       _aidlVehicle()?.onLifecyclePause();
       if (_systemThemeRecovery) return;

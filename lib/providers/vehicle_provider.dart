@@ -13,6 +13,7 @@ import '../models/version_text.dart';
 import '../services/analytics_logger.dart';
 import '../services/log_privacy.dart';
 import '../services/prefs_service.dart';
+import '../state/app_surface.dart';
 import '../state/backup_controls.dart';
 import '../state/hill_hold_calibration.dart';
 import '../state/passcode_state.dart';
@@ -412,6 +413,13 @@ class AidlVehicleNotifier extends VehicleNotifier {
   static const canLockEchoWait = Duration(seconds: 4);
   static const lockFailedHold = Duration(seconds: 10);
 
+  /// ESCL 4 (handlebar not latched) during a lock is often followed by the
+  /// vehicle's LOCK a moment later, the handlebar free: 270 ms on the
+  /// owner's scooter (2026-12-12). The lock waits this long for it before
+  /// it counts as failed, so the key keeps its spinner and nothing says
+  /// "Failed" for a lock that went through.
+  static const lockStateWait = Duration(seconds: 1);
+
   /// OpenDash's own debounce (stock raises no popup from the status
   /// callback; its 3 s `checkESCL{Lock,Unlock}FailedStatus` re-check is
   /// armed by the popup buttons and only re-sends CTA_IGNORE + a chime).
@@ -807,6 +815,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
   bool _rawBeamOn = false;
   Timer? _lockCanCheck;
   Timer? _lockFailedTimer;
+  Timer? _lockStateWaitTimer;
   Timer? _esclLockFailDebounce;
   Timer? _handlebarRecheck;
   Timer? _esclUnlockFailDebounce;
@@ -1002,6 +1011,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
       _unknownTimer?.cancel();
       _lockTimer?.cancel();
       _lockFailedTimer?.cancel();
+      _lockStateWaitTimer?.cancel();
       _lockCanCheck?.cancel();
       _esclLockFailDebounce?.cancel();
       _esclUnlockFailDebounce?.cancel();
@@ -1652,12 +1662,22 @@ class AidlVehicleNotifier extends VehicleNotifier {
     final pendingLock = next.pendingLock;
     // ESCL 4 fails the lock only when the vehicle state did NOT also say
     // locked; otherwise it's a free handlebar, warned above.
+    // The vehicle's LOCK often follows a moment later: waited for first.
     if (escl == HhmisCmd.esclStatusLockFailed &&
         pendingLock != null &&
-        !stateConfirmsLock) {
-      state = next;
-      _lockFailed(pendingLock, timedOut: false);
-      next = state;
+        !stateConfirmsLock &&
+        next.lockFailedAtMicros == null &&
+        _lockStateWaitTimer == null) {
+      logEvent('safety', 'lock_escl_free', {
+        'source': pendingLock.source.name,
+        'took_ms': (AnalyticsLogger.instance.monoMicros - pendingLock.sentAtMicros) ~/ 1000,
+      });
+      // ESCL has answered: CTA_LOCK after it would be a lock nobody asked for.
+      _lockCanCheck?.cancel();
+      _lockStateWaitTimer = Timer(lockStateWait, () {
+        _lockStateWaitTimer = null;
+        _lockFailed(pendingLock, timedOut: false);
+      });
     }
     if (escl is int) {
       _esclDebounce(escl, previous: prevEscl, unlocked: !next.locked);
@@ -3683,6 +3703,12 @@ class AidlVehicleNotifier extends VehicleNotifier {
   /// most returns from another app need nothing.
   void onLifecycleResume() {
     if (_resumed) return;
+    // The Apps sheet over another app resumes the lent engine; the
+    // dashboard is still behind that app (audit 2026-12-12 I1).
+    if (ref.read(appSurfaceProvider) == AppSurface.overlay) {
+      logEvent('hhmis', 'lifecycle_resume_ignored', {'surface': 'overlay'});
+      return;
+    }
     _resumed = true;
     _resumedAtMicros = AnalyticsLogger.instance.monoMicros;
     // The rider is here: touches on the island and on the app behind it
@@ -4397,6 +4423,8 @@ class AidlVehicleNotifier extends VehicleNotifier {
       return;
     }
     _lockTimer?.cancel();
+    _lockStateWaitTimer?.cancel();
+    _lockStateWaitTimer = null;
     // ESCL has answered: CTA_LOCK after it would be a lock nobody asked for.
     _lockCanCheck?.cancel();
     final now = AnalyticsLogger.instance.monoMicros;
@@ -4408,7 +4436,9 @@ class AidlVehicleNotifier extends VehicleNotifier {
       });
       toast('Scooter did not confirm the lock', ToastType.warning);
     } else {
-      logEvent('safety', 'lock_rejected', {
+      // Not "rejected": the vehicle may still latch it later
+      // (lock_confirmed after_failure).
+      logEvent('safety', 'lock_not_latched', {
         'source': attempt.source.name,
         'took_ms': waited,
       });
@@ -4434,6 +4464,8 @@ class AidlVehicleNotifier extends VehicleNotifier {
     final attempt = next.pendingLock;
     if (attempt == null) return next;
     _lockTimer?.cancel();
+    _lockStateWaitTimer?.cancel();
+    _lockStateWaitTimer = null;
     _lockFailedTimer?.cancel();
     _lockCanCheck?.cancel();
     logEvent('safety', 'lock_confirmed', {
