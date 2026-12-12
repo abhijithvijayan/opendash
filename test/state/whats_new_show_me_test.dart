@@ -208,6 +208,12 @@ List<String>? target(
   'wallpaper-pack-preview' || 'wallpaper-core-controls' => null,
   // 0.6.0-beta.21: neither wallpaper note has a Show me.
   'wallpaper-auto-choice' || 'wallpaper-local-glass' => null,
+  // 0.6.0, for beta riders.
+  'v060-quick' => ['quick-shade'],
+  'v060-themes' => ['theme-library-body', 'theme-family-classic'],
+  'v060-apps' => ['apps-sheet'],
+  'v060-lock' => ['shortcut-key-choice'],
+  'v060-photo' || 'v060-charging-photo' || 'v060-tenths' => null,
   // 0.6.0-beta.18 and .17: neither line has a Show me.
   'companion-theme-inbox' ||
   'classic-system-removal' ||
@@ -285,6 +291,7 @@ void main() {
     '0.6.0-beta.19',
     '0.6.0-beta.20',
     '0.6.0-beta.21',
+    '0.6.0',
   ];
 
   String previousNotesVersion(String version) => switch (version) {
@@ -303,6 +310,7 @@ void main() {
     '0.6.0-beta.19' => '0.6.0-beta.18',
     '0.6.0-beta.20' => '0.6.0-beta.19',
     '0.6.0-beta.21' => '0.6.0-beta.20',
+    '0.6.0' => '0.6.0-beta.21',
     _ => '0',
   };
 
@@ -400,7 +408,9 @@ void main() {
               await tester.pump(const Duration(milliseconds: 600));
               for (final k in want) {
                 expect(
-                  find.byKey(ValueKey(k)).hitTestable(),
+                  // A row of chips is touched on a chip, not in the gap at
+                  // its centre.
+                  find.byKey(ValueKey(k)).hitTestable(at: k == 'shortcut-key-choice' ? Alignment.centerLeft : Alignment.center),
                   findsOneWidget,
                   reason: '${n.id} on $theme: $k in view',
                 );
