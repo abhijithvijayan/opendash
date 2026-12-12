@@ -13,6 +13,7 @@ import '../models/version_text.dart';
 import '../services/analytics_logger.dart';
 import '../services/log_privacy.dart';
 import '../services/prefs_service.dart';
+import '../state/app_surface.dart';
 import '../state/backup_controls.dart';
 import '../state/hill_hold_calibration.dart';
 import '../state/passcode_state.dart';
@@ -3702,6 +3703,12 @@ class AidlVehicleNotifier extends VehicleNotifier {
   /// most returns from another app need nothing.
   void onLifecycleResume() {
     if (_resumed) return;
+    // The Apps sheet over another app resumes the lent engine; the
+    // dashboard is still behind that app (audit 2026-12-12 I1).
+    if (ref.read(appSurfaceProvider) == AppSurface.overlay) {
+      logEvent('hhmis', 'lifecycle_resume_ignored', {'surface': 'overlay'});
+      return;
+    }
     _resumed = true;
     _resumedAtMicros = AnalyticsLogger.instance.monoMicros;
     // The rider is here: touches on the island and on the app behind it

@@ -15,6 +15,8 @@ import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/providers/battery_diagnostics_provider.dart';
 import 'package:opendash/services/can_link.dart' show CanLink, CanLockResult;
 import 'package:opendash/services/can_session.dart' show canWriteTimeout;
+import 'package:opendash/state/app_surface.dart';
+import 'package:opendash/state/prompt_surface.dart';
 import 'package:opendash/state/control_panel.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/alert_state.dart';
@@ -2657,6 +2659,25 @@ void main() {
           h.notifier.onLifecycleResume();
           async.flushMicrotasks();
           expect(reattaches(h), 0);
+          expect(events('hhmis', 'lifecycle_resume'), hasLength(1));
+        });
+      });
+
+      test('the overlay Apps sheet resuming the lent engine is not the dashboard in front', () {
+        onFakeClock((async, h) {
+          h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_SPEED': 0});
+          h.notifier.onLifecyclePause();
+          async.elapse(const Duration(seconds: 74));
+          h.container.read(appSurfaceProvider.notifier).set(AppSurface.overlay);
+          h.notifier.onLifecycleResume();
+          async.flushMicrotasks();
+          expect(reattaches(h), 0, reason: 'stale data behind another app is not reclaimed from the sheet');
+          expect(events('hhmis', 'lifecycle_resume'), isEmpty);
+          expect(data(events('hhmis', 'lifecycle_resume_ignored').single), {'surface': 'overlay'});
+          expect(h.container.read(ownScreenVisibleProvider), isFalse);
+          h.container.read(appSurfaceProvider.notifier).set(AppSurface.dash);
+          h.notifier.onLifecycleResume();
+          async.flushMicrotasks();
           expect(events('hhmis', 'lifecycle_resume'), hasLength(1));
         });
       });

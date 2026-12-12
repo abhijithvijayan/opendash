@@ -25,6 +25,40 @@ class AppSurfaceNotifier extends Notifier<AppSurface> {
 
 final appSurfaceProvider = NotifierProvider<AppSurfaceNotifier, AppSurface>(AppSurfaceNotifier.new);
 
+/// The Apps sheet over another app keeps the lent engine resumed
+/// (`AppsOverlay.kt`): that is not OpenDash in front, so none of it may
+/// reach what follows the dashboard's own screen (the island would hide,
+/// the scooter's HHMIS slot would be claimed back). The pause that hands
+/// the engine back to a dashboard still behind is not leaving it either.
+/// [overlaid] is asked first, before anything that means "in front"
+/// (22c22b3 asked it after, and the sheet's resume counted as the dash's).
+class OverlayLifecycleGate {
+  OverlayLifecycleGate(this.overlaid);
+  final bool Function() overlaid;
+  bool _borrowed = false;
+
+  /// This resume is the dashboard's own.
+  bool resume() {
+    if (overlaid()) {
+      _borrowed = true;
+      return false;
+    }
+    _borrowed = false;
+    return true;
+  }
+
+  bool inactive() => !overlaid() && !_borrowed;
+
+  /// This pause is the dashboard's own.
+  bool pause() {
+    if (_borrowed) {
+      _borrowed = false;
+      return false;
+    }
+    return true;
+  }
+}
+
 const _channel = MethodChannel('in.abhijithvijayan.opendash.apps');
 
 /// Kotlin says where the engine draws, and why it took the sheet down when
