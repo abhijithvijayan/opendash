@@ -7,6 +7,8 @@ import 'package:opendash/theme_pack/pack_check.dart';
 import 'package:opendash/theme_pack/pack_format.dart';
 
 import '../conformance/support.dart';
+import 'cases_test.dart' show decoded;
+import 'fixture_packs.dart';
 
 final _full = File('test/theme_pack/fixtures/full.odtheme').readAsStringSync();
 
@@ -61,5 +63,15 @@ void main() {
   test('a palette no background is paired with is judged over its ink, as core draws it', () {
     final r = check(pack(lit: 'deep', plain: 'deep'));
     expect(r, isEmpty, reason: r.join('\n'));
+  });
+
+  testWidgets('the picture set fixture passes with its pictures as OpenDash makes them', (tester) async {
+    final pack = fixturePack('pictures.odtheme');
+    expect(pack.backgrounds, hasLength(3));
+    expect(pack.backgrounds.every((b) => b.paired), isTrue);
+    await tester.runAsync(() async {
+      final r = checkPackFully(pack, pictures: await decoded(pack));
+      expect(r.refusals, isEmpty, reason: r.refusals.join('\n'));
+    });
   });
 }

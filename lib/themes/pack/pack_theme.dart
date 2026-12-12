@@ -221,6 +221,19 @@ class PackTheme extends DashSkin {
       grounds[backgroundUnder(p, choice)]?[p.name] ??
       BackgroundSpec.solid(p.ink);
 
+  /// [id] as its picker shows it beside [shown]: in a picture set under its
+  /// own palette for [shown]'s side, else under [shown].
+  BackgroundSpec? thumbnailOf(String id, DashPalette shown) {
+    final byPalette = grounds[id];
+    if (byPalette == null) return null;
+    if (byPalette[shown.name] case final g?) return g;
+    for (final p in palettes) {
+      if (p.palette.isLight != shown.isLight) continue;
+      if (byPalette[p.palette.name] case final g?) return g;
+    }
+    return byPalette.values.firstOrNull;
+  }
+
   /// The background drawn under [p] with [choice] picked: in a picture set
   /// only one held under [p] (the chosen, else the first such), none (the
   /// palette's ink) where no background is, as the check judged it.
