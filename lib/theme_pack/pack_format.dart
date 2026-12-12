@@ -348,8 +348,6 @@ class PackHost {
     if (statusStrip == 'bottom' && quickControls != 'rightEdge')
       'quick controls pulled from the top need the status strip at the top',
     if (statusStrip == 'bottom' && telltales != 'belowStatus') 'tell-tales in a bottom strip would sit at the edge furthest from the road',
-    if (shade && quickControls == 'topRightPull')
-      'a quick shade has no room in the panel pulled from the top-right',
   ];
 }
 

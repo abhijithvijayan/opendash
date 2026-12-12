@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/active_theme.dart';
 import '../../state/backup_controls.dart';
-import '../../themes/engine/theme_api.dart' show QuickControlsPull, StripEdge, TelltaleAnchor;
+import '../../themes/engine/theme_api.dart' show QuickControlsPull, ShadeStyle, StripEdge, TelltaleAnchor;
 
 import '../../models/vehicle_data.dart';
 import '../../providers/mock_provider.dart';
@@ -26,7 +26,6 @@ import '../indicators/trip_strip.dart';
 import '../overlays/alert_overlay.dart';
 import '../status_bar/status_bar.dart';
 import '../status_bar/status_icons.dart';
-import 'edge_swipe.dart';
 import 'quick_shade.dart';
 import '../../theme/tokens.dart';
 import '../../services/analytics_logger.dart';
@@ -73,15 +72,16 @@ class ControlPanel extends ConsumerWidget {
     final shade = ref.watch(activeSkinProvider.select((t) => t.host.shade));
     final pull = ref.watch(activeSkinProvider.select((t) => t.host.quickControls));
     final band = charging ? 0.0 : ref.watch(telltaleBandProvider);
-    if (shade != null && pull == QuickControlsPull.topPull) {
-      return QuickShade(open: open, shift: shift, band: band, keys: [for (final g in keys) ...g], style: shade, onClose: panel.close);
+    // Every theme pulled from the top, from the middle or the right, gets
+    // the full quick shade; a theme's shade style only restyles it. A
+    // picture theme the companion made says none, and got a bare band of
+    // five keys (owner, 2026-12-13); that band is gone.
+    if (pull == QuickControlsPull.topPull || pull == QuickControlsPull.topRightPull) {
+      return QuickShade(open: open, shift: shift, band: band, keys: [for (final g in keys) ...g], style: shade ?? const ShadeStyle(), onClose: panel.close);
     }
     final groups = [
       for (final g in keys) [for (final k in g) k.button(size: size, compact: compact)],
     ];
-    if (pull == QuickControlsPull.topPull) {
-      return _TopBand(open: open, shift: shift, band: band, size: size, groups: groups, onClose: panel.close);
-    }
     // Two buttons per row: a single column of 80px keys with captions would
     // not fit the band.
     final children = <Widget>[];
@@ -104,9 +104,6 @@ class ControlPanel extends ConsumerWidget {
           ),
         );
       }
-    }
-    if (pull == QuickControlsPull.topRightPull) {
-      return _TopBand(open: open, shift: shift, size: size, groups: groups, grid: children, onClose: panel.close);
     }
 
     // The quick shade's cards and brightness beside the keys, at a stop
@@ -465,125 +462,6 @@ List<List<QuickKey>> quickKeys(WidgetRef ref, {required bool charging, required 
       ],
     ],
   ];
-}
-
-/// The quick controls as a band dropped under the status strip, for a theme
-/// that pulls them from the top (`QuickControlsPull.topPull`). The pull
-/// itself is on the status strip (`main.dart`), which is drawn above this.
-/// Clear of the turn-signal corners, and as low as one row of keys, so the
-/// middle of the screen stays in view on the move.
-class _TopBand extends StatelessWidget {
-  const _TopBand({required this.open, required this.shift, this.band = 0, required this.size, required this.groups, this.grid, required this.onClose});
-  final bool open;
-  final double shift;
-
-  /// The tell-tale row the keys hang under ([telltaleBandProvider]).
-  final double band;
-  final double size;
-  final List<List<Widget>> groups;
-  final VoidCallback onClose;
-
-  /// The right edge's rows of two keys, for a pull from the top-right
-  /// (`QuickControlsPull.topRightPull`): the panel hangs under the strip at
-  /// the right, clear of the right turn-signal corner, instead of a band.
-  final List<Widget>? grid;
-
-  static const inset = 120.0;
-  static const padding = 12.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final keys = <Widget>[];
-    for (final group in groups) {
-      if (group.isEmpty) continue;
-      if (keys.isNotEmpty) {
-        keys.add(Container(
-          key: const ValueKey('ctl-divider'),
-          margin: const EdgeInsets.symmetric(horizontal: 12),
-          width: 1,
-          height: size - 16,
-          color: DashColors.slate,
-        ));
-      }
-      for (var i = 0; i < group.length; i++) {
-        if (i > 0) keys.add(const SizedBox(width: ControlPanel.columnGap));
-        keys.add(group[i]);
-      }
-    }
-    final height = band + size + 2 * padding;
-    Widget closeOnSwipeUp(Widget child) => EdgeSwipe(target: 'ctl-swipe-close', down: false, claim: true, onSwipe: () => swipeClose(onClose), child: child);
-
-    return Stack(
-      children: [
-        if (open)
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onClose,
-              child: closeOnSwipeUp(ColoredBox(key: const ValueKey('ctl-scrim'), color: DashColors.ink.withValues(alpha: 0.15))),
-            ),
-          ),
-        if (grid case final grid?)
-          Positioned(
-            right: inset,
-            top: ControlPanel.top + shift,
-            width: ControlPanel.width,
-            // Clipped at its top: it slides out from under the strip and
-            // never over the banner above it.
-            child: ClipRect(
-              child: AnimatedSlide(
-                duration: DashMotion.normal,
-                curve: Curves.easeOutCubic,
-                offset: open ? Offset.zero : const Offset(0, -1),
-                child: IgnorePointer(
-                  ignoring: !open,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    child: closeOnSwipeUp(Container(
-                      key: const ValueKey('ctl-surface'),
-                      padding: const EdgeInsets.symmetric(vertical: 2 * padding),
-                      decoration: BoxDecoration(
-                        color: DashColors.inkLift,
-                        border: Border(
-                          left: BorderSide(color: DashColors.slate, width: 1.5),
-                          right: BorderSide(color: DashColors.slate, width: 1.5),
-                          bottom: BorderSide(color: DashColors.slate, width: 1.5),
-                        ),
-                        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),
-                      ),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: grid),
-                    )),
-                  ),
-                ),
-              ),
-            ),
-          )
-        else
-        AnimatedPositioned(
-          duration: DashMotion.normal,
-          curve: Curves.easeOutCubic,
-          left: inset,
-          right: inset,
-          top: open ? ControlPanel.top + shift : ControlPanel.top - height,
-          height: height,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            child: closeOnSwipeUp(Container(
-              key: const ValueKey('ctl-surface'),
-              padding: EdgeInsets.only(top: band),
-              decoration: BoxDecoration(
-                color: DashColors.inkLift,
-                border: Border(bottom: BorderSide(color: DashColors.slate, width: 1.5)),
-                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),
-              ),
-              alignment: Alignment.center,
-              child: open ? Row(mainAxisSize: MainAxisSize.min, children: keys) : const SizedBox.shrink(),
-            )),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _GroupDivider extends StatelessWidget {

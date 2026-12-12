@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:opendash/state/toast_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/theme/tokens.dart';
 import 'package:opendash/main.dart';
 import 'package:opendash/screens/dashboard/dashboard_screen.dart';
 import 'package:opendash/services/analytics_logger.dart';
@@ -255,7 +256,7 @@ void main() {
     // A pull from anywhere on the strip drops the whole shade; the edge
     // panel grows a column of the same cards and brightness at a stop. The
     // top-right panel hangs under the strip with no room for either.
-    test('a shade goes with the pull from the top or the right edge, not the top-right panel', () {
+    test('a shade goes with every pull: from the top, the top-right or the right edge', () {
       const shade = ShadeStyle();
       expect(
         const HostChoices(
@@ -278,7 +279,7 @@ void main() {
           quickControls: QuickControlsPull.topRightPull,
           shade: shade,
         ).validate(),
-        ['a quick shade has no room in the panel pulled from the top-right'],
+        isEmpty,
       );
     });
 
@@ -613,7 +614,7 @@ void main() {
     setUp(AnalyticsLogger.instance.resetForTest);
 
     testWidgets(
-      'opens from the right half of the strip only, under the strip and clear of the right corner',
+      'opens the full quick shade from the right half of the strip only',
       (tester) async {
         final c = await boot(tester, const TopRightPullTheme());
         await tester.flingFrom(
@@ -634,11 +635,12 @@ void main() {
           AnalyticsLogger.instance.recent('ui', 'swipe').last['data'],
           containsPair('from', 'top-right'),
         );
-        final panel = tester.getRect(find.byKey(const ValueKey('ctl-surface')));
-        expect(panel.top, StatusBar.height);
-        expect(panel.right, lessThanOrEqualTo(1280 - 120));
-        expect(panel.left, greaterThan(640));
-        for (final k in ['ctl-hazard', 'ctl-brightness', 'ctl-settings']) {
+        // The same shade as every theme pulled from the top, not a band of
+        // five keys (owner, 2026-12-13).
+        expect(find.byKey(const ValueKey('quick-shade')), findsOneWidget);
+        final panel = tester.getRect(find.byKey(const ValueKey('quick-shade')));
+        expect(panel.top, greaterThanOrEqualTo(StatusBar.height));
+        for (final k in ['ctl-hazard', 'shade-wifi', 'shade-brightness-slider']) {
           expect(
             find.byKey(ValueKey(k)).hitTestable(),
             findsOneWidget,
@@ -652,7 +654,7 @@ void main() {
       final c = await boot(tester, const TopRightPullTheme());
       c.read(controlPanelOpenProvider.notifier).open();
       await settle(tester);
-      final panel = tester.getRect(find.byKey(const ValueKey('ctl-surface')));
+      final panel = tester.getRect(find.byKey(const ValueKey('quick-shade')));
       await tester.flingFrom(
         panel.bottomCenter - const Offset(0, 8),
         const Offset(0, -120),
@@ -699,11 +701,11 @@ void main() {
         final banner = tester.getRect(
           find.byKey(const ValueKey('alert-banner')),
         );
-        final panel = tester.getRect(find.byKey(const ValueKey('ctl-surface')));
+        final panel = tester.getRect(find.byKey(const ValueKey('quick-shade')));
         expect(panel.top, greaterThanOrEqualTo(banner.bottom - 1));
         expect(
           tester.getSize(find.byKey(const ValueKey('ctl-hazard'))).height,
-          greaterThanOrEqualTo(80),
+          greaterThanOrEqualTo(DashTouch.min),
         );
         expect(
           find.byKey(const ValueKey('alert-banner')).hitTestable(),
