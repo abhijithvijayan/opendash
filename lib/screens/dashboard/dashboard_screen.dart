@@ -19,6 +19,7 @@ import '../../state/active_theme.dart';
 import '../../state/ground.dart';
 import '../../themes/registry.dart' show classicTheme;
 import '../../themes/engine/core_kit.dart';
+import '../../themes/engine/wallpaper_glass.dart' show GlassScope;
 import '../../themes/engine/theme_api.dart';
 import '../../themes/pack/pack_theme.dart';
 import '../../widgets/status_bar/status_bar.dart';
@@ -61,7 +62,8 @@ class DashboardScreen extends ConsumerWidget {
     // With the strip at the bottom the swipe into Apps is on the strip
     // (`main.dart`), and the top band keeps the turn signals and tell-tales.
     final bottom = ref.watch(stripAtBottomProvider);
-    return Stack(
+    return GlassScope(
+      child: Stack(
       children: [
         // The canvas is already painted in the palette's ink.
         if (!(ground is SolidBackground && ground.color == palette.ink)) Positioned.fill(child: BackgroundLayer(ground)),
@@ -76,6 +78,7 @@ class DashboardScreen extends ConsumerWidget {
         if (skin.host.nav == NavPlacement.bar) const NavBar(),
         if (bottom) const Positioned(left: 0, right: 0, top: 0, height: StatusBar.height, child: RepaintBoundary(child: TurnCorners())),
       ],
+      ),
     );
   }
 }

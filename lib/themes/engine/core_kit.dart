@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show File;
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -2555,44 +2556,147 @@ class BackgroundLayer extends StatelessWidget {
   };
 }
 
-class _PictureGround extends StatelessWidget {
+class _PictureGround extends StatefulWidget {
   const _PictureGround(this.image);
   final ImageBackground image;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      ColoredBox(key: const ValueKey('ground-ink'), color: image.ink),
-      if (image.bytes case final bytes?)
-        Image.memory(
-          bytes,
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-        )
-      else
-        Image.file(
-          File(image.path),
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-        ),
-      for (final (i, s) in image.scrims.indexed)
-        if (s.id?.startsWith('keypad-') != true)
-          Positioned.fromRect(
-            key: ValueKey('scrim-$i'),
-            rect: s.rect.inflate(8),
-            child: WallpaperGlass(
-              key: ValueKey('wallpaper-glass-$i'),
-              tint: image.ink,
-              strength: s.opacity,
-              radius: DashRadius.dialog,
-              child: const SizedBox.expand(),
-            ),
+  State<_PictureGround> createState() => _PictureGroundState();
+}
+
+class _PictureGroundState extends State<_PictureGround> {
+  ui.Image? _blurred;
+  GlassSink? _sink;
+  int _made = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sink = GlassScope.sinkOf(context);
+    if (sink == _sink) return;
+    _sink = sink;
+    if (sink == null) return;
+    if (_blurred case final b?) {
+      sink.publish(b, this);
+    } else if (_made == 0) {
+      _make();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_PictureGround old) {
+    super.didUpdateWidget(old);
+    final o = old.image, n = widget.image;
+    if (_sink != null &&
+        (o.path != n.path || !identical(o.bytes, n.bytes) || o.ink != n.ink)) {
+      _make();
+    }
+  }
+
+  /// The ground as it is drawn, blurred once at a quarter of its size, for
+  /// the glass over it ([GlassScope]).
+  Future<void> _make() async {
+    final ticket = ++_made;
+    final image = widget.image;
+    ui.Image? source;
+    try {
+      final bytes = image.bytes ?? await File(image.path).readAsBytes();
+      final codec = await ui.instantiateImageCodec(bytes);
+      source = (await codec.getNextFrame()).image;
+      codec.dispose();
+      if (!mounted || ticket != _made) return;
+      const canvas = Size(1280, 768);
+      final out = canvas * GlassScope.copyScale;
+      final rec = ui.PictureRecorder();
+      final c = Canvas(rec);
+      final blur = GlassScope.copyBlur;
+      c.drawRect(Offset.zero & out, Paint()..color = image.ink);
+      c.saveLayer(
+        Offset.zero & out,
+        Paint()
+          ..imageFilter = ui.ImageFilter.blur(
+            sigmaX: blur,
+            sigmaY: blur,
+            tileMode: TileMode.clamp,
           ),
-    ],
-  );
+      );
+      final src = Size(source.width.toDouble(), source.height.toDouble());
+      final fit = applyBoxFit(BoxFit.cover, src, out);
+      c.drawImageRect(
+        source,
+        Alignment.center.inscribe(fit.source, Offset.zero & src),
+        Alignment.center.inscribe(fit.destination, Offset.zero & out),
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      c.restore();
+      final made = await rec.endRecording().toImage(
+        out.width.round(),
+        out.height.round(),
+      );
+      if (!mounted || ticket != _made) {
+        made.dispose();
+        return;
+      }
+      final was = _blurred;
+      _blurred = made;
+      _sink?.publish(made, this);
+      was?.dispose();
+    } catch (_) {
+      // The glass keeps its plain tint.
+    } finally {
+      source?.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    _made++;
+    final was = _blurred;
+    if (was != null) {
+      _sink?.publish(null, this);
+      // Plates still on screen this frame may paint it once more.
+      WidgetsBinding.instance.addPostFrameCallback((_) => was.dispose());
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final image = widget.image;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(key: const ValueKey('ground-ink'), color: image.ink),
+        if (image.bytes case final bytes?)
+          Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          )
+        else
+          Image.file(
+            File(image.path),
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        for (final (i, s) in image.scrims.indexed)
+          if (s.id?.startsWith('keypad-') != true)
+            Positioned.fromRect(
+              key: ValueKey('scrim-$i'),
+              rect: s.rect.inflate(8),
+              child: WallpaperGlass(
+                key: ValueKey('wallpaper-glass-$i'),
+                tint: image.ink,
+                strength: s.opacity,
+                radius: DashRadius.dialog,
+                child: const SizedBox.expand(),
+              ),
+            ),
+      ],
+    );
+  }
 }
 
 // ---------------------------------------------------------------- entrance
