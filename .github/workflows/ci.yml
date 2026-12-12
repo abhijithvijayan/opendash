@@ -167,8 +167,11 @@ jobs:
           cache: true
 
       # Gradle includes Flutter's plugin build and reads flutter.sdk from
-      # android/local.properties; flutter pub get creates that file.
-      - run: flutter pub get
+      # android/local.properties. The Gradle wrapper (android/gradlew) is
+      # gitignored, as Flutter generates it: flutter pub get does not, so
+      # ./gradlew was missing on every run. --config-only writes both
+      # without building.
+      - run: flutter build apk --config-only
 
       - name: Kotlin unit tests
         working-directory: android
