@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/active_theme.dart';
+import '../../state/bundled_themes.dart' show bundledPictureProvider;
+import '../../state/pack_registry.dart' show PackRegistry;
 import '../../state/settings_state.dart';
 import '../../state/theme_state.dart';
 import '../../state/view_keep.dart';
@@ -74,7 +76,19 @@ class ThemeLibraryLink extends ConsumerWidget {
                   child: SizedBox(
                     width: 128,
                     height: 77,
-                    child: CustomPaint(painter: previewFor(skin, preview)),
+                    // A gallery theme as the gallery pictures it.
+                    child: switch (PackRegistry.isGalleryThemeId(skin.id)
+                        ? ref.watch(bundledPictureProvider(skin.id))
+                        : null) {
+                      final png? => Image.memory(
+                        png,
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) =>
+                            CustomPaint(painter: previewFor(skin, preview)),
+                      ),
+                      null => CustomPaint(painter: previewFor(skin, preview)),
+                    },
                   ),
                 ),
               ),

@@ -200,7 +200,8 @@ class _ShortcutChoice extends ConsumerWidget {
     if (ref.watch(shortcutFocusProvider)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
-        Scrollable.ensureVisible(context, alignment: 0.05);
+        // Clear of the toolbar over the top of the list.
+        Scrollable.ensureVisible(context, alignment: 0.3);
         ref.read(shortcutFocusProvider.notifier).done();
       });
     }

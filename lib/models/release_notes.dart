@@ -157,6 +157,22 @@ ReleaseNotes? upgradeGuideFor(String seen, String version) =>
 /// a 7-inch screen at a stop: up to 7 plain lines, each at most 90 letters.
 /// A version with no entry shows the newest entry before it, once.
 const releaseNotes = <String, ReleaseNotes>{
+  // Stable, for riders on a 0.6 beta: what changed since the betas they had.
+  '0.6.0': ReleaseNotes('0.6.0', [
+    ReleaseNote('v060-quick', 'Quick controls pull down from the top again, on every theme.',
+        kind: NoteKind.improved, showMe: ShowMe.quickControls),
+    ReleaseNote('v060-themes', 'Themes come first in Display: yours, more to get, then style and rating.',
+        kind: NoteKind.improved, showMe: ShowMe.themeList),
+    ReleaseNote('v060-photo', 'Photo themes run smoother, and their glass fits the text it backs.',
+        kind: NoteKind.fixed),
+    ReleaseNote('v060-charging-photo', 'Your photo shows on the charging screen too.', kind: NoteKind.added),
+    ReleaseNote('v060-apps', "Apps over Android's own screens opens on the dash, and Back works.",
+        kind: NoteKind.fixed, showMe: ShowMe.apps),
+    ReleaseNote('v060-lock', 'Lock needs a real second tap: a quick double tap no longer locks.',
+        kind: NoteKind.fixed, showMe: ShowMe.shortcutKey),
+    ReleaseNote('v060-tenths', 'Battery tenths while charging are in Settings, General, and match the %.',
+        kind: NoteKind.improved),
+  ]),
   '0.6.0-beta.21': ReleaseNotes('0.6.0-beta.21', [
     ReleaseNote('wallpaper-auto-choice', 'The photo editor now finds a passing layout and palette for you.',
         kind: NoteKind.improved),
@@ -390,7 +406,7 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('touch-event-tracing', 'Touch diagnostics trace delivery through Android and Flutter.', kind: NoteKind.improved),
   ]),
   '0.5.0': ReleaseNotes('0.5.0', [
-    ReleaseNote('stable-themes', 'Try Cockpit, Pulse, Ember, Blades, Ribbon and Terrain in Settings → Display.',
+    ReleaseNote('v060-themes', 'Try Cockpit, Pulse, Ember, Blades, Ribbon and Terrain in Settings → Display.',
         kind: NoteKind.added, showMe: ShowMe.themes),
     ReleaseNote('theme-guide', 'See where to find apps, quick controls and ride information on your theme.',
         kind: NoteKind.improved, showMe: ShowMe.themeGuide),
