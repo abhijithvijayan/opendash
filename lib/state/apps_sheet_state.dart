@@ -111,9 +111,20 @@ List<SheetApp> shownIn(List<SheetApp> apps, AppsGroup group, String query) {
   return switch (group) {
     AppsGroup.all || AppsGroup.store => apps,
     AppsGroup.notTrusted => [for (final a in apps) if (a.flagged) a],
-    _ => [for (final a in apps) if (a.group == group) a],
+    _ => [
+      for (final a in apps)
+        if (a.group == group ||
+            // The way back is in every group but Not trusted; Themes is
+            // OpenDash's own setting, so with Android's (owner, 2026-12-13).
+            a.id == dashboardTileId ||
+            (a.id == themesTileId && group == AppsGroup.system))
+          a,
+    ],
   };
 }
+
+/// OpenDash's own tiles (`AppsSheet.dashboardTile`, `AppsSheet.themesTile`).
+const dashboardTileId = 'dashboard', themesTileId = 'themes';
 
 /// The search field has focus: the overlay window takes key input then
 /// (the keyboard), and only then.
