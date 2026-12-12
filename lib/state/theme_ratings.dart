@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants.dart';
+import '../services/analytics_logger.dart';
 import '../services/platform_provider.dart';
 import '../services/prefs_service.dart';
 import '../theme_pack/core_data.dart';
@@ -202,6 +203,8 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
   @override
   ThemeRatingsState build() {
     final enabled = themeRatingsEnabled;
+    // A build without the usage address (a local one) cannot rate.
+    if (!enabled) logEvent('ratings', 'off', {'why': 'no_endpoint'});
     if (enabled) unawaited(Future<void>.microtask(refresh));
     return ThemeRatingsState(votes: _savedVotes(), loading: enabled);
   }
@@ -226,6 +229,7 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
         throw const FormatException('invalid ratings response');
       }
       final (:rated, :summaries) = readRatingsAnswer(body);
+      logEvent('ratings', 'loaded', {'rated': rated.length, 'summaries': summaries.length});
       if (!ref.mounted) return;
       state = state.copyWith(
         summaries: summaries,
@@ -234,7 +238,8 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
         clearError: true,
       );
       await _refreshPrivateVotes();
-    } catch (_) {
+    } catch (e) {
+      logEvent('ratings', 'load_failed', {'why': e is FormatException ? e.message : e.runtimeType.toString()});
       if (!ref.mounted) return;
       state = state.copyWith(
         loading: false,
@@ -246,6 +251,7 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
   Future<String?> rate(String theme, int stars) async {
     final endpoint = _ratingsEndpoint('rating');
     if (endpoint == null || !state.rated.contains(theme)) {
+      logEvent('ratings', 'vote_refused', {'theme': theme, 'why': endpoint == null ? 'no_endpoint' : 'not_rated'});
       return 'Theme ratings are unavailable.';
     }
     if (stars < 1 || stars > 5) {
@@ -265,6 +271,7 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
           .read(platformServiceProvider)
           .usagePingStaged(_ratingsEndpoint('rating')!.toString(), body)
           .timeout(const Duration(seconds: 25));
+      logEvent('ratings', 'vote', {'theme': theme, 'stars': stars, 'status': status});
       if (status != 204) {
         return status == 429
             ? 'Too many rating requests. Try again in a minute.'
@@ -279,7 +286,8 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
       state = state.copyWith(votes: votes);
       unawaited(refresh());
       return null;
-    } catch (_) {
+    } catch (e) {
+      logEvent('ratings', 'vote_failed', {'theme': theme, 'why': e.runtimeType.toString()});
       if (voter != null) {
         await _refreshPrivateVotes(voter: voter);
         if (ref.mounted && state.votes[theme] == stars) return null;
