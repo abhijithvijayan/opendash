@@ -87,7 +87,11 @@ class ThemeNotifier extends Notifier<DashTheme> {
       shown = shown.withAccent(e.key, Color(e.value));
     }
     state = shown;
-    if (toast) ref.read(toastProvider.notifier).show('Style: ${theme.name}');
+    if (toast) {
+      ref
+          .read(toastProvider.notifier)
+          .show('Style: ${styleName(ref.read(activeSkinProvider), theme)}');
+    }
   }
 
   /// [label] is what the rider calls the mode: the DIY mode goes by its own
@@ -145,6 +149,34 @@ class ThemeNotifier extends Notifier<DashTheme> {
 
   /// True when the active theme is the untouched built-in.
   bool isBase(DashTheme builtIn) => state == builtIn;
+}
+
+/// What the rider calls [style] of [skin]. In a picture set it is the
+/// picture it came with, not its palette: pictures may share one, which
+/// the companion names by its colour ("Grey night"). The picture chosen
+/// wins where several share it, and the side is added where the picture
+/// has both ("Coast night").
+String styleName(DashSkin skin, DashTheme style) {
+  if (skin is! PackTheme || !skin.pictureSet) return style.name;
+  final id = skin.palettes
+      .where((p) => p.palette.name == style.name)
+      .firstOrNull
+      ?.id;
+  if (id == null) return style.name;
+  final choice = ThemeChoice.groundsFor(skin.id)['choice'];
+  bool wears(String? background) {
+    final pair = skin.backgroundPalettes[background];
+    return pair != null && (pair.dark == id || pair.light == id);
+  }
+
+  final background = wears(choice is String ? choice : null)
+      ? choice as String
+      : skin.backgroundPalettes.keys.where(wears).firstOrNull;
+  final name = skin.backgroundNames[background];
+  if (background == null || name == null || name.isEmpty) return style.name;
+  final pair = skin.backgroundPalettes[background]!;
+  final bothSides = pair.dark != null && pair.light != null && pair.dark != pair.light;
+  return bothSides ? '$name ${style.isLight ? 'day' : 'night'}' : name;
 }
 
 /// The rider's current palette, including a theme trial or a fallback to Classic.
