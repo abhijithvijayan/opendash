@@ -505,7 +505,13 @@ class _RenderGlassPiece extends RenderProxyBox {
 /// sized for the longest gives a short rect. [within] keeps only text that
 /// lies in it; with [skipGlass], text on a [WallpaperGlass] of its own is
 /// left out (it needs no second plate). Text faded out is left out.
-List<Rect> drawnText(RenderObject root, RenderBox ref, {Rect? within, bool skipGlass = false}) {
+List<Rect> drawnText(
+  RenderObject root,
+  RenderBox ref, {
+  Rect? within,
+  bool skipGlass = false,
+  Color? inColor,
+}) {
   final out = <Rect>[];
   void visit(RenderObject o) {
     if (skipGlass && o is _RenderGlassMark) return;
@@ -514,7 +520,7 @@ List<Rect> drawnText(RenderObject root, RenderBox ref, {Rect? within, bool skipG
     if (o is RenderAnimatedOpacity && o.opacity.value == 0) return;
     if (o is RenderParagraph && o.attached && o.hasSize) {
       final text = o.text.toPlainText();
-      if (text.trim().isNotEmpty) {
+      if (text.trim().isNotEmpty && (inColor == null || _inks(o.text, inColor))) {
         final boxes = o.getBoxesForSelection(
           TextSelection(baseOffset: 0, extentOffset: text.length),
         );
@@ -538,6 +544,18 @@ List<Rect> drawnText(RenderObject root, RenderBox ref, {Rect? within, bool skipG
 
   visit(root);
   return out;
+}
+
+/// Whether any of [span]'s text is drawn in [color].
+bool _inks(InlineSpan span, Color color) {
+  var found = false;
+  span.visitChildren((s) {
+    if (s.style?.color == color && s is TextSpan && (s.text ?? '').trim().isNotEmpty) {
+      found = true;
+    }
+    return !found;
+  });
+  return found || (span.style?.color == color && span is TextSpan && (span.text ?? '').trim().isNotEmpty);
 }
 
 /// [r], one line's box, narrowed towards where its letters are inked. The
@@ -715,6 +733,51 @@ List<Shadow> haloShadows(Color ink) => [
     Shadow(color: ink, offset: o, blurRadius: 1),
   Shadow(color: ink, blurRadius: 2.5),
 ];
+
+/// A solid pill in [color], the palette's ink, [pad] past [child]'s box
+/// and outside its layout: what backs an item in the fault red where the
+/// picture leaves no glass that holds it ([PackCore.solid]). Off when
+/// [on] is false, so the item keeps its place either way.
+class SolidPill extends StatelessWidget {
+  const SolidPill({
+    super.key,
+    required this.on,
+    required this.color,
+    required this.child,
+    this.pad = 6,
+    this.radius = pillRadius,
+  });
+
+  final bool on;
+  final Color color;
+  final Widget child;
+  final double pad, radius;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    painter: on ? _SolidPillPainter(color, pad, radius) : null,
+    child: child,
+  );
+}
+
+class _SolidPillPainter extends CustomPainter {
+  const _SolidPillPainter(this.color, this.pad, this.radius);
+  final Color color;
+  final double pad, radius;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRRect(
+    RRect.fromRectAndRadius(
+      (Offset.zero & size).inflate(pad),
+      Radius.circular(radius),
+    ),
+    Paint()..color = color.withValues(alpha: 1),
+  );
+
+  @override
+  bool shouldRepaint(_SolidPillPainter old) =>
+      old.color != color || old.pad != pad || old.radius != radius;
+}
 
 /// One plate per group of [texts]: those within [pad] * 4 of each other
 /// share one (a column of figures and their captions is one card, not a

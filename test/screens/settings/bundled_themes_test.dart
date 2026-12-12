@@ -1,10 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/main.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/state/bundled_themes.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show AssetBundle, CachingAssetBundle, rootBundle;
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/qr_card.dart';
 import 'package:opendash/state/settings_state.dart';
@@ -20,13 +22,24 @@ void main() {
   });
   tearDown(PrefsService.resetForTest);
 
-  test('the build carries the gallery themes, each with its picture', () async {
+  // The pictures are the gallery's rendered previews: the release fetches
+  // them and refuses to ship without them (release.yml); a CI test run has
+  // none, a local build those of its last gallery check.
+  test('the build carries the gallery themes, and any picture it brings is one', () async {
     final carried = await loadBundledThemes(rootBundle);
     expect(carried.map((b) => b.id), containsAll(['apex', 'cockpit', 'pulse']));
     for (final b in carried) {
       expect(b.name, isNotEmpty);
-      expect(b.picture, isNotNull, reason: '${b.id} has no picture');
+      if (b.picture case final png?) {
+        expect(png.take(4), [0x89, 0x50, 0x4E, 0x47], reason: '${b.id}\'s picture is no PNG');
+      }
     }
+  });
+
+  test('a carried theme\'s picture reaches its card', () async {
+    final picture = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]);
+    final carried = await loadBundledThemes(_WithPicture(rootBundle, 'apex', picture));
+    expect(carried.firstWhere((b) => b.id == 'apex').picture, picture);
   });
 
   testWidgets('offline, the themes OpenDash carries are offered to add', (tester) async {
@@ -63,4 +76,16 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(c.read(qrCardProvider)?.id, 'photo-theme');
   });
+}
+
+/// [inner], with [bytes] as [id]'s picture.
+class _WithPicture extends CachingAssetBundle {
+  _WithPicture(this.inner, this.id, this.bytes);
+  final AssetBundle inner;
+  final String id;
+  final Uint8List bytes;
+
+  @override
+  Future<ByteData> load(String key) async =>
+      key == 'assets/theme-migrations/$id.png' ? ByteData.sublistView(bytes) : inner.load(key);
 }

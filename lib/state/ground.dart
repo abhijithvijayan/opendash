@@ -119,7 +119,10 @@ ImageBackground? _picture(
       if (scrims is Map)
         for (final MapEntry(:key, :value) in scrims.entries)
           if (regions[key] case final rect?
-              when value is num && value > 0 && value <= 1)
+              when value is num &&
+                  value >= 0 &&
+                  value <= 1 &&
+                  (value > 0 || scrims[PackCore.solid(key)] == 1))
             () {
               final id = key.replaceFirst(RegExp(r'^(?:lock|dash|classic)\.'), '');
               return ScrimRegion.shaped(
@@ -128,6 +131,7 @@ ImageBackground? _picture(
                 id,
                 shapes[id],
                 halo: scrims[PackCore.pill(key)] != 1,
+                solid: scrims[PackCore.solid(key)] == 1,
               );
             }(),
     ],

@@ -13,7 +13,9 @@ import '../conformance/support.dart';
 /// The halo the pack check assumes ([PackCore.haloOpacity]) against what
 /// core draws: how far the picture right around a glyph or mark is taken
 /// toward the ink, measured on rendered pixels over the ground farthest
-/// from it.
+/// from it, with [PackCore.haloModelMargin] to spare. It runs on macOS and
+/// on CI's Linux, whose rasterisers draw glyphs at different weights: the
+/// model has to hold on both (the scooter's Skia is the Linux kind).
 void main() {
   setUpAll(loadDashFonts);
 
@@ -88,7 +90,7 @@ void main() {
       final haloed = await shot(tester, word(haloShadows(ink)), ground);
       // The pixels touching the glyph are what it is read against.
       final got = reach(bare, haloed, ground, ink, band: 1);
-      expect(got, greaterThanOrEqualTo(PackCore.haloOpacity), reason: 'measured $got');
+      expect(got, greaterThanOrEqualTo(PackCore.haloOpacity + PackCore.haloModelMargin), reason: 'measured $got');
     });
 
     testWidgets('a mark\'s halo reaches what the check assumes: $what', (tester) async {
@@ -96,7 +98,7 @@ void main() {
       final bare = await shot(tester, tick(false), ground);
       final haloed = await shot(tester, tick(true), ground);
       final got = reach(bare, haloed, ground, ink, band: 1);
-      expect(got, greaterThanOrEqualTo(PackCore.haloOpacity), reason: 'measured $got');
+      expect(got, greaterThanOrEqualTo(PackCore.haloOpacity + PackCore.haloModelMargin), reason: 'measured $got');
     });
   }
 }

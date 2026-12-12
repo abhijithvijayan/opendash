@@ -454,6 +454,7 @@ class PinDots extends StatefulWidget {
     required this.color,
     this.slanted = false,
     this.backing = 0,
+    this.solid = false,
     this.halo,
   });
 
@@ -463,6 +464,10 @@ class PinDots extends StatefulWidget {
   /// and a halo in [halo] around each.
   final double backing;
   final Color? halo;
+
+  /// Each dot's round is the ink, solid ([PackCore.solid]): the dots are in
+  /// the fault red over a picture no glass holds them on.
+  final bool solid;
 
   /// Slanted slots in place of round dots (`LockStyle.slantedSlots`).
   final bool slanted;
@@ -478,12 +483,23 @@ class PinDots extends StatefulWidget {
 }
 
 class _PinDotsState extends State<PinDots> with SingleTickerProviderStateMixin {
-  Widget _backed(Widget dot) => widget.backing <= 0
+  bool get _backs => widget.backing > 0 || widget.solid;
+
+  Widget _backed(Widget dot) => !_backs
       ? dot
       : SizedBox(
           width: (widget.slanted ? 40 : 24) + 16,
           height: 40,
-          child: WallpaperGlass(
+          child: widget.solid
+              ? DecoratedBox(
+                  key: const ValueKey('pin-dot-solid'),
+                  decoration: BoxDecoration(
+                    color: (widget.halo ?? DashColors.ink).withValues(alpha: 1),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Center(child: dot),
+                )
+              : WallpaperGlass(
             tint: widget.halo ?? DashColors.ink,
             strength: widget.backing,
             radius: 20,
@@ -521,7 +537,7 @@ class _PinDotsState extends State<PinDots> with SingleTickerProviderStateMixin {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (var i = 0; i < PinDots.count; i++) ...[
-            if (i > 0) SizedBox(width: (widget.slanted ? 20 : 36) - (widget.backing > 0 ? 16 : 0)),
+            if (i > 0) SizedBox(width: (widget.slanted ? 20 : 36) - (_backs ? 16 : 0)),
             _backed(AnimatedContainer(
               transform: widget.slanted ? Matrix4.skewX(-0.3) : null,
               transformAlignment: Alignment.center,

@@ -309,8 +309,13 @@ abstract final class PackRegistry {
                 ink: p.colors.ink,
                 scrims: [
                   for (final MapEntry(:key, :value) in regions.entries)
-                    if (scrims[scrimKey(key, groundKey(at, p.id))] ?? scrims[key]
-                        case final s? when s > 0)
+                    if ((
+                          scrims[scrimKey(key, groundKey(at, p.id))] ?? scrims[key] ?? 0,
+                          (scrims[scrimKey(PackCore.solid(key), groundKey(at, p.id))] ??
+                                  scrims[PackCore.solid(key)]) ==
+                              1,
+                        )
+                        case (final s, final solid) when s > 0 || solid)
                       ScrimRegion.shaped(
                         value,
                         s,
@@ -321,6 +326,7 @@ abstract final class PackRegistry {
                         halo: (scrims[scrimKey(PackCore.pill(key), groundKey(at, p.id))] ??
                                 scrims[PackCore.pill(key)]) !=
                             1,
+                        solid: solid,
                       ),
                 ],
               ),
