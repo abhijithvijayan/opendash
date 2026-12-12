@@ -476,8 +476,10 @@ class _PinDotsState extends State<PinDots> with SingleTickerProviderStateMixin {
                 shape: widget.slanted ? BoxShape.rectangle : BoxShape.circle,
                 borderRadius: widget.slanted ? BorderRadius.circular(4) : null,
                 color: i < widget.filled ? widget.color : Colors.transparent,
+                // Empty slots in ash, not slate: on the light lock screen
+                // slate all but vanished, and they say how many digits to type.
                 border: Border.all(
-                  color: i < widget.filled ? widget.color : DashColors.slate,
+                  color: i < widget.filled ? widget.color : DashColors.ash,
                   width: 2,
                 ),
                 boxShadow: i < widget.filled
