@@ -21,6 +21,7 @@ class PackTheme extends DashSkin {
     required this.palettes,
     required this.grounds,
     this.backgroundNames = const {},
+    this.backgroundPalettes = const {},
     this.lockGrounds = const {},
     this.credits,
     this.family,
@@ -53,6 +54,33 @@ class PackTheme extends DashSkin {
 
   /// Each background's name, as the rider picks it.
   final Map<String, String> backgroundNames;
+
+  /// A picture set's palette ids, by background: choosing a background puts
+  /// them on, and [grounds] holds each background only under its own. Empty
+  /// where the rider picks palettes apart from backgrounds.
+  final Map<String, ({String? dark, String? light})> backgroundPalettes;
+
+  bool get pictureSet => backgroundPalettes.isNotEmpty;
+
+  /// The backgrounds that are pictures, under any palette.
+  int get pictureCount => grounds.values
+      .where((g) => g.values.any((s) => s is ImageBackground))
+      .length;
+
+  PaletteSpec? _firstPair({required bool light}) {
+    final pair = backgroundPalettes.values.firstOrNull;
+    final id = light ? pair?.light : pair?.dark;
+    return id == null ? null : palette(id);
+  }
+
+  @override
+  PaletteSpec get defaultNight => pictureSet
+      ? _firstPair(light: false) ?? _firstPair(light: true) ?? super.defaultNight
+      : super.defaultNight;
+
+  @override
+  PaletteSpec? get defaultDay =>
+      pictureSet ? _firstPair(light: true) : super.defaultDay;
 
   /// Palette name: the ground under the lock screen.
   final Map<String, BackgroundSpec> lockGrounds;
@@ -194,10 +222,32 @@ class PackTheme extends DashSkin {
   ];
 
   /// The ground under [p] for the background [choice], or the first.
-  BackgroundSpec groundIn(DashPalette p, String? choice) {
-    final byPalette =
-        grounds[choice] ?? (grounds.isEmpty ? null : grounds.values.first);
-    return byPalette?[p.name] ?? BackgroundSpec.solid(p.ink);
+  BackgroundSpec groundIn(DashPalette p, String? choice) =>
+      grounds[backgroundUnder(p, choice)]?[p.name] ??
+      BackgroundSpec.solid(p.ink);
+
+  /// [id] as its picker shows it beside [shown]: in a picture set under its
+  /// own palette for [shown]'s side, else under [shown].
+  BackgroundSpec? thumbnailOf(String id, DashPalette shown) {
+    final byPalette = grounds[id];
+    if (byPalette == null) return null;
+    if (byPalette[shown.name] case final g?) return g;
+    for (final p in palettes) {
+      if (p.palette.isLight != shown.isLight) continue;
+      if (byPalette[p.palette.name] case final g?) return g;
+    }
+    return byPalette.values.firstOrNull;
+  }
+
+  /// The background drawn under [p] with [choice] picked: in a picture set
+  /// only one held under [p] (the chosen, else the first such), none (the
+  /// palette's ink) where no background is, as the check judged it.
+  String? backgroundUnder(DashPalette p, String? choice) {
+    if (!pictureSet) {
+      return grounds.containsKey(choice) ? choice : grounds.keys.firstOrNull;
+    }
+    bool holds(String? id) => grounds[id]?.containsKey(p.name) ?? false;
+    return holds(choice) ? choice : grounds.keys.where(holds).firstOrNull;
   }
 
   /// A colour of the pack's own in [p]: the palette of that name, else the

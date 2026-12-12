@@ -48,7 +48,7 @@ Iterable<List<Object>> paths(Object? node, List<Object> at, int depth) sync* {
 void main() {
   setUpAll(loadDashFonts);
 
-  bounded('3 MB of brackets', () => List.filled(3 * 1024 * 1024, 0x5B), rule: PackRule.unreadable);
+  bounded('4 MB of brackets', () => List.filled(4 * 1024 * 1024, 0x5B), rule: PackRule.unreadable);
   bounded('valid JSON nested 14 deep', () => utf8.encode('${'[' * 14}${']' * 14}'), rule: PackRule.unreadable);
   bounded('base64 with a bad tail', () {
     final j = full();

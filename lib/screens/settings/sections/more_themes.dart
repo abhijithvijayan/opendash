@@ -328,6 +328,7 @@ class _BundledCardState extends ConsumerState<_BundledCard> {
           Text(b.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(22, color: DashColors.bone)),
           if (b.author.isNotEmpty)
             Text('by ${b.author}', maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(20, color: DashColors.ash)),
+          if ((t?.pictureCount ?? 0) > 1) PictureCount(t!.pictureCount, key: ValueKey('bundled-pictures-${b.id}')),
           RatingLine(b.id),
           const SizedBox(height: 8),
           PrimaryButton(
@@ -415,6 +416,7 @@ class _GalleryCard extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
             style: DashText.caption(20, color: DashColors.ash),
           ),
+          if (e.pictures > 1) PictureCount(e.pictures, key: ValueKey('gallery-pictures-${e.id}')),
           RatingLine(e.id),
           if (update)
             Text('Version ${e.version} is out; you have $had', style: DashText.caption(20, color: DashColors.bone)),
@@ -476,4 +478,13 @@ class _PreviewState extends ConsumerState<_Preview> {
           return Image.memory(png, fit: BoxFit.cover, cacheWidth: 400, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink());
         },
       );
+}
+
+/// "6 pictures": a theme whose backgrounds are several pictures to pick from.
+class PictureCount extends StatelessWidget {
+  const PictureCount(this.count, {super.key});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Text('$count pictures', maxLines: 1, style: DashText.caption(20, color: DashColors.ash));
 }

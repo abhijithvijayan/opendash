@@ -134,4 +134,44 @@ void main() {
     expect(find.byKey(const ValueKey('gallery-get-dusk')), findsNothing);
     expect(find.byKey(const ValueKey('gallery-too-new-dusk')), findsOneWidget);
   });
+
+  testWidgets('a picture set says how many pictures on its card; one picture says nothing', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    Future<void> card(GalleryEntry e) => tester.pumpWidget(
+      ProviderScope(
+        key: ValueKey(e.pictures),
+        overrides: [
+          galleryConfigProvider.overrideWithValue((url: 'https://example.test', key: 'test')),
+          galleryReachableProvider.overrideWithValue(true),
+          galleryProvider.overrideWith(() => _HeldGallery(Completer<void>(), entry: e)),
+          galleryDotProvider.overrideWith(_NoGalleryDot.new),
+        ],
+        child: const Directionality(
+          textDirection: TextDirection.ltr,
+          child: SettingsLook(style: SettingsStyle(), child: SingleChildScrollView(child: MoreThemes())),
+        ),
+      ),
+    );
+    GalleryEntry withPictures(int n) => GalleryEntry(
+      id: 'dusk',
+      version: 1,
+      name: 'Dusk',
+      blurb: 'A quiet theme',
+      author: 'OpenDash',
+      appearance: 'dark',
+      sha256: 'a',
+      bytes: 2048,
+      url: 'packs/dusk.odtheme',
+      preview: null,
+      minOpenDash: 0,
+      kind: 'hosted',
+      pictures: n,
+    );
+    await card(withPictures(6));
+    await tester.pump();
+    expect(find.text('6 pictures'), findsOneWidget);
+    await card(withPictures(1));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('gallery-pictures-dusk')), findsNothing);
+  });
 }

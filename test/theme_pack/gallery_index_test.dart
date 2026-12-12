@@ -57,4 +57,14 @@ void main() {
     expect(galleryResolve('https://g.example/themes/v1/index.json', i.packs.first.url), 'https://g.example/themes/v1/packs/dusk-1.odtheme');
     expect(i.packs.first.previewSha256, 'b' * 64);
   });
+
+  test('a picture set says how many pictures; anything else is no count', () {
+    final i = read([
+      {...entry('six'), 'pictures': 6},
+      {...entry('none')},
+      {...entry('many'), 'pictures': 99},
+      {...entry('text'), 'pictures': '6'},
+    ])!;
+    expect([for (final p in i.packs) p.pictures], [6, 0, 0, 0]);
+  });
 }
