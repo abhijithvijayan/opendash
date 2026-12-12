@@ -658,7 +658,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
           height: DashTouch.control,
           child: Stack(
             children: [
-              // A long press is the way to remove an app: said once, quietly,
+              // A long press gives App info and Remove: said once, quietly,
               // when this page has one that can go and the scooter is stopped.
               if (!ref.watch(ridingLockoutProvider) &&
                   shown.skip(page * AppsSheet.perPage).take(AppsSheet.perPage).any(_removable))
@@ -666,7 +666,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
                   alignment: Alignment.centerLeft,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 360),
-                    child: Text('Hold an app to remove it',
+                    child: Text('Hold an app: App info or Remove',
                         key: const ValueKey('apps-remove-hint'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

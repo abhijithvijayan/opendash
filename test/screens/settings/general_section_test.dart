@@ -62,7 +62,7 @@ void main() {
     final row = k('charging-percent-decimal');
     await tester.ensureVisible(row);
     expect(c.read(chargingPercentDecimalProvider), isFalse);
-    expect(find.text('Show tenths of a percent, like 84.7%, on the battery panel and the charging and lock screens.'), findsOneWidget);
+    expect(find.text('Show tenths of a percent, like 84.7%, wherever the battery is shown.'), findsOneWidget);
 
     final rect = tester.getRect(row);
     await tester.tapAt(Offset(rect.right - 20, rect.center.dy));
