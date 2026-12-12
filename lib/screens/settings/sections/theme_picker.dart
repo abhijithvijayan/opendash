@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io' show File;
-import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -30,7 +29,7 @@ import '../../../theme/tokens.dart';
 import '../settings_look.dart';
 import '../widgets.dart' show PrimaryButton, SectionHeader;
 import 'theme_rating.dart';
-import '../../../state/bundled_themes.dart' show bundledPictureProvider;
+import '../../../widgets/theme_card_picture.dart';
 
 /// The themes the rider may pick ([selectableThemesProvider]). The one kept
 /// is selected; tapping another tries it on the dash for a few seconds
@@ -172,11 +171,7 @@ class ThemeList extends ConsumerWidget {
         beta: states[t.id]?.beta ?? false,
         selected: t.id == kept || t.id == trial?.to,
         ground: shown.ink,
-        painter: previewFor(t, shown),
-        // A gallery theme looks as the gallery shows it, not as a sketch.
-        picture: PackRegistry.isGalleryThemeId(t.id)
-            ? ref.watch(bundledPictureProvider(t.id))
-            : null,
+        preview: ThemeCardPicture(t, shown, width: cardWidth),
         details: RatingLine(t.id),
         onTap: () {
           HapticFeedback.selectionClick();
@@ -586,9 +581,6 @@ DashTheme previewPaletteFor(DashSkin theme, DashTheme shown) =>
             : theme.defaultNight)
         .palette;
 
-CustomPainter previewFor(DashSkin theme, DashTheme p) =>
-    theme.preview(p) ?? _PreviewPainter(p);
-
 /// The palettes of the kept theme, as cards with a miniature of it.
 /// [styles] are the ones offered here; [selected] is the one this row
 /// stands for; [onScreen] marks the one the dash is wearing now.
@@ -622,7 +614,14 @@ class StyleCards extends ConsumerWidget {
               : null,
           selected: selected == t.name,
           ground: t.ink,
-          painter: previewFor(ref.watch(activeSkinProvider), t),
+          // This theme in each of its palettes: a sketch, not the one
+          // picture the gallery has of it.
+          preview: ThemeCardPicture(
+            ref.watch(activeSkinProvider),
+            t,
+            width: 190,
+            galleryPicture: false,
+          ),
           onTap: () {
             HapticFeedback.lightImpact();
             onPick(t);
@@ -701,7 +700,7 @@ class _Card extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.ground,
-    required this.painter,
+    required this.preview,
     required this.onTap,
     this.tag,
     this.beta = false,
@@ -709,11 +708,7 @@ class _Card extends StatelessWidget {
     this.overlayAction,
     this.details,
     this.cardWidth = 190,
-    this.picture,
   });
-
-  /// Shown in place of [painter] when there is one.
-  final Uint8List? picture;
 
   /// Where an installed pack came from: "Yours", or a source's name.
   final String? origin;
@@ -728,7 +723,7 @@ class _Card extends StatelessWidget {
   final String? tag;
   final bool selected;
   final Color ground;
-  final CustomPainter painter;
+  final Widget preview;
   final VoidCallback onTap;
 
   @override
@@ -758,17 +753,7 @@ class _Card extends StatelessWidget {
                     borderRadius: BorderRadius.circular(DashRadius.card),
                     child: Stack(
                       children: [
-                        Positioned.fill(
-                          child: picture != null
-                              ? Image.memory(
-                                  picture!,
-                                  fit: BoxFit.cover,
-                                  gaplessPlayback: true,
-                                  errorBuilder: (_, _, _) =>
-                                      CustomPaint(painter: painter),
-                                )
-                              : CustomPaint(painter: painter),
-                        ),
+                        Positioned.fill(child: preview),
                         if (beta)
                           Positioned(
                             right: 8,
@@ -844,50 +829,6 @@ class _Card extends StatelessWidget {
       ),
     ],
   );
-}
-
-/// Core's generic dial, for a theme that draws no card of its own (Classic).
-class _PreviewPainter extends CustomPainter {
-  _PreviewPainter(this.t);
-  final DashTheme t;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height * 0.62);
-    final rect = Rect.fromCircle(center: c, radius: size.height * 0.42);
-    canvas.drawArc(
-      rect,
-      math.pi * 0.83,
-      math.pi * 1.34,
-      false,
-      Paint()
-        ..color = t.slate
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-    canvas.drawArc(
-      rect,
-      math.pi * 0.83,
-      math.pi * 0.8,
-      false,
-      Paint()
-        ..color = t.bone
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 4
-        ..strokeCap = StrokeCap.round,
-    );
-    final dots = [t.eco, t.normal, t.sport, t.hyper];
-    for (var i = 0; i < dots.length; i++) {
-      canvas.drawCircle(
-        Offset(size.width * 0.5 + (i - 1.5) * 18, size.height * 0.84),
-        4,
-        Paint()..color = dots[i],
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_PreviewPainter old) => old.t != t;
 }
 
 /// A circle per mode (DIY on a scooter that has it, as its card in Riding
