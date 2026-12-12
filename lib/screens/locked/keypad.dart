@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/services.dart';
 
 import '../../services/analytics_logger.dart';
@@ -19,6 +21,7 @@ class Keypad extends StatefulWidget {
     super.key,
     required this.onDigit,
     required this.onDelete,
+    this.onClear,
     this.enabled = true,
     this.style = const LockStyle(),
     this.wallpaper = false,
@@ -27,6 +30,9 @@ class Keypad extends StatefulWidget {
 
   final ValueChanged<int> onDigit;
   final VoidCallback onDelete;
+
+  /// Holding the delete key: the whole entry goes.
+  final VoidCallback? onClear;
   final bool enabled;
 
   /// The theme's look for the keys. Same keys, same rules, same timing.
@@ -134,12 +140,19 @@ class _KeypadState extends State<Keypad> {
     return true;
   }
 
+  // A press the debounce drops has its own event.
+  void _activate(int id, VoidCallback action) {
+    _tapped.add(id);
+    if (_accept(id)) action();
+  }
+
   Widget _key(
     int id, {
     required VoidCallback onTap,
     required Widget child,
     required String wallpaperKey,
     bool flat = false,
+    VoidCallback? onHold,
   }) => Listener(
     onPointerDown: (e) => _pressBegan(id, e),
     onPointerMove: (e) => _pressMoved(id, e),
@@ -153,11 +166,8 @@ class _KeypadState extends State<Keypad> {
       wallpaper: widget.wallpaper,
       glassStrength: widget.wallpaperGlassStrengths[wallpaperKey] ?? 0,
       onDown: (down) => down ? _down.add(id) : _down.remove(id),
-      onTap: () {
-        // A tap that the debounce drops has its own event.
-        _tapped.add(id);
-        if (_accept(id)) onTap();
-      },
+      onTap: () => _activate(id, onTap),
+      onHold: onHold == null ? null : () => _activate(id, onHold),
       child: child,
     ),
   );
@@ -230,6 +240,7 @@ class _KeypadState extends State<Keypad> {
               _key(
                 _delete,
                 onTap: widget.onDelete,
+                onHold: widget.onClear,
                 wallpaperKey: 'keypad-3-2',
                 flat: true,
                 child: Icon(
@@ -252,6 +263,7 @@ class _Key extends StatefulWidget {
     required this.onTap,
     required this.onDown,
     required this.enabled,
+    this.onHold,
     this.flat = false,
     this.square = false,
     this.accent,
@@ -260,6 +272,9 @@ class _Key extends StatefulWidget {
   });
   final Widget child;
   final VoidCallback onTap;
+
+  /// Held for [kLongPressTimeout] on the key: this, and no tap on lift.
+  final VoidCallback? onHold;
   final ValueChanged<bool> onDown;
   final bool enabled;
   final bool flat;
@@ -276,6 +291,20 @@ class _Key extends StatefulWidget {
 
 class _KeyState extends State<_Key> {
   bool _down = false;
+  Timer? _hold;
+  bool _held = false;
+
+  @override
+  void dispose() {
+    _hold?.cancel();
+    super.dispose();
+  }
+
+  void _release() {
+    _hold?.cancel();
+    _pointer = null;
+    _set(false);
+  }
 
   void _set(bool down) {
     widget.onDown(down);
@@ -380,25 +409,32 @@ class _KeyState extends State<_Key> {
       onPointerDown: (e) {
         if (_pointer != null) return;
         _pointer = e.pointer;
+        _held = false;
         _set(true);
+        if (widget.onHold != null) {
+          _hold = Timer(kLongPressTimeout, () {
+            if (!mounted || _pointer == null || !widget.enabled) return;
+            _held = true;
+            HapticFeedback.mediumImpact();
+            widget.onHold?.call();
+          });
+        }
       },
       onPointerMove: (e) {
         if (!mounted || e.pointer != _pointer || _on(e.localPosition)) return;
-        _pointer = null;
-        _set(false);
+        _release();
       },
       // A finger that lifts after the keypad has gone enters nothing.
       onPointerUp: (e) {
         if (!mounted || e.pointer != _pointer) return;
-        _pointer = null;
-        _set(false);
+        _release();
+        if (_held) return;
         HapticFeedback.lightImpact();
         widget.onTap();
       },
       onPointerCancel: (e) {
         if (!mounted || e.pointer != _pointer) return;
-        _pointer = null;
-        _set(false);
+        _release();
       },
       child: AnimatedScale(
         scale: _down ? 0.94 : 1,

@@ -52,6 +52,35 @@ void main() {
     expect(find.byType(LockedScreen), findsOneWidget);
   }
 
+  testWidgets('delete takes one digit on a tap and the whole entry on a hold', (tester) async {
+    await pumpLocked(tester);
+    final keypad = find.byType(Keypad);
+    Finder key(Finder matching) => find.descendant(of: keypad, matching: matching);
+    final delete = key(find.byIcon(Icons.backspace_outlined));
+    int filled() => tester.widget<PinDots>(find.byType(PinDots)).filled;
+    final attempts = container.read(passcodeProvider).attemptsRemaining;
+
+    for (final digit in ['1', '2', '3', '4']) {
+      await tester.tap(key(find.text(digit)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(filled(), 4);
+    await tester.tap(delete);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(filled(), 3);
+
+    final hold = await tester.startGesture(tester.getCenter(delete));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(filled(), 0);
+    await hold.up();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(filled(), 0);
+    await tester.tap(key(find.text('5')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(filled(), 1);
+    expect(container.read(passcodeProvider).attemptsRemaining, attempts);
+  });
+
   void setTrueRange(bool on) =>
       container.read(ridingSettingsProvider.notifier).forceFeature(RidingFeature.predictedRange, on);
 

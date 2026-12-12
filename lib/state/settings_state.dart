@@ -645,6 +645,12 @@ class ChangePasscodeNotifier extends Notifier<ChangePasscodeState> {
     );
   }
 
+  void clearEntry() {
+    if (state.enteredDigits.isEmpty || state.lastResult != null) return;
+    uiTap('passcode-clear', {'screen': 'change_passcode', 'count': state.enteredDigits.length});
+    state = state.copyWith(enteredDigits: const []);
+  }
+
   void _submit(String pin) {
     final vehicle = ref.read(vehicleProvider.notifier);
     switch (state.step) {
