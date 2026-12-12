@@ -605,6 +605,8 @@ class ConfirmCard extends StatelessWidget {
     this.onSecondary,
     this.onDismiss,
     this.width = 400,
+    this.extraLabel,
+    this.onExtra,
   });
   final String title;
   final String body;
@@ -621,6 +623,10 @@ class ConfirmCard extends StatelessWidget {
   /// so the tap does nothing.
   final VoidCallback? onDismiss;
   final double width;
+
+  /// A third, lesser way on, at the row's left (App info beside Remove).
+  final String? extraLabel;
+  final VoidCallback? onExtra;
 
   static const cancelLabel = 'Cancel';
 
@@ -655,6 +661,10 @@ class ConfirmCard extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (extraLabel != null) ...[
+                            TextButtonLink(extraLabel!, key: const ValueKey('confirm-extra'), onTap: onExtra ?? () {}),
+                            const SizedBox(width: 8),
+                          ],
                           if (secondaryLabel != null) ...[
                             TextButtonLink(secondaryLabel!, onTap: onSecondary ?? () {}),
                             const SizedBox(width: 8),

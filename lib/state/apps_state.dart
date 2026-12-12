@@ -1573,6 +1573,12 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     _openGated('app_info', 'App info for ${app.name}', 'openAppInfo', () => platform.openAppInfo(app.package));
   }
 
+  /// [openAppInfo] for an app the catalogue does not list.
+  void openAppInfoFor(String package, String label) {
+    final platform = ref.read(platformServiceProvider);
+    _openGated('app_info', 'App info for $label', 'openAppInfo', () => platform.openAppInfo(package));
+  }
+
   void _openGated(String page, String name, String method, Future<bool> Function() open) {
     if (refuseUnlessStopped(
       ref,

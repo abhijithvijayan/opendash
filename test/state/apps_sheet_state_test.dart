@@ -12,6 +12,7 @@ import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/platform_service.dart';
 import 'package:opendash/state/access_state.dart';
 import 'package:opendash/state/apps_sheet_state.dart';
+import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/apps_passcode.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/passcode_gate.dart';
@@ -93,8 +94,13 @@ void handOverTests() {
       await up();
       await c.read(overlaySheetProvider.notifier).toDash(focus: 'maps', then: then, id: 'maps');
       expect(order({'closeAppsOverlay', 'bringToFront'}), ['closeAppsOverlay', 'bringToFront']);
-      expect(c.read(appLauncherOpenProvider), isTrue);
-      expect(c.read(appsFocusProvider), 'maps');
+      // Themes: Apps gives way once Settings has opened on its themes.
+      expect(c.read(appLauncherOpenProvider), then != SheetHandOver.themes);
+      if (then == SheetHandOver.themes) {
+        expect(c.read(themeLibraryOpenProvider), isTrue);
+      } else {
+        expect(c.read(appsFocusProvider), 'maps');
+      }
       expect(
         [for (final e in AnalyticsLogger.instance.recent('apps', 'sheet_handover')) e['data']].last,
         {'then': then.name},
