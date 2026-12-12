@@ -20,7 +20,8 @@ import '../../../theme/tokens.dart';
 import '../../../theme/typography.dart';
 import '../../../theme_pack/gallery_index.dart';
 import '../widgets.dart' show PrimaryButton, SectionHeader;
-import 'theme_picker.dart' show ThemeList, previewFor;
+import '../../../widgets/theme_card_picture.dart';
+import 'theme_picker.dart' show ThemeList;
 import 'theme_rating.dart';
 
 /// Themes → More themes: the gallery's packs, from its signed
@@ -322,7 +323,7 @@ class _BundledCardState extends ConsumerState<_BundledCard> {
                 ? Image.memory(b.picture!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink())
                 : t == null
                 ? null
-                : CustomPaint(painter: previewFor(t, shown)),
+                : ThemeCardPicture(t, shown, width: w, galleryPicture: false),
           ),
           const SizedBox(height: 8),
           Text(b.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(22, color: DashColors.bone)),

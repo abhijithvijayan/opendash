@@ -1,19 +1,46 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
 import 'art/motion_art.dart';
 import 'theme_api.dart';
 
-/// A layout pack in miniature, from its own elements: shapes as drawn,
-/// gauges as their tracks with a third lit, readouts and labels as bars of
-/// their colour. Drawn on the palette's ink, which the card paints.
+/// A layout pack in miniature, from its own elements as they stand parked:
+/// shapes and pictures as drawn, gauges as their tracks with a third lit,
+/// readouts and labels as bars of their colour. Drawn on the ground, which
+/// the card paints; [overPicture] when that is a picture, so core's plates
+/// are glass over it, not blocks hiding it.
 class PackPreview extends CustomPainter {
-  PackPreview(this.p, this.elements, this.extra);
+  PackPreview(
+    this.p,
+    this.elements,
+    this.extra, {
+    this.images = const {},
+    this.overPicture = false,
+  });
   final DashPalette p;
   final List<PackElement> elements;
   final Color? Function(DashPalette, String) extra;
+
+  /// The pack's pictures by asset, decoded at card size; one missing is
+  /// left out.
+  final Map<String, ui.Image> images;
+  final bool overPicture;
   final Map<String, MotionArt> _art = {};
+
+  Color get _plate =>
+      overPicture ? p.ink.withValues(alpha: 0.5) : p.inkLift;
+
+  /// The card is the dash parked, with nothing playing or guided: one of
+  /// each set of conditions that never hold together.
+  static bool _shows(PackWhen w) => switch (w.kind) {
+    'parked' || 'navIdle' || 'mediaNone' || 'batteryAsideOff' => true,
+    'tempsAll' || 'tempsCalm' || 'shortcutNone' || 'heroSpeed' => true,
+    'todayUnrated' => true,
+    'mode' => w.mode == 'NORMAL',
+    _ => false,
+  };
 
   Color _c(String? name) => switch (name) {
     null => p.bone,
@@ -28,15 +55,20 @@ class PackPreview extends CustomPainter {
 
   void _draw(Canvas canvas, List<PackElement> list, Offset at) {
     for (final e in list) {
+      if (!e.whens.every(_shows)) continue;
       final r = e.rect.shift(at);
       switch (e) {
+        case PackShape(:final appearance?)
+            when (appearance == 'light') != p.isLight:
+          break;
         case PackShape(
           shape: 'poly',
           :final fill,
           :final stroke,
           :final points,
+          :final opacity,
         ):
-          final paint = Paint()..color = _c(fill ?? stroke);
+          final paint = Paint()..color = _c(fill ?? stroke).withValues(alpha: opacity.clamp(0.0, 1.0));
           if (fill == null) {
             paint
               ..style = PaintingStyle.stroke
@@ -46,8 +78,14 @@ class PackPreview extends CustomPainter {
             Path()..addPolygon([for (final o in points) o + r.topLeft], true),
             paint,
           );
-        case PackShape(:final shape, :final fill, :final stroke, :final radius):
-          final paint = Paint()..color = _c(fill ?? stroke);
+        case PackShape(
+          :final shape,
+          :final fill,
+          :final stroke,
+          :final radius,
+          :final opacity,
+        ):
+          final paint = Paint()..color = _c(fill ?? stroke).withValues(alpha: opacity.clamp(0.0, 1.0));
           if (fill == null) {
             paint
               ..style = PaintingStyle.stroke
@@ -134,11 +172,33 @@ class PackPreview extends CustomPainter {
             ),
             Paint()..color = _c(color),
           );
-        case PackControl():
+        case PackImageElement(:final asset, :final fit, :final opacity):
+          if (images[asset] case final image?) {
+            paintImage(
+              canvas: canvas,
+              rect: r,
+              image: image,
+              fit: fit == 'contain' ? BoxFit.contain : BoxFit.fill,
+              opacity: opacity.clamp(0.0, 1.0),
+              filterQuality: FilterQuality.low,
+            );
+          }
+        // A popup, not on the dash until it is opened.
+        case PackControl(name: 'modePicker'):
+          break;
+        case PackControl(:final style, :final child):
+          final fill = style['fill'];
+          final radius = style['radius'];
           canvas.drawRRect(
-            RRect.fromRectAndRadius(r, const Radius.circular(16)),
-            Paint()..color = p.inkLift,
+            RRect.fromRectAndRadius(
+              r,
+              Radius.circular(radius is num ? radius.toDouble() : 16),
+            ),
+            Paint()..color = fill is String ? _c(fill) : _plate,
           );
+          _draw(canvas, child, r.topLeft);
+        case PackGroup(:final children):
+          _draw(canvas, children, r.topLeft);
         case PackArt(:final name):
           _paintArt(canvas, r, name);
         case PackClassic(:final name):
@@ -178,6 +238,7 @@ class PackPreview extends CustomPainter {
   /// preview, draw their shapes directly so Classic also has a visible card.
   void _paintClassic(Canvas canvas, Rect r, String name) {
     final track = Paint()..color = p.slate;
+    final plate = Paint()..color = overPicture ? _plate : p.slate;
     final lit = Paint()..color = p.normal;
     final quiet = Paint()..color = p.bone;
     final radius = Radius.circular(math.min(r.width, r.height) * 0.08);
@@ -206,6 +267,18 @@ class PackPreview extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeWidth = math.max(4.0, r.shortestSide * 0.07)
             ..strokeCap = StrokeCap.round,
+        );
+        // The speed, so the plate a picture puts behind it reads as one.
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(
+              center: center,
+              width: r.width * 0.2,
+              height: r.height * 0.14,
+            ),
+            radius,
+          ),
+          quiet,
         );
       case 'powerBar':
         final bar = r.deflate(r.shortestSide * 0.18);
@@ -253,12 +326,12 @@ class PackPreview extends CustomPainter {
               ),
               radius,
             ),
-            track,
+            plate,
           );
         }
       case 'resumeProjection' || 'widgetPages' || 'tripStrip':
         final panel = r.deflate(r.shortestSide * 0.08);
-        canvas.drawRRect(RRect.fromRectAndRadius(panel, radius), track);
+        canvas.drawRRect(RRect.fromRectAndRadius(panel, radius), plate);
         final rows = name == 'tripStrip' ? 2 : 3;
         for (var i = 0; i < rows; i++) {
           final y = panel.top + panel.height * (0.24 + i * 0.25);
@@ -287,5 +360,9 @@ class PackPreview extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(PackPreview old) => old.p != p || old.elements != elements;
+  bool shouldRepaint(PackPreview old) =>
+      old.p != p ||
+      old.elements != elements ||
+      old.images != images ||
+      old.overPicture != overPicture;
 }
