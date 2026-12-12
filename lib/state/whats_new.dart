@@ -168,6 +168,7 @@ String? showMeLabel(ReleaseNote n, ShowMeHere here) => switch (n.showMe) {
       ShowMe.tryTheme => here.kept == n.theme || !here.selectable.contains(n.theme) ? null : 'Try ${themeById(n.theme!).name}',
       // Only with a theme to try there: on stable, a beta one is not listed.
       ShowMe.themes => here.selectable.any((t) => t != here.kept && t != classicTheme.id) ? 'Show me' : null,
+      ShowMe.themeList => 'Show me',
       ShowMe.tripPage => here.skin.tour?.panel?.trip == null ? null : 'Show me',
       ShowMe.themeGuide => 'Show me',
       ShowMe.helper => here.helper ? 'Show me' : null,
@@ -372,7 +373,7 @@ void runShowMe(Ref ref, ShowMe? showMe, {String? theme}) {
       } else {
         ref.read(themeTrialProvider.notifier).start(theme!, source: 'whats_new');
       }
-    case ShowMe.themes:
+    case ShowMe.themes || ShowMe.themeList:
       ref.read(diagnosticsOpenProvider.notifier).close();
       if (ref.read(themeOfferProvider) != null) {
         ref.read(themeOfferProvider.notifier).seeAll();

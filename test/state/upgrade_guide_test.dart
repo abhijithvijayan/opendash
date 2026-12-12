@@ -146,6 +146,20 @@ void main() {
     }
   });
 
+  // On a fresh 0.6 the only theme may be Classic: Themes still offers the
+  // gallery, so the page always has its Show me.
+  testWidgets('the themes page shows the Themes page, whatever is installed', (tester) async {
+    final c = await boot(tester, seen: '0.5.0');
+    c.read(whatsNewListProvider.notifier).open(via: 'list');
+    await tester.pump(const Duration(milliseconds: 600));
+    final i = upgradeGuide.items.indexWhere((n) => n.id == 'g-themes');
+    c.read(guidePageProvider.notifier).set(i);
+    await tester.pump();
+    await tester.tap(find.byKey(ValueKey('whats-new-show-$i')));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(c.read(themeLibraryOpenProvider), isTrue);
+  });
+
   testWidgets('a rider who had a 0.6 beta gets the usual notes, not the guide', (tester) async {
     final c = await boot(tester, seen: '0.6.0-beta.8');
     expect(c.read(whatsNewPendingProvider)?.guide ?? false, isFalse);

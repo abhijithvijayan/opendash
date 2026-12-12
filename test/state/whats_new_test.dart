@@ -327,7 +327,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(chip, findsOneWidget);
     expect(card, findsNothing, reason: 'the way back, not the card again');
-    expect(find.descendant(of: chip, matching: find.text("Back to What's new · ${leftAfter(c, {'connectivity'})} left")), findsOneWidget);
+    expect(find.descendant(of: chip, matching: find.text("Back to What's new · ${leftAfter(c, {'connectivity'})} to see")), findsOneWidget);
 
     await tester.tap(chip);
     await tester.pump();
@@ -336,7 +336,7 @@ void main() {
     expect(last('return'), {'version': whatsNewVersion, 'left': leftAfter(c, {'connectivity'})});
     expect(seenOn('connectivity'), findsOneWidget);
     expect(seenOn('true-range'), findsNothing);
-    expect(tester.widget<Text>(find.byKey(const ValueKey('whats-new-left'))).data, '${leftAfter(c, {'connectivity'})} left');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('whats-new-left'))).data, '${leftAfter(c, {'connectivity'})} to see');
 
     // A second line: Diagnostics this time, and back again.
     await tester.ensureVisible(find.byKey(ValueKey('whats-new-show-${indexOf('true-range')}')));
