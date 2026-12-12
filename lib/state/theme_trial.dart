@@ -207,6 +207,11 @@ void keepTheme(Ref ref, String themeId) {
     PrefsService.setString(PrefsKeys.themeWithdrawnShown, told.join(','));
   ref.read(storedThemeIdProvider.notifier).set(themeId);
   ref.read(themeProvider.notifier).show(next.shownPalette);
+  // Under Auto the side is the sun's, not the last theme's: a theme kept
+  // after one with only a dark style was dark at noon.
+  if (ref.read(autoDarkModeProvider).enabled) {
+    ref.read(autoThemeProvider.notifier).reassert();
+  }
 }
 
 /// The host choices that moved between two themes, for the guide after Keep.

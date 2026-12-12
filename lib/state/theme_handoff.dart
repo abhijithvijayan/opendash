@@ -12,9 +12,7 @@ import 'companion_setup.dart';
 import 'ota_state.dart';
 import 'pack_inbox.dart';
 import 'riding_lockout.dart';
-import 'settings_state.dart' show autoDarkModeProvider;
 import 'theme_states.dart';
-import 'theme_state.dart' show autoThemeProvider;
 import 'theme_trial.dart';
 
 final themeHandoffProvider = NotifierProvider<ThemeHandoff, void>(ThemeHandoff.new);
@@ -145,7 +143,6 @@ class ThemeHandoff extends Notifier<void> {
     _applying = true;
     try {
       keepTheme(ref, theme);
-      if (ref.read(autoDarkModeProvider).enabled) ref.read(autoThemeProvider.notifier).reassert();
     } finally {
       _applying = false;
     }
