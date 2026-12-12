@@ -206,7 +206,7 @@ void handOverTests() {
     expect(c.read(overlaySheetProvider.notifier).refusal, 'own_page');
   });
 
-  test('a sheet nobody touches in 15 s may not be on screen: the dash comes forward with it', () {
+  test('a sheet nobody touches in 15 s may not be on screen: it closes, and the rider stays where they were', () {
     expect(OverlaySheet.unseenAfter, const Duration(seconds: 15), reason: 'a rider reading for 8 s was moved (2026-12-07)');
     fakeAsync((async) {
       c.read(overlaySheetProvider.notifier).open(SheetOrigin.nav);
@@ -217,9 +217,12 @@ void handOverTests() {
       async.elapse(const Duration(milliseconds: 1));
       async.flushMicrotasks();
       expect(c.read(overlaySheetProvider), isNull);
-      expect(order({'closeAppsOverlay', 'bringToFront'}), ['closeAppsOverlay', 'bringToFront']);
-      expect(c.read(appLauncherOpenProvider), isTrue);
+      expect(order({'closeAppsOverlay', 'bringToFront'}), ['closeAppsOverlay'], reason: 'no jump to the dashboard (owner, 2026-12-12)');
+      expect(c.read(appLauncherOpenProvider), isFalse);
       expect(AnalyticsLogger.instance.recent('apps', 'sheet_unseen'), hasLength(1));
+      expect(c.read(overlaySheetProvider.notifier).closedUnseenRecently, isTrue);
+      async.elapse(OverlaySheet.againWithin);
+      expect(c.read(overlaySheetProvider.notifier).closedUnseenRecently, isFalse);
     });
   });
 

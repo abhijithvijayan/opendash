@@ -287,6 +287,20 @@ class DashIsland extends Notifier<IslandModel?> {
   /// page before Android 12 the sheet too, handed to the dash if no finger
   /// lands on it soon ([OverlaySheet.unseenOverAndroidAfter]).
   AppsOver _appsOver(String? front) {
+    // Asked again over the same page soon after a sheet closed untouched
+    // there: it may be hidden on this page, and the rider plainly wants Apps.
+    if (front == _sheetFront && ref.read(overlaySheetProvider.notifier).closedUnseenRecently) {
+      return AppsOver.dash;
+    }
+    final over = _appsOverPage(front);
+    if (over != AppsOver.dash) _sheetFront = front;
+    return over;
+  }
+
+  /// The page in front when the last overlay sheet opened.
+  String? _sheetFront;
+
+  AppsOver _appsOverPage(String? front) {
     if (front != null) {
       if (androidDialogPackages.contains(front)) return AppsOver.dash;
       if (front == androidSettingsPackage) return _settingsHidesOverlays ? AppsOver.dash : AppsOver.settings;

@@ -154,7 +154,10 @@ class _Flag extends Notifier<bool> {
 class OverlaySheet extends Notifier<SheetOrigin?> {
   @override
   SheetOrigin? build() {
-    ref.onDispose(() => _unseen?.cancel());
+    ref.onDispose(() {
+      _unseen?.cancel();
+      _closedUnseen?.cancel();
+    });
     return null;
   }
 
@@ -162,18 +165,27 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
   /// Android hides app overlays over some of its pages without telling the
   /// window, and while the sheet is up the helper draws neither island nor
   /// row. A Gen 3 rider was left with nothing on screen (2026-12-07). Then
-  /// the sheet goes and the dash comes forward with it open there. 15 s, not
-  /// 8: a rider reading the sheet over an app without touching it was moved
-  /// to the dashboard (2026-12-07).
+  /// the sheet closes and the island (and the helper's row, which Android
+  /// does not hide) is back where the rider was: no jump to the dashboard,
+  /// Android's own Back is on that screen too (owner, 2026-12-12). 15 s over
+  /// an app: a rider reading the sheet there without touching it.
   static const unseenAfter = Duration(seconds: 15);
 
   /// Over an Android Settings page, or one the island cannot name as the
   /// app it opened: sooner, as Android may hide the sheet there and nothing
   /// else is on screen (no island, no helper row over a sheet). About as
-  /// long as it takes to see that nothing came up (audit 2026-12-12 I3;
-  /// owner, 2026-12-12).
-  static const unseenOverAndroidAfter = Duration(seconds: 4);
+  /// long as it takes to see that nothing came up, with room to read
+  /// (audit 2026-12-12 I3; owner, 2026-12-12).
+  static const unseenOverAndroidAfter = Duration(seconds: 6);
   Timer? _unseen;
+
+  /// When a sheet last closed untouched: a second Apps over the same page
+  /// soon after goes to the dashboard (`DashIsland`), the page may hide it.
+  Timer? _closedUnseen;
+
+  /// Whether a sheet closed untouched within [againWithin].
+  bool get closedUnseenRecently => _closedUnseen?.isActive ?? false;
+  static const againWithin = Duration(seconds: 60);
 
   /// Why the last [open] did not open: Dart's own reason or Kotlin's.
   String? refusal;
@@ -220,8 +232,10 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
     _unseen?.cancel();
     _unseen = Timer(unseen, () {
       if (!ref.mounted || state == null || ref.read(overlaySheetSeenProvider)) return;
-      logEvent('apps', 'sheet_unseen', {'after_ms': unseen.inMilliseconds});
-      unawaited(toDash());
+      logEvent('apps', 'sheet_unseen', {'after_ms': unseen.inMilliseconds, 'then': 'closed'});
+      _closedUnseen?.cancel();
+      _closedUnseen = Timer(againWithin, () {});
+      unawaited(close('unseen'));
     });
     return true;
   }

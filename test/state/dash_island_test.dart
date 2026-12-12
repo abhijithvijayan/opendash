@@ -1101,6 +1101,11 @@ void main() {
         async.elapse(OverlaySheet.unseenOverAndroidAfter);
         async.flushMicrotasks();
         expect(c.read(overlaySheetProvider), isNull);
+        expect(c.read(appLauncherOpenProvider), isFalse, reason: 'closed where the rider was, no jump to the dashboard');
+        // Asked again over the same page: it may be hidden there, Apps opens on the dash.
+        b.emit('tap', {'id': 'apps'});
+        async.flushMicrotasks();
+        expect(c.read(overlaySheetProvider), isNull);
         expect(c.read(appLauncherOpenProvider), isTrue);
       });
     });
@@ -1206,7 +1211,7 @@ void main() {
       });
     });
 
-    test('over an app Android names as itself the sheet waits 15 s unseen; over an unknown page, 5 s', () {
+    test('over an app Android names as itself the sheet waits 15 s unseen; over an unknown page, 6 s', () {
       island((async, c, b, platform, v) {
         platform.setInstalled(weather.package);
         platform.frontPackage = weather.package;
@@ -1228,7 +1233,10 @@ void main() {
         async.elapse(OverlaySheet.unseenOverAndroidAfter);
         async.flushMicrotasks();
         expect(c.read(overlaySheetProvider), isNull);
-        expect(c.read(appLauncherOpenProvider), isTrue);
+        expect(c.read(appLauncherOpenProvider), isFalse);
+        b.emit('tap', {'id': 'apps'});
+        async.flushMicrotasks();
+        expect(c.read(appLauncherOpenProvider), isTrue, reason: 'the second ask over the same page');
       });
     });
 
