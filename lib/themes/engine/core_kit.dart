@@ -115,6 +115,11 @@ class CoreKit implements ClusterKit {
         for (final id in [classicKeysRegion, classicArcRegion, classicNumeralsRegion])
           id: classicGlass(ground, id),
       },
+      halo: {
+        if (ground case ImageBackground(:final scrims))
+          for (final sc in scrims)
+            if (sc.halo) ?sc.id?.replaceFirst('classic.', ''),
+      },
     );
   }
 
@@ -2425,7 +2430,14 @@ class _WayBackFace extends StatelessWidget {
 }
 
 class _ClassicParts implements ClassicParts {
-  const _ClassicParts({this.wallpaper = false, this.glass = const {}});
+  const _ClassicParts({
+    this.wallpaper = false,
+    this.glass = const {},
+    this.halo = const {},
+  });
+
+  /// The regions a halo alone holds over this picture.
+  final Set<String> halo;
   final bool wallpaper;
 
   /// By region, the glass the parts that draw their own need.
@@ -2452,13 +2464,26 @@ class _ClassicParts implements ClassicParts {
         scaleMax: ref.watch(heroViewProvider.select((h) => h.dialMax)),
         arcGlass: glass[classicArcRegion] ?? 0,
         numeralGlass: glass[classicNumeralsRegion] ?? 0,
+        numeralHalo: halo.contains(classicNumeralsRegion),
       ),
     ),
   );
 
+  /// Over a picture, a halo on every word of [child] that has no shadow
+  /// of its own.
+  Widget _halo(Widget child) => !wallpaper || glassOption == 'ring'
+      ? child
+      : Consumer(
+          builder: (context, ref, child) => DefaultTextStyle.merge(
+            style: TextStyle(shadows: haloShadows(ref.watch(uiThemeProvider).ink)),
+            child: child!,
+          ),
+          child: child,
+        );
+
   @override
   Widget powerBar() => RepaintBoundary(
-    child: Center(
+    child: _halo(Center(
       child: Consumer(
         builder: (context, ref, _) => PowerBar(
           power: ref.watch(vehicleProvider.select((v) => v.power)),
@@ -2470,11 +2495,11 @@ class _ClassicParts implements ClassicParts {
           theme: ref.watch(uiThemeProvider),
         ),
       ),
-    ),
+    )),
   );
 
   @override
-  Widget stateWordmark() => const RepaintBoundary(child: StateWordmark());
+  Widget stateWordmark() => RepaintBoundary(child: _halo(const StateWordmark()));
 
   // The ladder only matters once the motor is live; a parked scooter
   // shows the trunk button and nothing else in the left column.
@@ -2670,11 +2695,14 @@ class _PictureGroundState extends State<_PictureGround> {
 
   /// Each region's plate fitted to the text it backs (null: no text there,
   /// no plate); a region not measured yet keeps its whole rect.
-  Map<int, Rect?> _fitted = const {};
+  Map<int, List<Rect>?> _fitted = const {};
 
   /// For a scrim with the id [autoScrim]: one plate per group of text in it.
   List<Rect> _auto = const [];
-  static const _platePad = 10.0, _seam = 8.0;
+  static const _platePad = 10.0, _seam = 8.0, _pillPad = 6.0;
+
+  /// Regions that are a card in the design: one panel, never pills.
+  static const _cards = {'widget-pages'};
 
   /// Readings change width as they change ([PlateFit]).
   late final _plateFit = PlateFit(() => mounted, _fit);
@@ -2683,7 +2711,7 @@ class _PictureGroundState extends State<_PictureGround> {
     final root = _sink?.box;
     if (root == null || !root.attached || !root.hasSize) return;
     final scrims = widget.image.scrims;
-    final next = <int, Rect?>{};
+    final next = <int, List<Rect>?>{};
     var auto = <Rect>[];
     for (final (i, s) in scrims.indexed) {
       if (_ownGlass(s) || s.ring != null) continue;
@@ -2699,20 +2727,28 @@ class _PictureGroundState extends State<_PictureGround> {
       // and cutting it at a region's edge gave one plate over two readings
       // and another that began inside its own text.
       final region = s.rect.inflate(8);
-      final text = unionOf([
+      final texts = [
         for (final t in drawnText(root, root, within: region))
           if (region.contains(t.center)) t,
-      ]);
-      next[i] = text != null
-          ? snapPlate(text.inflate(_platePad))
-          : s.marks
-          ? s.rect
-          : null;
+      ];
+      final id = s.id?.replaceFirst('classic.', '');
+      next[i] = glassOption == 'A' && s.halo
+          ? null
+          : texts.isEmpty
+          ? (s.marks ? [s.rect] : null)
+          : glassOption != 'ring' && !_cards.contains(id)
+          ? [for (final t in texts) snapPlate(t.inflate(_pillPad))]
+          : [snapPlate(unionOf(texts)!.inflate(_platePad))];
     }
+    bool same(List<Rect>? a, List<Rect>? b) =>
+        a == null || b == null
+        ? a == b
+        : a.length == b.length &&
+              [for (var j = 0; j < a.length; j++) a[j] == b[j]].every((x) => x);
     final changed =
         next.length != _fitted.length ||
         next.entries.any(
-          (e) => !_fitted.containsKey(e.key) || e.value != _fitted[e.key],
+          (e) => !_fitted.containsKey(e.key) || !same(e.value, _fitted[e.key]),
         );
     final autoChanged =
         auto.length != _auto.length ||
@@ -2862,7 +2898,9 @@ class _PictureGroundState extends State<_PictureGround> {
                 key: ValueKey('wallpaper-glass-${g.first}'),
                 tint: image.ink,
                 strength: g.strength,
-                radius: DashRadius.dialog,
+                radius: glassOption == 'ring' || g.first ~/ 100 == _cardIndex(image)
+                    ? DashRadius.dialog
+                    : pillRadius,
                 child: const SizedBox.expand(),
               ),
             )
@@ -2903,11 +2941,17 @@ class _PictureGroundState extends State<_PictureGround> {
     );
   }
 
+  int _cardIndex(ImageBackground image) => image.scrims.indexWhere(
+    (s) => _cards.contains(s.id?.replaceFirst('classic.', '')),
+  );
+
   /// A region drawn with glass of its own by the part that lies there.
-  static bool _ownGlass(ScrimRegion s) {
+  static bool _ownGlassOf(ScrimRegion s) {
     final id = s.id?.replaceFirst('classic.', '');
     return id != null && (id.startsWith('keypad-') || _ownGlassIds.contains(id));
   }
+
+  static bool _ownGlass(ScrimRegion s) => _ownGlassOf(s) || (glassOption != 'ring' && s.id == 'pin-dots');
 
   static const _ownGlassIds = {
     classicKeysRegion,
@@ -2930,13 +2974,18 @@ class _PictureGroundState extends State<_PictureGround> {
         continue;
       }
       if (_fitted.containsKey(i) && _fitted[i] == null) continue;
-      parts.add((
-        first: i,
-        bounds: _fitted[i] ?? s.rect.inflate(8),
-        shape: null,
-        strength: s.opacity,
-      ));
+      if (glassOption == 'A' && s.halo) continue;
+      for (final (j, plate) in (_fitted[i] ?? [s.rect.inflate(8)]).indexed) {
+        parts.add((
+          first: i * 100 + j,
+          bounds: plate,
+          shape: null,
+          strength: glassOption == 'B' ? math.max(s.opacity, pillLeast) : s.opacity,
+        ));
+      }
     }
+    // Each item its own pill: never one shape over several.
+    if (glassOption != 'ring') return parts;
     Path outline(({int first, Rect bounds, Path? shape, double strength}) p) =>
         p.shape ??
         (Path()..addRRect(

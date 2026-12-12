@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,7 +13,7 @@ import '../../state/ground.dart';
 import '../../themes/engine/core_kit.dart'
     show BackgroundLayer, classicGlass, lockEmergencyRegion;
 import '../../themes/engine/wallpaper_glass.dart'
-    show GlassScope, WallpaperGlass;
+    show GlassScope, WallpaperGlass, glassOption, haloShadows, pillLeast;
 import '../../state/backup_controls.dart';
 import '../../state/crash_recovery.dart';
 import '../../state/format_settings.dart';
@@ -149,7 +150,20 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
               if (s.id?.startsWith('keypad-') == true) s.id!: s.opacity,
           }
         : const <String, double>{};
+    final dots = ground is ImageBackground
+        ? ground.scrims.where((s) => s.id == 'pin-dots').firstOrNull
+        : null;
+    final dotsBacking = ground is! ImageBackground || glassOption == 'ring'
+        ? 0.0
+        : switch (glassOption) {
+            'B' => math.max(dots?.opacity ?? 0, pillLeast),
+            _ => dots == null || dots.halo ? 0.0 : dots.opacity,
+          };
     return GlassScope(
+      child: DefaultTextStyle.merge(
+      style: ground is ImageBackground && glassOption != 'ring'
+          ? TextStyle(shadows: haloShadows(ground.ink))
+          : null,
       child: Stack(
       children: [
         if (ground != null)
@@ -260,6 +274,8 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
                     shakeTrigger: pass.failures,
                     color: dotColor,
                     slanted: lockStyle.slantedSlots,
+                    backing: dotsBacking,
+                    halo: ground is ImageBackground && glassOption != 'ring' ? ground.ink : null,
                   ),
           ),
         ),
@@ -355,6 +371,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
             ),
           ),
       ],
+      ),
       ),
     );
   }

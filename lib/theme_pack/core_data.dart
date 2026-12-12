@@ -118,6 +118,14 @@ abstract final class PackCore {
   static const glassBlur = 12.0, glassMinOpacity = 0.10, glassMaxOpacity = 0.90;
   static const scrimStep = 0.05, scrimMax = 1.0;
 
+  /// How far a halo darkens (or, under dark text, lightens) the picture
+  /// right around a glyph or mark: two tight shadows in the ink.
+  static const haloOpacity = 0.7;
+
+  /// The key beside a region's path that says a halo alone holds it ([halo]
+  /// 1) or does not (0).
+  static String halo(String path) => '$path#halo';
+
   static double glassOpacity(double strength) => strength <= 0
       ? 0
       : glassMinOpacity +

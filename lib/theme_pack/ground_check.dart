@@ -81,6 +81,18 @@ List<(String, Color, double)> regionInks(CoreRegion region, PackColors c) {
           );
         } else {
           scrims[region.id] = math.max(scrims[region.id] ?? 0, worst);
+          final halo = scrimFor(
+            picture,
+            region.rect,
+            room: room,
+            ink: p.colors.ink,
+            foreground: ink,
+            floor: need,
+            within: region.ring?.contains,
+            halo: true,
+          );
+          final hk = PackCore.halo(region.id);
+          scrims[hk] = math.min(scrims[hk] ?? 1, halo == null ? 0 : 1);
         }
       }
     }
@@ -89,7 +101,9 @@ List<(String, Color, double)> regionInks(CoreRegion region, PackColors c) {
     refusals: capRefusals(refusals),
     scrims: {
       for (final MapEntry(:key, :value) in scrims.entries)
-        key: math.min(1.0, double.parse((value + extra).toStringAsFixed(2))),
+        key: key.endsWith('#halo')
+            ? value
+            : math.min(1.0, double.parse((value + extra).toStringAsFixed(2))),
     },
   );
 }

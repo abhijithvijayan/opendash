@@ -6,7 +6,8 @@ import '../../state/format_settings.dart';
 import '../../theme/dash_theme.dart';
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
-import '../../themes/engine/wallpaper_glass.dart' show ShapedGlass;
+import '../../themes/engine/wallpaper_glass.dart'
+    show ShapedGlass, glassOption, haloShadows, pillLeast;
 import 'arc_paint.dart';
 
 const _startAngle = 150.0;
@@ -46,6 +47,7 @@ class SpeedDial extends StatefulWidget {
     required this.scaleMax,
     this.arcGlass = 0,
     this.numeralGlass = 0,
+    this.numeralHalo = false,
   });
 
   final int speed;
@@ -78,6 +80,9 @@ class SpeedDial extends StatefulWidget {
   /// Over a picture, the glass the check found it needs under the arc and
   /// ticks (`dial-arc`) and under the numerals (`dial-numerals`); 0: none.
   final double arcGlass, numeralGlass;
+
+  /// A halo alone holds the numerals over this picture.
+  final bool numeralHalo;
 
   static const size = Size(680, 560);
   static const center = Offset(340, 340);
@@ -126,8 +131,14 @@ class _SpeedDialState extends State<SpeedDial>
 
   @override
   Widget build(BuildContext context) {
-    final arc = widget.wallpaper ? widget.arcGlass : 0.0;
-    final numerals = widget.wallpaper ? widget.numeralGlass : 0.0;
+    final arc = widget.wallpaper && glassOption == 'ring' ? widget.arcGlass : 0.0;
+    final numerals = !widget.wallpaper
+        ? 0.0
+        : switch (glassOption) {
+            'A' => widget.numeralHalo ? 0.0 : widget.numeralGlass,
+            'B' => math.max(widget.numeralGlass, pillLeast),
+            _ => widget.numeralGlass,
+          };
     final glass = arc > 0 || numerals > 0 ? _glassPaths() : null;
     return SizedBox.fromSize(
       size: SpeedDial.size,
@@ -365,7 +376,7 @@ Offset scaleNumeralCenter(double value, Size textSize, {double maxKmh = 120}) {
     plates = Path.combine(
       PathOperation.union,
       plates,
-      Path()..addRRect(RRect.fromRectAndRadius(ink.inflate(6), const Radius.circular(10))),
+      Path()..addRRect(RRect.fromRectAndRadius(ink.inflate(5), const Radius.circular(10))),
     );
   }
   // In the dial's own box: Classic's keys start where it ends.
@@ -407,6 +418,36 @@ class _TrackPainter extends CustomPainter {
       );
     }
 
+    final maxKmh = useMiles ? scaleMax * kmPerMile : scaleMax.toDouble();
+    // Over a picture, a halo in the ink under the arc's channel and each
+    // tick, tight to them: the photo stays, the marks stand off it.
+    if (wallpaper && glassOption != 'ring') {
+      final halo = Paint()
+        ..style = PaintingStyle.stroke
+        ..color = theme.ink.withValues(alpha: 0.75)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+      canvas.drawArc(
+        Rect.fromCircle(center: c, radius: r),
+        deg(_startAngle),
+        deg(_sweepAngle),
+        false,
+        halo..strokeWidth = 18,
+      );
+      halo
+        ..strokeWidth = 6
+        ..strokeCap = StrokeCap.round;
+      for (var i = 0; i <= scaleMax ~/ 5; i++) {
+        final v = i * 5;
+        final a = _angleFor(useMiles ? v * kmPerMile : v.toDouble(), maxKmh);
+        final isMajor = v % (useMiles ? 10 : 20) == 0;
+        canvas.drawLine(
+          onArc(c, r + (isMajor ? 10 : 12), a),
+          onArc(c, r + (isMajor ? 26 : 18), a),
+          halo,
+        );
+      }
+    }
+
     canvas.drawArc(
       Rect.fromCircle(center: c, radius: r),
       deg(_startAngle),
@@ -424,7 +465,6 @@ class _TrackPainter extends CustomPainter {
     final major = Paint()
       ..color = theme.ash
       ..strokeWidth = 2;
-    final maxKmh = useMiles ? scaleMax * kmPerMile : scaleMax.toDouble();
     final ticks = scaleMax ~/ 5;
     for (var i = 0; i <= ticks; i++) {
       final v = i * 5;
@@ -440,14 +480,7 @@ class _TrackPainter extends CustomPainter {
             text: '$v',
             style: DashText.scale.copyWith(
               color: theme.ash,
-              shadows: wallpaper
-                  ? [
-                      Shadow(
-                        color: theme.ink.withValues(alpha: 0.9),
-                        blurRadius: 4,
-                      ),
-                    ]
-                  : null,
+              shadows: wallpaper ? haloShadows(theme.ink) : null,
             ),
           ),
           textDirection: TextDirection.ltr,

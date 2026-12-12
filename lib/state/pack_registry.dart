@@ -3,9 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart' show Alignment, CustomPainter, Rect;
 
 import '../theme/pack_colors.dart';
-import '../theme_pack/core_data.dart' show groundKey, scrimKey;
+import '../theme_pack/core_data.dart' show PackCore, groundKey, scrimKey;
 import '../theme_pack/pack_format.dart';
 import '../themes/engine/theme_api.dart';
+import '../themes/engine/wallpaper_glass.dart' show glassOption;
 import '../themes/pack/pack_theme.dart';
 import '../themes/registry.dart'
     show
@@ -310,7 +311,7 @@ abstract final class PackRegistry {
                 scrims: [
                   for (final MapEntry(:key, :value) in regions.entries)
                     if (scrims[scrimKey(key, groundKey(at, p.id))] ?? scrims[key]
-                        case final s? when s > 0)
+                        case final s? when s > 0 || glassOption == 'B')
                       ScrimRegion.shaped(
                         value,
                         s,
@@ -318,6 +319,9 @@ abstract final class PackRegistry {
                             ? key.substring('lock.'.length)
                             : key,
                         shapes[key],
+                        halo: (scrims[scrimKey(PackCore.halo(key), groundKey(at, p.id))] ??
+                                scrims[PackCore.halo(key)]) ==
+                            1,
                       ),
                 ],
               ),

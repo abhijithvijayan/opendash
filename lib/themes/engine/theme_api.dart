@@ -276,7 +276,14 @@ class ImageBackground extends BackgroundSpec {
 }
 
 class ScrimRegion {
-  const ScrimRegion(this.rect, this.opacity, {this.id, this.ring, this.marks = false});
+  const ScrimRegion(
+    this.rect,
+    this.opacity, {
+    this.id,
+    this.ring,
+    this.marks = false,
+    this.halo = false,
+  });
 
   /// Over the region [shape] that [id] names: its ring, and its whole rect
   /// for a gauge's marks.
@@ -284,13 +291,15 @@ class ScrimRegion {
     Rect rect,
     double opacity,
     String id,
-    ProtectedRegion? shape,
-  ) => ScrimRegion(
+    ProtectedRegion? shape, {
+    bool halo = false,
+  }) => ScrimRegion(
     rect,
     opacity,
     id: id,
     ring: shape?.ring,
     marks: shape?.kind == RegionKind.gauge,
+    halo: halo,
   );
   final Rect rect;
   final double opacity;
@@ -304,6 +313,10 @@ class ScrimRegion {
   /// Marks are drawn there, not only text: with no text in it, the region
   /// keeps a plate over its whole rect.
   final bool marks;
+
+  /// A halo on what is drawn there holds its floor over this picture: no
+  /// pill is needed under it.
+  final bool halo;
 }
 
 /// The guide's words for a theme ("Where things are on" it), beside

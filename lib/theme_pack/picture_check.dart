@@ -54,6 +54,7 @@ double? scrimFor(
   Backdrop? under,
   double opacity = 1,
   bool Function(Offset at)? within,
+  bool halo = false,
 }) {
   final sx = picture.width / room.width, sy = picture.height / room.height;
   final x0 = ((rect.left - room.left) * sx).floor().clamp(0, picture.width - 1);
@@ -137,6 +138,9 @@ double? scrimFor(
 
   // Leave a photo completely clear when the text already reads well on it.
   if (passes(clearPixels, 0)) return 0;
+  // With [halo]: 0 when a halo on the glyph holds it; it does not blur the
+  // picture, so the picture is measured sharp.
+  if (halo) return passes(clearPixels, PackCore.haloOpacity) ? 0 : null;
   final steps = (PackCore.scrimMax / PackCore.scrimStep).round();
   for (var i = 1; i <= steps; i++) {
     final strength = i * PackCore.scrimStep;

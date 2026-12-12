@@ -1657,9 +1657,11 @@ class _Check {
         );
       }
       for (final MapEntry(:key, :value) in r.scrims.entries) {
-        scrims['lock.$key'] = math.max(scrims['lock.$key'] ?? 0, value);
+        // A halo holds only where it holds over every ground.
+        final most = key.endsWith('#halo') ? math.min : math.max;
+        scrims['lock.$key'] = most(scrims['lock.$key'] ?? value, value);
         final own = scrimKey('lock.$key', groundKey(b.id, l.id));
-        scrims[own] = math.max(scrims[own] ?? 0, value);
+        scrims[own] = most(scrims[own] ?? value, value);
       }
     }
   }
@@ -1723,6 +1725,20 @@ class _Check {
           if (ground != null) {
             final key = scrimKey(path, ground);
             scrims[key] = math.max(scrims[key] ?? 0, worst);
+            final halo = scrimFor(
+              pic,
+              rect,
+              room: room,
+              ink: p.colors.ink,
+              foreground: ink,
+              floor: need,
+              under: under,
+              opacity: opacity,
+              within: within,
+              halo: true,
+            );
+            final hk = scrimKey(PackCore.halo(path), ground);
+            scrims[hk] = math.min(scrims[hk] ?? 1, halo == null ? 0 : 1);
           }
         }
       }
