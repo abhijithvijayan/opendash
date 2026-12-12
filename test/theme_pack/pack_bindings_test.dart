@@ -34,6 +34,8 @@ const fields = <String, String>{
   'BatteryView.level': 'core colours the readout, and fillByLevel',
   'BatteryView.charging': 'core colours the readout',
   'BatteryView.seen': 'core colours the readout',
+  'BatteryView.tenth': 'battery.soc and battery.value, with tenths on',
+  'BatteryView.figure': 'battery.soc and battery.value, with tenths on',
   'RangeView.value': 'range.value',
   'RangeView.unit': 'range.unit',
   'RangeView.approx': 'core colours the readout',
