@@ -105,6 +105,27 @@ void main() {
     expect(c.read(themeWithdrawalProvider)?.name, 'Dusk');
   });
 
+  test('set aside, then passing on a later build: back, and its waiting dialog goes with nothing to tell', () async {
+    boot(const [8, 10, 14]);
+    // Watched, as the dash's prompt turn watches it.
+    c.listen(themeWithdrawalProvider, (_, _) {});
+    final store = PackStore(files);
+    final sky = File('${store.folderOf(store.index().single).path}/sky.png');
+    final bytes = sky.readAsBytesSync();
+    sky.writeAsBytesSync([0]);
+    await c.read(packInboxProvider.notifier).recheck();
+    await pumpEventQueue();
+    expect(c.read(themeWithdrawalProvider)?.name, 'Dusk');
+
+    sky.writeAsBytesSync(bytes);
+    BuildInfo.number = 3;
+    await c.read(packInboxProvider.notifier).recheck();
+    await pumpEventQueue();
+    expect(store.index().single.setAside, isFalse);
+    expect(c.read(themeWithdrawalProvider), isNull);
+    expect(PrefsService.getString(PrefsKeys.themeWithdrawnPending, ''), '');
+  });
+
   test('the scrims this build finds are the ones kept, and they still verify', () async {
     boot(const [8, 10, 14]);
     final store = PackStore(files);

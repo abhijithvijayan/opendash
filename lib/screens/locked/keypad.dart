@@ -529,8 +529,10 @@ class _PinDotsState extends State<PinDots> with SingleTickerProviderStateMixin {
               width: widget.slanted ? 40 : 24,
               height: 24,
               decoration: BoxDecoration(
-                shape: widget.slanted ? BoxShape.rectangle : BoxShape.circle,
-                borderRadius: widget.slanted ? BorderRadius.circular(4) : null,
+                // A round dot is a 24 px box rounded by half, not a circle
+                // shape: a theme change eases slot to dot, and a circle
+                // cannot take a radius on the way.
+                borderRadius: BorderRadius.circular(widget.slanted ? 4 : 12),
                 color: i < widget.filled ? widget.color : Colors.transparent,
                 // Empty slots in ash, not slate: on the light lock screen
                 // slate all but vanished, and they say how many digits to type.

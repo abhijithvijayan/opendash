@@ -53,14 +53,6 @@ class ThemeList extends ConsumerWidget {
     final palette = ref.watch(themeProvider);
     final states = ref.watch(themeStatesProvider);
     final themes = ref.watch(selectableThemesProvider);
-    if (ref.watch(themeListFocusProvider)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!context.mounted) return;
-        // A jump, not a glide: the page has only just opened.
-        Scrollable.ensureVisible(context, alignment: 0.05);
-        ref.read(themeListFocusProvider.notifier).done();
-      });
-    }
 
     final galleryIndex = ref.watch(galleryProvider.select((v) => v.index));
     final stored = {
@@ -142,7 +134,7 @@ class ThemeList extends ConsumerWidget {
                     ref.read(settingsScreenOpenProvider.notifier).close();
                   }
                 } else {
-                  ref.read(packInboxProvider.notifier).remove(t.id);
+                  ref.read(themeRemoveAskProvider.notifier).ask(t.id, t.name);
                 }
               },
             );
@@ -277,8 +269,9 @@ class ThemeList extends ConsumerWidget {
                   _Key(
                     'pack-aside-remove-${p.storedId}',
                     'Remove',
-                    () =>
-                        ref.read(packInboxProvider.notifier).remove(p.storedId),
+                    () => ref
+                        .read(themeRemoveAskProvider.notifier)
+                        .ask(p.storedId, p.name),
                   ),
                 ],
               ),

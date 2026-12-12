@@ -5,6 +5,7 @@ import '../../state/active_theme.dart';
 import '../../state/ground.dart' show groundsRevisionProvider;
 import '../../state/theme_states.dart' show selectableThemesProvider;
 import '../../themes/pack/pack_theme.dart';
+import '../../state/pack_inbox.dart' show packInboxProvider;
 import '../../state/settings_state.dart';
 import '../../state/theme_state.dart';
 import '../../state/view_keep.dart';
@@ -194,6 +195,7 @@ class _Body extends ConsumerWidget {
               children: [
                 Text(
                   'Tap a theme to try it on the dash for 30 seconds. Keep it to save it.',
+                  key: const ValueKey('theme-library-intro'),
                   style: DashText.caption(20, color: DashColors.ash),
                 ),
                 const SizedBox(height: 12),
@@ -207,6 +209,23 @@ class _Body extends ConsumerWidget {
             ),
           ),
         ),
+        if (ref.watch(themeRemoveAskProvider) case final ask?)
+          Positioned.fill(
+            child: ConfirmCard(
+              key: const ValueKey('theme-remove-confirm'),
+              width: 520,
+              title: 'Remove ${ask.name}?',
+              body: 'It is taken off the scooter, with any picture of yours on it. '
+                  'If it is the one on your dash, Classic takes its place.',
+              primaryLabel: 'Remove',
+              onPrimary: () {
+                ref.read(themeRemoveAskProvider.notifier).answered('remove');
+                ref.read(packInboxProvider.notifier).remove(ask.id);
+              },
+              secondaryLabel: ConfirmCard.cancelLabel,
+              onSecondary: () => ref.read(themeRemoveAskProvider.notifier).answered('cancel'),
+            ),
+          ),
       ],
     ),
   );

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:opendash/main.dart';
@@ -163,7 +164,8 @@ void main() {
     await openApps(tester);
     await tester.tap(k('apps-group-all'));
     await settle(tester);
-    expect(find.text('Hold an app to remove it'), findsOneWidget, reason: 'the page has an app that can go');
+    expect(find.text('Hold an app: App info or Remove'), findsOneWidget, reason: 'the page has an app that can go');
+    expect(tester.renderObject<RenderParagraph>(find.text('Hold an app: App info or Remove')).didExceedMaxLines, isFalse, reason: 'whole, not cut');
     await tester.longPress(k('apps-tile-org.notes'));
     await settle(tester);
     expect(find.text('Remove Notes?'), findsOneWidget);

@@ -14,10 +14,13 @@ import '../services/prefs_service.dart';
 import '../theme/colors.dart';
 import '../theme/dash_theme.dart';
 import '../themes/engine/theme_api.dart' show DashSkin;
+import '../themes/pack/pack_theme.dart';
 import '../themes/registry.dart' show classicTheme, themeById;
 import 'settings_state.dart';
 import 'theme_choice.dart';
 import 'active_theme.dart';
+import 'ground.dart' show groundsRevisionProvider;
+import 'rider_state.dart' show riderEpochProvider;
 import 'screen_state.dart';
 import 'toast_state.dart';
 import 'safety_screen.dart';
@@ -149,8 +152,19 @@ class ThemeNotifier extends Notifier<DashTheme> {
 final activePaletteProvider = Provider<DashTheme>((ref) {
   final skin = ref.watch(activeSkinProvider);
   final chosen = ref.watch(themeProvider);
-  // A theme on trial by day shows its day palette.
+  // A theme on trial by day shows its day palette: in a picture set, the
+  // one of the picture this rider chose in it, which is held only under its
+  // own palettes (the first picture otherwise, 2026-12-13).
   if (!skin.palettes.any((p) => p.palette.name == chosen.name)) {
+    if (skin is PackTheme && skin.pictureSet) {
+      ref.watch(groundsRevisionProvider);
+      ref.watch(riderEpochProvider);
+      final pair = skin.backgroundPalettes[ThemeChoice.groundsFor(skin.id)['choice']];
+      final id = chosen.isLight ? pair?.light ?? pair?.dark : pair?.dark ?? pair?.light;
+      if (id != null) {
+        if (skin.palette(id) case final p?) return p.palette;
+      }
+    }
     return ((chosen.isLight ? skin.defaultDay : null) ?? skin.defaultNight)
         .palette;
   }

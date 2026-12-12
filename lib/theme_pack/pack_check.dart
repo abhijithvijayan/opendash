@@ -262,6 +262,7 @@ class _Check {
             if (p.shows(scene)) p,
         ];
         _overlaps(shown, scene);
+        _numeralsClear(shown, scene);
         for (final p in shown) {
           if (_drawnSize(p.e) case final size? when size >= PackCore.textFloor) {
             _movingFloor(p, scene);
@@ -474,6 +475,7 @@ class _Check {
       ];
       _underCore(shown, scene);
       _overlaps(shown, scene);
+      _numeralsClear(shown, scene);
       for (final p in shown) {
         if (_drawnSize(p.e) case final size? when size >= PackCore.textFloor) {
           _movingFloor(p, scene);
@@ -827,6 +829,83 @@ class _Check {
             PackRule.underCore,
             p.e.path,
             'Lies under core\'s ${l.name} (${l.rect}).',
+            scene: scene,
+          );
+        }
+        if (_numeralBoxes(p).any((b) => b.overlaps(l.rect))) {
+          refuse(
+            PackRule.underCore,
+            p.e.path,
+            'Its numerals lie under core\'s ${l.name} (${l.rect}).',
+            scene: scene,
+          );
+        }
+      }
+    }
+  }
+
+  /// The full scales core may give a band's binding: a speed dial runs to
+  /// the scooter's top speed rounded up to 20, at least 80 km/h, in the
+  /// rider's unit (`speedDialMax`); the levels to 100.
+  static const _dialScales = [60, 80, 100, 120, 140];
+
+  /// Where a band's numerals are drawn: core sets them outside its outer
+  /// edge, beyond its rect (Cockpit 4's 40 lay under its Apps key,
+  /// 2026-12-13), at each scale the scooter may give it.
+  List<Rect> _numeralBoxes(_Placed p) {
+    final g = p.e;
+    if (g is! PackGauge || g.kind != 'band' || g.points.length < 2 || g.inner.length != g.points.length) return const [];
+    final t = g.ticks;
+    if (t == null || !t.numerals) return const [];
+    final at = p.rect.topLeft;
+    final out = [for (final o in g.points) o + at], inner = [for (final i in g.inner) i + at];
+    Offset along(List<Offset> line, double f) {
+      final lengths = [for (var i = 0; i + 1 < line.length; i++) (line[i + 1] - line[i]).distance];
+      var left = f.clamp(0.0, 1.0) * lengths.fold(0.0, (a, b) => a + b);
+      for (var i = 0; i < lengths.length; i++) {
+        if (left <= lengths[i] || i == lengths.length - 1) {
+          return Offset.lerp(line[i], line[i + 1], lengths[i] == 0 ? 0 : (left / lengths[i]).clamp(0.0, 1.0))!;
+        }
+        left -= lengths[i];
+      }
+      return line.last;
+    }
+
+    final boxes = <Rect>[];
+    for (final max in g.bind == 'hero.dial' ? _dialScales : const [100]) {
+      final marks = <(double, int)>[];
+      if (t.step case final step?) {
+        for (var n = 0, i = 0; n <= max; n += step, i++) {
+          if (i % t.every == 0) marks.add((n / max, n));
+        }
+      } else {
+        final steps = t.count * (t.minor + 1);
+        for (var i = 0; i <= steps; i += t.minor + 1) {
+          marks.add((i / steps, (max * i / steps).round()));
+        }
+      }
+      for (final (f, n) in marks) {
+        final o = along(out, f), i = along(inner, f);
+        final s = measure('$n', family: t.family, size: t.size, weight: t.weight, tabular: false);
+        final x = i.dx > o.dx ? o.dx - t.inset - s.width : o.dx + t.inset;
+        boxes.add(Rect.fromLTWH(x, o.dy - s.height / 2, s.width, s.height).deflate(0.5));
+      }
+    }
+    return boxes;
+  }
+
+  void _numeralsClear(List<_Placed> shown, PackScene scene) {
+    for (final g in shown) {
+      final boxes = _numeralBoxes(g);
+      if (boxes.isEmpty) continue;
+      for (final o in shown) {
+        if (identical(o, g) || !o.solid || o.container != g.container || o.opened) continue;
+        if (_otherModes(g, o) || g.apartFrom(o)) continue;
+        if (boxes.any((b) => b.overlaps(o.rect.deflate(0.5)))) {
+          refuse(
+            PackRule.overlap,
+            g.e.path,
+            'Its numerals lie under ${o.e.path}.',
             scene: scene,
           );
         }

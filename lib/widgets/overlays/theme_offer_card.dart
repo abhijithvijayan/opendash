@@ -28,6 +28,8 @@ class ThemeOfferCard extends ConsumerWidget {
     final batch = ref.watch(themeOfferBatchProvider);
     if (batch.length > 1) return _ThemesOfferCard(batch);
     final theme = themeById(id);
+    // Taken off this rider's dash, and now back: not new to them.
+    final back = PrefsService.getString(PrefsKeys.themeWithdrawnShown, '').split(',').contains(id);
     final p = ref.watch(uiThemeProvider);
     final offer = ref.read(themeOfferProvider.notifier);
     return Positioned(
@@ -53,7 +55,7 @@ class ThemeOfferCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('New theme: ${theme.name}', style: DashText.value(30, color: p.bone)),
+                  Text(back ? '${theme.name} is back' : 'New theme: ${theme.name}', key: const ValueKey('theme-offer-title'), style: DashText.value(30, color: p.bone)),
                   const SizedBox(height: 6),
                   Text('Try it for ${ThemeTrialNotifier.length} seconds. Your dash stays as it is unless you keep it.', style: DashText.caption(20, color: p.ash)),
                   if (theme.credits != null) ...[

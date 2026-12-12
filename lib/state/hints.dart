@@ -299,6 +299,6 @@ List<String> gesturesFor(DashSkin skin, {bool beamKey = false}) {
     'Tap the trip: this ride or the whole trip',
     'Tap a warning light: what it means',
     'Two warnings or more: swipe the warning bar, or tap its "1 of 2"',
-    'Hold an app in Apps: remove it',
+    'Hold an app in Apps: App info or Remove',
   ];
 }

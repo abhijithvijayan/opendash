@@ -12,6 +12,7 @@ import '../../providers/mock_provider.dart';
 import '../../screens/dashboard/dashboard_screen.dart'
     show StateWordmark, dialMarkFor, stateWordShown;
 import '../../screens/apps/app_icons.dart';
+import '../../state/theme_trial.dart' show themeTrialProvider;
 import '../../state/active_theme.dart';
 import '../../state/apps_state.dart';
 import '../../state/control_panel.dart'
@@ -2565,9 +2566,11 @@ class _ClassicParts implements ClassicParts {
       // on the move: the way back to anything else waits, out of
       // sight, for the next stop.
       // What's new's way back takes this slot while it is up (Classic's
-      // `noticeAt`); the app stays in Apps.
+      // `noticeAt`); the app stays in Apps. A theme on trial has its bar
+      // here, with its own way back (2026-12-13).
       final hidden =
           resume == null ||
+          ref.watch(themeTrialProvider) != null ||
           ref.watch(wayBackOnShortcutProvider) ||
           (!resume.usableWhileRiding && ref.watch(ridingLockoutProvider)) ||
           (ref.watch(whatsNewReturnProvider) != null &&

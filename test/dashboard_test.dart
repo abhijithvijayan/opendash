@@ -5,6 +5,9 @@ import 'package:opendash/main.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/models/app_catalog.dart';
 import 'package:opendash/state/apps_state.dart';
+import 'package:opendash/themes/registry.dart';
+import 'package:opendash/state/active_theme.dart';
+import 'package:opendash/state/theme_trial.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/screens/boot/boot_screen.dart';
@@ -351,6 +354,22 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(container.read(projectionResumeProvider), isNull, reason: 'the relaunch itself is covered in app_manager_test');
     expect(chip, findsNothing);
+  });
+
+  testWidgets('a theme on trial puts its bar where the way back to an app is: the chip waits for the trial to end', (tester) async {
+    await pumpApp(tester);
+    container.read(projectionResumeProvider.notifier).offer(appCatalog.firstWhere((a) => a.id == 'maps'));
+    await tester.pump(const Duration(milliseconds: 300));
+    final chip = find.byKey(const ValueKey('resume-projection'));
+    expect(chip, findsOneWidget);
+    final other = themeRegistry.firstWhere((t) => t.id != container.read(storedThemeIdProvider)).id;
+    expect(container.read(themeTrialProvider.notifier).start(other, source: 'picker'), isTrue);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byKey(const ValueKey('theme-trial-bar')), findsOneWidget);
+    expect(chip, findsNothing);
+    container.read(themeTrialProvider.notifier).revert('test');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(chip, findsOneWidget);
   });
 
   testWidgets('on the move the way back is offered to Maps as to projection, and to nothing else', (tester) async {

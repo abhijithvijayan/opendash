@@ -44,6 +44,13 @@ void main() {
       refused(j, 'band hero.dial');
     });
 
+    test('is refused with its numerals under a key: they stand outside its rect (Cockpit 4\'s 40 under Apps)', () {
+      final j = bundled('cockpit');
+      final apps = all(dash(j)).firstWhere((e) => e['name'] == 'appsKey');
+      apps['rect'] = [32.0, 352.0, 184.0, 80.0];
+      refused(j, 'numerals lie under');
+    });
+
     testWidgets('draws its scale from the binding: a numeral every 20 up to the dial\'s top', (tester) async {
       final d = await Dash.boot(tester, profiles.first, theme: theme('cockpit'));
       await d.settle();
