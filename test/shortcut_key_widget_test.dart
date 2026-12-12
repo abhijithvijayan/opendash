@@ -331,7 +331,7 @@ void main() {
           whole();
           await tester.tap(k('shortcut-key'));
           await tester.pump();
-          expect(word('Again?'), findsOneWidget);
+          expect(word('Tap again'), findsOneWidget);
           expect(glyph(Icons.lock_rounded), findsOneWidget);
           expect(find.descendant(of: k('shortcut-key'), matching: k('shortcut-lock-armed')), findsOneWidget);
           whole();

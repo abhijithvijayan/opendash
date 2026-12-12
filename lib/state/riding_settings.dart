@@ -59,7 +59,7 @@ enum RidingFeature {
         sideStandCutOff => "On: the scooter won't ride with the stand down. Turn off only if the stand sensor is broken.",
         vacationMode => 'Reduces battery drain during long periods of no use',
         predictedRange => 'Learns your riding style to show a more accurate range estimate',
-        takeMeHome => 'Keeps headlight on after parking for the set duration',
+        takeMeHome => 'Keeps the headlight on for a while after you park',
         smartPark => 'Hold the brake and press reverse to creep into a parking spot',
         autoBrightness => 'Sets screen brightness for day and night around sunrise and sunset',
       };

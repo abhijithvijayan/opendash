@@ -2047,7 +2047,7 @@ class _ClassicShortcutFace extends ConsumerWidget {
 }
 
 /// The shortcut key on Lock. A tap arms it ([ShortcutLock]): an accent
-/// outline, "Again?", and an edge that runs down the window; a second tap
+/// outline, "Tap again", and an edge that runs down the window; a second tap
 /// locks. Out of sight on the move, as the shade's LOCK is; standing back
 /// while a lock is under way.
 class _LockShortcutKey extends ConsumerWidget {
@@ -2072,7 +2072,7 @@ class _LockShortcutKey extends ConsumerWidget {
     final label = locking
         ? 'Locking'
         : armed
-        ? 'Again?'
+        ? 'Tap again'
         : 'Lock';
     Widget glyph(Color color) => Icon(
       locking
