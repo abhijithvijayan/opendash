@@ -131,6 +131,16 @@ class ThemeHandoff extends Notifier<void> {
       return _log(theme, false, refusal);
     }
     if (_riderChose) return _log(theme, false, 'rider_chose');
+    // A rider who already keeps a theme of their own (one an update carried
+    // over, or one they picked) is asked, not overruled: the phone's pick
+    // can be a stale one. It is a trial they keep with a tap.
+    final kept = ref.read(storedThemeIdProvider);
+    if (kept != classicThemeId && kept != theme) {
+      final tried = ref
+          .read(themeTrialProvider.notifier)
+          .start(theme, source: 'companion');
+      return _log(theme, false, tried ? 'trial' : 'kept_own');
+    }
     ref.read(themeTrialProvider.notifier).revert('companion');
     _applying = true;
     try {

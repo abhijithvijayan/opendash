@@ -111,6 +111,18 @@ void main() {
     ]);
   });
 
+  testWidgets('a rider who keeps a theme of their own is asked, not overruled: the phone\'s pick is a trial', (tester) async {
+    // An update carried Cockpit over; a stale pick of Apex waits in the inbox.
+    ThemeChoice.load().switchTo('cockpit').save();
+    platform.themePending = handoff('apex');
+    final c = await boot(tester);
+    expect(c.read(storedThemeIdProvider), 'cockpit', reason: 'kept until the rider keeps the other');
+    expect(c.read(themeTrialProvider)?.to, 'apex');
+    expect(logged(), [
+      {'theme': 'apex', 'applied': false, 'reason': 'trial'},
+    ]);
+  });
+
   testWidgets('Classic picked on the phone still settles the offer: the rider saw Apex beside it', (tester) async {
     platform.themePending = handoff('classic');
     final c = await boot(tester);
