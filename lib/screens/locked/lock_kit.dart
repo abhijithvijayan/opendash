@@ -29,7 +29,7 @@ final lockViewProvider = Provider<LockView>((ref) {
   final charge = ref.watch(vehicleProvider.select(
       (v) => v.isCharging || v.chargerCharging ? (chargeLabel(v), v.chargingState == ChargingState.notCharging) : null));
   final precise = ref.watch(vehicleProvider.select(
-      (v) => showPercentDecimal && (v.isCharging || v.chargerCharging) ? socPrecise(v) : null));
+      (v) => showPercentDecimal ? socPrecise(v) : null));
   final shownSoc = precise?.$1 ?? soc ?? staleSoc;
   final km = range.shownKm ?? staleRange;
   return LockView(
