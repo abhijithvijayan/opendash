@@ -102,36 +102,40 @@ class ReleaseNotes {
 /// each Show me landing on it ([upgradeGuideFor]).
 const upgradeGuide = ReleaseNotes('0.6.0-guide', guide: true, [
   ReleaseNote('g-island', 'The island, over every app',
-      detail: 'Pull it down for controls and Apps, push it up to tuck it away, hold it to move it. '
-          'It shows you how the first time it is over an app.',
+      detail: 'Tap it for hazard and quick keys, pull it down for all your apps, push it up to tuck it away, hold it to move it. '
+          'It shows you how the first time.',
       kind: NoteKind.improved),
   ReleaseNote('g-apps', 'Apps and the Store',
       detail: 'One Apps key at every stop, over every app. The Store puts updates and downloads first, with Update all.',
       kind: NoteKind.improved, showMe: ShowMe.apps),
-  ReleaseNote('g-themes', 'Seven themes, Light or Dark',
-      detail: 'Try a theme for 30 seconds before you keep it. Light, Dark or Auto, which follows sunrise and sunset.',
+  ReleaseNote('g-themes', 'Themes from the gallery',
+      detail: 'Classic is built in; get more in Themes, or send them and your own photo from the phone app. '
+          'Try each for 30 seconds before you keep it.',
       kind: NoteKind.added, showMe: ShowMe.themes),
   ReleaseNote('g-dash', "Your dashboard's own tour",
       detail: 'Where the swipes, the trip, the pages and the controls are on your theme.',
       kind: NoteKind.added, showMe: ShowMe.themeGuide),
+  ReleaseNote('g-quick', 'Quick controls, from the top',
+      detail: 'On every theme, pull down from the top for Wi-Fi, Bluetooth, brightness, Lock and more.',
+      kind: NoteKind.improved, showMe: ShowMe.quickControls),
+  ReleaseNote('g-lock', 'Locking',
+      detail: 'Lock works only in Park. On most themes the shortcut key is Lock: tap it, then tap again. '
+          'If the handlebar stays free, the lock screen says so.',
+      kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
+  ReleaseNote('g-updates', 'Updates in the background',
+      detail: 'OpenDash downloads its updates by itself and waits in one card until you install. '
+          'The phone app can send one over Wi-Fi too.',
+      kind: NoteKind.improved),
   ReleaseNote('g-safety', 'Safety you can see',
       detail: 'Shift to Park when the motor is on over an app that is not for riding. Messages sit in the status bar, '
           'and the dash says why the scooter refused something.',
       kind: NoteKind.added),
-  ReleaseNote('g-lock', 'Locking',
-      detail: 'Lock works only in Park. Your shortcut key can be Lock: tap it, then tap again. '
-          'If the handlebar stays free, the lock screen says so.',
-      kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
   ReleaseNote('g-settings', 'Settings, in plain words',
-      detail: 'Riding, Safety, Lights, Display, Sound and My scooter. Each rider with their own passcode keeps their own settings.',
+      detail: 'Grouped by what you do. Each rider with their own passcode keeps their own settings.',
       kind: NoteKind.improved, showMe: ShowMe.settings),
   ReleaseNote('g-helper', 'OpenDash Helper',
-      detail: "Dashboard and Back over every app, Android's own screens too.",
+      detail: "Dashboard and Back over every app, Android's own screens too. The stock dashboard stays in Apps, under System.",
       kind: NoteKind.added, showMe: ShowMe.helper),
-  ReleaseNote('g-stock', 'No need for the stock dashboard',
-      detail: 'DIY mode, sounds, the low-battery Got it, Restart scooter and more are all here. '
-          'The stock dashboard stays one tap away in Apps, under System.',
-      kind: NoteKind.improved),
 ]);
 
 /// The first release [upgradeGuide] covers.
