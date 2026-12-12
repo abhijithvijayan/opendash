@@ -671,6 +671,7 @@ class LockStyle {
     this.emergencyHeight = 56,
     this.layout = LockLayout.side,
     this.palette,
+    this.lightPalette,
   });
   final KeyShape keyShape;
   final bool slantedSlots;
@@ -705,9 +706,15 @@ class LockStyle {
   final LockLayout layout;
 
   /// One of the theme's own palettes (its id) for the lock screen, whatever
-  /// the appearance; null keeps the dash's. It is one of the palettes every
-  /// palette check already holds.
+  /// the appearance unless [lightPalette] is given; null keeps the dash's.
+  /// It is one of the palettes every palette check already holds.
   final String? palette;
+
+  /// The lock's palette while the dash is light, [palette] while it is dark.
+  final String? lightPalette;
+
+  String? paletteFor({required bool light}) =>
+      light ? lightPalette ?? palette : palette;
 
   static const keypadSize = Size(376, 496);
   static const keypadTop = 160.0;

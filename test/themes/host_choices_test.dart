@@ -719,7 +719,7 @@ void main() {
       for (final t in themeRegistry) {
         expect(t.host.appsEntry, isNotEmpty, reason: t.id);
         expect(t.host.validate(), isEmpty, reason: t.id);
-        if (t.host.lock.palette case final id?) {
+        for (final id in {?t.host.lock.palette, ?t.host.lock.lightPalette}) {
           expect(
             t.palette(id),
             isNotNull,

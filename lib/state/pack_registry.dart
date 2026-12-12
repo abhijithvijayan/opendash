@@ -216,6 +216,7 @@ abstract final class PackRegistry {
       lock: LockStyle(
         layout: LockLayout.values.byName(h.lockLayout),
         palette: h.lockPalette,
+        lightPalette: h.lockPaletteLight,
         keyShape: KeyShape.values.byName(h.lockLook.keyShape),
         slantedSlots: h.lockLook.slantedSlots,
         fontFamily: h.lockLook.fontFamily,

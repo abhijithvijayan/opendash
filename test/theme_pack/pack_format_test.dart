@@ -441,6 +441,38 @@ void main() {
       (j) => ((j['host'] as Map)['lock'] as Map)['palette'] = 'dawn',
       'host.lock.palette',
     );
+    test('a lock palette for each appearance is read by side', () {
+      final j = bottom();
+      ((j['host'] as Map)['lock'] as Map)['palette'] = {
+        'dark': 'night',
+        'light': 'day',
+      };
+      final p = parsePack(utf8.encode(jsonEncode(j)));
+      expect(p.refusals, isEmpty, reason: p.refusals.join('\n'));
+      final h = p.pack!.host;
+      expect((h.lockPalette, h.lockPaletteLight), ('night', 'day'));
+    });
+    slotRefuses(
+      'a light lock palette that is dark',
+      (j) => ((j['host'] as Map)['lock'] as Map)['palette'] = {
+        'dark': 'night',
+        'light': 'night',
+      },
+      'host.lock.palette.light',
+    );
+    slotRefuses(
+      'a lock palette for one appearance only',
+      (j) => ((j['host'] as Map)['lock'] as Map)['palette'] = {'dark': 'night'},
+      'host.lock.palette',
+    );
+    slotRefuses(
+      'a lock palette for each appearance the pack does not have',
+      (j) => ((j['host'] as Map)['lock'] as Map)['palette'] = {
+        'dark': 'dusk',
+        'light': 'day',
+      },
+      'host.lock.palette',
+    );
     slotRefuses(
       'a lock layout core does not draw',
       (j) => ((j['host'] as Map)['lock'] as Map)['layout'] = 'top',
