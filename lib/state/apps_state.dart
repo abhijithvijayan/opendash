@@ -272,6 +272,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     }, fireImmediately: true);
     ref.listen(vehicleProvider.select((v) => v.locked), (_, locked) {
       _returnedFromLockedProjection = false;
+      _lockReturnFront = null;
       if (locked) _lockReturn();
     });
     ref.listen(vehicleProvider.select(_awaitingAnswer), (_, _) => _answerReturn());
@@ -1669,6 +1670,21 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
 
   /// Android's own screens, the stock dashboard (which has its own
   /// handling) and OpenDash's helper: never taken for the rider's app.
+  /// The app in front a lock last brought the dashboard back over.
+  String? _lockReturnFront;
+
+  /// What in front of a locked scooter leaves the rider without the lock
+  /// screen: anything but OpenDash, the stock dashboard (it locks by
+  /// itself), Android's shade and the installer (an update the rider
+  /// confirmed).
+  bool _strandsWhenLocked(String front) =>
+      front != DashIsland.ownPackage &&
+      front != '${DashIsland.ownPackage}.helper' &&
+      front != 'android' &&
+      front != 'com.android.systemui' &&
+      !isStockPackage(front) &&
+      !DashIsland.androidDialogPackages.contains(front);
+
   /// Android Settings keeps the way back it has when opened from here.
   static const _neverAdopted = {
     DashIsland.ownPackage,
@@ -1733,6 +1749,15 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       if (front == openHeadunitPackage && !_returnedFromLockedProjection) {
         _returnedFromLockedProjection = true;
         logEvent('apps', 'lock_return', {'id': 'android-auto'});
+        _bringBack();
+      } else if (front != openHeadunitPackage && _strandsWhenLocked(front) && front != _lockReturnFront) {
+        // Any app in front of a locked scooter: the lock screen is
+        // OpenDash's, and the helper and island show nothing while locked,
+        // so a rider who woke the scooter found the app with no way back
+        // (rider report, 2026-12-12). Read while the screen is lit, so the
+        // wake after standby is caught too. Once per app in front a lock.
+        _lockReturnFront = front;
+        logEvent('apps', 'lock_return', {'id': _adoptable(front)?.id ?? 'other', 'via': 'front'});
         _bringBack();
       }
       return;
@@ -1815,6 +1840,9 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   /// Waiting on "Display over other apps" before opening this one.
   (CatalogApp, Future<bool> Function())? _awaitingOverlay;
 
+  /// [app] asks for the passcode before it opens.
+  bool needsPasscode(CatalogApp app) => app.passcode && ref.read(appsPasscodeProvider);
+
   Future<void> launch(CatalogApp app) async {
     if (app.comingSoon) {
       ref.read(toastProvider.notifier).show('Coming soon');
@@ -1853,7 +1881,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       );
     }
 
-    if (app.passcode && ref.read(appsPasscodeProvider)) {
+    if (needsPasscode(app)) {
       ref
           .read(passcodeGateProvider.notifier)
           .request(

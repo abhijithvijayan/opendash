@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/constants.dart';
 import 'package:opendash/models/app_catalog.dart';
 import 'package:opendash/models/catalog_format.dart';
 import 'package:opendash/models/vehicle_data.dart';
@@ -938,6 +939,77 @@ void main() {
           v.setLocked(true);
           expect(c.read(projectionResumeProvider), isNull);
         });
+      });
+    });
+
+    // A rider let the scooter lock with an app open and woke it to that app:
+    // no lock screen, no island, no helper row (rider report, 2026-12-12).
+    group('locked with an app in front', () {
+      void covered() {
+        c.listen(ownScreenVisibleProvider, (_, _) {});
+        c.read(promptSurfaceVisibleProvider.notifier).screenShown(false);
+      }
+
+      test('any app Android names in front brings the lock screen back, once per app', () {
+        fakeAsync((async) {
+          setUp_();
+          covered();
+          async.flushMicrotasks();
+          c.read(vehicleProvider.notifier).setLocked(true);
+          async.flushMicrotasks();
+          expect(mockPlatform.broughtToFront, 0, reason: 'no app opened from Apps: nothing for the lock to see');
+          // The screen wakes with the app still in front.
+          mockPlatform.frontPackage = 'org.example.notes';
+          async.elapse(AppManagerNotifier.frontEvery * 3);
+          expect(mockPlatform.broughtToFront, 1);
+          expect(AnalyticsLogger.instance.recent('apps', 'lock_return').last['data'], {'id': 'other', 'via': 'front'});
+          async.elapse(AppManagerNotifier.frontEvery * 5);
+          expect(mockPlatform.broughtToFront, 1, reason: 'not again for the same app');
+        });
+      });
+
+      test('the stock dashboard and the shade are left alone', () {
+        fakeAsync((async) {
+          setUp_();
+          covered();
+          c.read(vehicleProvider.notifier).setLocked(true);
+          for (final p in ['com.android.systemui', stockDashboardPackage]) {
+            mockPlatform.frontPackage = p;
+            async.elapse(AppManagerNotifier.frontEvery * 3);
+          }
+          expect(mockPlatform.broughtToFront, 0);
+        });
+      });
+
+      test('unlocked, an app in front stays', () {
+        fakeAsync((async) {
+          setUp_();
+          covered();
+          mockPlatform.frontPackage = 'org.example.notes';
+          async.elapse(AppManagerNotifier.frontEvery * 3);
+          expect(mockPlatform.broughtToFront, 0);
+        });
+      });
+    });
+
+    // The PIN for an app opened from the island over another app was asked
+    // behind that app, and waited there (rider report, 2026-12-12).
+    test('a passcode asked for where nobody sees it is dropped', () {
+      fakeAsync((async) {
+        setUp_();
+        c.listen(ownScreenVisibleProvider, (_, _) {});
+        c.listen(passcodeGateProvider, (_, _) {});
+        c.read(promptSurfaceVisibleProvider.notifier).screenShown(false);
+        async.flushMicrotasks();
+        c.read(passcodeGateProvider.notifier).request(purpose: 'Enter passcode to open Files', onSuccess: () {});
+        expect(c.read(passcodeGateProvider).open, isTrue);
+        async.elapse(PasscodeGate.unseenFor);
+        expect(c.read(passcodeGateProvider).open, isFalse);
+        // Brought forward in time, it stays.
+        c.read(passcodeGateProvider.notifier).request(purpose: 'Enter passcode to open Files', onSuccess: () {});
+        c.read(promptSurfaceVisibleProvider.notifier).screenShown(true);
+        async.elapse(PasscodeGate.unseenFor);
+        expect(c.read(passcodeGateProvider).open, isTrue);
       });
     });
 
