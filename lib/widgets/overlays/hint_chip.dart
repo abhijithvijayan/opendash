@@ -56,7 +56,12 @@ class _HintChipState extends ConsumerState<HintChip> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(promptTurnProvider, (_, p) => ref.read(stopPromptedProvider.notifier).turn(p));
+    // After the flush that moved the turn: the tip it just decided reads
+    // [stopPromptedProvider], and a change now rebuilds it twice in one
+    // frame (a theme set aside at a stop, 2026-12-13).
+    ref.listen(promptTurnProvider, (_, p) => scheduleMicrotask(() {
+          if (mounted) ref.read(stopPromptedProvider.notifier).turn(p);
+        }));
     final h = ref.watch(hintShownProvider);
     if (h == null) {
       _timer?.cancel();
