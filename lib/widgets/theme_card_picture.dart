@@ -192,7 +192,7 @@ class _ThemeCardPictureState extends ConsumerState<ThemeCardPicture> {
     final painted = RepaintBoundary(
       child: CustomPaint(
         size: Size.infinite,
-        painter: _CardPainter(
+        painter: ThemeCardPainter(
           ground,
           _images['ground']?.image,
           sketch ?? _DialSketch(p),
@@ -212,8 +212,9 @@ class _ThemeCardPictureState extends ConsumerState<ThemeCardPicture> {
   }
 }
 
-class _CardPainter extends CustomPainter {
-  _CardPainter(this.ground, this.picture, this.sketch);
+@visibleForTesting
+class ThemeCardPainter extends CustomPainter {
+  ThemeCardPainter(this.ground, this.picture, this.sketch);
   final BackgroundSpec ground;
   final ui.Image? picture;
   final CustomPainter sketch;
@@ -261,7 +262,7 @@ class _CardPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CardPainter old) =>
+  bool shouldRepaint(ThemeCardPainter old) =>
       old.ground != ground ||
       old.picture != picture ||
       old.sketch.runtimeType != sketch.runtimeType ||
