@@ -121,8 +121,13 @@ abstract final class PackCore {
   /// How far core's halo (`haloShadows`, and the dial's under its marks)
   /// darkens, or under dark text lightens, the picture right at a glyph's
   /// or mark's edge: the 10th percentile of the pixels touching a word,
-  /// measured on rendered pixels 0.61-0.64 (`test/themes/halo_model_test.dart`).
-  static const haloOpacity = 0.6;
+  /// measured on rendered pixels (`test/themes/halo_model_test.dart`).
+  /// Glyph coverage differs by rasteriser: macOS measured words at
+  /// 0.61-0.64, Linux's (FreeType, as Android's Skia) below 0.6. Held well
+  /// under both, so the check never trusts a halo the scooter draws
+  /// thinner; the test asks the halo for [haloModelMargin] more.
+  static const haloOpacity = 0.4;
+  static const haloModelMargin = 0.05;
 
   /// A halo is held to its floor this much over: where it only just
   /// reaches it on a busy picture, the glyph reads smudgy and gets a pill.
