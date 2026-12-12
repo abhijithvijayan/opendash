@@ -118,6 +118,29 @@ jobs:
         working-directory: opendash-themes/tool
         run: dart pub get && dart run bin/gallery.dart assemble
 
+      # The cards of the carried themes show the gallery's own pictures. The
+      # gallery publishes them beside each pack; a version it has not
+      # published yet keeps no picture and its card falls back to a drawing.
+      - name: Fetch the gallery's previews for the carried themes
+        working-directory: opendash-themes
+        run: |
+          mkdir -p build/previews
+          base=https://abhijithvijayan.github.io/opendash-themes/themes/v1
+          curl -fsS --max-time 30 "$base/index.json" -o /tmp/gallery-index.json || exit 0
+          python3 - "$base" <<'PY'
+          import json, sys, urllib.request
+          base = sys.argv[1]
+          for p in json.load(open('/tmp/gallery-index.json')).get('packs', []):
+              name = p.get('preview', '')
+              if not name.startswith('previews/') or '/' in name[9:]:
+                  continue
+              try:
+                  with urllib.request.urlopen(f'{base}/{name}', timeout=30) as r:
+                      open('build/' + name, 'wb').write(r.read())
+              except Exception as e:
+                  print('no preview for', p.get('id'), e)
+          PY
+
       - name: Prepare Classic and offline migration packs
         run: scripts/prepare-theme-migrations.sh "$GITHUB_WORKSPACE/opendash-themes"
 
