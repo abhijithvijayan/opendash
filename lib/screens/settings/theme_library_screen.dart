@@ -2,8 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/active_theme.dart';
-import '../../state/bundled_themes.dart' show bundledPictureProvider;
-import '../../state/pack_registry.dart' show PackRegistry;
+import '../../state/ground.dart' show groundsRevisionProvider;
+import '../../state/theme_states.dart' show selectableThemesProvider;
+import '../../themes/pack/pack_theme.dart';
 import '../../state/settings_state.dart';
 import '../../state/theme_state.dart';
 import '../../state/view_keep.dart';
@@ -12,6 +13,7 @@ import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 import '../../widgets/overlays/alert_overlay.dart';
 import '../../widgets/overlays/call_overlay.dart';
+import '../../widgets/theme_card_picture.dart';
 import 'sections/more_themes.dart';
 import 'sections/theme_picker.dart';
 import 'sections/theme_rating.dart';
@@ -41,6 +43,32 @@ class ThemeLibraryScreen extends ConsumerWidget {
   }
 }
 
+/// The installed themes whose cards were last decoded ahead, so a palette's
+/// fade does not ask again.
+String? _precached;
+
+/// Decodes the Themes page's card pictures while the rider is still here,
+/// so the page opens with them in.
+void _precacheCards(BuildContext context, WidgetRef ref) {
+  final kept = ref.read(storedThemeIdProvider);
+  final palette = ref.read(themeProvider);
+  final themes = [
+    for (final t in ref.read(selectableThemesProvider))
+      if (t is PackTheme && !t.systemClassic && !t.galleryTheme) t,
+  ];
+  final key = '$kept ${palette.isLight} ${ref.read(groundsRevisionProvider)} '
+      '${themes.map((t) => t.id).join(',')}';
+  if (key == _precached) return;
+  _precached = key;
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!context.mounted) return;
+    ThemeCardPicture.precache(context, [
+      for (final t in themes)
+        (t, t.id == kept ? palette : previewPaletteFor(t, palette)),
+    ], ThemeList.wideCard);
+  });
+}
+
 class ThemeLibraryLink extends ConsumerWidget {
   const ThemeLibraryLink({super.key});
 
@@ -48,6 +76,7 @@ class ThemeLibraryLink extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final skin = ref.watch(activeSkinProvider);
     final palette = ref.watch(themeProvider);
+    _precacheCards(context, ref);
     if (ref.watch(themeListFocusProvider)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!context.mounted) return;
@@ -76,19 +105,7 @@ class ThemeLibraryLink extends ConsumerWidget {
                   child: SizedBox(
                     width: 128,
                     height: 77,
-                    // A gallery theme as the gallery pictures it.
-                    child: switch (PackRegistry.isGalleryThemeId(skin.id)
-                        ? ref.watch(bundledPictureProvider(skin.id))
-                        : null) {
-                      final png? => Image.memory(
-                        png,
-                        fit: BoxFit.cover,
-                        gaplessPlayback: true,
-                        errorBuilder: (_, _, _) =>
-                            CustomPaint(painter: previewFor(skin, preview)),
-                      ),
-                      null => CustomPaint(painter: previewFor(skin, preview)),
-                    },
+                    child: ThemeCardPicture(skin, preview, width: 128),
                   ),
                 ),
               ),

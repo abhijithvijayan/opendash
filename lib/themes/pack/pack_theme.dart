@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
@@ -369,4 +370,50 @@ class PackTheme extends DashSkin {
   CustomPainter? preview(DashPalette p) => base != null
       ? base!.preview(p)
       : previewOf?.call(p) ?? PackPreview(p, _dashElements, extraIn);
+
+  /// The card's sketch over its ground: [preview], with the pack's own
+  /// pictures in it ([images], decoded by the card) and core's plates as
+  /// glass where the ground is a picture.
+  CustomPainter? cardSketch(
+    DashPalette p, {
+    Map<String, ui.Image> images = const {},
+    bool overPicture = false,
+  }) => switch (base) {
+    final PackTheme b => b.cardSketch(p, overPicture: overPicture),
+    final b? => b.preview(p),
+    null =>
+      previewOf?.call(p) ??
+          PackPreview(
+            p,
+            _dashElements,
+            extraIn,
+            images: images,
+            overPicture: overPicture,
+          ),
+  };
+
+  /// The pictures the card draws, each at the largest size it stands on
+  /// the dash (1280 wide).
+  Map<String, Size> get cardPictures {
+    final out = <String, Size>{};
+    void walk(List<PackElement> list) {
+      for (final e in list) {
+        switch (e) {
+          case PackImageElement(:final asset, :final rect):
+            final was = out[asset];
+            if (was == null || rect.width > was.width) out[asset] = rect.size;
+          case PackGroup(:final children):
+            walk(children);
+          case PackControl(:final child):
+            walk(child);
+          case PackPages(:final pages) when pages.isNotEmpty:
+            walk(pages.first);
+          default:
+        }
+      }
+    }
+
+    if (base == null && previewOf == null) walk(_dashElements);
+    return out;
+  }
 }

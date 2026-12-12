@@ -13,7 +13,8 @@ import '../../theme/modal.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 import '../../themes/registry.dart';
-import '../../screens/settings/sections/theme_picker.dart' show previewFor, previewPaletteFor;
+import '../../screens/settings/sections/theme_picker.dart' show previewPaletteFor;
+import '../theme_card_picture.dart';
 
 /// One card, once, for a theme an update brought: only while unlocked,
 /// proven stopped and with nothing else asking (`themeOfferShownProvider`).
@@ -42,8 +43,9 @@ class ThemeOfferCard extends ConsumerWidget {
             Container(
               width: 190,
               height: 114,
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(color: previewPaletteFor(theme, p).ink, borderRadius: BorderRadius.circular(DashRadius.card)),
-              child: CustomPaint(painter: previewFor(theme, previewPaletteFor(theme, p))),
+              child: ThemeCardPicture(theme, previewPaletteFor(theme, p), width: 190),
             ),
             const SizedBox(width: 28),
             Expanded(
@@ -115,8 +117,9 @@ class _ThemesOfferCard extends ConsumerWidget {
                   key: ValueKey('theme-offer-thumb-${t.id}'),
                   width: 190,
                   height: 114,
+                  clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(color: previewPaletteFor(t, p).ink, borderRadius: BorderRadius.circular(DashRadius.card)),
-                  child: CustomPaint(painter: previewFor(t, previewPaletteFor(t, p))),
+                  child: ThemeCardPicture(t, previewPaletteFor(t, p), width: 190),
                 ),
               ],
             ]),
