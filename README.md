@@ -73,7 +73,7 @@ OpenDash is only a screen. It shows what the scooter reports and asks the scoote
 - **Safety screens**: side stand, fall, accident prompt, alarm, tow and tamper, emergency sheet, and on MoveOS 5 the low-battery notices the scooter waits for a **Got it** on before it rides on. They always draw on top, even over another app
 - **Charging**: time to full, charger type, charging power, energy added, charge history
 - **Settings**: riding features, sounds, display, formats, vehicle information
-- **Themes**: two dashboard designs, Classic and Apex, with eleven light and dark palettes between them, switched by time of day, custom accents, automatic brightness. See [Themes](#themes)
+- **Themes**: Classic built in with nine palettes, more designs from the [theme gallery](https://github.com/abhijithvijayan/opendash-themes), light by day and dark by night, custom accents, automatic brightness. See [Themes](#themes)
 - **Bluetooth, media and calls**: pair a phone, now-playing controls, incoming and active call screens
 - **Control panel**: quick actions, trip statistics, a performance page; pull down from the top for lights, brightness, Wi-Fi, hotspot and Bluetooth, and a hotspot key beside Wi-Fi in the status bar
 - **Diagnostics**: live battery cells and temperatures, fault flags, stored trouble codes (read only, never cleared), and OpenDash's and the head unit's memory use
@@ -109,61 +109,9 @@ Minimal, the dashboard you know: a round speed dial, the drive modes beside it a
 | <img src="screenshots/themes/classic-carbon-gt.png" width="280" alt="Classic theme, Carbon GT palette" /><br />Carbon GT | <img src="screenshots/themes/classic-neon-pulse.png" width="280" alt="Classic theme, Neon Pulse palette" /><br />Neon Pulse | <img src="screenshots/themes/classic-emerald-stealth.png" width="280" alt="Classic theme, Emerald Stealth palette" /><br />Emerald Stealth |
 | <img src="screenshots/themes/classic-crimson-track.png" width="280" alt="Classic theme, Crimson Track palette" /><br />Crimson Track | <img src="screenshots/themes/classic-light.png" width="280" alt="Classic theme, Light palette" /><br />Light | <img src="screenshots/themes/classic-glacier-light.png" width="280" alt="Classic theme, Glacier Light palette" /><br />Glacier Light |
 
-### Apex
+### More themes
 
-Bold, segmented and orange: a large speed readout, a segmented power bar across the top, the drive mode and battery in a block on the right, and media and shortcuts along the bottom. Light by day. By [hrishiuttekar](https://github.com/hrishiuttekar), from the [Apex layout](https://github.com/hrishiuttekar/opendash/tree/feat/apex-layout) ([changes](https://github.com/abhijithvijayan/opendash/compare/main...hrishiuttekar:opendash:feat/apex-layout)). From OpenDash 0.4.0.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/apex-apex.png" width="420" alt="Apex theme, dark palette" /><br />Apex | <img src="screenshots/themes/apex-apex-light.png" width="420" alt="Apex theme, light palette" /><br />Apex Light |
-
-### Cockpit
-
-Twin chevrons around a big speed: speed fills the left chevron, power and regen the right, scaled to what your scooter has done. Trip and odometer at the sides, battery and range along the bottom. Light by day. By [Yatin Manjunath](https://github.com/Yatinmanjunath8), from [#9](https://github.com/abhijithvijayan/opendash/pull/9). Beta, from OpenDash 0.5.0-beta.3.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/cockpit-cockpit.png" width="420" alt="Cockpit theme, dark palette" /><br />Cockpit | <img src="screenshots/themes/cockpit-cockpit-light.png" width="420" alt="Cockpit theme, light palette" /><br />Cockpit Light |
-
-### Pulse
-
-Rings of dots around the speed that light with it, calm on the move and livelier at a stop. Battery and range either side, trip, odometer, power and motor below. By [Nivas](https://github.com/Nivas001), from [#8](https://github.com/abhijithvijayan/opendash/pull/8). Beta, from OpenDash 0.5.0-beta.3.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/pulse-pulse.png" width="420" alt="Pulse theme, dark palette" /><br />Pulse | <img src="screenshots/themes/pulse-pulse-light.png" width="420" alt="Pulse theme, light palette" /><br />Pulse Light |
-
-### Ember
-
-A capsule of light over a sunset road around the speed, its ticks lighting with it. The same layout as Pulse. By [Nivas](https://github.com/Nivas001), from [#8](https://github.com/abhijithvijayan/opendash/pull/8). Beta, from OpenDash 0.5.0-beta.3.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/ember-ember-dusk.png" width="420" alt="Ember theme, dark palette" /><br />Ember Dusk | <img src="screenshots/themes/ember-ember-day.png" width="420" alt="Ember theme, light palette" /><br />Ember Day |
-
-### Blades
-
-Mirrored banks of glass blades lean in toward the speed and light from the dial out as it rises; on a mode change they flip over one by one. The same layout as Pulse. By [Nivas](https://github.com/Nivas001), from [#8](https://github.com/abhijithvijayan/opendash/pull/8). Beta, from OpenDash 0.5.0-beta.3.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/blades-blades.png" width="420" alt="Blades theme, dark palette" /><br />Blades | <img src="screenshots/themes/blades-blades-light.png" width="420" alt="Blades theme, light palette" /><br />Blades Light |
-
-### Ribbon
-
-Strands of light arch over the dash and fill from the left with the speed, swaying with the power. The same layout as Pulse. By [Nivas](https://github.com/Nivas001), from [#8](https://github.com/abhijithvijayan/opendash/pull/8). Beta, from OpenDash 0.5.0-beta.3.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/ribbon-ribbon.png" width="420" alt="Ribbon theme, dark palette" /><br />Ribbon | <img src="screenshots/themes/ribbon-ribbon-light.png" width="420" alt="Ribbon theme, light palette" /><br />Ribbon Light |
-
-### Terrain
-
-Ridgelines under the speed that roll toward you as you ride and rise with the power, the nearer ones in the mode's colour. The same layout as Pulse. By [Nivas](https://github.com/Nivas001), from [#8](https://github.com/abhijithvijayan/opendash/pull/8). Beta, from OpenDash 0.5.0-beta.3.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/terrain-terrain.png" width="420" alt="Terrain theme, dark palette" /><br />Terrain | <img src="screenshots/themes/terrain-terrain-light.png" width="420" alt="Terrain theme, light palette" /><br />Terrain Light |
+Every other theme lives in the [OpenDash theme gallery](https://github.com/abhijithvijayan/opendash-themes#themes), with pictures of each: Apex, Cockpit, Pulse, Ember, Blades, Ribbon, Terrain, Wild Mood, Paper, Chrono, Segment and Nocturne, by their authors. Browse and get them on the scooter in **Settings → Display → More themes**, or from [OpenDash Companion](#with-your-phone-recommended). Anyone can make one: the gallery's guide starts from an empty folder.
 
 New themes can arrive between updates, from OpenDash's signed list of apps and themes.
 
@@ -423,10 +371,10 @@ The screenshots in this README are drawn by the app itself, from its demo data, 
 
 ```bash
 flutter test tool/screenshots/render_test.dart --dart-define=OPENDASH_NO_DEV_PANEL=true
-cp build/screenshots/*.png screenshots/ && cp build/screenshots/themes/*.png screenshots/themes/
+cp build/screenshots/*.png screenshots/ && cp build/screenshots/themes/classic-*.png screenshots/themes/
 ```
 
-A new theme or palette gets its shot in `build/screenshots/themes/` without a change to the tool; add it to [Themes](#themes). For every screen on both panel sizes, as a check before a release, use `tool/display_review/render_test.dart`.
+A new Classic palette gets its shot in `build/screenshots/themes/` without a change to the tool; add it to [Themes](#themes). Gallery themes are pictured in the gallery, from its own check. For every screen on both panel sizes, as a check before a release, use `tool/display_review/render_test.dart`.
 
 ## Related Projects
 
