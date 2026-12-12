@@ -2588,30 +2588,10 @@ class _PictureGroundState extends State<_PictureGround> {
 
   /// For a scrim with the id [autoScrim]: one plate per group of text in it.
   List<Rect> _auto = const [];
-  bool _fitQueued = false;
-  final _sinceFit = Stopwatch();
-  static const _fitEvery = Duration(milliseconds: 250);
   static const _platePad = 10.0;
 
-  /// After a frame (never on its own: a still dash draws none), at most
-  /// every [_fitEvery]: readings change width as they change.
-  void _queueFit() {
-    if (_fitQueued || !mounted) return;
-    _fitQueued = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _fitQueued = false;
-      if (!mounted) return;
-      if (_sinceFit.isRunning && _sinceFit.elapsed < _fitEvery) {
-        _queueFit();
-        return;
-      }
-      _sinceFit
-        ..reset()
-        ..start();
-      _fit();
-      _queueFit();
-    });
-  }
+  /// Readings change width as they change ([PlateFit]).
+  late final _plateFit = PlateFit(() => mounted, _fit);
 
   void _fit() {
     final root = _sink?.box;
@@ -2628,16 +2608,16 @@ class _PictureGroundState extends State<_PictureGround> {
         );
         continue;
       }
+      // A reading belongs to the region its middle is in: the trip strip
+      // flows, so the trip's figure can start inside the odometer's region,
+      // and cutting it at a region's edge gave one plate over two readings
+      // and another that began inside its own text.
       final region = s.rect.inflate(8);
       final text = unionOf([
         for (final t in drawnText(root, root, within: region))
-          t.intersect(region.inflate(_platePad)),
+          if (region.contains(t.center)) t,
       ]);
-      next[i] = text == null
-          ? null
-          : snapPlate(
-              text.inflate(_platePad).intersect(region.inflate(_platePad)),
-            );
+      next[i] = text == null ? null : snapPlate(text.inflate(_platePad));
     }
     final changed =
         next.length != _fitted.length ||
@@ -2737,6 +2717,7 @@ class _PictureGroundState extends State<_PictureGround> {
 
   @override
   void dispose() {
+    _plateFit.dispose();
     _made++;
     final was = _blurred;
     if (was != null) {
@@ -2750,7 +2731,7 @@ class _PictureGroundState extends State<_PictureGround> {
   @override
   Widget build(BuildContext context) {
     final image = widget.image;
-    if (_sink != null) _queueFit();
+    if (_sink != null) _plateFit.queue();
     return Stack(
       fit: StackFit.expand,
       children: [
