@@ -21,6 +21,7 @@ import '../theme/signal_colors.dart';
 import 'access_state.dart';
 import 'alert_state.dart';
 import 'apps_sheet_state.dart';
+import 'apps_passcode.dart';
 import 'apps_state.dart';
 import 'crash_recovery.dart';
 import 'format_settings.dart';
@@ -1096,7 +1097,7 @@ class DashIsland extends Notifier<IslandModel?> {
     ];
     for (final a in candidates) {
       if (list.length >= appsShown) break;
-      if (a.id == app.id || list.contains(a) || !islandSwitchable(a) || a.revoked || !(status[a.id]?.present ?? false)) continue;
+      if (a.id == app.id || list.contains(a) || !islandSwitchable(a, askPasscode: ref.read(appsPasscodeProvider)) || a.revoked || !(status[a.id]?.present ?? false)) continue;
       list.add(a);
     }
     return list;
