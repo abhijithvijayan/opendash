@@ -223,9 +223,10 @@ abstract class PlatformService {
   Future<RecentRead?> recentApps();
 
   /// Lends the engine to an overlay window over the app in front, for the
-  /// Apps sheet (`AppsOverlay.kt`); false where it cannot (no dashboard
-  /// behind, overlays hidden).
-  Future<bool> openAppsOverlay();
+  /// Apps sheet (`AppsOverlay.kt`): null once it is up, else why it could
+  /// not (`activity_visible`, `own_page`: Android's page in OpenDash's own
+  /// task, ...).
+  Future<String?> openAppsOverlay();
 
   /// Hands the engine back to the dashboard and takes the window down.
   Future<void> closeAppsOverlay();

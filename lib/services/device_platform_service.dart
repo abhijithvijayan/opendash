@@ -179,7 +179,7 @@ class DevicePlatformService implements PlatformService {
       RecentRead.fromMap(await _invoke<Map<Object?, Object?>>('recentApps'));
 
   @override
-  Future<bool> openAppsOverlay() => app_surface.openAppsOverlay();
+  Future<String?> openAppsOverlay() => app_surface.openAppsOverlay();
 
   @override
   Future<void> closeAppsOverlay() async => app_surface.closeAppsOverlay();

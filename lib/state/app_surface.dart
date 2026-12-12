@@ -104,12 +104,14 @@ void surfaceChanged(ProviderContainer container, AppSurface surface, {String? re
   }
 }
 
-Future<bool> openAppsOverlay() async {
-  if (kIsWeb) return false;
+/// Null once the window is up, else Kotlin's reason it is not.
+Future<String?> openAppsOverlay() async {
+  if (kIsWeb) return 'web';
   try {
-    return await _channel.invokeMethod<bool>('open') ?? false;
+    final r = await _channel.invokeMethod<Object?>('open');
+    return r == true ? null : r is String ? r : 'refused';
   } on Object {
-    return false;
+    return 'channel';
   }
 }
 

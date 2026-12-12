@@ -400,14 +400,18 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
               height: DashTouch.min,
               onTap: () => actions.dashboard(widget.surface),
             ),
-            const SizedBox(width: 12),
-            _Button(
-              key: const ValueKey('apps-sheet-back'),
-              label: 'Back',
-              icon: Icons.undo_rounded,
-              height: DashTouch.min,
-              onTap: () => actions.back(widget.surface),
-            ),
+            // Only where something can press Android's Back: OpenDash's
+            // Back service or the helper (audit 2026-12-12 I4).
+            if (ref.read(overlaySheetProvider.notifier).canBack) ...[
+              const SizedBox(width: 12),
+              _Button(
+                key: const ValueKey('apps-sheet-back'),
+                label: 'Back',
+                icon: Icons.undo_rounded,
+                height: DashTouch.min,
+                onTap: () => actions.back(widget.surface),
+              ),
+            ],
             const SizedBox(width: 20),
           ],
           Expanded(
