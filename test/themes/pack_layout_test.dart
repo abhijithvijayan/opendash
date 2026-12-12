@@ -49,7 +49,8 @@ void main() {
     'a layout pack is a theme of its own: its host, its regions, no base',
     () {
       expect(theme.base, isNull);
-      expect(theme.host.quickControls, QuickControlsPull.rightEdge);
+      // Core's pull-down, whatever the pack asked for.
+      expect(theme.host.quickControls, QuickControlsPull.topPull);
       expect(theme.host.appsEntry, {AppsEntry.swipeUp, AppsEntry.clusterKey});
       expect(theme.host.shade, isNotNull);
       expect(theme.ownPicture, isTrue);
