@@ -274,8 +274,17 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
   static const dashInFront = {'activity_start', 'activity_resume', 'activity_top'};
 
   Future<void> launch(CatalogApp app) async {
-    await close('launch');
+    // The passcode is asked on OpenDash's own screen: opened over another
+    // app it was asked behind it, and the tap did nothing anyone could see
+    // (rider report, 2026-12-12). The dash comes forward first.
+    final gated = ref.read(appManagerProvider.notifier).needsPasscode(app);
+    await close(gated ? 'passcode' : 'launch');
     if (!ref.mounted) return;
+    if (gated) {
+      logEvent('apps', 'sheet_handover', {'then': 'passcode'});
+      await ref.read(platformServiceProvider).bringToFront();
+      if (!ref.mounted) return;
+    }
     await _fromTap(() => ref.read(appManagerProvider.notifier).launch(app));
   }
 

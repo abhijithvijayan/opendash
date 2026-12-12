@@ -12,7 +12,9 @@ import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/platform_service.dart';
 import 'package:opendash/state/access_state.dart';
 import 'package:opendash/state/apps_sheet_state.dart';
+import 'package:opendash/state/apps_passcode.dart';
 import 'package:opendash/state/apps_state.dart';
+import 'package:opendash/state/passcode_gate.dart';
 
 void main() {
   final maps = appCatalog.firstWhere((a) => a.id == 'maps');
@@ -148,6 +150,31 @@ void handOverTests() {
     expect(c.read(appLauncherOpenProvider), isFalse);
     expect(platform.broughtToFront, 0);
     expect(AnalyticsLogger.instance.recent('apps', 'sheet_fallback'), isEmpty);
+  });
+
+  // A passcode app opened from the sheet over another app asked for the PIN
+  // behind that app (rider report, 2026-12-12).
+  test('a passcode app brings the dash forward, and the passcode is asked there', () async {
+    final settings = appCatalog.firstWhere((a) => a.passcode);
+    platform.setInstalled(settings.package);
+    c.listen(passcodeGateProvider, (_, _) {});
+    await up();
+    await c.read(overlaySheetProvider.notifier).launch(settings);
+    await pumpEventQueue();
+    expect(order({'closeAppsOverlay', 'bringToFront'}), ['closeAppsOverlay', 'bringToFront']);
+    expect(c.read(passcodeGateProvider).open, isTrue);
+    expect(c.read(passcodeGateProvider).purpose, contains(settings.name));
+  });
+
+  test('with the passcode off for apps, it opens over the app as any other', () async {
+    final settings = appCatalog.firstWhere((a) => a.passcode);
+    platform.setInstalled(settings.package);
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    c.read(appsPasscodeProvider.notifier).state = false;
+    await up();
+    await c.read(overlaySheetProvider.notifier).launch(settings);
+    await pumpEventQueue();
+    expect(platform.broughtToFront, 0);
   });
 
   test('a touch outside closes the sheet and opens nothing', () async {
