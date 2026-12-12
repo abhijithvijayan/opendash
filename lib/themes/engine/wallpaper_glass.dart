@@ -83,6 +83,96 @@ class WallpaperGlass extends StatelessWidget {
   }
 }
 
+/// [WallpaperGlass] in the shape of [path], in its own box, its tint even:
+/// plates and a ring that meet are drawn as one glass, never as two over
+/// each other, at the strongest strength any of them needs.
+class ShapedGlass extends StatelessWidget {
+  const ShapedGlass({
+    super.key,
+    required this.tint,
+    required this.strength,
+    required this.path,
+  });
+
+  final Color tint;
+  final double strength;
+  final Path path;
+
+  @override
+  Widget build(BuildContext context) {
+    if (strength <= 0) return const SizedBox.expand();
+    final opacity = PackCore.glassOpacity(strength);
+    final tinted = CustomPaint(
+      foregroundPainter: _Edge(
+        path,
+        tint.withValues(alpha: (opacity * 0.48).clamp(0.035, 0.2).toDouble()),
+      ),
+      child: ColoredBox(
+        color: tint.withValues(alpha: opacity),
+        child: const SizedBox.expand(),
+      ),
+    );
+    final scope = GlassScope._of(context);
+    final clip = _PathClip(path);
+    if (scope == null) {
+      return _GlassMark(
+        child: ClipPath(
+          clipper: clip,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(
+              sigmaX: PackCore.glassBlur,
+              sigmaY: PackCore.glassBlur,
+              tileMode: TileMode.clamp,
+            ),
+            child: tinted,
+          ),
+        ),
+      );
+    }
+    return _GlassMark(
+      child: ClipPath(
+        clipper: clip,
+        child: ValueListenableBuilder<ui.Image?>(
+          valueListenable: scope.blurred,
+          builder: (context, image, child) => image == null
+              ? child!
+              : _GlassPiece(image: image, scope: scope, child: child),
+          child: tinted,
+        ),
+      ),
+    );
+  }
+}
+
+class _PathClip extends CustomClipper<Path> {
+  const _PathClip(this.path);
+  final Path path;
+
+  @override
+  Path getClip(Size size) => path;
+
+  @override
+  bool shouldReclip(_PathClip old) => !identical(old.path, path);
+}
+
+class _Edge extends CustomPainter {
+  const _Edge(this.path, this.color);
+  final Path path;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawPath(
+    path,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = color,
+  );
+
+  @override
+  bool shouldRepaint(_Edge old) => !identical(old.path, path) || old.color != color;
+}
+
 /// Marks a plate in the render tree, so [drawnText] can leave out text that
 /// already has glass of its own.
 class _GlassMark extends SingleChildRenderObjectWidget {

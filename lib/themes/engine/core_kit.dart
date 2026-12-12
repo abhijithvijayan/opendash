@@ -109,7 +109,12 @@ class CoreKit implements ClusterKit {
   @override
   ClassicParts get classic {
     placed.add('classic');
-    return _ClassicParts(wallpaper: ground is ImageBackground);
+    return _ClassicParts(
+      wallpaper: ground is ImageBackground,
+      glass: {
+        classicKeysRegion: classicGlass(ground, classicKeysRegion),
+      },
+    );
   }
 
   Size _floor(Size s) => Size(
@@ -1920,12 +1925,14 @@ class _ShortcutKey extends ConsumerWidget {
     this.style,
     this.classic = false,
     this.wallpaper = false,
+    this.glass = 0,
   });
   final CatalogApp app;
   final Size size;
   final ControlStyle? style;
   final bool classic;
   final bool wallpaper;
+  final double glass;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1986,6 +1993,7 @@ class _ShortcutKey extends ConsumerWidget {
               over: installed ? null : get,
               name: app.chipName,
               wallpaper: wallpaper,
+              glass: glass,
             )
           : _KeyFace(
               enabled: enabled,
@@ -2011,6 +2019,7 @@ class _ClassicShortcutFace extends ConsumerWidget {
     this.over,
     required this.name,
     this.wallpaper = false,
+    this.glass = 0,
   });
   final bool enabled;
   final Size size;
@@ -2018,6 +2027,10 @@ class _ClassicShortcutFace extends ConsumerWidget {
   final String? over;
   final String name;
   final bool wallpaper;
+
+  /// What the picture under the keys needs, when it needs more than the
+  /// key's own.
+  final double glass;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2069,7 +2082,7 @@ class _ClassicShortcutFace extends ConsumerWidget {
       child: wallpaper
           ? WallpaperGlass(
               tint: theme.ink,
-              strength: 0.55,
+              strength: math.max(0.55, glass),
               radius: DashRadius.button,
               child: face,
             )
@@ -2088,11 +2101,13 @@ class _LockShortcutKey extends ConsumerWidget {
     this.style,
     this.classic = false,
     this.wallpaper = false,
+    this.glass = 0,
   });
   final Size size;
   final ControlStyle? style;
   final bool classic;
   final bool wallpaper;
+  final double glass;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2129,6 +2144,7 @@ class _LockShortcutKey extends ConsumerWidget {
                   glyph: glyph,
                   name: label,
                   wallpaper: wallpaper,
+                  glass: glass,
                 )
               : _KeyFace(
                   enabled: enabled,
@@ -2408,8 +2424,11 @@ class _WayBackFace extends StatelessWidget {
 }
 
 class _ClassicParts implements ClassicParts {
-  const _ClassicParts({this.wallpaper = false});
+  const _ClassicParts({this.wallpaper = false, this.glass = const {}});
   final bool wallpaper;
+
+  /// By region, the glass the parts that draw their own need.
+  final Map<String, double> glass;
 
   // Each gauge sits in its own layer, so a speed tick repaints the dial
   // and nothing else on the head unit's GPU.
@@ -2503,7 +2522,12 @@ class _ClassicParts implements ClassicParts {
 
   @override
   Widget trunk() =>
-      RepaintBoundary(child: DashboardTrunkButton(wallpaper: wallpaper));
+      RepaintBoundary(
+        child: DashboardTrunkButton(
+          wallpaper: wallpaper,
+          glass: glass[classicKeysRegion] ?? 0,
+        ),
+      );
 
   @override
   Widget resumeProjection() => Consumer(
@@ -2555,6 +2579,7 @@ class _ClassicParts implements ClassicParts {
             size: classicShortcutSize,
             classic: true,
             wallpaper: wallpaper,
+            glass: glass[classicKeysRegion] ?? 0,
           ),
         );
       }
@@ -2567,6 +2592,7 @@ class _ClassicParts implements ClassicParts {
                 size: classicShortcutSize,
                 classic: true,
                 wallpaper: wallpaper,
+                glass: glass[classicKeysRegion] ?? 0,
               ),
             );
     },
@@ -2577,6 +2603,21 @@ class _ClassicParts implements ClassicParts {
 
   @override
   Widget tripStrip() => const RepaintBoundary(child: TripStrip());
+}
+
+/// Classic's region under its shortcut and Trunk keys, whose glass they
+/// draw themselves.
+const classicKeysRegion = 'left-keys';
+
+/// The glass the check found [ground] needs under Classic's region [id]; 0
+/// over a ground that is no picture.
+double classicGlass(BackgroundSpec ground, String id) {
+  if (ground is! ImageBackground) return 0;
+  var most = 0.0;
+  for (final s in ground.scrims) {
+    if (s.id?.replaceFirst('classic.', '') == id) most = math.max(most, s.opacity);
+  }
+  return most;
 }
 
 /// Core's background layer, from the theme's description. Wallpaper stays on
@@ -2635,7 +2676,7 @@ class _PictureGroundState extends State<_PictureGround> {
     final next = <int, Rect?>{};
     var auto = <Rect>[];
     for (final (i, s) in scrims.indexed) {
-      if (s.id?.startsWith('keypad-') == true) continue;
+      if (_ownGlass(s) || s.ring != null) continue;
       if (s.id == autoScrim) {
         auto = groupPlates(
           drawnText(root, root, within: s.rect, skipGlass: true).map((t) => t.intersect(s.rect)),
@@ -2652,7 +2693,11 @@ class _PictureGroundState extends State<_PictureGround> {
         for (final t in drawnText(root, root, within: region))
           if (region.contains(t.center)) t,
       ]);
-      next[i] = text == null ? null : snapPlate(text.inflate(_platePad));
+      next[i] = text != null
+          ? snapPlate(text.inflate(_platePad))
+          : s.marks
+          ? s.rect
+          : null;
     }
     final changed =
         next.length != _fitted.length ||
@@ -2798,23 +2843,102 @@ class _PictureGroundState extends State<_PictureGround> {
                   child: const SizedBox.expand(),
                 ),
               ),
-        for (final (i, s) in image.scrims.indexed)
-          if (s.id != autoScrim &&
-              s.id?.startsWith('keypad-') != true &&
-              (!_fitted.containsKey(i) || _fitted[i] != null))
+        for (final g in _glass(image))
+          if (g.shape == null)
             Positioned.fromRect(
-              key: ValueKey('scrim-$i'),
-              rect: _fitted[i] ?? s.rect.inflate(8),
+              key: ValueKey('scrim-${g.first}'),
+              rect: g.bounds,
               child: WallpaperGlass(
-                key: ValueKey('wallpaper-glass-$i'),
+                key: ValueKey('wallpaper-glass-${g.first}'),
                 tint: image.ink,
-                strength: s.opacity,
+                strength: g.strength,
                 radius: DashRadius.dialog,
                 child: const SizedBox.expand(),
+              ),
+            )
+          else
+            Positioned.fromRect(
+              key: ValueKey('scrim-${g.first}'),
+              rect: g.bounds,
+              child: ShapedGlass(
+                key: ValueKey('wallpaper-glass-${g.first}'),
+                tint: image.ink,
+                strength: g.strength,
+                path: g.shape!.shift(-g.bounds.topLeft),
               ),
             ),
       ],
     );
+  }
+
+  /// A region drawn with glass of its own by the part that lies there.
+  static bool _ownGlass(ScrimRegion s) {
+    final id = s.id?.replaceFirst('classic.', '');
+    return id != null && (id.startsWith('keypad-') || _ownGlassIds.contains(id));
+  }
+
+  static const _ownGlassIds = {classicKeysRegion};
+
+  /// The glass under the regions, as drawn: a plate fitted to each one's
+  /// text, a ring as it is; those that meet one glass, at the strongest
+  /// strength among them, so no two lie over each other.
+  List<({int first, Rect bounds, Path? shape, double strength})> _glass(
+    ImageBackground image,
+  ) {
+    final parts = <({int first, Rect bounds, Path? shape, double strength})>[];
+    for (final (i, s) in image.scrims.indexed) {
+      if (s.id == autoScrim || _ownGlass(s)) continue;
+      if (s.ring case final ring?) {
+        parts.add((first: i, bounds: ring.bounds, shape: ring.path, strength: s.opacity));
+        continue;
+      }
+      if (_fitted.containsKey(i) && _fitted[i] == null) continue;
+      parts.add((
+        first: i,
+        bounds: _fitted[i] ?? s.rect.inflate(8),
+        shape: null,
+        strength: s.opacity,
+      ));
+    }
+    Path outline(({int first, Rect bounds, Path? shape, double strength}) p) =>
+        p.shape ??
+        (Path()..addRRect(
+          RRect.fromRectAndRadius(p.bounds, const Radius.circular(DashRadius.dialog)),
+        ));
+    bool meet(
+      ({int first, Rect bounds, Path? shape, double strength}) a,
+      ({int first, Rect bounds, Path? shape, double strength}) b,
+    ) {
+      if (!a.bounds.overlaps(b.bounds)) return false;
+      if (a.shape == null && b.shape == null) return true;
+      return !Path.combine(PathOperation.intersect, outline(a), outline(b))
+          .getBounds()
+          .isEmpty;
+    }
+
+    final out = <({int first, Rect bounds, Path? shape, double strength})>[];
+    for (final p in parts) {
+      var g = p;
+      var merged = true;
+      while (merged) {
+        merged = false;
+        for (var j = 0; j < out.length; j++) {
+          if (meet(out[j], g)) {
+            final o = out.removeAt(j);
+            g = (
+              first: math.min(o.first, g.first),
+              bounds: o.bounds.expandToInclude(g.bounds),
+              shape: Path.combine(PathOperation.union, outline(o), outline(g)),
+              strength: math.max(o.strength, g.strength),
+            );
+            merged = true;
+            break;
+          }
+        }
+      }
+      out.add(g);
+    }
+    return out;
   }
 }
 

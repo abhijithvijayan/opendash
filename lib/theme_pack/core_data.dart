@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/painting.dart';
 
 import 'pack_scenes.dart';
@@ -14,12 +16,79 @@ class CoreLayer {
 
 /// A built-in theme's protected region, as data.
 class CoreRegion {
-  const CoreRegion(this.id, this.rect, this.kind);
+  const CoreRegion(this.id, this.rect, this.kind, {this.inks = const {}, this.ring});
   final String id;
   final Rect rect;
 
   /// `text`, `gauge` or `accentText`, as `RegionKind` names them.
   final String kind;
+
+  /// What is drawn there, by palette role (`accent`: the weakest stock mode
+  /// accent), with the contrast each is held to; empty: the kind's own, the
+  /// caption grey at 4.5:1 for text, the weakest accent at 3:1 otherwise.
+  final Map<String, double> inks;
+
+  /// Where in [rect] the region lies, when it is a ring; its glass is that
+  /// ring.
+  final CoreRing? ring;
+
+  /// Whether [at] is in the region.
+  bool contains(Offset at) => rect.contains(at) && (ring?.contains(at) ?? true);
+}
+
+/// A band around [center] from [inner] to [outer], from [start] degrees
+/// clockwise through [sweep], cut square at its ends.
+class CoreRing {
+  const CoreRing(this.center, this.inner, this.outer, this.start, this.sweep);
+  final Offset center;
+  final double inner, outer, start, sweep;
+
+  Offset _at(double degrees, double r) {
+    final a = degrees * math.pi / 180;
+    return center + Offset(math.cos(a), math.sin(a)) * r;
+  }
+
+  bool contains(Offset at) {
+    final d = at - center;
+    final r = d.distance;
+    var a = math.atan2(d.dy, d.dx) * 180 / math.pi;
+    while (a < start) {
+      a += 360;
+    }
+    return r >= inner && r <= outer && a <= start + sweep;
+  }
+
+  Path get path {
+    final rad = math.pi / 180;
+    final end = _at(start + sweep, inner);
+    return Path()
+      ..arcTo(
+        Rect.fromCircle(center: center, radius: outer),
+        start * rad,
+        sweep * rad,
+        true,
+      )
+      ..lineTo(end.dx, end.dy)
+      ..arcTo(
+        Rect.fromCircle(center: center, radius: inner),
+        (start + sweep) * rad,
+        -sweep * rad,
+        false,
+      )
+      ..close();
+  }
+
+  /// Its bounds: [path]'s own take in its arcs' control points.
+  Rect get bounds {
+    var b = Rect.fromPoints(_at(start, inner), _at(start, outer));
+    for (var d = 0.0; d <= sweep; d += 0.25) {
+      for (final r in [inner, outer]) {
+        final p = _at(start + d, r);
+        b = b.expandToInclude(Rect.fromPoints(p, p));
+      }
+    }
+    return b;
+  }
 }
 
 /// What the pack check needs to know about core. Held equal to core by
@@ -338,7 +407,43 @@ abstract final class PackCore {
     // readings. It starts at its content rather than blurring empty space.
     CoreRegion('widget-pages', Rect.fromLTWH(1016, 168, 200, 428), 'text'),
     CoreRegion('trip-odometer', Rect.fromLTWH(72, 680, 290, 64), 'text'),
-    CoreRegion('trip-value', Rect.fromLTWH(398, 680, 300, 64), 'text'),
+    // The trip's figure follows the odometer's: it starts where that one
+    // may end.
+    CoreRegion('trip-value', Rect.fromLTWH(340, 680, 358, 64), 'text'),
     CoreRegion('trip-aside', Rect.fromLTWH(820, 680, 396, 64), 'text'),
+    // The dial's scale, its ticks and the speed's arc: one ring of glass
+    // under them, from inside the arc to past the widest numeral, as
+    // `SpeedDial` lays them out (centre 640, 430; arc radius 280; numerals
+    // from 312 out, the widest inked to 356). The rect is the ring's bounds.
+    CoreRegion(
+      'dial-scale',
+      Rect.fromLTRB(280, 70, 1000, 647),
+      'gauge',
+      inks: {'ash': gaugeContrast, 'accent': gaugeContrast},
+      ring: CoreRing(Offset(640, 430), 270, 360, 144, 253),
+    ),
+    // The unit under the speed, its line kept when a letter stands there.
+    CoreRegion('speed-unit', Rect.fromLTWH(560, 498, 160, 28), 'text'),
+    // The power row (caption, bar, kW) and the word under it: READY or
+    // PARKED, REGEN or BATTERY LIMIT.
+    CoreRegion(
+      'power',
+      Rect.fromLTRB(440, 546, 882, 614),
+      'gauge',
+      inks: {
+        'ash': textContrast,
+        'warning': textContrast,
+        'accent': gaugeContrast,
+      },
+    ),
+    // The shortcut and Trunk keys, which draw their own glass.
+    CoreRegion('left-keys', Rect.fromLTWH(72, 492, 228, 108), 'text'),
+    // The widget pages' dots, the current one in bone.
+    CoreRegion(
+      'page-dots',
+      Rect.fromLTWH(1044, 604, 144, 32),
+      'gauge',
+      inks: {'bone': gaugeContrast},
+    ),
   ];
 }

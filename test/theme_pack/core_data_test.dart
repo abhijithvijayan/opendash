@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/vehicle_data.dart';
@@ -12,7 +13,9 @@ import 'package:opendash/theme_pack/core_data.dart';
 import 'package:opendash/theme_pack/pack_scenes.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
+import 'package:opendash/state/format_settings.dart';
 import 'package:opendash/widgets/controls/control_panel.dart';
+import 'package:opendash/widgets/gauges/speed_dial.dart';
 import 'package:opendash/widgets/controls/edge_handle.dart';
 import 'package:opendash/widgets/indicators/telltale_strip.dart';
 import 'package:opendash/widgets/overlays/alert_overlay.dart';
@@ -115,12 +118,162 @@ void main() {
 
   test('Classic\'s protected regions', () {
     expect(
-      [for (final r in PackCore.classicProtected) (r.id, r.rect, r.kind)],
+      [
+        for (final r in PackCore.classicProtected)
+          (r.id, r.rect, r.kind, r.inks, r.ring),
+      ],
       [
         for (final r in classicTheme.protectedRegions)
-          (r.id, r.rect, r.kind.name),
+          (r.id, r.rect, r.kind.name, r.inks, r.ring),
       ],
     );
+  });
+
+  group('Classic\'s regions hold what it draws over a picture', () {
+    setUpAll(loadDashFonts);
+    final dial = PackCore.classicProtected.firstWhere(
+      (r) => r.id == 'dial-scale',
+    );
+    // Where the system pack puts the dial.
+    const dialAt = Offset(300, 90);
+
+    test('the scale\'s rect is its ring\'s bounds', () {
+      final b = dial.ring!.bounds;
+      expect(dial.rect, Rect.fromLTRB(b.left.floorToDouble(), b.top.floorToDouble(), b.right.ceilToDouble(), b.bottom.ceilToDouble()));
+      expect(dial.ring!.center, dialAt + SpeedDial.center);
+    });
+
+    // Every scale a scooter can bring, in km/h and in miles.
+    for (final (miles, max) in [
+      for (var m = 80; m <= 200; m += 20) (false, m),
+      for (var m = 40; m <= 120; m += 20) (true, m),
+    ]) {
+      test('the ring holds the arc, every tick and numeral of 0-$max ${miles ? 'mph' : 'km/h'}', () {
+        final ring = dial.ring!;
+        final maxKmh = miles ? max * kmPerMile : max.toDouble();
+        void holds(Offset local, String what) => expect(
+          ring.contains(dialAt + local),
+          isTrue,
+          reason: '$what at ${dialAt + local}',
+        );
+        const c = SpeedDial.center, r = SpeedDial.radius;
+        for (var i = 0; i <= 64; i++) {
+          final a = (150 + 240 * i / 64) * math.pi / 180;
+          final at = Offset(math.cos(a), math.sin(a));
+          holds(c + at * (r - 6), 'the arc');
+          holds(c + at * (r + 6), 'the arc');
+        }
+        for (var v = 0; v <= max; v += 5) {
+          final kmh = miles ? v * kmPerMile : v.toDouble();
+          final a = (150 + kmh / maxKmh * 240) * math.pi / 180;
+          final at = Offset(math.cos(a), math.sin(a));
+          holds(c + at * (r + 10), 'tick $v');
+          holds(c + at * (r + 26), 'tick $v');
+          if (v % (miles ? 10 : 20) != 0) continue;
+          final tp = TextPainter(
+            text: TextSpan(text: '$v', style: DashText.scale),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          final box = (scaleNumeralCenter(kmh, tp.size, maxKmh: maxKmh) -
+                  Offset(tp.width / 2, tp.height / 2)) &
+              tp.size;
+          // Its ink, as a plate measures one line.
+          final ink = Rect.fromLTRB(
+            box.left,
+            box.top + 0.16 * box.height,
+            box.right,
+            box.bottom - 0.08 * box.height,
+          );
+          for (final p in [ink.topLeft, ink.topRight, ink.bottomLeft, ink.bottomRight, ink.center]) {
+            holds(p, 'numeral $v');
+          }
+        }
+      });
+    }
+
+    for (final profile in profiles) {
+      for (final (scene, set) in <(String, void Function(Dash))>[
+        ('ready', (d) => d.vehicle.setVehicleState(VehicleState.ready)),
+        ('parked', (d) => d.vehicle.setVehicleState(VehicleState.parked)),
+        (
+          'riding',
+          (d) => d.vehicle
+            ..setVehicleState(VehicleState.ready)
+            ..setSideStand(false)
+            ..setSpeed(48)
+            ..setPower(8.5),
+        ),
+        (
+          'regenerating',
+          (d) => d.vehicle
+            ..setVehicleState(VehicleState.ready)
+            ..setSideStand(false)
+            ..setSpeed(48)
+            ..setPower(-6.5),
+        ),
+        (
+          'reversing',
+          (d) => d.vehicle
+            ..setVehicleState(VehicleState.ready)
+            ..setSideStand(false)
+            ..setSpeed(4)
+            ..debugSetMotion(reverse: true),
+        ),
+        (
+          'cruising',
+          (d) => d.vehicle
+            ..setVehicleState(VehicleState.ready)
+            ..setSideStand(false)
+            ..setSpeed(48)
+            ..setCruise(CruiseMode.active),
+        ),
+      ]) {
+        testWidgets(
+          'every word on the cluster lies in a region at ${profile.name}, $scene',
+          (tester) async {
+            final d = await Dash.boot(tester, profile, theme: classicTheme);
+            set(d);
+            await d.settle();
+            await tester.pump(const Duration(seconds: 1));
+            final scale = 1280 / (profile.pixels.width / (profile.dpi / 160));
+            final loose = <String>[];
+            for (final e in find
+                .descendant(
+                  of: find.byKey(const ValueKey('theme-cluster')),
+                  matching: find.byType(RichText),
+                )
+                .evaluate()) {
+              final p = e.renderObject! as RenderParagraph;
+              final text = p.text.toPlainText();
+              if (!p.hasSize || text.trim().isEmpty) continue;
+              final boxes = p.getBoxesForSelection(
+                TextSelection(baseOffset: 0, extentOffset: text.length),
+              );
+              if (boxes.isEmpty) continue;
+              var b = boxes.first.toRect();
+              for (final x in boxes.skip(1)) {
+                b = b.expandToInclude(x.toRect());
+              }
+              b = Rect.fromLTRB(b.left, b.top + 0.16 * b.height, b.right, b.bottom - 0.08 * b.height);
+              final ink = Rect.fromPoints(
+                p.localToGlobal(b.topLeft) * scale,
+                p.localToGlobal(b.bottomRight) * scale,
+              );
+              // Measured where its plate is fitted: the region its middle is in.
+              final home = PackCore.classicProtected
+                  .where((r) => r.rect.inflate(8).contains(ink.center))
+                  .firstOrNull;
+              if (home == null ||
+                  !home.rect.inflate(10).contains(ink.topLeft) ||
+                  !home.rect.inflate(10).contains(ink.bottomRight)) {
+                loose.add('"$text" $ink in ${home?.id}');
+              }
+            }
+            expect(loose, isEmpty);
+          },
+        );
+      }
+    }
   });
 
   test(

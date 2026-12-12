@@ -1186,7 +1186,7 @@ class PackInbox extends Notifier<void> {
     final regions = part == 'dash'
         ? [
             for (final r in theme.groundRegions)
-              CoreRegion(r.id, r.rect, r.kind.name),
+              CoreRegion(r.id, r.rect, r.kind.name, inks: r.inks, ring: r.ring),
           ]
         : PackCore.lockRegionsFor(
             theme.host.lock.layout.name,

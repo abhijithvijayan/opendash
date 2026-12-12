@@ -58,13 +58,18 @@ BackgroundSpec groundFor(
       ? skin.groundIn(palette, choice is String ? choice : null)
       : skin.background(palette);
   if (skin.ownPicture) {
-    final own = _picture(grounds['dash'], palette, {
-      for (final r in skin.groundRegions) ...{
-        r.id: r.rect,
-        'classic.${r.id}': r.rect,
-        'dash.${r.id}': r.rect,
+    final own = _picture(
+      grounds['dash'],
+      palette,
+      {
+        for (final r in skin.groundRegions) ...{
+          r.id: r.rect,
+          'classic.${r.id}': r.rect,
+          'dash.${r.id}': r.rect,
+        },
       },
-    });
+      shapes: {for (final r in skin.groundRegions) r.id: r},
+    );
     if (own != null) return own;
   }
   return themeGround;
@@ -95,8 +100,9 @@ BackgroundSpec? lockGroundFor(
 ImageBackground? _picture(
   Object? raw,
   DashPalette palette,
-  Map<String, Rect> regions,
-) {
+  Map<String, Rect> regions, {
+  Map<String, ProtectedRegion> shapes = const {},
+}) {
   if (raw is! Map || raw['file'] is! String) return null;
   // Checked under one side's palettes only: under the other it is not drawn.
   final side = raw['side'] ?? 'both';
@@ -110,11 +116,11 @@ ImageBackground? _picture(
         for (final MapEntry(:key, :value) in scrims.entries)
           if (regions[key] case final rect?
               when value is num && value > 0 && value <= 1)
-            ScrimRegion(
-              rect,
-              value.toDouble(),
-              id: key.replaceFirst(RegExp(r'^(?:lock|dash|classic)\.'), ''),
-            ),
+            () {
+              final id = key.replaceFirst(RegExp(r'^(?:lock|dash|classic)\.'), '');
+              return ScrimRegion.shaped(rect, value.toDouble(), id, shapes[id]);
+            }(),
     ],
   );
 }
+

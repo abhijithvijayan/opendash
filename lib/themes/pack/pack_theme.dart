@@ -204,6 +204,8 @@ class PackTheme extends DashSkin {
                     'accentText' => RegionKind.accentText,
                     _ => RegionKind.text,
                   },
+                  inks: r.inks,
+                  ring: r.ring,
                 ),
             ]
           : _regions(_dashElements, Offset.zero));

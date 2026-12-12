@@ -117,9 +117,10 @@ class _SpeedDialState extends State<SpeedDial>
                 children: [
                   // No frosted disc over a wallpaper: its live blur re-ran on
                   // every speed step on the head unit's GPU and greyed the
-                  // middle of the rider's photo. The ring and labels carry
-                  // their own edge contrast; the numerals get the measured
-                  // glass of the 'speed' region.
+                  // middle of the rider's photo. The ground draws the
+                  // measured glass of the 'dial-scale' ring under the arc,
+                  // ticks and numerals, and of the 'speed' region under the
+                  // numerals.
                   RepaintBoundary(
                     child: CustomPaint(
                       size: SpeedDial.size,
@@ -371,14 +372,24 @@ class _TrackPainter extends CustomPainter {
       final tip = onArc(c, r - 18, a);
       final back = onArc(c, r - 54, a);
       final across = Offset(-math.sin(a), math.cos(a)) * 17;
-      canvas.drawPath(
-        Path()
-          ..moveTo(tip.dx, tip.dy)
-          ..lineTo(back.dx + across.dx, back.dy + across.dy)
-          ..lineTo(back.dx - across.dx, back.dy - across.dy)
-          ..close(),
-        Paint()..color = theme.bone,
-      );
+      final wedge = Path()
+        ..moveTo(tip.dx, tip.dy)
+        ..lineTo(back.dx + across.dx, back.dy + across.dy)
+        ..lineTo(back.dx - across.dx, back.dy - across.dy)
+        ..close();
+      // Inside the scale's glass, on the picture itself: an ink edge keeps
+      // it apart from a ground as light as the wedge.
+      if (wallpaper) {
+        canvas.drawPath(
+          wedge,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 4
+            ..strokeJoin = StrokeJoin.round
+            ..color = theme.ink,
+        );
+      }
+      canvas.drawPath(wedge, Paint()..color = theme.bone);
     }
   }
 

@@ -30,10 +30,11 @@ PackPicture _paint(List<int> Function(int x, int y) px) => PackPicture(
   ]),
 );
 
-/// Near-ink everywhere but a white band down the lock's second column of
-/// keys (x 830-1000): no Classic region lies there, so the dash reads.
+/// Near-ink everywhere but a white patch on the lock's top middle key
+/// (x 936-1000, y 160-208), outside the dial's ring: no Classic region lies
+/// there, so the dash reads.
 final _keysBand = _paint(
-  (x, y) => x >= 104 && x < 125 && y >= 13 && y < 82
+  (x, y) => x >= 117 && x < 125 && y >= 20 && y < 26
       ? [255, 255, 255, 255]
       : [10, 24, 14, 255],
 );

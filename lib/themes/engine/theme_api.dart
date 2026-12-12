@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/widgets.dart';
 
 import '../../theme/dash_theme.dart';
+import '../../theme_pack/core_data.dart' show CoreRing;
 
 export '../../models/vehicle_data.dart' show DriveMode;
 export '../../theme/dash_theme.dart' show DashTheme, DashPalette;
@@ -41,6 +42,7 @@ export '../../theme_pack/pack_format.dart'
         PackFade,
         packRedline;
 export '../../theme_pack/pack_scenes.dart' show PackWhen;
+export '../../theme_pack/core_data.dart' show CoreRing;
 export 'shapes.dart';
 
 import 'readouts.dart';
@@ -184,10 +186,22 @@ class ThemeCredits {
 
 /// A rect a theme keeps legible, and what is drawn there.
 class ProtectedRegion {
-  const ProtectedRegion(this.id, this.rect, {this.kind = RegionKind.text});
+  const ProtectedRegion(
+    this.id,
+    this.rect, {
+    this.kind = RegionKind.text,
+    this.inks = const {},
+    this.ring,
+  });
   final String id;
   final Rect rect;
   final RegionKind kind;
+
+  /// What is drawn there, as `CoreRegion.inks`; empty: the kind's own.
+  final Map<String, double> inks;
+
+  /// The ring in [rect] the region is, as `CoreRegion.ring`.
+  final CoreRing? ring;
 }
 
 enum RegionKind {
@@ -250,12 +264,34 @@ class ImageBackground extends BackgroundSpec {
 }
 
 class ScrimRegion {
-  const ScrimRegion(this.rect, this.opacity, {this.id});
+  const ScrimRegion(this.rect, this.opacity, {this.id, this.ring, this.marks = false});
+
+  /// Over the region [shape] that [id] names: its ring, and its whole rect
+  /// for a gauge's marks.
+  factory ScrimRegion.shaped(
+    Rect rect,
+    double opacity,
+    String id,
+    ProtectedRegion? shape,
+  ) => ScrimRegion(
+    rect,
+    opacity,
+    id: id,
+    ring: shape?.ring,
+    marks: shape?.kind == RegionKind.gauge,
+  );
   final Rect rect;
   final double opacity;
 
   /// The checked region key, used by controls that paint their own glass.
   final String? id;
+
+  /// The glass is this ring, not a plate fitted to text.
+  final CoreRing? ring;
+
+  /// Marks are drawn there, not only text: with no text in it, the region
+  /// keeps a plate over its whole rect.
+  final bool marks;
 }
 
 /// The guide's words for a theme ("Where things are on" it), beside

@@ -42,7 +42,8 @@ Backdrop pictureOver(
 /// rendered glass stays translucent; null means this palette and crop need a
 /// different reading treatment. [room] is what the picture fills, at
 /// [opacity]; its transparent pixels show [under], the ink when not given,
-/// as a ground picture is drawn over the ink.
+/// as a ground picture is drawn over the ink. With [within], only the
+/// points of the panel it holds are measured.
 double? scrimFor(
   PackPicture picture,
   Rect rect, {
@@ -52,6 +53,7 @@ double? scrimFor(
   required double floor,
   Backdrop? under,
   double opacity = 1,
+  bool Function(Offset at)? within,
 }) {
   final sx = picture.width / room.width, sy = picture.height / room.height;
   final x0 = ((rect.left - room.left) * sx).floor().clamp(0, picture.width - 1);
@@ -99,6 +101,10 @@ double? scrimFor(
   final glassPixels = <(double, double, double)>[];
   for (var y = y0; y < y1; y += strideY) {
     for (var x = x0; x < x1; x += strideX) {
+      if (within != null &&
+          !within(Offset(room.left + (x + 0.5) / sx, room.top + (y + 0.5) / sy))) {
+        continue;
+      }
       clearPixels.add(pixel(x, y));
       var r = 0.0, g = 0.0, b = 0.0;
       const weights = [1.0, 2.0, 1.0];

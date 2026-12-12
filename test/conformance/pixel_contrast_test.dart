@@ -287,7 +287,16 @@ Future<Map<String, double>> measure(
 /// owner decides. None now: Classic's ladder on the move was drawn at 40 %,
 /// the current mode included (about 1.5:1); since 2026-11-30 the current
 /// row stays at full strength.
-const knownPixelGaps = <String>{};
+///
+/// Classic's regions for a picture under it (2026-12-13) are not all read
+/// here: its keys are gone on the move, and the dial's inner glow tints
+/// every pixel around the unit and the power row, so the percentile is
+/// mostly the glow's. The picture check holds their words, and their plates.
+const knownPixelGaps = <String>{
+  'classic speed-unit',
+  'classic power',
+  'classic left-keys',
+};
 
 /// The share of the cluster's area (between the status bar and the bottom
 /// strip) where a magenta ground still shows.

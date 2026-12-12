@@ -1674,6 +1674,7 @@ class _Check {
     PackPalette p, {
     required bool parked,
     required bool riding,
+    bool Function(Offset at)? within,
   }) {
     for (final (what, pic, room, under, opacity) in pics) {
       if (!rect.overlaps(room)) continue;
@@ -1688,6 +1689,7 @@ class _Check {
           floor: need,
           under: under,
           opacity: opacity,
+          within: within,
         );
         if (worst == null) {
           refuse(
@@ -1705,15 +1707,9 @@ class _Check {
 
   /// A recolour over Classic: each of Classic's regions stands in for an element.
   void _classic(PackPalette p) {
-    final c = p.colors;
-    final weakest = c.stockModes.values.reduce(
-      (a, b) => contrast(a, c.ink) <= contrast(b, c.ink) ? a : b,
-    );
     for (final region in PackCore.classicProtected) {
       final path = 'classic.${region.id}';
-      final inks = region.kind == 'text'
-          ? [('ash', c.ash, PackCore.textContrast)]
-          : [('the weakest mode accent', weakest, PackCore.gaugeContrast)];
+      final inks = regionInks(region, p.colors);
       for (final (name, ink, need) in inks) {
         for (final (what, ground) in _groundUnder(
           PackFace.dash,
@@ -1739,6 +1735,7 @@ class _Check {
         p,
         parked: true,
         riding: true,
+        within: region.ring?.contains,
       );
     }
   }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,14 +12,19 @@ import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 import '../status_bar/status_icons.dart';
 import '../../services/analytics_logger.dart';
+import '../../theme_pack/core_data.dart' show PackCore;
 import '../../themes/engine/wallpaper_glass.dart';
 
 /// The S1 Pro has no boot release lever, so the dashboard carries one: a
 /// pill in the lower left the rider can reach the moment they stop. Gone
 /// while moving; the control panel keeps its own copy.
 class DashboardTrunkButton extends ConsumerWidget {
-  const DashboardTrunkButton({super.key, this.wallpaper = false});
+  const DashboardTrunkButton({super.key, this.wallpaper = false, this.glass = 0});
   final bool wallpaper;
+
+  /// What the picture under the key needs, when it needs more than the
+  /// key's own.
+  final double glass;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -45,6 +52,7 @@ class DashboardTrunkButton extends ConsumerWidget {
               key: const ValueKey('dash-trunk'),
               open: open,
               wallpaper: wallpaper,
+              glass: glass,
               onTap: () {
                 uiTap('ctl-trunk', {'open': open});
                 ref.read(vehicleProvider.notifier).toggleTrunk();
@@ -60,9 +68,11 @@ class TrunkButton extends ConsumerStatefulWidget {
     required this.open,
     required this.onTap,
     this.wallpaper = false,
+    this.glass = 0,
   });
   final bool open;
   final bool wallpaper;
+  final double glass;
   final VoidCallback onTap;
 
   /// Classic's shortcut key is the same size, so the two read as a pair.
@@ -102,7 +112,7 @@ class _TrunkButtonState extends ConsumerState<TrunkButton> {
         child: widget.wallpaper
             ? WallpaperGlass(
                 tint: theme.ink,
-                strength: 0.68,
+                strength: math.max(PackCore.trunkKeyGlassStrength, widget.glass),
                 radius: DashRadius.button,
                 child: _face(theme, accent, fill),
               )

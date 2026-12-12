@@ -284,8 +284,9 @@ abstract final class PackRegistry {
     BackgroundSpec? ground(
       PackGround g,
       PackPalette p,
-      Map<String, Rect> regions,
-    ) => switch (g) {
+      Map<String, Rect> regions, {
+      Map<String, ProtectedRegion> shapes = const {},
+    }) => switch (g) {
       PackSolid(:final color) => BackgroundSpec.solid(
         p.colors.role(color) ?? p.colors.ink,
       ),
@@ -306,13 +307,9 @@ abstract final class PackRegistry {
                 scrims: [
                   for (final MapEntry(:key, :value) in regions.entries)
                     if (scrims[key] case final s? when s > 0)
-                      ScrimRegion(
-                        value,
-                        s,
-                        id: key.startsWith('lock.')
-                            ? key.substring('lock.'.length)
-                            : key,
-                      ),
+                      key.startsWith('lock.')
+                          ? ScrimRegion(value, s, id: key.substring('lock.'.length))
+                          : ScrimRegion.shaped(value, s, key, shapes[key]),
                 ],
               ),
     };
@@ -325,6 +322,10 @@ abstract final class PackRegistry {
               StripStyle.regionId: StripStyle.band,
           }
         : {for (final r in base!.protectedRegions) 'classic.${r.id}': r.rect};
+    final dashShapes = {
+      if (!layout)
+        for (final r in base!.protectedRegions) 'classic.${r.id}': r,
+    };
     final lockRegions = {
       for (final r in PackCore.lockRegionsFor(
         pack.effectiveHost.lockLayout,
@@ -337,7 +338,12 @@ abstract final class PackRegistry {
       final byPalette = <String, BackgroundSpec>{};
       for (final p in pack.palettes) {
         if (!b.wornWith(p)) continue;
-        final g = ground(p.light ? b.light : b.dark, p, dashRegions);
+        final g = ground(
+          p.light ? b.light : b.dark,
+          p,
+          dashRegions,
+          shapes: dashShapes,
+        );
         if (g == null) return null;
         byPalette[p.name] = g;
       }
