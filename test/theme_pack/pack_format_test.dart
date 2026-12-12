@@ -577,4 +577,97 @@ void main() {
       PackRule.unreadable,
     ]);
   });
+
+  group('picture sets: a palette on each background', () {
+    List backgroundsOf(Map<String, dynamic> j) => j['backgrounds'] as List;
+    void pair(Map<String, dynamic> j, [Object? second]) {
+      final b = backgroundsOf(j);
+      (b[0] as Map)['palette'] = {'dark': 'night', 'light': 'day'};
+      (b[1] as Map)['palette'] = second ?? {'dark': 'night', 'light': 'day'};
+    }
+
+    test('each background carries its palettes', () {
+      final j = full();
+      pair(j);
+      final p = parsePack(utf8.encode(jsonEncode(j)));
+      expect(p.refusals, isEmpty, reason: p.refusals.join('\n'));
+      final b = p.pack!.backgrounds.first;
+      expect((b.darkPalette, b.lightPalette), ('night', 'day'));
+      final night = p.pack!.palettes.firstWhere((x) => x.id == 'night');
+      expect(b.wornWith(night), isTrue);
+    });
+
+    test('a pack without them parses as before, every palette on every background', () {
+      final p = parsePack(utf8.encode(_full)).pack!;
+      expect(p.backgrounds.any((b) => b.paired), isFalse);
+      for (final b in p.backgrounds) {
+        for (final x in p.palettes) {
+          expect(b.wornWith(x), isTrue);
+        }
+      }
+    });
+
+    test('a one-sided pack names its palette as a string', () {
+      final j = full();
+      final dark = (j['palettes'] as List).first as Map<String, dynamic>;
+      j['palettes'] = [
+        dark,
+        {...dark, 'id': 'deep'},
+      ];
+      j['appearance'] = 'dark';
+      final b = backgroundsOf(j);
+      (b[0] as Map)['palette'] = 'night';
+      (b[1] as Map)['palette'] = 'deep';
+      final p = parsePack(utf8.encode(jsonEncode(j)));
+      expect(p.refusals, isEmpty, reason: p.refusals.join('\n'));
+      expect(p.pack!.backgrounds[1].darkPalette, 'deep');
+      expect(p.pack!.backgrounds[1].lightPalette, isNull);
+      final night = p.pack!.palettes.first;
+      expect(p.pack!.backgrounds[1].wornWith(night), isFalse);
+    });
+
+    refuses(
+      'a palette the pack does not have',
+      (j) => pair(j, {'dark': 'nope', 'light': 'day'}),
+      PackRule.badValue,
+      'backgrounds[1].palette.dark',
+    );
+    refuses(
+      'a light palette for the dark side',
+      (j) => pair(j, {'dark': 'day', 'light': 'day'}),
+      PackRule.badValue,
+      'backgrounds[1].palette.dark',
+    );
+    refuses(
+      'one id where the pack has both sides',
+      (j) => pair(j, 'night'),
+      PackRule.badValue,
+      'backgrounds[1].palette',
+    );
+    refuses(
+      'only one side of a two-sided pack',
+      (j) => pair(j, {'dark': 'night'}),
+      PackRule.badValue,
+      'backgrounds[1].palette',
+    );
+    test('a palette on some backgrounds and not others', () {
+      final j = full();
+      (backgroundsOf(j)[0] as Map)['palette'] = {
+        'dark': 'night',
+        'light': 'day',
+      };
+      final r = refusals(j);
+      expect(r, hasLength(1), reason: r.join('\n'));
+      expect(r.single.where, 'backgrounds');
+    });
+    refuses(
+      'a palette on the one background',
+      (j) {
+        j.remove('backgrounds');
+        j['background'] = {'color': 'ink', 'palette': 'night'};
+      },
+      PackRule.unknownKey,
+      'background',
+    );
+  });
 }

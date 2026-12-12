@@ -335,6 +335,7 @@ abstract final class PackRegistry {
     for (final b in pack.backgrounds) {
       final byPalette = <String, BackgroundSpec>{};
       for (final p in pack.palettes) {
+        if (!b.wornWith(p)) continue;
         final g = ground(p.light ? b.light : b.dark, p, dashRegions);
         if (g == null) return null;
         byPalette[p.name] = g;
@@ -374,6 +375,10 @@ abstract final class PackRegistry {
       previewOf: preview,
       grounds: grounds,
       backgroundNames: {for (final b in pack.backgrounds) b.id: b.name},
+      backgroundPalettes: {
+        for (final b in pack.backgrounds)
+          if (b.paired) b.id: (dark: b.darkPalette, light: b.lightPalette),
+      },
       lockGrounds: lockGrounds,
       credits: ThemeCredits(
         author: pack.credits.author,

@@ -346,6 +346,22 @@ class DayNightStyles extends Notifier<({DashTheme day, DashTheme night})> {
     ref.read(stylePreviewProvider.notifier).start(t, light: light);
   }
 
+  /// A picture set's palettes, put on with its picture: both kept for
+  /// their sides, the one for the dash's side now on screen.
+  void wear({DashTheme? day, DashTheme? night}) {
+    final previewing = ref.read(stylePreviewProvider);
+    ref.read(stylePreviewProvider.notifier).cancel();
+    final light = previewing != null
+        ? !previewing.light
+        : ref.read(themeProvider).isLight;
+    final shown = (light ? day : night) ?? night ?? day;
+    if (shown == null) return;
+    for (final t in [?day, ?night]) {
+      if (t != shown) _remember(t);
+    }
+    ref.read(themeProvider.notifier).setTheme(shown, toast: false);
+  }
+
   /// How long a style of the other half of the day stays on screen after
   /// it is picked with auto theme on.
   static const previewFor = Duration(seconds: StylePreviewNotifier.length);

@@ -12,6 +12,7 @@ import '../services/analytics_logger.dart';
 import '../services/build_info.dart';
 import '../services/picture_codec.dart';
 import '../services/platform_provider.dart';
+import '../theme/dash_theme.dart' show DashTheme;
 import '../theme/pack_colors.dart';
 import '../theme_pack/core_data.dart';
 import '../theme_pack/ground_check.dart';
@@ -27,6 +28,7 @@ import 'pack_store.dart';
 import 'rider_state.dart' show riderEpochProvider;
 import 'riding_lockout.dart';
 import 'theme_choice.dart';
+import 'theme_state.dart' show dayNightStylesProvider;
 import 'theme_states.dart';
 import 'active_theme.dart';
 import 'theme_ratings.dart' show RaterIds;
@@ -397,12 +399,22 @@ class PackInbox extends Notifier<void> {
     }
   }
 
-  /// The background of [themeId] the rider picked.
+  /// The background of [themeId] the rider picked; in a picture set, with
+  /// its palettes.
   void chooseBackground(String themeId, String background) {
     ThemeChoice.setGroundsFor(themeId, {
       ...ThemeChoice.groundsFor(themeId),
       'choice': background,
     });
+    final skin = ref.read(activeSkinProvider);
+    if (skin is PackTheme && skin.id == themeId) {
+      if (skin.backgroundPalettes[background] case final pair?) {
+        DashTheme? of(String? id) => id == null ? null : skin.palette(id)?.palette;
+        ref
+            .read(dayNightStylesProvider.notifier)
+            .wear(day: of(pair.light), night: of(pair.dark));
+      }
+    }
     ref.read(groundsRevisionProvider.notifier).bump();
   }
 
