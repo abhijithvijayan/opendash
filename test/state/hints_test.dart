@@ -17,7 +17,9 @@ import 'package:opendash/state/control_panel.dart';
 import 'package:opendash/state/hints.dart';
 import 'package:opendash/state/prompt_turn.dart';
 import 'package:opendash/state/settings_state.dart';
+import 'package:opendash/state/theme_choice.dart';
 import 'package:opendash/state/theme_offer.dart';
+import 'package:opendash/state/theme_states.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -246,6 +248,24 @@ void main() {
     expect(c.read(stopPromptedProvider), isTrue);
     await stop(tester, c);
     expect(k('hint-chip'), findsOneWidget);
+  });
+
+  testWidgets('a theme set aside at a stop: the card takes the turn in the frame the tip due changes, without rebuilding the tip twice', (tester) async {
+    final other = themeRegistry.firstWhere((t) => t.id != classicTheme.id && !Hint.widgetPages.applies(t));
+    expect(Hint.widgetPages.applies(classicTheme), isTrue);
+    await prefs({...settled(), PrefsKeys.hintsUsed: (1 << Hint.values.length) - 1 - (1 << Hint.widgetPages.index)});
+    ThemeChoice.load().switchTo(other.id).save();
+    final c = await boot(tester);
+    expect(c.read(activeSkinProvider).id, other.id);
+    expect(c.read(hintDueProvider), isNull);
+    expect(c.read(promptTurnProvider), isNull);
+    c.read(themeWithdrawalProvider.notifier).setAsideNow(other.id, other.name, 'It failed its check.');
+    await tester.pump();
+    expect(tester.takeException(), isNull, reason: 'the tip due changed and the card took the turn in one frame: the tip is rebuilt once');
+    await tester.pump(const Duration(seconds: 1));
+    expect(c.read(promptTurnProvider), DashPrompt.themeWithdrawn);
+    expect(c.read(stopPromptedProvider), isTrue);
+    expect(k('hint-chip'), findsNothing);
   });
 
   testWidgets('none before three calm stops, nor before the welcome tour is seen; the stops are counted once each', (tester) async {

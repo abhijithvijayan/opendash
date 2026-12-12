@@ -316,6 +316,7 @@ class ThemeWithdrawal extends Notifier<WithdrawnNotice?> {
     ref.listen(storedThemeIdProvider, (_, _) => _queueCheck());
     ref.listen(ridingLockoutProvider, (_, _) => _queueCheck());
     ref.listen(catalogWithdrawnPacksProvider, (_, _) => _queueCheck());
+    ref.listen(selectableThemesProvider, (_, _) => _queueCheck());
     // Providers may not change while this one builds.
     _queueCheck();
     return WithdrawnNotice.fromPrefs();
@@ -336,7 +337,9 @@ class ThemeWithdrawal extends Notifier<WithdrawnNotice?> {
   }
 
   void _check() {
-    if (!ref.mounted || ref.read(ridingLockoutProvider)) return;
+    if (!ref.mounted) return;
+    _clearIfBack();
+    if (ref.read(ridingLockoutProvider)) return;
     final store = ref.read(packStoreProvider);
     for (final (e, w) in _withdrawnIn(
       store,
@@ -398,6 +401,17 @@ class ThemeWithdrawal extends Notifier<WithdrawnNotice?> {
     ref.read(themeProvider.notifier).show(ThemeChoice.load().shownPalette);
     ref.invalidate(dayNightStylesProvider);
     if (notice != null) state = notice;
+  }
+
+  /// The theme of the waiting dialog may be picked again (back in the
+  /// catalogue, or its pack passes again): the dialog would tell of
+  /// something no longer so. The theme's offer says it is back instead.
+  void _clearIfBack() {
+    final notice = state;
+    if (notice == null || !ref.read(selectableThemesProvider).any((t) => t.id == notice.theme)) return;
+    PrefsService.remove(PrefsKeys.themeWithdrawnPending);
+    logEvent('theme', 'withdrawn_back', {'theme': logThemeId(notice.theme)});
+    state = null;
   }
 
   void ok() {

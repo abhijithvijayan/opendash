@@ -15,6 +15,7 @@ import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/theme_offer.dart';
 import 'package:opendash/state/theme_trial.dart';
 import 'package:opendash/state/whats_new.dart';
+import 'package:opendash/theme/tokens.dart' show DashSpace;
 import 'package:opendash/themes/registry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -208,6 +209,8 @@ void main() {
       );
       openThemeListForTest(c);
       await tester.pump(const Duration(milliseconds: 600));
+      // Opened from elsewhere (the Apps tile, an offer), the page starts at its intro, whole.
+      expect(tester.getRect(k('theme-library-intro')).top, greaterThanOrEqualTo(DashSpace.overlayTop));
 
       expect(
         c.read(themeTrialProvider.notifier).start('pulse', source: 'gallery'),

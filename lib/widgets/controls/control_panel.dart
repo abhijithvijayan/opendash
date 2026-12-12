@@ -943,18 +943,27 @@ class _ControlButtonState extends State<ControlButton>
               ),
               if (widget.caption != null) ...[
                 const SizedBox(height: 2),
+                // RESTART and LOCKING are wider than a key at the floor: a
+                // caption may take half the gap on each side.
                 SizedBox(
                   width: widget.size,
-                  child: Text(
-                    widget.caption!,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.fade,
-                    textAlign: TextAlign.center,
-                    style: DashText.caption(
-                      18,
-                      color: widget.captionColor ?? DashColors.ash,
-                    ).copyWith(letterSpacing: 0.4),
+                  height: DashType.floor,
+                  child: OverflowBox(
+                    maxWidth: widget.size + ControlPanel.columnGap,
+                    child: SizedBox(
+                      width: widget.size + ControlPanel.columnGap,
+                      child: Text(
+                        widget.caption!,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.fade,
+                        textAlign: TextAlign.center,
+                        style: DashText.caption(
+                          DashType.floor,
+                          color: widget.captionColor ?? DashColors.ash,
+                        ).copyWith(letterSpacing: 0.4),
+                      ),
+                    ),
                   ),
                 ),
               ],

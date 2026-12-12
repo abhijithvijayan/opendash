@@ -17,6 +17,7 @@ import 'package:opendash/state/pack_store.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/theme_choice.dart';
 import 'package:opendash/state/theme_state.dart';
+import 'package:opendash/state/theme_trial.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -143,6 +144,55 @@ void main() {
     expect(c.read(themeProvider).name, 'Ember day');
     expect((c.read(groundProvider) as ImageBackground).path, endsWith('emberLight.png'));
     expect(ThemeChoice.load().night, 'ember-night');
+  });
+
+  testWidgets('a trial shows the picture the rider chose in it, from its first frame, not the first picture', (tester) async {
+    ThemeChoice.load().switchTo('classic').save();
+    ThemeChoice.setGroundsFor(id, {'choice': 'fern'});
+    await open(tester);
+    c.read(dayNightStylesProvider.notifier).setAppearance(Appearance.dark, source: 'test');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(c.read(activeSkinProvider).id, 'classic');
+    expect(c.read(themeTrialProvider.notifier).start(id, source: 'test'), isTrue);
+    expect(c.read(activePaletteProvider).name, 'Fern night', reason: 'the palette the trial eases to is the chosen picture\'s');
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final g = c.read(groundProvider);
+      if (g is ImageBackground) expect(g.path, endsWith('fernDark.png'), reason: 'never another picture on the way');
+    }
+    expect((c.read(groundProvider) as ImageBackground).path, endsWith('fernDark.png'));
+
+    c.read(dayNightStylesProvider.notifier).setAppearance(Appearance.light, source: 'test');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(c.read(activePaletteProvider).name, 'Fern day');
+    expect((c.read(groundProvider) as ImageBackground).path, endsWith('fernLight.png'));
+    c.read(themeTrialProvider.notifier).revert('test');
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a start on the kept picture set draws the chosen picture from its first frame', (tester) async {
+    ThemeChoice.load().copyWith(palette: 'fern-night', night: 'fern-night', day: 'fern-day').withGrounds({'choice': 'fern'}).save();
+    tester.view.physicalSize = const Size(1280, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(overrides: [
+      packStoreProvider.overrideWithValue(PackStore(files)),
+    ], child: const OpenDashApp()));
+    c = ProviderScope.containerOf(tester.element(find.byType(OpenDashApp)));
+    expect((c.read(groundProvider) as ImageBackground).path, endsWith('fernDark.png'));
+    expect((c.read(lockGroundProvider) as ImageBackground?)?.path ?? 'fernDark.png', endsWith('fernDark.png'));
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('a trial where the rider chose nothing shows the first picture', (tester) async {
+    ThemeChoice.load().switchTo('classic').save();
+    await open(tester);
+    c.read(dayNightStylesProvider.notifier).setAppearance(Appearance.dark, source: 'test');
+    await tester.pump(const Duration(milliseconds: 600));
+    c.read(themeTrialProvider.notifier).start(id, source: 'test');
+    expect(c.read(activePaletteProvider).name, 'Harbour night');
+    c.read(themeTrialProvider.notifier).revert('test');
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('its card among the themes says how many pictures', (tester) async {
