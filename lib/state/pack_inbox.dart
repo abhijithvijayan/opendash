@@ -1026,12 +1026,33 @@ class PackInbox extends Notifier<void> {
           ThemeChoice.setGroundsFor(theme.id, grounds);
           ref.read(groundsRevisionProvider.notifier).bump();
         } else {
-          removeOwnPicture(theme.id, part, why: 'recheck');
+          // A picture that is still the one OpenDash wrote is kept aside,
+          // never deleted: an update's stricter check is not the rider's
+          // choice, and Themes offers it back. One changed by another hand
+          // goes.
+          final intact = await _intact(own);
+          if (!ref.mounted) return;
+          removeOwnPicture(theme.id, part, why: 'recheck', preserve: intact);
           ref
               .read(toastProvider.notifier)
-              .show('Your picture on ${theme.name} was taken off');
+              .show(
+                intact
+                    ? 'Your ${theme.name} picture is saved in Themes'
+                    : 'Your picture on ${theme.name} was taken off',
+              );
         }
       }
+    }
+  }
+
+  /// Whether [own]'s file is still the one OpenDash wrote.
+  Future<bool> _intact(Map own) async {
+    final path = own['file'], sha = own['sha'];
+    if (path is! String || sha is! String) return false;
+    try {
+      return await _shaOf(File(path).readAsBytesSync()) == sha;
+    } on FileSystemException {
+      return false;
     }
   }
 
