@@ -433,4 +433,17 @@ class AppsSheetActions {
   }
 
   void toDash({String? focus, SheetHandOver? then, String? id}) => unawaited(_overlay.toDash(focus: focus, then: then, id: id));
+
+  /// An install or an update tapped on the sheet over an app: the finger
+  /// proves the rider saw it, as on the island ([islandTapInHand]), for the
+  /// stop checks [run] makes before its first await.
+  void fromSheet(AppSurface surface, void Function() run) {
+    if (surface != AppSurface.overlay) return run();
+    islandTapInHand = true;
+    try {
+      run();
+    } finally {
+      islandTapInHand = false;
+    }
+  }
 }

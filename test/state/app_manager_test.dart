@@ -18,6 +18,7 @@ import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/passcode_gate.dart';
 import 'package:opendash/state/presence_hold.dart';
+import 'package:opendash/state/prompt_surface.dart';
 import 'package:opendash/state/screen_state.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/toast_state.dart';
@@ -604,6 +605,69 @@ void main() {
         async.elapse(const Duration(seconds: 2));
         expect(mockPlatform.installs, 1);
         expect(mockPlatform.downloads, 1, reason: 'no second download');
+      });
+    });
+
+    // Install from the Apps sheet over an app took the rider to the dash,
+    // and the installer came up there (owner, 2026-12-12).
+    group('an install asked for over another app', () {
+      final weather = appCatalog.firstWhere((a) => a.id == 'weather');
+
+      void inWeather(FakeAsync async) {
+        setUp_();
+        c.listen(ownScreenVisibleProvider, (_, _) {});
+        mockPlatform.setInstalled(weather.package);
+        c.read(appManagerProvider.notifier).launch(weather);
+        async.flushMicrotasks();
+        c.read(promptSurfaceVisibleProvider.notifier).screenShown(false);
+        async.flushMicrotasks();
+        expect(c.read(outsideAppProvider)?.id, weather.id);
+      }
+
+      test('opens its installer over that app, and is read once the app is back in front', () {
+        fakeAsync((async) {
+          AnalyticsLogger.instance.resetForTest();
+          inWeather(async);
+          final n = c.read(appManagerProvider.notifier);
+          n.install(autoApp, overApp: true);
+          async.elapse(const Duration(seconds: 3));
+          expect(mockPlatform.installs, 1);
+          expect(mockPlatform.broughtToFront, 0, reason: 'the dashboard stays where it is');
+          expect(c.read(outsideAppProvider)?.id, 'system-installer');
+          expect(AnalyticsLogger.instance.recent('apps', 'installer_over').single['data'], {'id': autoApp.id, 'over': weather.id});
+          // Installed, the installer goes and Weather is in front again.
+          mockPlatform.setInstalled(autoApp.package);
+          mockPlatform.frontPackage = weather.package;
+          async.elapse(AppManagerNotifier.frontEvery * 3);
+          expect(c.read(appManagerProvider)[autoApp.id], AppStatus.installed);
+          expect(c.read(outsideAppProvider)?.id, weather.id, reason: 'the island is the app\'s again');
+          expect(AnalyticsLogger.instance.recent('apps', 'install_result').single['data'], containsPair('installed', true));
+          expect(c.read(presenceHoldProvider), isNot(contains('install')));
+        });
+      });
+
+      test('asked for from the dash, it still waits for the dash', () {
+        fakeAsync((async) {
+          inWeather(async);
+          c.read(appManagerProvider.notifier).install(autoApp);
+          async.elapse(const Duration(seconds: 3));
+          expect(mockPlatform.installs, 0);
+          expect(c.read(appManagerProvider)[autoApp.id], AppStatus.ready);
+        });
+      });
+
+      test('the rider gone to another app by the time it downloaded: it waits', () {
+        fakeAsync((async) {
+          inWeather(async);
+          final n = c.read(appManagerProvider.notifier);
+          mockPlatform.setInstalled(autoApp.package);
+          final other = appCatalog.firstWhere((a) => a.downloadable && a.id != weather.id && a.id != autoApp.id);
+          mockPlatform.setInstalled(other.package);
+          n.install(appCatalog.firstWhere((a) => a.id == 'carplay'), overApp: true);
+          n.launch(other);
+          async.elapse(const Duration(seconds: 3));
+          expect(mockPlatform.installs, 0);
+        });
       });
     });
 

@@ -15,6 +15,7 @@ import '../services/mock_platform_service.dart';
 import '../services/platform_provider.dart';
 import '../services/analytics_logger.dart';
 import '../services/recovery_service.dart';
+import 'apps_sheet_state.dart';
 import 'catalog_state.dart';
 import 'dash_island.dart';
 import 'outside_apps.dart';
@@ -792,9 +793,10 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   /// is what an install has to be (the catalog's package, signed with the
   /// catalog's certificate), signed like the copy that is installed, and
   /// newer than it. Android checks the signer again itself.
-  Future<void> update(CatalogApp app) async {
+  Future<void> update(CatalogApp app, {bool overApp = false}) async {
     final version = _newer[app.id];
     if (version == null || state[app.id] != AppStatus.updateAvailable) return;
+    if (overApp) _askOver(app);
     if (_refuseRevoked(app)) return;
     if (app.holds(version)) {
       _newer.remove(app.id);
@@ -951,8 +953,30 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   /// Waiting on Android's "Install unknown apps" switch for OpenDash.
   (CatalogApp, String)? _awaitingPermission;
 
-  /// The system installer is up for these; the result is known on resume.
+  /// The system installer is up for these; the result is known on resume,
+  /// or, for one opened over an app, once that app is back in front.
   final Set<String> _awaitingInstaller = {};
+
+  /// The app the rider was in when they asked for an install or an update
+  /// from the Apps sheet over it: the installer opens over that app, not
+  /// over the dashboard, and they are back in it after. Taking them to the
+  /// dash first and opening the installer there was what riders saw as
+  /// "Install took me to the dashboard" (owner, 2026-12-12).
+  final Map<String, CatalogApp> _askedOver = {};
+
+  /// The app an installer was opened over, until the installer has gone.
+  CatalogApp? _installerOver;
+
+  /// An installer may open over what is in front: an app the rider opened,
+  /// not one of Android's pages (their own flows) or the stock dashboard.
+  bool get installsOverApp {
+    final over = _outside;
+    return over != null && over.package.isNotEmpty && over.id != CatalogApp.stockDashboardId;
+  }
+
+  void _askOver(CatalogApp app) {
+    if (installsOverApp) _askedOver[app.id] = _outside!;
+  }
 
   /// When the installer was opened for each, for `install_result`.
   final Map<String, int> _installerOpenedAt = {};
@@ -962,7 +986,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   void _holdForInstaller() =>
       ref.read(presenceHoldProvider.notifier).set('install', _awaitingInstaller.isNotEmpty);
 
-  Future<void> install(CatalogApp app) async {
+  Future<void> install(CatalogApp app, {bool overApp = false}) async {
     if (app.comingSoon || _refuseRevoked(app)) return;
     final current = state[app.id];
     if (current == AppStatus.queued ||
@@ -970,6 +994,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
         current == AppStatus.installing) {
       return;
     }
+    if (overApp) _askOver(app);
     final toast = ref.read(toastProvider.notifier);
 
     // Nothing reaches the
@@ -1172,13 +1197,14 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   /// screen, not over another app or another installer. One that opens by
   /// itself ([auto], a download that just finished) also waits for the
   /// scooter to be parked: stopped at a light is not the time.
-  String? _installerHeld({required bool auto}) {
+  String? _installerHeld({required bool auto, CatalogApp? over}) {
     final v = ref.read(vehicleProvider);
     if (ref.read(ridingLockoutProvider)) return 'riding';
     if (v.locked) return 'locked';
-    if (_outside != null ||
-        _awaitingPermission != null ||
-        !ref.read(ownScreenVisibleProvider)) {
+    // Asked for over an app the rider is still in: the installer opens over it.
+    final inIt = over != null && _outside?.id == over.id && _awaitingInstaller.isEmpty;
+    if (_awaitingPermission != null ||
+        (!inIt && (_outside != null || !ref.read(ownScreenVisibleProvider)))) {
       return 'busy';
     }
     if (auto &&
@@ -1298,7 +1324,9 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       return false;
     }
     final waiting = update ? AppStatus.updateAvailable : AppStatus.ready;
-    final held = _installerHeld(auto: auto);
+    final asked = _askedOver.remove(app.id);
+    final held = _installerHeld(auto: auto, over: asked);
+    final over = held == null && asked != null && !ref.read(ownScreenVisibleProvider) ? asked : null;
     if (held != null) {
       logEvent('apps', 'install_held', {
         'id': app.id,
@@ -1334,6 +1362,10 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       _outside = _systemFlow('system-install-permission', 'Install permission');
       return true;
     }
+    // Android's installer hides app overlays: the sheet goes first, and the
+    // installer opens over the app (Kotlin starts it in a task of its own
+    // while the dashboard is not in front).
+    if (over != null) await ref.read(overlaySheetProvider.notifier).close('installer');
     final ok = await tracedPlatformCall(
       'installApk',
       () => platform.installApk(path),
@@ -1357,6 +1389,8 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     _awaitingInstaller.add(app.id);
     _installerOpenedAt[app.id] = AnalyticsLogger.instance.monoMicros;
     _holdForInstaller();
+    _installerOver = over;
+    if (over != null) logEvent('apps', 'installer_over', {'id': app.id, 'over': over.id});
     _outside = _systemFlow('system-installer', 'Installer');
     // Where installing is instant (the mock). An update's package is
     // installed already: its answer is the version, read on the way back.
@@ -1366,70 +1400,12 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
 
   Timer? _recheck;
 
-  /// OpenDash is no longer the resumed activity but not yet stopped. When
-  /// it launched what is now in front, the rider is with that, not gone:
-  /// Android stops OpenDash only once the new app settles (seconds later
-  /// for some), and a dialog over it never does.
-  void onInactive() {
-    if (_outside != null) ref.read(presenceHoldProvider.notifier).set('launched', true);
-  }
-
-  /// The dashboard is back in front: from the permission screen, the system
-  /// installer, or anything else. Picks up where an install left off and
-  /// re-reads what is installed, so the button doesn't stay on "Install"
-  /// until the Apps screen is reopened.
-  Future<void> onResume() async {
+  /// Reads what each installer OpenDash opened did, once the rider is out
+  /// of it: back on the dashboard, or back in the app it was opened over.
+  Future<void> _settleInstallers() async {
     final platform = ref.read(platformServiceProvider);
     final toast = ref.read(toastProvider.notifier);
-    ref.read(presenceHoldProvider.notifier).set('launched', false);
-    _backFromUninstall.addAll(_armed.keys);
-    final outside = _outside;
-    if (outside != null) {
-      _outside = null;
-      logEvent('apps', 'returned', {'id': outside.id});
-      // On return from the stock dashboard, force-
-      // stop HHMIC and re-attach HHMIS at once. Otherwise HHMIC keeps
-      // the callback slot and the first 3 s of our own data goes to it;
-      // the rider sees a frozen cluster while OpenDash reconnects.
-      if (outside.id == CatalogApp.stockDashboardId) {
-        unawaited(recoveryService.forceStopStockDashboard());
-        ref.read(vehicleProvider.notifier).reattachNow();
-      }
-    }
-    final musicWait = _awaitingMusicAccess;
-    if (musicWait != null) {
-      _awaitingMusicAccess = null;
-      logEvent('apps', 'music_access', {
-        'stage': 'answered',
-        'granted': platform.hasNotificationAccess(),
-      });
-      await _openWithWayBack(musicWait.$1, musicWait.$2);
-      return;
-    }
-    final overlayWait = _awaitingOverlay;
-    if (overlayWait != null) {
-      _awaitingOverlay = null;
-      if (platform.canDrawOverlays()) {
-        await _openWithWayBack(overlayWait.$1, overlayWait.$2);
-        return;
-      }
-      toast.show(
-        'Not opening ${overlayWait.$1.name}: no way back yet',
-        type: ToastType.warning,
-      );
-    }
-    final waiting = _awaitingPermission;
-    if (waiting != null) {
-      _awaitingPermission = null;
-      if (platform.canInstallApks()) {
-        await _installFrom(waiting.$1, waiting.$2);
-        return;
-      }
-      toast.show(
-        "OpenDash isn't allowed to install apps",
-        type: ToastType.warning,
-      );
-    }
+    _installerOver = null;
     for (final id in _awaitingInstaller.toList()) {
       final app = _entry(id);
       // The file stays: the installer may still be reading it. OpenDash
@@ -1500,6 +1476,73 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
         });
       }
     }
+  }
+
+  /// OpenDash is no longer the resumed activity but not yet stopped. When
+  /// it launched what is now in front, the rider is with that, not gone:
+  /// Android stops OpenDash only once the new app settles (seconds later
+  /// for some), and a dialog over it never does.
+  void onInactive() {
+    if (_outside != null) ref.read(presenceHoldProvider.notifier).set('launched', true);
+  }
+
+  /// The dashboard is back in front: from the permission screen, the system
+  /// installer, or anything else. Picks up where an install left off and
+  /// re-reads what is installed, so the button doesn't stay on "Install"
+  /// until the Apps screen is reopened.
+  Future<void> onResume() async {
+    final platform = ref.read(platformServiceProvider);
+    final toast = ref.read(toastProvider.notifier);
+    ref.read(presenceHoldProvider.notifier).set('launched', false);
+    _backFromUninstall.addAll(_armed.keys);
+    final outside = _outside;
+    if (outside != null) {
+      _outside = null;
+      logEvent('apps', 'returned', {'id': outside.id});
+      // On return from the stock dashboard, force-
+      // stop HHMIC and re-attach HHMIS at once. Otherwise HHMIC keeps
+      // the callback slot and the first 3 s of our own data goes to it;
+      // the rider sees a frozen cluster while OpenDash reconnects.
+      if (outside.id == CatalogApp.stockDashboardId) {
+        unawaited(recoveryService.forceStopStockDashboard());
+        ref.read(vehicleProvider.notifier).reattachNow();
+      }
+    }
+    final musicWait = _awaitingMusicAccess;
+    if (musicWait != null) {
+      _awaitingMusicAccess = null;
+      logEvent('apps', 'music_access', {
+        'stage': 'answered',
+        'granted': platform.hasNotificationAccess(),
+      });
+      await _openWithWayBack(musicWait.$1, musicWait.$2);
+      return;
+    }
+    final overlayWait = _awaitingOverlay;
+    if (overlayWait != null) {
+      _awaitingOverlay = null;
+      if (platform.canDrawOverlays()) {
+        await _openWithWayBack(overlayWait.$1, overlayWait.$2);
+        return;
+      }
+      toast.show(
+        'Not opening ${overlayWait.$1.name}: no way back yet',
+        type: ToastType.warning,
+      );
+    }
+    final waiting = _awaitingPermission;
+    if (waiting != null) {
+      _awaitingPermission = null;
+      if (platform.canInstallApks()) {
+        await _installFrom(waiting.$1, waiting.$2);
+        return;
+      }
+      toast.show(
+        "OpenDash isn't allowed to install apps",
+        type: ToastType.warning,
+      );
+    }
+    await _settleInstallers();
     unawaited(ref.read(stockMissingProvider.notifier).check());
     await _refreshAll();
     await _offerNext();
@@ -1659,6 +1702,16 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     _frontSeen = front;
     if (front != openHeadunitPackage) _returnedFromLockedProjection = false;
     if (front == null || front.isEmpty || front != seen) return;
+    // An installer opened over an app has gone: what it did is read now, as
+    // the dashboard never came forward to read it, and the island is the
+    // app's again.
+    final over = _installerOver;
+    if (over != null && _awaitingInstaller.isNotEmpty && !DashIsland.androidDialogPackages.contains(front)) {
+      logEvent('apps', 'installer_left', {'back_in_app': front == over.package});
+      if (front == over.package) _outside = over;
+      unawaited(_settleInstallers());
+      if (front == over.package) return;
+    }
     final current = _outside;
     // The stock dashboard holds the scooter's feed and is force-stopped on
     // the way back: what it opens is its own.

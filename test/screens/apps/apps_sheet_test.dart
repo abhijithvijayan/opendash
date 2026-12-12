@@ -344,8 +344,11 @@ void main() {
     expect(tileIds(t), isNot(contains('apps-tile-dashboard')));
   });
 
-  testWidgets('over an app, Install on a Store card hands over instead of installing in the overlay', (t) async {
+  // Install over an app took the rider to the dash first (owner, 2026-12-12):
+  // it stays in the sheet, and the installer opens over the app.
+  testWidgets('over an app, Install on a Store card asks in the sheet and installs from there', (t) async {
     final (c, platform) = await pumpSheet(t, surface: AppSurface.overlay);
+    c.read(outsideAppProvider.notifier).set(appCatalog.firstWhere((a) => a.id == 'weather'));
     c.read(vehicleProvider.notifier).setLocked(false);
     expect(await c.read(overlaySheetProvider.notifier).open(SheetOrigin.island), isTrue);
     await t.tap(k('apps-group-store'));
@@ -353,11 +356,36 @@ void main() {
     await t.tap(find.descendant(of: k('app-maps'), matching: find.text('Install')));
     await t.pump();
     await t.pump(const Duration(milliseconds: 300));
-    expect(platform.downloads, 0);
-    expect(platform.overlayCalls.last, 'close');
-    expect(platform.callOrder.where((m) => m == 'closeAppsOverlay' || m == 'bringToFront').toList(), ['closeAppsOverlay', 'bringToFront']);
-    expect(c.read(appsFocusProvider), 'maps');
+    expect(platform.callOrder, isNot(contains('bringToFront')));
+    expect(c.read(overlaySheetProvider), isNotNull, reason: 'still over the app');
+    expect(find.byKey(const ValueKey('apps-install-on-dash')), findsNothing);
+    expect(find.text('Install'), findsWidgets);
+    expect(AnalyticsLogger.instance.recent('apps', 'sheet_handover'), isEmpty);
+    expect(AnalyticsLogger.instance.recent('modal', 'show').last['data'], containsPair('name', 'install_confirm'));
   });
+
+  for (final allowed in [false, true]) {
+    final over = allowed ? 'over Android\'s Wi-Fi page' : 'over an app without "Install unknown apps"';
+    testWidgets('$over, Install hands over to the dash', (t) async {
+      final (c, platform) = await pumpSheet(t, surface: AppSurface.overlay);
+      platform.installAllowed = allowed;
+      c.read(outsideAppProvider.notifier).set(allowed
+          ? const CatalogApp(id: 'system-wifi', name: 'Wi-Fi', package: '', description: '', releaseUrl: '', license: '')
+          : appCatalog.firstWhere((a) => a.id == 'weather'));
+      c.read(vehicleProvider.notifier).setLocked(false);
+      expect(await c.read(overlaySheetProvider.notifier).open(SheetOrigin.island), isTrue);
+      await t.tap(k('apps-group-store'));
+      await t.pump();
+      expect(find.byKey(const ValueKey('apps-install-on-dash')), findsOneWidget, reason: 'said before the tap');
+      await t.tap(find.descendant(of: k('app-maps'), matching: find.text('Install')));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(platform.downloads, 0);
+      expect(platform.overlayCalls.last, 'close');
+      expect(platform.callOrder.where((m) => m == 'closeAppsOverlay' || m == 'bringToFront').toList(), ['closeAppsOverlay', 'bringToFront']);
+      expect(c.read(appsFocusProvider), 'maps');
+    });
+  }
 
   testWidgets('over an app, the not-trusted Open anyway runs on the dash', (t) async {
     final (c, platform) = await pumpSheet(t, surface: AppSurface.overlay);
