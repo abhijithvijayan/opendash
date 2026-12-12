@@ -8,9 +8,10 @@ import '../../../theme/tokens.dart';
 import '../../../theme/typography.dart';
 import '../widgets.dart' show SectionHeader;
 
-/// Whether [themeId] can be rated here at all.
-bool ratable(String themeId) =>
-    themeRatingsEnabled && ratedThemeIds.contains(themeId);
+/// Whether [themeId] can be rated here at all: only a theme the server
+/// takes a vote for.
+bool ratable(ThemeRatingsState ratings, String themeId) =>
+    themeRatingsEnabled && ratings.rated.contains(themeId);
 
 /// "★ 4.3 · 12 ratings" under a theme card; nothing for a theme no one can
 /// rate or no one has.
@@ -20,10 +21,9 @@ class RatingLine extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ratable(themeId)) return const SizedBox.shrink();
-    final summary = ref.watch(
-      themeRatingsProvider.select((r) => r.summaries[themeId]),
-    );
+    final ratings = ref.watch(themeRatingsProvider);
+    if (!ratable(ratings, themeId)) return const SizedBox.shrink();
+    final summary = ratings.summaries[themeId];
     if (summary == null) return const SizedBox.shrink();
     return Row(
       key: ValueKey('rating-line-$themeId'),
@@ -87,8 +87,8 @@ class _ThemeRatingPanelState extends ConsumerState<ThemeRatingPanel> {
 
   @override
   Widget build(BuildContext context) {
-    if (!ratable(widget.themeId)) return const SizedBox.shrink();
     final ratings = ref.watch(themeRatingsProvider);
+    if (!ratable(ratings, widget.themeId)) return const SizedBox.shrink();
     final mine = ratings.votes[widget.themeId];
     final shown = _sending > 0 ? _sending : mine ?? 0;
     final busy = _sending > 0 || ratings.submitting;

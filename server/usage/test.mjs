@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import worker, { check, isoWeek, leadingZeroBits } from './src/index.js';
+import worker, { check, isoWeek, leadingZeroBits, RATING_BITS, RATING_THEMES } from './src/index.js';
 
 const NOW = Date.UTC(2026, 10, 25, 9);
 const payload = (o = {}) =>
@@ -218,12 +218,12 @@ test('at most three corrections per install per week', async () => {
   assert.deepEqual([rows(DB)[0].build, rows(DB)[0].corrections], [3, 3]);
 });
 
-async function rate(DB, theme, stars, voter) {
+async function rate(DB, theme, stars, voter, bits = RATING_BITS) {
   const vote = JSON.stringify({ theme, stars, voter });
   return (await worker.fetch(new Request('https://w/v1/rating', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ vote, n: solve(vote, 22) }),
+    body: JSON.stringify({ vote, n: solve(vote, bits) }),
   }), { DB })).status;
 }
 
@@ -254,7 +254,7 @@ test('rating identity pairing merges old votes and keeps the shared id vote on d
   const pair = JSON.stringify({ voter, previous });
   const merged = await worker.fetch(new Request('https://w/v1/rating/pair', {
     method: 'POST',
-    body: JSON.stringify({ pair, n: solve(pair, 22) }),
+    body: JSON.stringify({ pair, n: solve(pair, RATING_BITS) }),
   }), { DB });
   assert.equal(merged.status, 204);
   const mine = await worker.fetch(new Request('https://w/v1/my-ratings', {
@@ -267,7 +267,58 @@ test('rating identity pairing merges old votes and keeps the shared id vote on d
       classic: { average: 5, count: 1 },
       apex: { average: 2, count: 1 },
     },
+    themes: [...RATING_THEMES],
   });
+});
+
+async function pair(DB, voter, previous) {
+  const body = JSON.stringify({ voter, previous });
+  return (await worker.fetch(new Request('https://w/v1/rating/pair', {
+    method: 'POST',
+    body: JSON.stringify({ pair: body, n: solve(body, RATING_BITS) }),
+  }), { DB })).status;
+}
+
+test('the rated themes are one list, which the answer carries; any other id is refused', async () => {
+  const DB = d1();
+  assert.equal(await rate(DB, 'wild-mood', 4, 'e'.repeat(64)), 204);
+  assert.equal(await rate(DB, 'not-a-theme', 4, 'e'.repeat(64)), 400);
+  const all = await (await worker.fetch(new Request('https://w/v1/ratings'), { DB })).json();
+  assert.deepEqual(all.themes, [...RATING_THEMES]);
+  assert.deepEqual(all.ratings, { 'wild-mood': { average: 4, count: 1 } });
+  const none = await (await worker.fetch(new Request('https://w/v1/ratings?themes=nope'), { DB })).json();
+  assert.deepEqual(none, { ratings: {}, themes: [...RATING_THEMES] });
+});
+
+test('a vote costs 18 bits of work; one with more (older apps) still counts, one with less does not', async () => {
+  const DB = d1();
+  assert.equal(RATING_BITS, 18);
+  assert.equal(await rate(DB, 'apex', 3, 'f'.repeat(64), 22), 204);
+  const vote = JSON.stringify({ theme: 'apex', stars: 3, voter: '1'.repeat(64) });
+  let n = 0;
+  while (leadingZeroBits(createHash('sha256').update(`${vote}:${n}`).digest()) >= 18) n++;
+  const weak = await worker.fetch(new Request('https://w/v1/rating', {
+    method: 'POST',
+    body: JSON.stringify({ vote, n }),
+  }), { DB });
+  assert.equal(weak.status, 400);
+});
+
+test('one vote per scooter + phone pair: the scooter and the phone own votes move to the pair, in any order', async () => {
+  const DB = d1();
+  const scooter = '2'.repeat(64);
+  const phone = '3'.repeat(64);
+  const pairId = '4'.repeat(64);
+  assert.equal(await rate(DB, 'classic', 2, scooter), 204);
+  assert.equal(await rate(DB, 'apex', 5, phone), 204);
+  assert.equal(await rate(DB, 'classic', 4, pairId), 204);
+  assert.equal(await pair(DB, pairId, scooter), 204);
+  assert.equal(await pair(DB, pairId, phone), 204);
+  assert.equal(await pair(DB, pairId, scooter), 204, 'merging again changes nothing');
+  const mine = await worker.fetch(new Request('https://w/v1/my-ratings', { headers: { authorization: `Bearer ${pairId}` } }), { DB });
+  assert.deepEqual(await mine.json(), { votes: { classic: 4, apex: 5 } });
+  const counts = await (await worker.fetch(new Request('https://w/v1/ratings'), { DB })).json();
+  assert.deepEqual(counts.ratings, { classic: { average: 4, count: 1 }, apex: { average: 5, count: 1 } });
 });
 
 test('a correction must be for the current week', async () => {
