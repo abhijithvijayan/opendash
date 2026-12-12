@@ -11,6 +11,7 @@ import 'access_state.dart';
 import 'app_surface.dart';
 import 'apps_state.dart';
 import 'outside_apps.dart';
+import 'settings_state.dart';
 import 'prompt_surface.dart';
 import 'remove_apps.dart';
 import 'riding_lockout.dart';
@@ -134,7 +135,7 @@ class AppsSearchFocus extends Notifier<bool> {
 enum SheetOrigin { dash, island, nav }
 
 /// What over another app needs the whole dashboard (spec §8.3).
-enum SheetHandOver { access, warnedOpen, download, install, update, rollback, remove, removeSelected, removeApp }
+enum SheetHandOver { access, warnedOpen, download, install, update, rollback, remove, removeSelected, removeApp, themes, info }
 
 final overlaySheetProvider = NotifierProvider<OverlaySheet, SheetOrigin?>(OverlaySheet.new);
 
@@ -154,7 +155,10 @@ class _Flag extends Notifier<bool> {
 class OverlaySheet extends Notifier<SheetOrigin?> {
   @override
   SheetOrigin? build() {
-    ref.onDispose(() => _unseen?.cancel());
+    ref.onDispose(() {
+      _unseen?.cancel();
+      _closedUnseen?.cancel();
+    });
     return null;
   }
 
@@ -162,18 +166,27 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
   /// Android hides app overlays over some of its pages without telling the
   /// window, and while the sheet is up the helper draws neither island nor
   /// row. A Gen 3 rider was left with nothing on screen (2026-12-07). Then
-  /// the sheet goes and the dash comes forward with it open there. 15 s, not
-  /// 8: a rider reading the sheet over an app without touching it was moved
-  /// to the dashboard (2026-12-07).
+  /// the sheet closes and the island (and the helper's row, which Android
+  /// does not hide) is back where the rider was: no jump to the dashboard,
+  /// Android's own Back is on that screen too (owner, 2026-12-12). 15 s over
+  /// an app: a rider reading the sheet there without touching it.
   static const unseenAfter = Duration(seconds: 15);
 
   /// Over an Android Settings page, or one the island cannot name as the
   /// app it opened: sooner, as Android may hide the sheet there and nothing
   /// else is on screen (no island, no helper row over a sheet). About as
-  /// long as it takes to see that nothing came up (audit 2026-12-12 I3;
-  /// owner, 2026-12-12).
-  static const unseenOverAndroidAfter = Duration(seconds: 4);
+  /// long as it takes to see that nothing came up, with room to read
+  /// (audit 2026-12-12 I3; owner, 2026-12-12).
+  static const unseenOverAndroidAfter = Duration(seconds: 6);
   Timer? _unseen;
+
+  /// When a sheet last closed untouched: a second Apps over the same page
+  /// soon after goes to the dashboard (`DashIsland`), the page may hide it.
+  Timer? _closedUnseen;
+
+  /// Whether a sheet closed untouched within [againWithin].
+  bool get closedUnseenRecently => _closedUnseen?.isActive ?? false;
+  static const againWithin = Duration(seconds: 60);
 
   /// Why the last [open] did not open: Dart's own reason or Kotlin's.
   String? refusal;
@@ -220,8 +233,10 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
     _unseen?.cancel();
     _unseen = Timer(unseen, () {
       if (!ref.mounted || state == null || ref.read(overlaySheetSeenProvider)) return;
-      logEvent('apps', 'sheet_unseen', {'after_ms': unseen.inMilliseconds});
-      unawaited(toDash());
+      logEvent('apps', 'sheet_unseen', {'after_ms': unseen.inMilliseconds, 'then': 'closed'});
+      _closedUnseen?.cancel();
+      _closedUnseen = Timer(againWithin, () {});
+      unawaited(close('unseen'));
     });
     return true;
   }
@@ -357,6 +372,10 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
         } else if (warned != null) {
           unawaited(ref.read(removeAppsProvider.notifier).removeOne(warned.app.package));
         }
+      case SheetHandOver.themes:
+        _openThemes(ref);
+      case SheetHandOver.info:
+        if (id != null) _appInfo(ref, id);
       case SheetHandOver.removeSelected:
         unawaited(ref.read(removeAppsProvider.notifier).removeSelected());
       case SheetHandOver.removeApp:
@@ -369,6 +388,24 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
 }
 
 final appsSheetActionsProvider = Provider<AppsSheetActions>(AppsSheetActions.new);
+
+/// Opens the themes; Apps gives way only once Settings has opened (it does
+/// not while riding, and says so).
+void _openThemes(Ref ref) {
+  openThemeList(ref);
+  if (ref.read(settingsScreenOpenProvider)) ref.read(appLauncherOpenProvider.notifier).close();
+}
+
+void _appInfo(Ref ref, String package) {
+  final manager = ref.read(appManagerProvider.notifier);
+  final app = appCatalog.where((a) => a.package == package || a.id == package).firstOrNull;
+  if (app != null) {
+    manager.openAppInfo(app);
+  } else {
+    final label = ref.read(outsideAppsProvider.notifier).installed.where((a) => a.package == package).firstOrNull?.label;
+    manager.openAppInfoFor(package, label ?? package);
+  }
+}
 
 /// What the sheet's buttons do, over the dash or over another app.
 class AppsSheetActions {
@@ -416,6 +453,26 @@ class AppsSheetActions {
       unawaited(_overlay.toDash(then: SheetHandOver.warnedOpen, id: app.app.package));
     } else {
       ref.read(warnedOpenProvider.notifier).ask(app);
+    }
+  }
+
+  /// The Themes tile: Settings → Display's themes, on the dashboard.
+  void themes(AppSurface surface) {
+    if (surface == AppSurface.overlay) {
+      unawaited(_overlay.toDash(then: SheetHandOver.themes));
+    } else {
+      _openThemes(ref);
+    }
+  }
+
+  /// A long press's App info: Android's page for [package], on the
+  /// dashboard and behind the passcode, as Android Settings is.
+  void appInfo(AppSurface surface, String package) {
+    if (surface == AppSurface.overlay) {
+      unawaited(_overlay.toDash(then: SheetHandOver.info, id: package));
+    } else {
+      ref.read(appLauncherOpenProvider.notifier).close();
+      _appInfo(ref, package);
     }
   }
 

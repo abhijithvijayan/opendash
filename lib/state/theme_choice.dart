@@ -91,10 +91,11 @@ class ThemeChoice {
     final c = load();
     if (c.theme == themeId) return c.withGrounds(grounds).save();
     final entry = c.others[themeId];
-    if (entry == null)
+    if (entry == null) {
       return ThemeChoice.defaultsFor(themeById(themeId))
           .withGrounds(grounds)
           .saveAsideIn(c);
+    }
     final overrides = entry['overrides'] is Map
         ? Map<String, Object?>.from(entry['overrides'] as Map)
         : <String, Object?>{};
@@ -132,8 +133,9 @@ class ThemeChoice {
   /// palette leaving the screen are kept for its return. Picking the palette
   /// already on screen clears its accents, as it always has.
   ThemeChoice showPalette(String? id) {
-    if (id == null || id == palette)
+    if (id == null || id == palette) {
       return copyWith(palette: id, accents: const {});
+    }
     final kept = {...keptAccents, if (accents.isNotEmpty) palette: accents}
       ..remove(id);
     if (accents.isEmpty) kept.remove(palette);
@@ -293,8 +295,9 @@ class ThemeChoice {
     String? idOf(String name, {bool? light}) {
       for (final p in classic.palettes) {
         if (p.palette.name == name &&
-            (light == null || p.palette.isLight == light))
+            (light == null || p.palette.isLight == light)) {
           return p.id;
+        }
       }
       return null;
     }
@@ -328,8 +331,9 @@ class ThemeChoice {
           for (final e in json.entries) {
             if (e.key is String &&
                 DashTheme.accentModes.contains(e.key) &&
-                e.value is int)
+                e.value is int) {
               accents[e.key as String] = e.value as int;
+            }
           }
         }
       } on FormatException {

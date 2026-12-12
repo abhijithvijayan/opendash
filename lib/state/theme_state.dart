@@ -51,8 +51,9 @@ class ThemeNotifier extends Notifier<DashTheme> {
     // provider through a cycle. The saved id changes only when Keep commits.
     ref.listen(storedThemeIdProvider, (_, id) {
       final choice = ThemeChoice.load();
-      if (id == choice.theme && choice.isAvailable)
+      if (id == choice.theme && choice.isAvailable) {
         show(choice.shownPalette);
+      }
     });
     return themeFromPrefs();
   }
@@ -61,8 +62,9 @@ class ThemeNotifier extends Notifier<DashTheme> {
   /// before themes on the first start), with any saved accents over it.
   static DashTheme themeFromPrefs() {
     final choice = ThemeChoice.load();
-    if (PrefsService.getString(PrefsKeys.themeChoice, '').isEmpty)
+    if (PrefsService.getString(PrefsKeys.themeChoice, '').isEmpty) {
       choice.save();
+    }
     return choice.shownPalette;
   }
 
@@ -182,8 +184,9 @@ final shownThemeProvider = Provider<DashTheme>((ref) {
     ),
   );
   if (lockPalette != null &&
-      ref.watch(screenStateProvider) == ScreenState.locked)
+      ref.watch(screenStateProvider) == ScreenState.locked) {
     return lockPalette;
+  }
   return ref.watch(activePaletteProvider);
 });
 
@@ -343,6 +346,22 @@ class DayNightStyles extends Notifier<({DashTheme day, DashTheme night})> {
     ref.read(stylePreviewProvider.notifier).start(t, light: light);
   }
 
+  /// A picture set's palettes, put on with its picture: both kept for
+  /// their sides, the one for the dash's side now on screen.
+  void wear({DashTheme? day, DashTheme? night}) {
+    final previewing = ref.read(stylePreviewProvider);
+    ref.read(stylePreviewProvider.notifier).cancel();
+    final light = previewing != null
+        ? !previewing.light
+        : ref.read(themeProvider).isLight;
+    final shown = (light ? day : night) ?? night ?? day;
+    if (shown == null) return;
+    for (final t in [?day, ?night]) {
+      if (t != shown) _remember(t);
+    }
+    ref.read(themeProvider.notifier).setTheme(shown, toast: false);
+  }
+
   /// How long a style of the other half of the day stays on screen after
   /// it is picked with auto theme on.
   static const previewFor = Duration(seconds: StylePreviewNotifier.length);
@@ -358,8 +377,9 @@ class DayNightStyles extends Notifier<({DashTheme day, DashTheme night})> {
     if (a == Appearance.auto) {
       // Quiet: "Appearance: Auto" below says it.
       ref.read(autoThemeProvider.notifier).quietly(() {
-        if (!ref.read(autoDarkModeProvider).enabled)
+        if (!ref.read(autoDarkModeProvider).enabled) {
           autoDark.setMode(AutoThemeMode.timeBased, toast: false);
+        }
         ref.read(autoThemeProvider.notifier).reassert();
       });
     } else {
@@ -370,8 +390,9 @@ class DayNightStyles extends Notifier<({DashTheme day, DashTheme night})> {
             .show('${ref.read(activeSkinProvider).name} has no light style');
         return;
       }
-      if (ref.read(autoDarkModeProvider).enabled)
+      if (ref.read(autoDarkModeProvider).enabled) {
         autoDark.setMode(AutoThemeMode.off, toast: false);
+      }
       ref
           .read(themeProvider.notifier)
           .setTheme(light ? state.day : state.night, toast: false);
@@ -697,8 +718,9 @@ class AutoThemeScheduler extends Notifier<bool> {
   void evaluateAmbient(int ambient) {
     final mode = ref.read(autoDarkModeProvider);
     if (mode.mode != AutoThemeMode.ambientSensor ||
-        ref.read(vehicleProvider).ambientReading == null)
+        ref.read(vehicleProvider).ambientReading == null) {
       return;
+    }
     final String decision;
     if (ambient > mode.ambientLightThreshold) {
       decision = 'light';
@@ -740,8 +762,9 @@ class AutoThemeScheduler extends Notifier<bool> {
     // Stock never changes the theme with the motor on, in reverse or in
     // park assist; the next stop brings the switch.
     if (!_byRider && _decided != light && _rideHold) {
-      if (!_held)
+      if (!_held) {
         logEvent('theme', 'auto_switch_held', {'to': light ? 'light' : 'dark'});
+      }
       _held = true;
       return;
     }

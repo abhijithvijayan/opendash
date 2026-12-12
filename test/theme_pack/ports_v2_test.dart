@@ -87,7 +87,7 @@ void main() {
       final j = bundled('apex');
       final soc = bound(page(j, 0), 'battery.value');
       soc['rect'] = [28, 16, 130, 96];
-      expect(refusals(j).where((r) => r.rule == PackRule.textFit && r.where.contains('battery.value')).single.message, contains('100 %'));
+      expect(refusals(j).where((r) => r.rule == PackRule.textFit && r.where.contains('battery.value')).single.message, contains('99.9 %'));
       debugWaivers = null;
       final k = bundled('apex');
       (bound(page(k, 0), 'battery.value')['suffix'] as Map)['size'] = 12;

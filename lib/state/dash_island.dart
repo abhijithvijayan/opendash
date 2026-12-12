@@ -25,6 +25,7 @@ import 'apps_passcode.dart';
 import 'apps_state.dart';
 import 'crash_recovery.dart';
 import 'format_settings.dart';
+import '../themes/engine/core_kit.dart' show socPrecise;
 import 'backup_controls.dart';
 import 'island_guide.dart';
 import 'last_known.dart';
@@ -287,6 +288,20 @@ class DashIsland extends Notifier<IslandModel?> {
   /// page before Android 12 the sheet too, handed to the dash if no finger
   /// lands on it soon ([OverlaySheet.unseenOverAndroidAfter]).
   AppsOver _appsOver(String? front) {
+    // Asked again over the same page soon after a sheet closed untouched
+    // there: it may be hidden on this page, and the rider plainly wants Apps.
+    if (front == _sheetFront && ref.read(overlaySheetProvider.notifier).closedUnseenRecently) {
+      return AppsOver.dash;
+    }
+    final over = _appsOverPage(front);
+    if (over != AppsOver.dash) _sheetFront = front;
+    return over;
+  }
+
+  /// The page in front when the last overlay sheet opened.
+  String? _sheetFront;
+
+  AppsOver _appsOverPage(String? front) {
     if (front != null) {
       if (androidDialogPackages.contains(front)) return AppsOver.dash;
       if (front == androidSettingsPackage) return _settingsHidesOverlays ? AppsOver.dash : AppsOver.settings;
@@ -478,7 +493,7 @@ class DashIsland extends Notifier<IslandModel?> {
   /// Only what the island draws: the vehicle data changes 30 times a second
   /// on a ride and 100 on the charger, almost never in one of these.
   static Object _shown(VehicleData v) => (
-        (v.speed, v.batterySoc, v.range, v.speedTrusted),
+        (v.speed, v.batterySoc, v.rawBatterySoc, v.range, v.speedTrusted),
         (v.hhmisConnected, v.hhmisStale, v.hhmisSilent),
         (v.locked, v.vehicleState, v.driveMode, v.isCharging),
         (v.turnLeft, v.turnRight, v.hazard, v.highBeam),
@@ -939,6 +954,10 @@ class DashIsland extends Notifier<IslandModel?> {
         attention == null &&
         live;
 
+    // Tenths as everywhere else core draws the battery (`shownSocTenthProvider`).
+    final precise = ref.read(chargingPercentDecimalProvider) ? socPrecise(v) : null;
+    final soc = precise?.$1 ?? v.batterySoc;
+    final socText = '$soc${precise?.$2 ?? ''}';
     final content = <String, Object?>{
       'app': app.id,
       // Draw over OpenDash's own screen too (the Diagnostics tab covering the
@@ -988,7 +1007,7 @@ class DashIsland extends Notifier<IslandModel?> {
       'speed': !live
           ? '––'
           : v.isCharging
-          ? '${v.batterySoc}'
+          ? socText
           : parked
           ? 'P'
           : speedShown
@@ -1000,7 +1019,9 @@ class DashIsland extends Notifier<IslandModel?> {
       'mode': !live || parked || v.isCharging ? '' : v.reverse ? 'REVERSE' : v.driveMode.label,
       // No figure before the scooter has sent one: a dashboard that had
       // just started showed "0%".
-      'soc': live && v.socKnown && !v.isCharging ? v.batterySoc : null,
+      'soc': live && v.socKnown && !v.isCharging ? soc : null,
+      // "84.7" with tenths on; a helper older than this draws 'soc'.
+      'socText': live && v.socKnown && !v.isCharging ? socText : null,
       'socColor': onGlass(v.batterySoc < 10 ? theme.critical : v.batterySoc <= 20 ? theme.warning : DashColors.accentFrom(v, theme)).toARGB32(),
       // The row itself only has room for a short word.
       'note': !live

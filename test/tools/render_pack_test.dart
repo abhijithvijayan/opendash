@@ -140,6 +140,12 @@ void main() {
             await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
             await tester.pump();
           }
+          // The glass's blurred copy of a picture is made, and read, off the
+          // frame once the picture is in.
+          for (var i = 0; i < 30; i++) {
+            await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+            await tester.pump();
+          }
           await tester.pump();
           final view = tester.binding.renderViews.first;
           final image = await tester.runAsync(() async {

@@ -79,6 +79,7 @@ class ChangePasscodeScreen extends ConsumerWidget {
                   enabled: s.lastResult != ChangePasscodeResult.success,
                   onDigit: n.enterDigit,
                   onDelete: n.deleteDigit,
+                  onClear: n.clearEntry,
                 ),
               ),
             ),

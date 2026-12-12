@@ -58,8 +58,9 @@ class ThemeBootGuard {
       });
       return;
     }
-    if (hangs > 0)
+    if (hangs > 0) {
       PrefsService.setString(PrefsKeys.themeHangs, '${choice.theme}:$hangs');
+    }
     if (themeHandoffPending) return;
     PrefsService.setString(
       PrefsKeys.themeStrikes,
@@ -76,8 +77,9 @@ class ThemeBootGuard {
   }
 
   static void _stable(String themeId) {
-    if (_count(PrefsKeys.themeStrikes, themeId) > 0)
+    if (_count(PrefsKeys.themeStrikes, themeId) > 0) {
       PrefsService.remove(PrefsKeys.themeStrikes);
+    }
   }
 }
 
@@ -106,8 +108,9 @@ final themeBootGuardProvider = Provider<void>((ref) {
   void watch() {
     timer?.cancel();
     final active = ref.read(activeSkinProvider).id;
-    if (active == classicTheme.id || ref.read(themeFailureProvider) != null)
+    if (active == classicTheme.id || ref.read(themeFailureProvider) != null) {
       return;
+    }
     if (ref.read(sessionProvider).asleep) return ThemeBootGuard._stable(active);
     timer = Timer(
       ThemeBootGuard.stableAfter,

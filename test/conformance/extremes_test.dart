@@ -65,6 +65,12 @@ final dashboard = <String, Extreme>{
     d.vehicle.setOdometer(999999);
     d.vehicle.setTrip(99999.9);
   },
+  'battery tenths at their widest, riding, the longest range': (d) {
+    riding(d);
+    d.vehicle.setSpeed(199);
+    d.container.read(chargingPercentDecimalProvider.notifier).set(true);
+    edit(d, (v) => v.copyWith(batterySoc: 99, rawBatterySoc: 99.9, range: 999));
+  },
   'the panel off its battery page, a full battery, the longest range, this ride and odometer, in miles': (d) {
     d.vehicle.setVehicleState(VehicleState.ready);
     d.container.read(useMilesProvider.notifier).set(true);

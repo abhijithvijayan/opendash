@@ -120,7 +120,7 @@ class _ChargingFaceState extends ConsumerState<ChargingScreen> {
           Positioned(
             left: 72,
             top: DashboardScreen.trunkTop,
-            child: const RepaintBoundary(child: DashboardTrunkButton()),
+            child: RepaintBoundary(child: DashboardTrunkButton(wallpaper: ground is ImageBackground)),
           ),
         if (limitOpen) ...[
           Positioned.fill(
@@ -320,11 +320,17 @@ class _ChargingScreenState extends ConsumerState<_ClassicCharging> with SingleTi
           ),
         ),
         // Stock keeps its Park screen, trunk button included, while
-        // charging; the same button in the same place as on the dashboard.
+        // charging; the same button in the same place as on the dashboard,
+        // on its own glass over a picture as there (not a slate key with a
+        // second plate round its label).
         Positioned(
           left: 72,
           top: DashboardScreen.trunkTop,
-          child: RepaintBoundary(child: DashboardTrunkButton()),
+          child: RepaintBoundary(
+            child: DashboardTrunkButton(
+              wallpaper: ref.watch(groundProvider) is ImageBackground,
+            ),
+          ),
         ),
         Positioned(
           right: 80,

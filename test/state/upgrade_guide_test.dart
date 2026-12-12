@@ -132,7 +132,7 @@ void main() {
 
   testWidgets('Settings and the shortcut key: each Show me opens its page', (tester) async {
     final c = await boot(tester, seen: '0.5.0');
-    for (final (show, section) in [(ShowMe.shortcutKey, SettingsSection.general), (ShowMe.settings, null)]) {
+    for (final (show, section) in [(ShowMe.shortcutKey, SettingsSection.display), (ShowMe.settings, null)]) {
       c.read(whatsNewListProvider.notifier).open(via: 'list');
       await tester.pump(const Duration(milliseconds: 600));
       final i = upgradeGuide.items.indexWhere((n) => n.showMe == show);

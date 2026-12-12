@@ -44,8 +44,9 @@ DashSkin themeById(String id) =>
 
 /// Adds an installed gallery theme under its stable public id.
 bool registerGalleryTheme(DashSkin copy) {
-  if (copy.id == classicThemeId || !PackCore.galleryIds.contains(copy.id))
+  if (copy.id == classicThemeId || !PackCore.galleryIds.contains(copy.id)) {
     return false;
+  }
   if (copy.host.validate().isNotEmpty || copy.palettes.isEmpty) return false;
   themeRegistry.removeWhere((t) => t.id == copy.id);
   final rank = PackCore.galleryThemeIds.indexOf(copy.id);

@@ -149,4 +149,55 @@ void main() {
       expect(themeById('pack:local/eve').id, 'classic');
     });
   });
+
+  group('a picture set', () {
+    /// The full fixture with three dark palettes, each worn by its own picture.
+    Pack set() {
+      final j = jsonDecode(File('test/theme_pack/fixtures/full.odtheme').readAsStringSync()) as Map<String, dynamic>;
+      final night = (j['palettes'] as List).first as Map<String, dynamic>;
+      j['appearance'] = 'dark';
+      j['palettes'] = [night, {...night, 'id': 'moss'}, {...night, 'id': 'sand'}];
+      j['assets'] = {...j['assets'] as Map, for (final a in ['a', 'b', 'c']) a: {'type': 'image/png', 'data': _png}};
+      j['backgrounds'] = [
+        {'id': 'one', 'name': 'One', 'image': 'a', 'palette': 'moss'},
+        {'id': 'two', 'name': 'Two', 'image': 'b', 'palette': 'sand'},
+        {'id': 'three', 'name': 'Three', 'image': 'c', 'palette': 'moss'},
+      ];
+      final r = parsePack(utf8.encode(jsonEncode(j)));
+      expect(r.refusals, isEmpty, reason: r.refusals.join('\n'));
+      return r.pack!;
+    }
+
+    PackTheme theme() => PackRegistry.fromPack(
+          'pack:local/full',
+          set(),
+          {for (final a in ['a', 'b', 'c', 'badge']) a: '/files/$a.png'},
+          const {},
+        )!;
+
+    test('holds each picture only under its own palette', () {
+      final t = theme();
+      expect(t.pictureSet, isTrue);
+      expect(t.grounds['one']!.keys, ['moss']);
+      expect(t.grounds['two']!.keys, ['sand']);
+      expect(t.backgroundPalettes['two'], (dark: 'sand', light: null));
+    });
+
+    test('starts on the first picture with its palette', () {
+      final t = theme();
+      expect(t.defaultNight.id, 'moss');
+      expect(t.defaultDay, isNull);
+      expect((t.groundIn(t.defaultNight.palette, null) as ImageBackground).path, '/files/a.png');
+    });
+
+    test('never draws a picture under a palette it was not judged with', () {
+      final t = theme();
+      final moss = t.palette('moss')!.palette, sand = t.palette('sand')!.palette, night = t.palette('night')!.palette;
+      expect(t.backgroundUnder(moss, 'three'), 'three');
+      expect(t.backgroundUnder(moss, 'two'), 'one', reason: 'two is worn with sand');
+      expect(t.backgroundUnder(sand, 'one'), 'two');
+      expect(t.backgroundUnder(night, 'one'), isNull);
+      expect(t.groundIn(night, 'one'), isA<SolidBackground>());
+    });
+  });
 }

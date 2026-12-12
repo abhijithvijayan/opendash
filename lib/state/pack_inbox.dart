@@ -12,6 +12,7 @@ import '../services/analytics_logger.dart';
 import '../services/build_info.dart';
 import '../services/picture_codec.dart';
 import '../services/platform_provider.dart';
+import '../theme/dash_theme.dart' show DashTheme;
 import '../theme/pack_colors.dart';
 import '../theme_pack/core_data.dart';
 import '../theme_pack/ground_check.dart';
@@ -27,6 +28,7 @@ import 'pack_store.dart';
 import 'rider_state.dart' show riderEpochProvider;
 import 'riding_lockout.dart';
 import 'theme_choice.dart';
+import 'theme_state.dart' show dayNightStylesProvider;
 import 'theme_states.dart';
 import 'active_theme.dart';
 import 'theme_ratings.dart' show RaterIds;
@@ -95,18 +97,22 @@ readPackPending(String raw) {
       if (sha is! String ||
           !_sha.hasMatch(sha) ||
           space is! String ||
-          !_space.hasMatch(space))
+          !_space.hasMatch(space)) {
         return null;
-      if (name is! String || name.runes.length > 24 || _unsafe.hasMatch(name))
+      }
+      if (name is! String || name.runes.length > 24 || _unsafe.hasMatch(name)) {
         return null;
+      }
       packs.add((sha256: sha, space: space, sourceName: name));
     }
     final t = j['try'];
-    if (t != null && (t is! String || !packs.any((p) => p.sha256 == t)))
+    if (t != null && (t is! String || !packs.any((p) => p.sha256 == t))) {
       return null;
+    }
     final request = j['request'];
-    if (request != null && (request is! String || !_request.hasMatch(request)))
+    if (request != null && (request is! String || !_request.hasMatch(request))) {
       return null;
+    }
     return (packs: packs, tryIt: t as String?, request: request as String?);
   } on FormatException {
     return null;
@@ -136,25 +142,30 @@ readOwnPicturePending(String raw) {
         side = j['side'] ?? 'both',
         removeRaw = j['remove'] ?? const [],
         request = j['request'];
-    if (side is! String || !const {'dark', 'light', 'both'}.contains(side))
+    if (side is! String || !const {'dark', 'light', 'both'}.contains(side)) {
       return null;
+    }
     if (theme is! String ||
         theme.length > 48 ||
-        !RegExp(r'^[a-z][a-z0-9:/-]*$').hasMatch(theme))
+        !RegExp(r'^[a-z][a-z0-9:/-]*$').hasMatch(theme)) {
       return null;
+    }
     if (dash != null && (dash is! String || !_sha.hasMatch(dash))) return null;
     if (lock != null && (lock is! String || !_sha.hasMatch(lock))) return null;
     if (removeRaw is! List ||
         removeRaw.any(
           (part) => part is! String || !const {'dash', 'lock'}.contains(part),
         ) ||
-        removeRaw.toSet().length != removeRaw.length)
+        removeRaw.toSet().length != removeRaw.length) {
       return null;
-    if (request != null && (request is! String || !_request.hasMatch(request)))
+    }
+    if (request != null && (request is! String || !_request.hasMatch(request))) {
       return null;
+    }
     if (dash == null && lock == null && removeRaw.isEmpty) return null;
-    if (extra is! num || !extra.isFinite || extra < 0 || extra > 0.4)
+    if (extra is! num || !extra.isFinite || extra < 0 || extra > 0.4) {
       return null;
+    }
     return (
       theme: theme,
       dash: dash as String?,
@@ -183,8 +194,9 @@ readOwnPicturePending(String raw) {
     if (voter is! String ||
         !_sha.hasMatch(voter) ||
         request is! String ||
-        !_request.hasMatch(request))
+        !_request.hasMatch(request)) {
       return null;
+    }
     return (voter: voter, request: request, v: value['v'] as int);
   } on FormatException {
     return null;
@@ -198,11 +210,13 @@ readOwnPicturePending(String raw) {
     final value = jsonDecode(raw);
     if (value is! Map || value['v'] != 1) return null;
     final voter = value['voter'], merged = value['merged'];
-    if (voter is! String || !_sha.hasMatch(voter) || merged is! List)
+    if (voter is! String || !_sha.hasMatch(voter) || merged is! List) {
       return null;
+    }
     if (merged.length > 32 ||
-        merged.any((id) => id is! String || !_sha.hasMatch(id)))
+        merged.any((id) => id is! String || !_sha.hasMatch(id))) {
       return null;
+    }
     return (voter: voter, merged: merged.cast<String>());
   } on FormatException {
     return null;
@@ -235,10 +249,12 @@ class PackInbox extends Notifier<void> {
   @override
   void build() {
     void retry() {
-      if (_waiting && !_held)
+      if (_waiting && !_held) {
         scheduleMicrotask(() => ref.mounted ? look() : null);
-      if (_recheckWaiting && !_held)
+      }
+      if (_recheckWaiting && !_held) {
         scheduleMicrotask(() => ref.mounted ? recheck() : null);
+      }
     }
 
     // Another rider's own pictures were kept under their settings: they are
@@ -270,8 +286,9 @@ class PackInbox extends Notifier<void> {
   void remove(String id) {
     final galleryTheme = PackRegistry.isGalleryThemeId(id);
     final trial = ref.read(themeTrialProvider)?.to;
-    if (trial == id || galleryTheme && trial == PackRegistry.nextId(id))
+    if (trial == id || galleryTheme && trial == PackRegistry.nextId(id)) {
       ref.read(themeTrialProvider.notifier).revert('removed');
+    }
     if (ref.read(storedThemeIdProvider) == id) keepTheme(ref, classicTheme.id);
     _dropOwn(id);
     ref.read(packStoreProvider)?.remove(id);
@@ -368,8 +385,9 @@ class PackInbox extends Notifier<void> {
   void _dropOwn(String themeId) {
     final grounds = ThemeChoice.groundsFor(themeId);
     for (final part in const ['dash', 'lock']) {
-      if (grounds[part] != null)
+      if (grounds[part] != null) {
         removeOwnPicture(themeId, part, why: 'pack_removed');
+      }
     }
   }
 
@@ -381,12 +399,22 @@ class PackInbox extends Notifier<void> {
     }
   }
 
-  /// The background of [themeId] the rider picked.
+  /// The background of [themeId] the rider picked; in a picture set, with
+  /// its palettes.
   void chooseBackground(String themeId, String background) {
     ThemeChoice.setGroundsFor(themeId, {
       ...ThemeChoice.groundsFor(themeId),
       'choice': background,
     });
+    final skin = ref.read(activeSkinProvider);
+    if (skin is PackTheme && skin.id == themeId) {
+      if (skin.backgroundPalettes[background] case final pair?) {
+        DashTheme? of(String? id) => id == null ? null : skin.palette(id)?.palette;
+        ref
+            .read(dayNightStylesProvider.notifier)
+            .wear(day: of(pair.light), night: of(pair.dark));
+      }
+    }
     ref.read(groundsRevisionProvider.notifier).bump();
   }
 
@@ -400,8 +428,9 @@ class PackInbox extends Notifier<void> {
     if (!packs.existsSync() &&
         !own.existsSync() &&
         !ratingPair.existsSync() &&
-        !ratingMerged.existsSync())
+        !ratingMerged.existsSync()) {
       return;
+    }
     if (_held) {
       _waiting = true;
       return;
@@ -481,8 +510,8 @@ class PackInbox extends Notifier<void> {
           'request': request,
           'kind': kind,
           'items': items,
-          if (error != null) 'error': error,
-          if (trial != null) 'trial': trial,
+          'error': ?error,
+          'trial': ?trial,
         }),
       );
       await part.rename(result.path);
@@ -588,8 +617,9 @@ class PackInbox extends Notifier<void> {
   /// set off, or locked, while it was being checked) is dropped: it is
   /// never kept unseen.
   bool tryUpdate(String nextId, String name, {required String source}) {
-    if (ref.read(themeTrialProvider.notifier).start(nextId, source: source))
+    if (ref.read(themeTrialProvider.notifier).start(nextId, source: source)) {
       return true;
+    }
     ref.read(packStoreProvider)?.discard();
     stagedThemes.clear();
     logEvent('theme', 'pack_update_dropped', {
@@ -616,12 +646,13 @@ class PackInbox extends Notifier<void> {
       File('${dir.path}/theme-packs/$sha.odtheme'),
       PackCore.maxBytes,
     );
-    if (bytes == null || await _shaOf(bytes) != sha)
+    if (bytes == null || await _shaOf(bytes) != sha) {
       return _refuse(
         'A theme',
         'the file did not arrive whole.',
         onRefused: onRefused,
       );
+    }
     if (!ref.mounted) return null;
     final gallery =
         handed.contains(sha) || ref.read(galleryProvider.notifier).proven(sha);
@@ -676,19 +707,20 @@ class PackInbox extends Notifier<void> {
     );
     if (!ref.mounted) return null;
     final pack = parsed.pack;
-    if (pack == null)
+    if (pack == null) {
       return _refuse(
         'A theme',
         parsed.refusals.first.message,
         rule: parsed.refusals.first.rule,
         onRefused: onRefused,
       );
+    }
     // Official gallery themes use their public id, including on first install.
     final galleryTheme = gallery && PackRegistry.isGalleryThemeId(pack.id);
     final id = galleryTheme ? pack.id : 'pack:$space/${pack.id}';
     // A pack that says it needs a newer OpenDash is taken at its word: it may
     // count on drawing this build does not do.
-    if (_tooNew(pack))
+    if (_tooNew(pack)) {
       return _refuse(
         pack.name,
         'it needs a newer OpenDash.',
@@ -696,6 +728,7 @@ class PackInbox extends Notifier<void> {
         rule: PackRule.format,
         onRefused: onRefused,
       );
+    }
     if (withdrawnMatch(
           ref.read(catalogWithdrawnPacksProvider),
           sha256: sha,
@@ -743,13 +776,14 @@ class PackInbox extends Notifier<void> {
         onRefused: onRefused,
       );
     }
-    if (inUse && !mayStage)
+    if (inUse && !mayStage) {
       return _refuse(
         pack.name,
         'one update is tried at a time. Send it again.',
         id: id,
         onRefused: onRefused,
       );
+    }
     final codec = ref.read(pictureCodecProvider);
     final pictures = <String, PackPicture>{};
     final pngs = <String, Uint8List>{};
@@ -761,7 +795,7 @@ class PackInbox extends Notifier<void> {
         fit: room.fit,
       );
       if (!ref.mounted) return null;
-      if (coded == null)
+      if (coded == null) {
         return _refuse(
           pack.name,
           'the picture "$key" could not be read.',
@@ -769,12 +803,13 @@ class PackInbox extends Notifier<void> {
           rule: PackRule.picture,
           onRefused: onRefused,
         );
+      }
       pictures[key] = coded.rgba;
       pngs[key] = coded.png;
     }
     final judged = await judgePicturesOffThread(pack, pictures);
     if (!ref.mounted) return null;
-    if (judged.refusal case final r?)
+    if (judged.refusal case final r?) {
       return _refuse(
         pack.name,
         r.message,
@@ -782,6 +817,7 @@ class PackInbox extends Notifier<void> {
         rule: r.rule,
         onRefused: onRefused,
       );
+    }
     final scrims = judged.scrims;
     // "Gallery" is said only of a pack the gallery's index proved; a source
     // may not borrow the word.
@@ -805,8 +841,9 @@ class PackInbox extends Notifier<void> {
         build: build,
         gallery: gallery,
       );
-      if (failed != null)
+      if (failed != null) {
         return _refuse(pack.name, failed, id: id, onRefused: onRefused);
+      }
       final theme = PackRegistry.loadStaged(store);
       if (theme == null) {
         store.discard();
@@ -838,8 +875,9 @@ class PackInbox extends Notifier<void> {
       build: build,
       gallery: gallery,
     );
-    if (failed != null)
+    if (failed != null) {
       return _refuse(pack.name, failed, id: id, onRefused: onRefused);
+    }
     final entry = store.index().firstWhere((p) => p.storedId == id);
     final theme = PackRegistry.load(store, entry);
     if (theme == null) {
@@ -858,8 +896,9 @@ class PackInbox extends Notifier<void> {
       'version': pack.version,
       if (gallery) 'gallery': true,
     });
-    if (!silent)
+    if (!silent) {
       ref.read(toastProvider.notifier).show('${pack.name} is installed');
+    }
     return (id: id, name: pack.name, staged: false);
   }
 
@@ -918,8 +957,9 @@ class PackInbox extends Notifier<void> {
           PackRegistry.add(theme);
           ref.read(installedThemesProvider.notifier).changed();
           ref.read(groundsRevisionProvider.notifier).bump();
-          if (e.setAside)
+          if (e.setAside) {
             logEvent('theme', 'pack_back', {'id': logThemeId(e.storedId)});
+          }
         }
         continue;
       }
@@ -960,16 +1000,19 @@ class PackInbox extends Notifier<void> {
         read: true,
       );
     });
-    if (read == null)
+    if (read == null) {
       return (why: 'Its files changed on the scooter.', scrims: null);
+    }
     if (!judge) return (why: null, scrims: null);
     final pack = read.pack;
-    if (pack == null)
+    if (pack == null) {
       return (why: 'This OpenDash cannot read it.', scrims: null);
+    }
     if (_tooNew(pack)) return (why: 'It needs a newer OpenDash.', scrims: null);
     final pictures = await _storedPictures(pack, read.pngPaths);
-    if (pictures == null)
+    if (pictures == null) {
       return (why: 'Its picture could not be read.', scrims: null);
+    }
     final judged = await judgePicturesOffThread(pack, pictures);
     return (
       why: judged.refusal?.message,
@@ -1082,8 +1125,9 @@ class PackInbox extends Notifier<void> {
         path is! String ||
         sha is! String ||
         side is! String ||
-        extra is! num)
+        extra is! num) {
       return null;
+    }
     final Uint8List png;
     try {
       png = File(path).readAsBytesSync();
@@ -1127,16 +1171,18 @@ class PackInbox extends Notifier<void> {
     double extra,
   ) async {
     final palettes = _sideOf(theme, side);
-    if (palettes.isEmpty)
+    if (palettes.isEmpty) {
       return (
         refusal: '${theme.name} has no $side palette.',
         scrims: const <String, double>{},
       );
+    }
     if (part == 'dash' &&
         theme is PackTheme &&
         theme.layout != null &&
-        !theme.systemClassic)
+        !theme.systemClassic) {
       return _ownUnderLayout(theme, palettes, picture, extra);
+    }
     final regions = part == 'dash'
         ? [
             for (final r in theme.groundRegions)
@@ -1177,17 +1223,19 @@ class PackInbox extends Notifier<void> {
         .where((p) => p.storedId == theme.id)
         .firstOrNull;
     final files = entry == null ? null : store!.read(entry);
-    if (files == null)
+    if (files == null) {
       return (
         refusal: 'its theme\'s files changed on the scooter.',
         scrims: const <String, double>{},
       );
+    }
     final pictures = await _storedPictures(pack, files.pngPaths);
-    if (pictures == null)
+    if (pictures == null) {
       return (
         refusal: 'its theme\'s picture could not be read.',
         scrims: const <String, double>{},
       );
+    }
     const own = '-own-';
     final under = Pack(
       format: pack.format,
@@ -1220,11 +1268,12 @@ class PackInbox extends Notifier<void> {
       ...pictures,
       own: picture,
     });
-    if (checked.refusals.isNotEmpty)
+    if (checked.refusals.isNotEmpty) {
       return (
         refusal: checked.refusals.first.message,
         scrims: const <String, double>{},
       );
+    }
     return (
       refusal: null,
       scrims: {
@@ -1376,8 +1425,9 @@ class PackInbox extends Notifier<void> {
       final before = grounds[part];
       if (before is Map &&
           before['file'] is String &&
-          before['file'] != file.path)
+          before['file'] != file.path) {
         _delete(File(before['file'] as String));
+      }
       // The hash, in prefs: a file put in its place by another hand is not drawn.
       grounds[part] = {
         'file': file.path,
@@ -1533,14 +1583,15 @@ judgePicturesOffThread(Pack pack, Map<String, PackPicture> pictures) async {
   Map<String, PackPicture> pictures,
   ({List<PackRefusal> refusals, Map<String, double> scrims}) checked,
 ) {
-  if (checked.refusals.isNotEmpty)
+  if (checked.refusals.isNotEmpty) {
     return (refusal: checked.refusals.first, scrims: const {});
+  }
   final scrims = {...checked.scrims};
   if (pack.lock?.background case final lockBg?) {
     for (final p in pack.palettes) {
       if ((p.light ? lockBg.light : lockBg.dark) case PackImage(:final asset)) {
         final picture = pictures[asset];
-        if (picture == null)
+        if (picture == null) {
           return (
             refusal: PackRefusal(
               PackRule.picture,
@@ -1549,6 +1600,7 @@ judgePicturesOffThread(Pack pack, Map<String, PackPicture> pictures) async {
             ),
             scrims: const {},
           );
+        }
         final r = checkGroundUnder(
           PackCore.lockRegionsFor(
             pack.host.lockLayout,
@@ -1558,8 +1610,9 @@ judgePicturesOffThread(Pack pack, Map<String, PackPicture> pictures) async {
           picture,
           where: 'lock',
         );
-        if (r.refusals.isNotEmpty)
+        if (r.refusals.isNotEmpty) {
           return (refusal: r.refusals.first, scrims: const {});
+        }
         for (final MapEntry(:key, :value) in r.scrims.entries) {
           scrims['lock.$key'] = (scrims['lock.$key'] ?? 0) > value
               ? scrims['lock.$key']!

@@ -1,6 +1,6 @@
 import 'dart:async';
+import 'dart:io' show File;
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -20,7 +20,9 @@ import '../../../state/settings_state.dart';
 import '../../../state/theme_state.dart';
 import '../../../state/theme_states.dart';
 import '../../../state/theme_trial.dart';
-import '../../../themes/engine/theme_api.dart' show DashSkin;
+import '../../../themes/engine/core_kit.dart' show BackgroundLayer;
+import '../../../themes/engine/theme_api.dart'
+    show BackgroundSpec, DashSkin, ImageBackground;
 import '../../../theme/colors.dart';
 import '../../../theme/dash_theme.dart';
 import '../../../theme/typography.dart';
@@ -137,8 +139,9 @@ class ThemeList extends ConsumerWidget {
                 if (action == 'update' && update != null) {
                   await ref.read(galleryProvider.notifier).get(update);
                   if (!context.mounted) return;
-                  if (ref.read(themeTrialProvider) != null)
+                  if (ref.read(themeTrialProvider) != null) {
                     ref.read(settingsScreenOpenProvider.notifier).close();
+                  }
                 } else {
                   ref.read(packInboxProvider.notifier).remove(t.id);
                 }
@@ -154,6 +157,7 @@ class ThemeList extends ConsumerWidget {
                     : pack.origin,
                 if (t.onlySide case final side?)
                   '${side == 'dark' ? 'Dark' : 'Light'} only',
+                if (pack.pictureCount > 1) '${pack.pictureCount} pictures',
                 if (update != null) 'version ${update.version} out',
               ].where((s) => s.isNotEmpty).join(' · '),
         overlayAction: menu,
@@ -304,10 +308,15 @@ class ThemeGroundRows extends ConsumerWidget {
     final names = skin is PackTheme
         ? skin.backgroundNames
         : const <String, String>{};
-    final chosen =
-        grounds['choice'] is String && names.containsKey(grounds['choice'])
+    final shown = ref.watch(activePaletteProvider);
+    final choice = grounds['choice'] is String
         ? grounds['choice'] as String
-        : names.keys.firstOrNull;
+        : null;
+    // What is drawn: in a picture set the choice gives way to a background
+    // held under the palette on screen.
+    final chosen = skin is PackTheme
+        ? skin.backgroundUnder(shown, choice)
+        : null;
     final own = [
       for (final (part, label) in const [
         ('dash', 'Your picture on the dash'),
@@ -330,18 +339,27 @@ class ThemeGroundRows extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 16),
-        if (names.length > 1) ...[
-          const SectionHeader('Background'),
+        if (skin is PackTheme && names.length > 1) ...[
+          SectionHeader(skin.pictureSet ? 'Picture' : 'Background'),
+          if (skin.pictureSet)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                'Each picture brings its own colours.',
+                style: DashText.caption(20, color: DashColors.ash),
+              ),
+            ),
           Wrap(
             spacing: 14,
-            runSpacing: 12,
+            runSpacing: 16,
             children: [
               for (final MapEntry(key: id, value: name) in names.entries)
-                _Key(
-                  'pack-background-$id',
-                  name,
-                  () => inbox.chooseBackground(skin.id, id),
+                GroundTile(
+                  key: ValueKey('pack-background-$id'),
+                  name: name,
+                  ground: skin.thumbnailOf(id, shown),
                   selected: id == chosen,
+                  onTap: () => inbox.chooseBackground(skin.id, id),
                 ),
             ],
           ),
@@ -414,13 +432,125 @@ class ThemeGroundRows extends ConsumerWidget {
   }
 }
 
+/// One background of a pack to pick: a small picture of it, its name under.
+/// A picture is decoded once at the tile's size, never whole: a design
+/// pixel is a panel pixel on the head unit.
+class GroundTile extends StatelessWidget {
+  const GroundTile({
+    super.key,
+    required this.name,
+    required this.ground,
+    required this.selected,
+    required this.onTap,
+  });
+
+  static const width = 192.0, height = 115.0;
+  static const _ring = 6.0;
+
+  final String name;
+  final BackgroundSpec? ground;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: () {
+      HapticFeedback.selectionClick();
+      onTap();
+    },
+    child: SizedBox(
+      width: width + 2 * _ring,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // The ring stands off the picture, so it reads over a light one
+          // as over a dark one.
+          Container(
+            padding: const EdgeInsets.all(_ring - 1),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(DashRadius.card + _ring),
+              border: Border.all(
+                color: selected ? DashColors.bone : const Color(0x00000000),
+                width: 3,
+              ),
+            ),
+            child: Container(
+            width: width,
+            height: height,
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(DashRadius.card),
+              border: Border.all(color: DashColors.slate, width: 1),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(DashRadius.card),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  switch (ground) {
+                    final ImageBackground g => Image(
+                      image: ResizeImage(
+                        g.bytes != null
+                            ? MemoryImage(g.bytes!)
+                            : FileImage(File(g.path)) as ImageProvider,
+                        width: width.round(),
+                      ),
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.low,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) =>
+                          ColoredBox(color: g.ink),
+                    ),
+                    final g? => BackgroundLayer(g),
+                    null => ColoredBox(color: DashColors.inkLift),
+                  },
+                  if (selected)
+                    Align(
+                      alignment: Alignment.topRight,
+                      child: Container(
+                        margin: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: DashColors.bone,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: DashColors.ink, width: 2),
+                        ),
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 24,
+                          color: DashColors.ink,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(_ring, 4, _ring, 0),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DashText.caption(
+                22,
+                color: selected ? DashColors.bone : DashColors.ash,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// A labelled key, at least `DashTouch.min` wide and `DashTouch.control` tall.
 class _Key extends StatelessWidget {
-  const _Key(this.id, this.label, this.onTap, {this.selected = false});
+  const _Key(this.id, this.label, this.onTap);
   final String id;
   final String label;
   final VoidCallback onTap;
-  final bool selected;
 
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -438,20 +568,10 @@ class _Key extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: selected ? DashColors.bone : null,
         borderRadius: BorderRadius.circular(DashRadius.card),
-        border: Border.all(
-          color: selected ? DashColors.bone : DashColors.slate,
-          width: 1.5,
-        ),
+        border: Border.all(color: DashColors.slate, width: 1.5),
       ),
-      child: Text(
-        label,
-        style: DashText.caption(
-          22,
-          color: selected ? DashColors.ink : DashColors.bone,
-        ),
-      ),
+      child: Text(label, style: DashText.caption(22, color: DashColors.bone)),
     ),
   );
 }
@@ -523,7 +643,11 @@ class ThemeStyleControls extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (!skin.hasDay) ...[
+        // A picture set's palettes come with its pictures
+        // (`ThemeGroundRows`): no style to pick apart from them.
+        if (skin is PackTheme && skin.pictureSet)
+          const SizedBox.shrink()
+        else if (!skin.hasDay) ...[
           const SectionHeader('Style'),
           StyleCards(
             key: const ValueKey('styles-all'),

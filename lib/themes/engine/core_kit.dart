@@ -346,7 +346,7 @@ class CoreKit implements ClusterKit {
     placed.add('shortcut');
     return Consumer(
       builder: (context, ref, _) {
-        if (ref.watch(shortcutIsLockProvider))
+        if (ref.watch(shortcutIsLockProvider)) {
           return place(
             context,
             !ref.watch(lockKeyUsableProvider)
@@ -356,6 +356,7 @@ class CoreKit implements ClusterKit {
               style: style ?? const ControlStyle(),
             ),
           );
+        }
         final app = ref.watch(shortcutAppProvider);
         return place(
           context,
@@ -593,7 +594,7 @@ HeroView heroViewFor(VehicleData v, {required bool useMiles, int? peakKmh}) {
   );
   // A number or letter that stopped arriving must not look live, as
   // Classic's dial: a P, R or H from stale data is no more true than a speed.
-  if (stale)
+  if (stale) {
     return hero(
       kind: HeroKind.speed,
       text: '—',
@@ -601,14 +602,16 @@ HeroView heroViewFor(VehicleData v, {required bool useMiles, int? peakKmh}) {
       word: StateWord.noData,
       wordText: 'NO DATA',
     );
+  }
   // Reverse is a safety state and wins over everything else.
-  if (v.reverse)
+  if (v.reverse) {
     return hero(
       kind: HeroKind.reverse,
       text: 'R',
       word: StateWord.reverse,
       wordText: 'REVERSE',
     );
+  }
   if (v.speed == 0 && v.vehicleState == VehicleState.parked) {
     return hero(
       kind: HeroKind.park,
@@ -617,13 +620,14 @@ HeroView heroViewFor(VehicleData v, {required bool useMiles, int? peakKmh}) {
       wordText: 'PARKED',
     );
   }
-  if (v.speed == 0 && v.hillHoldActive)
+  if (v.speed == 0 && v.hillHoldActive) {
     return hero(
       kind: HeroKind.hold,
       text: 'H',
       word: StateWord.hillHold,
       wordText: 'HILL HOLD',
     );
+  }
   final (StateWord? word, String? text) = switch (cruise) {
     _ when v.parkAssist => (StateWord.parkAssist, 'PARK ASSIST'),
     final int set => (
@@ -683,30 +687,34 @@ final modeViewProvider = Provider<ModeView>((ref) {
     ),
   );
   final changeable = v.motorOn && !v.reverse && !v.charging && !riding;
-  if (v.charging)
+  if (v.charging) {
     return const ModeView(
       kind: ModeKind.charging,
       label: chargingModeLabel,
       changeable: false,
     );
-  if (v.reverse)
+  }
+  if (v.reverse) {
     return const ModeView(
       kind: ModeKind.reverse,
       label: 'REVERSE',
       changeable: false,
     );
-  if (!v.motorOn)
+  }
+  if (!v.motorOn) {
     return const ModeView(
       kind: ModeKind.parked,
       label: 'PARK',
       changeable: false,
     );
-  if (v.custom)
+  }
+  if (v.custom) {
     return ModeView(
       kind: ModeKind.custom,
       label: v.label.toUpperCase(),
       changeable: changeable,
     );
+  }
   return ModeView(
     kind: ModeKind.drive,
     label: v.mode.label,
@@ -727,6 +735,7 @@ final batteryViewProvider = Provider<BatteryView>((ref) {
       : (soc < 10 ? Level.critical : Level.warning);
   return BatteryView(
     soc: soc,
+    tenth: live == null ? null : ref.watch(shownSocTenthProvider),
     level: level,
     charging: charging,
     seen: live == null && soc != null,
@@ -984,14 +993,27 @@ final shownSocProvider = Provider<int?>((ref) {
   );
 });
 
+/// The tenth to follow [shownSocProvider]'s whole, ".7", while the rider
+/// asked for tenths and the scooter's figure has one; else null. Every
+/// battery figure core draws reads it, so "84.7%" shows everywhere or
+/// nowhere (rider report, 2026-12-12).
+final shownSocTenthProvider = Provider<String?>((ref) {
+  if (!ref.watch(chargingPercentDecimalProvider)) return null;
+  return ref.watch(vehicleProvider.select((v) => socPrecise(v)?.$2));
+});
+
+/// "84.7" or "84": the whole and its tenth, as [shownSocTenthProvider].
+String socFigure(int soc, String? tenth) => '$soc${tenth ?? ''}';
+
 (int, String)? socPrecise(VehicleData v) {
   final raw = v.rawBatterySoc;
   if (!v.socKnown ||
       raw <= 0 ||
       raw >= 100 ||
       v.batterySoc >= 100 ||
-      (raw - v.batterySoc).abs() >= 1.5)
+      (raw - v.batterySoc).abs() >= 1.5) {
     return null;
+  }
   final tenths = (raw * 10).floor();
   return (tenths ~/ 10, '.${tenths % 10}');
 }
@@ -1240,8 +1262,9 @@ class _PagesState extends ConsumerState<_Pages> {
     if (!read.reaches(
       width * WidgetPanel.turnFraction,
       direction: forward ? -1 : 1,
-    ))
+    )) {
       return;
+    }
     final target = _fromIndex + (forward ? 1 : -1);
     // After the page view's own end of the drag, which would settle back.
     scheduleMicrotask(() {
@@ -1418,10 +1441,11 @@ class _ModeBadge extends ConsumerWidget {
         // row could only say so, one toast as Classic's ladder gives.
         if (!ref.read(vehicleProvider.notifier).selectsDriveMode) {
           uiTap('mode-badge', {'allowed': false, 'reason': 'handlebar'});
-          if (m.kind != ModeKind.charging)
+          if (m.kind != ModeKind.charging) {
             ref
                 .read(toastProvider.notifier)
                 .show('Mode is on the handlebar switch');
+          }
           return;
         }
         if (!m.changeable) {
@@ -1875,11 +1899,12 @@ class _Dimmed extends StatelessWidget {
           )
         : (enabled: true, refusal: null);
   }
-  if (riding && !app.usableWhileRiding)
+  if (riding && !app.usableWhileRiding) {
     return (
       enabled: false,
       refusal: '${app.name} opens when the scooter is stopped',
     );
+  }
   return (enabled: true, refusal: null);
 }
 
@@ -1932,12 +1957,13 @@ class _ShortcutKey extends ConsumerWidget {
           'installed': installed,
         });
         if (!enabled) {
-          if (installed)
+          if (installed) {
             logEvent('apps', 'launch_refused', {
               'id': app.id,
               'reason': locked ? 'locked' : 'riding',
               'from': 'shortcut_key',
             });
+          }
           if (refusal != null) ref.read(toastProvider.notifier).show(refusal);
           return;
         }
@@ -2521,7 +2547,7 @@ class _ClassicParts implements ClassicParts {
   @override
   Widget shortcutKey() => Consumer(
     builder: (context, ref, _) {
-      if (ref.watch(shortcutIsLockProvider))
+      if (ref.watch(shortcutIsLockProvider)) {
         return !ref.watch(lockKeyUsableProvider)
             ? const SizedBox.shrink()
             : RepaintBoundary(
@@ -2531,6 +2557,7 @@ class _ClassicParts implements ClassicParts {
             wallpaper: wallpaper,
           ),
         );
+      }
       final app = ref.watch(shortcutAppProvider);
       return app == null
           ? const SizedBox.shrink()
@@ -2596,30 +2623,10 @@ class _PictureGroundState extends State<_PictureGround> {
 
   /// For a scrim with the id [autoScrim]: one plate per group of text in it.
   List<Rect> _auto = const [];
-  bool _fitQueued = false;
-  final _sinceFit = Stopwatch();
-  static const _fitEvery = Duration(milliseconds: 250);
   static const _platePad = 10.0;
 
-  /// After a frame (never on its own: a still dash draws none), at most
-  /// every [_fitEvery]: readings change width as they change.
-  void _queueFit() {
-    if (_fitQueued || !mounted) return;
-    _fitQueued = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _fitQueued = false;
-      if (!mounted) return;
-      if (_sinceFit.isRunning && _sinceFit.elapsed < _fitEvery) {
-        _queueFit();
-        return;
-      }
-      _sinceFit
-        ..reset()
-        ..start();
-      _fit();
-      _queueFit();
-    });
-  }
+  /// Readings change width as they change ([PlateFit]).
+  late final _plateFit = PlateFit(() => mounted, _fit);
 
   void _fit() {
     final root = _sink?.box;
@@ -2636,16 +2643,16 @@ class _PictureGroundState extends State<_PictureGround> {
         );
         continue;
       }
+      // A reading belongs to the region its middle is in: the trip strip
+      // flows, so the trip's figure can start inside the odometer's region,
+      // and cutting it at a region's edge gave one plate over two readings
+      // and another that began inside its own text.
       final region = s.rect.inflate(8);
       final text = unionOf([
         for (final t in drawnText(root, root, within: region))
-          t.intersect(region.inflate(_platePad)),
+          if (region.contains(t.center)) t,
       ]);
-      next[i] = text == null
-          ? null
-          : snapPlate(
-              text.inflate(_platePad).intersect(region.inflate(_platePad)),
-            );
+      next[i] = text == null ? null : snapPlate(text.inflate(_platePad));
     }
     final changed =
         next.length != _fitted.length ||
@@ -2745,6 +2752,7 @@ class _PictureGroundState extends State<_PictureGround> {
 
   @override
   void dispose() {
+    _plateFit.dispose();
     _made++;
     final was = _blurred;
     if (was != null) {
@@ -2758,7 +2766,7 @@ class _PictureGroundState extends State<_PictureGround> {
   @override
   Widget build(BuildContext context) {
     final image = widget.image;
-    if (_sink != null) _queueFit();
+    if (_sink != null) _plateFit.queue();
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -2823,8 +2831,9 @@ class ClusterEntrance extends Notifier<int> {
   @override
   int build() {
     ref.listen(vehicleProvider.select((v) => v.locked), (was, locked) {
-      if (was == true && !locked && ref.read(vehicleProvider).provenStopped)
+      if (was == true && !locked && ref.read(vehicleProvider).provenStopped) {
         state++;
+      }
     });
     final v = ref.read(vehicleProvider);
     return !v.locked && v.provenStopped ? 1 : 0;

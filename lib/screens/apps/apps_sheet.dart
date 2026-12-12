@@ -72,6 +72,12 @@ class AppsSheet extends ConsumerStatefulWidget {
     group: AppsGroup.all,
   );
 
+  /// Settings → Display's themes, among the apps (owner, 2026-12-12).
+  static const themesTile = SheetApp(id: 'themes', label: 'Themes', group: AppsGroup.all);
+
+  /// Tiles that are OpenDash's own: no long press, no remove.
+  static bool own(SheetApp a) => identical(a, dashboardTile) || identical(a, themesTile);
+
   @override
   ConsumerState<AppsSheet> createState() => _AppsSheetState();
 }
@@ -198,6 +204,11 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
       unawaited(ref.read(overlaySheetProvider.notifier).dashboard());
       return;
     }
+    if (identical(a, AppsSheet.themesTile)) {
+      uiTap('apps-tile', {'id': 'themes'});
+      ref.read(appsSheetActionsProvider).themes(widget.surface);
+      return;
+    }
     uiTap('apps-tile', {'id': a.entry?.id ?? (a.warned != null ? 'flagged' : 'other')});
     final entry = a.entry;
     final actions = ref.read(appsSheetActionsProvider);
@@ -237,7 +248,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
 
   bool _removable(SheetApp a) {
     final app = a.installed;
-    if (app == null || identical(a, AppsSheet.dashboardTile)) return false;
+    if (app == null || AppsSheet.own(a)) return false;
     final read = ref.read(recentAppsProvider.notifier).lastRead;
     return removable(app, entry: a.entry, ime: read?.ime, launcher: read?.launcher);
   }
@@ -245,7 +256,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
   /// A long press on a tile: Remove, through Android's own dialog, for an
   /// app the rider installed; a word on why not for the rest.
   void _askRemove(SheetApp a) {
-    if (identical(a, AppsSheet.dashboardTile)) return;
+    if (AppsSheet.own(a)) return;
     HapticFeedback.mediumImpact();
     uiTap('apps-tile-hold', {'removable': _removable(a)});
     logModalShow('app_remove', reason: _removable(a) ? 'removable' : 'protected');
@@ -342,6 +353,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     final catalog = ref.watch(catalogProvider);
     final apps = [
       if (_overApp) AppsSheet.dashboardTile,
+      AppsSheet.themesTile,
       ...sheetApps(
       catalog: catalog,
       present: (a) =>
@@ -1048,8 +1060,14 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
               ? ConfirmCard(
                   width: 520,
                   title: 'Remove ${a.label}?',
-                  body: 'Android asks you to confirm, then removes the app and everything it keeps on the scooter.',
+                  body: 'Android asks you to confirm, then removes the app and everything it keeps on the scooter. '
+                      'App info opens Android\'s page for it: storage, permissions, Force stop.',
                   primaryLabel: 'Remove',
+                  extraLabel: 'App info',
+                  onExtra: () {
+                    _closeRemoveAsk('app_info');
+                    ref.read(appsSheetActionsProvider).appInfo(widget.surface, a.package!);
+                  },
                   onPrimary: () {
                     _closeRemoveAsk('remove');
                     final notifier = ref.read(removeAppsProvider.notifier);
@@ -1118,7 +1136,8 @@ class _Tile extends ConsumerWidget {
     // The way back: the gauge the island's Dashboard key shows, not a
     // letter (OpenDash is not in Android's own list of app icons).
     final dashboard = identical(app, AppsSheet.dashboardTile);
-    final icon = !dashboard && (app.installed != null || entry == null)
+    final themes = identical(app, AppsSheet.themesTile);
+    final icon = !dashboard && !themes && (app.installed != null || entry == null)
         ? InstalledAppIcon(app.package ?? app.id, label: app.label, size: size)
         : Container(
             width: size,
@@ -1129,8 +1148,8 @@ class _Tile extends ConsumerWidget {
               border: Border.all(color: theme.slate, width: 1.5),
             ),
             child: Center(
-              child: dashboard
-                  ? Icon(Icons.speed_rounded, key: const ValueKey('apps-tile-dashboard-icon'), color: theme.bone, size: size * 52 / AppsSheet.icon)
+              child: dashboard || themes
+                  ? Icon(dashboard ? Icons.speed_rounded : Icons.palette_outlined, key: ValueKey('apps-tile-${app.id}-icon'), color: theme.bone, size: size * 52 / AppsSheet.icon)
                   : AppIcon(app: entry!, color: theme.bone, size: size * 52 / AppsSheet.icon),
             ),
           );

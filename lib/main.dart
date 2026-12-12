@@ -97,7 +97,9 @@ import 'state/whats_new.dart';
 import 'state/hints.dart';
 import 'state/control_panel.dart';
 import 'state/diagnostics_absent.dart';
+import 'theme/signal_colors.dart';
 import 'themes/engine/theme_api.dart' show AppsEntry, LockStyle, QuickControlsPull;
+import 'themes/engine/wallpaper_glass.dart' show GlassScope, StripGlass;
 import 'state/strip_edge.dart';
 import 'widgets/controls/apps_swipe_zone.dart';
 import 'state/safety_watchdog.dart';
@@ -270,8 +272,9 @@ Future<void> main() async {
   ]);
   // A dash that froze and never came back, as the Android watchdog saw it.
   _hungAtBoot = await defaultPlatformService().uiHangTake();
-  if (_hungAtBoot != null)
+  if (_hungAtBoot != null) {
     logEvent('app', 'ui_hang_last_run', {'theme': _hungAtBoot});
+  }
   var themeHandoffPending = false;
   try {
     themeHandoffPending =
@@ -342,8 +345,9 @@ Future<void> _startAnalytics() async {
           }
         : null,
   );
-  if (dir == null)
+  if (dir == null) {
     debugPrint('[analytics] no external dir; events stay in memory');
+  }
   installAnalyticsBridge();
   logger.log('app', 'start', {
     'version': appVersion,
@@ -414,16 +418,18 @@ Future<void> _startAnalytics() async {
       _foreground = true;
       _aidlVehicle()?.onLifecycleResume();
       if (_systemThemeRecovery) return;
-      if (useAidlVehicle)
+      if (useAidlVehicle) {
         _currentContainer
             ?.read(batteryDiagnosticsProvider.notifier)
             .onLifecycleResume();
+      }
       // The mock has no HHMIS link to say it: without this the island never
       // came up in a mock build on an emulator.
-      if (!useAidlVehicle)
+      if (!useAidlVehicle) {
         _currentContainer
             ?.read(promptSurfaceVisibleProvider.notifier)
             .screenShown(true);
+      }
       // Back from the system installer or the "Install unknown apps" screen.
       _currentContainer?.read(appManagerProvider.notifier).onResume();
     },
@@ -436,14 +442,16 @@ Future<void> _startAnalytics() async {
       _foreground = false;
       _aidlVehicle()?.onLifecyclePause();
       if (_systemThemeRecovery) return;
-      if (useAidlVehicle)
+      if (useAidlVehicle) {
         _currentContainer
             ?.read(batteryDiagnosticsProvider.notifier)
             .onLifecyclePause();
-      if (!useAidlVehicle)
+      }
+      if (!useAidlVehicle) {
         _currentContainer
             ?.read(promptSurfaceVisibleProvider.notifier)
             .screenShown(false);
+      }
     },
     onDetach: () {
       _heartbeat?.stop();
@@ -493,8 +501,9 @@ void _start({bool themeHandoffPending = false}) {
   container.read(stockMissingProvider);
   // The bus log is on by default; it keeps running unless turned off.
   if (useAidlVehicle) container.read(busLogProvider);
-  if (useAidlVehicle)
+  if (useAidlVehicle) {
     unawaited(container.read(memoryGuardProvider.notifier).reportLastRestart());
+  }
   _heartbeat?.stop();
   _heartbeat = AnalyticsHeartbeat(container)..start();
   _rides?.stop();
@@ -755,8 +764,9 @@ final _rideTouches = <int, Stroke>{};
 void _rideTouchDown(WidgetRef ref, PointerDownEvent e) {
   if (!ref.read(ridingLockoutProvider) ||
       ref.read(vehicleProvider).locked ||
-      ref.read(passcodeGateProvider).open)
+      ref.read(passcodeGateProvider).open) {
     return;
+  }
   _rideTouches[e.pointer] = Stroke(
     e.localPosition,
     AnalyticsLogger.instance.monoMicros,
@@ -778,8 +788,9 @@ void _rideTouchUp(PointerEvent e, {bool cancelled = false}) {
 
 void _logBlockedTouch() {
   final now = AnalyticsLogger.instance.monoMicros;
-  if (_lastBlockedTouchMicros >= 0 && now - _lastBlockedTouchMicros < 1000000)
+  if (_lastBlockedTouchMicros >= 0 && now - _lastBlockedTouchMicros < 1000000) {
     return;
+  }
   _lastBlockedTouchMicros = now;
   logEvent('ui', 'touch_blocked', {'reason': 'head_unit_power'});
 }
@@ -841,8 +852,9 @@ class DesignCanvas extends ConsumerWidget {
             behavior: HitTestBehavior.translucent,
             onPointerDown: (e) {
               watch.canvasPointer(e);
-              if (useAidlVehicle)
+              if (useAidlVehicle) {
                 ref.read(memoryGuardProvider.notifier).touched();
+              }
               if (touchDisabled) _logBlockedTouch();
             },
             onPointerMove: watch.canvasPointer,
@@ -956,8 +968,9 @@ class _ChromeState extends ConsumerState<_Chrome> {
           top: overlay ? 0 : -OverlayToolbar.backHit,
           height: OverlayToolbar.backHit,
           onEnd: () {
-            if (!ref.read(overlayToolbarVisibleProvider) && mounted)
+            if (!ref.read(overlayToolbarVisibleProvider) && mounted) {
               setState(() => _toolbarMounted = false);
+            }
           },
           child: _toolbarMounted
               ? const RepaintBoundary(child: OverlayToolbar())
@@ -977,10 +990,7 @@ class _ChromeState extends ConsumerState<_Chrome> {
               : 0,
           height: StatusBar.height,
           child: RepaintBoundary(
-            child: ColoredBox(
-              color: ref.watch(stripClearProvider)
-                  ? const Color(0x00000000)
-                  : ref.watch(uiThemeProvider).ink,
+            child: _StripGround(
               // At the bottom edge the swipe up into Apps starts on the
               // strip itself; it only listens, so the cells under it
               // still take their taps.
@@ -1049,6 +1059,44 @@ class _ChromeState extends ConsumerState<_Chrome> {
           ),
       ],
     );
+  }
+}
+
+/// What the status strip lies on: the palette's ink, nothing for a clear
+/// strip, and over a picture the glass the readings sit on, as strong as
+/// that picture needs, so the strip is no band across the photo.
+class _StripGround extends ConsumerWidget {
+  const _StripGround({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(stripClearProvider)) {
+      return ColoredBox(color: const Color(0x00000000), child: child);
+    }
+    final palette = ref.watch(uiThemeProvider);
+    if (ref.watch(stripOnGlassProvider)) {
+      final to = ref.watch(shownThemeProvider);
+      return StripGlass(
+        tint: palette.ink,
+        fitTint: to.ink,
+        // What the strip writes and draws in. Its words in a lamp's or a
+        // warning's colour carry the ink of their own.
+        text: [to.bone],
+        marks: [
+          to.ash,
+          to.warning,
+          to.critical,
+          SignalColors.lowBeamFor(light: to.isLight),
+          SignalColors.highBeamFor(light: to.isLight),
+        ],
+        band: ref.watch(stripAtBottomProvider)
+            ? const Rect.fromLTWH(0, 768 - StatusBar.height, 1280, StatusBar.height)
+            : const Rect.fromLTWH(0, 0, 1280, StatusBar.height),
+        child: child,
+      );
+    }
+    return ColoredBox(color: palette.ink, child: child);
   }
 }
 
@@ -1173,7 +1221,8 @@ class _Root extends ConsumerWidget {
 
     return KeyedSubtree(
       key: ValueKey('theme-$themeName'),
-      child: Stack(
+      child: GlassScope.relay(
+        child: Stack(
         fit: StackFit.expand,
         children: [
           RepaintBoundary(
@@ -1320,6 +1369,7 @@ class _Root extends ConsumerWidget {
           if (devPanel) const IslandPreview(),
           if (devPanel) const DevPanel(),
         ],
+        ),
       ),
     );
   }

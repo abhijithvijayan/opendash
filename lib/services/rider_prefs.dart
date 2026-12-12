@@ -256,8 +256,9 @@ abstract final class RiderPrefs {
   };
 
   static bool isPerRider(String key) {
-    if (key.startsWith(_ridingPrefix))
+    if (key.startsWith(_ridingPrefix)) {
       return !_deviceRiding.contains(key.substring(_ridingPrefix.length));
+    }
     return perRider.contains(key);
   }
 

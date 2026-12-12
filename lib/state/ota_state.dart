@@ -620,8 +620,9 @@ class OtaNotifier extends Notifier<OtaData> {
       final m = jsonDecode(
         PrefsService.getString(PrefsKeys.updateSource, '{}'),
       );
-      if (m is! Map || m['last'] is! String || m['list'] is! String)
+      if (m is! Map || m['last'] is! String || m['list'] is! String) {
         return null;
+      }
       return m['list'] == _listKey(sources) ? m['last'] as String : null;
     } on FormatException {
       return null;
@@ -786,19 +787,22 @@ class OtaNotifier extends Notifier<OtaData> {
       // again. Seen 2026-12-01: beta.2 offered while beta.3 was out, and a
       // "not modified" kept it.
       for (final m in entries) {
-        if (m['release_failed'] != true || (!beta && m['prerelease'] == true))
+        if (m['release_failed'] != true || (!beta && m['prerelease'] == true)) {
           continue;
+        }
         final v = '${m['tag']}'.replaceFirst(RegExp('^v'), '');
         if (compareVersions(v, release?.version ?? appVersion) > 0 &&
-            (unread == null || compareVersions(v, unread) > 0))
+            (unread == null || compareVersions(v, unread) > 0)) {
           unread = v;
+        }
       }
       if (unread != null) {
         logEvent('selfupdate', 'incomplete', {'unread': unread, 'beta': beta});
       } else {
         newer = release != null;
-        if (answer['etag'] is String)
+        if (answer['etag'] is String) {
           _keepEtag(answeredBy!.url, answer['etag'] as String);
+        }
       }
       if (unread != null) {
         // Leave what was offered before as it was.
@@ -903,8 +907,9 @@ class OtaNotifier extends Notifier<OtaData> {
     final now = TrustedClock.now().millisecondsSinceEpoch;
     if (last != null &&
         now >= last &&
-        now - last < autoDownloadEvery.inMilliseconds)
+        now - last < autoDownloadEvery.inMilliseconds) {
       return 'recent';
+    }
     return null;
   }
 
@@ -919,12 +924,13 @@ class OtaNotifier extends Notifier<OtaData> {
       'build': release.build,
       'retry': retry,
     });
-    if (retry)
+    if (retry) {
       state = state.copyWith(
         status: OtaStatus.available,
         error: '',
         progress: 0,
       );
+    }
     unawaited(startDownload(background: true));
   }
 
@@ -1236,8 +1242,9 @@ class OtaNotifier extends Notifier<OtaData> {
     if (size <= 0 || size > lanMaxBytes) return 'size';
     if (_busy) return 'busy';
     final current = state.release;
-    if (state.status == OtaStatus.ready && (current?.build ?? 0) >= build)
+    if (state.status == OtaStatus.ready && (current?.build ?? 0) >= build) {
       return 'have';
+    }
     if ((state.status == OtaStatus.available ||
             state.status == OtaStatus.failed) &&
         current != null &&
@@ -1247,8 +1254,9 @@ class OtaNotifier extends Notifier<OtaData> {
     // Android refused this one in this run: fetching it again won't change that.
     if (state.status == OtaStatus.failed &&
         current?.build == build &&
-        !_downloadFailed)
+        !_downloadFailed) {
       return 'refused';
+    }
     if (_lanTried.containsKey(build)) return 'recent';
     return null;
   }
@@ -1265,8 +1273,9 @@ class OtaNotifier extends Notifier<OtaData> {
     Map<String, Object?>? best;
     for (final o in offers) {
       if (lanFetchHeld(o) != null) continue;
-      if (best == null || (o['build'] as int) > (best['build'] as int))
+      if (best == null || (o['build'] as int) > (best['build'] as int)) {
         best = o;
+      }
     }
     if (best != null) await _takeLan(best);
   }

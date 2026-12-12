@@ -78,6 +78,36 @@ void main() {
     expect(find.byType(BackdropFilter), findsNothing);
   });
 
+  testWidgets('the relay above the screens holds the copy of a scope\'s ground, '
+      'and is no scope to a ground outside one', (tester) async {
+    final bytes = (await tester.runAsync(_png))!;
+    final ground = Positioned.fill(child: BackgroundLayer(ImageBackground('', bytes: bytes)));
+    dynamic relay() => tester.state(find.byType(GlassScope).first);
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+    }
+
+    // A preview tile's picture, under the relay but in no scope: no copy.
+    await tester.pumpWidget(_screen(GlassScope.relay(child: Stack(children: [ground, _plate]))));
+    await settle();
+    expect(relay().blurred.value, isNull);
+    expect(find.byType(BackdropFilter), findsOneWidget);
+
+    await tester.pumpWidget(_screen(GlassScope.relay(child: GlassScope(child: Stack(children: [ground, _plate])))));
+    await settle();
+    final ui.Image? copy = relay().blurred.value;
+    expect(copy, isNotNull);
+    expect(identical(copy, (tester.state(find.byType(GlassScope).last) as dynamic).blurred.value), isTrue,
+        reason: 'one copy per picture');
+
+    await tester.pumpWidget(_screen(const GlassScope.relay(child: GlassScope(child: Stack(children: [_plate])))));
+    await tester.pump();
+    expect(relay().blurred.value, isNull, reason: 'taken back with the ground');
+  });
+
   testWidgets('a region\'s plate fits the text it backs, and a region with no text has none', (tester) async {
     final bytes = (await tester.runAsync(_png))!;
     const odo = Rect.fromLTWH(72, 680, 290, 64);

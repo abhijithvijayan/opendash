@@ -120,7 +120,7 @@ class _PasscodeGateOverlayState extends ConsumerState<PasscodeGateOverlay> {
               Positioned(
                 left: keys.left,
                 top: keys.top,
-                child: Keypad(style: style, enabled: !gate.lockedOut, onDigit: n.enterDigit, onDelete: n.deleteDigit),
+                child: Keypad(style: style, enabled: !gate.lockedOut, onDigit: n.enterDigit, onDelete: n.deleteDigit, onClear: n.clearEntry),
               ),
             ],
           ),

@@ -81,10 +81,11 @@ Uint8List packBytes({
     };
     j['background'] = {'image': 'sky'};
   }
-  if (dash != 'classic')
+  if (dash != 'classic') {
     j['dash'] = jsonDecode(
       File('test/theme_pack/fixtures/full.odtheme').readAsStringSync(),
     )['dash'];
+  }
   return Uint8List.fromList(utf8.encode(jsonEncode(j)));
 }
 
@@ -141,7 +142,7 @@ void main() {
           {'sha256': sha, 'space': space, 'sourceName': 'My phone'},
         ],
         'try': tryIt ? sha : null,
-        if (request != null) 'request': request,
+        'request': ?request,
       }),
     );
     return sha;
@@ -165,7 +166,7 @@ void main() {
         part: sha,
         'extra': extra,
         'side': side,
-        if (request != null) 'request': request,
+        'request': ?request,
       }),
     );
   }

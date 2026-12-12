@@ -426,13 +426,14 @@ void main() {
         'lock': ?lock,
       };
       for (final e in dash(j).cast<Map<String, dynamic>>()) {
-        if (e['kind'] == 'pages' || e['name'] == 'trip')
+        if (e['kind'] == 'pages' || e['name'] == 'trip') {
           e['rect'] = [
             936,
             (e['rect'] as List)[1],
             300,
             (e['rect'] as List)[3],
           ];
+        }
       }
       return jsonDecode(jsonEncode(j)) as Map<String, dynamic>;
     }

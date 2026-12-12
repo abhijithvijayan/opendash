@@ -10,6 +10,7 @@ import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/platform_service.dart';
 import 'package:opendash/state/apps_state.dart';
+import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/helper_status.dart';
 import 'package:opendash/screens/diagnostics/diagnostics_screen.dart';
@@ -179,6 +180,43 @@ void main() {
     await tester.tap(find.text('Got it'));
     await settle(tester);
     expect(platform.uninstallRequests, ['org.notes']);
+  });
+
+  testWidgets('a long press also offers App info: Android\'s page for the app, from the dashboard', (tester) async {
+    await openApps(tester);
+    await tester.tap(k('apps-group-all'));
+    await settle(tester);
+    await tester.longPress(k('apps-tile-org.notes'));
+    await settle(tester);
+    expect(find.text('App info'), findsOneWidget);
+    await tester.tap(find.text('App info'));
+    await settle(tester);
+    expect(find.text('Remove Notes?'), findsNothing);
+    expect(platform.uninstallRequests, isEmpty);
+    expect(container.read(passcodeGateProvider).open, isTrue, reason: 'behind the passcode, as Android Settings');
+    expect(platform.openedAppInfo, isEmpty);
+    for (final d in [1, 2, 3, 4, 5, 6]) {
+      container.read(passcodeGateProvider.notifier).enterDigit(d);
+    }
+    await tester.pump(const Duration(seconds: 1));
+    await settle(tester);
+    expect(platform.openedAppInfo, ['org.notes']);
+  });
+
+  testWidgets('Themes is a tile: no long press, and a tap opens the themes in Settings when stopped', (tester) async {
+    await openApps(tester);
+    await tester.tap(k('apps-group-all'));
+    await settle(tester);
+    expect(k('apps-tile-themes-icon'), findsOneWidget);
+    await tester.longPress(k('apps-tile-themes'));
+    await settle(tester);
+    expect(k('app-remove-dialog'), findsNothing);
+    await tester.tap(k('apps-tile-themes'));
+    await settle(tester);
+    expect(container.read(settingsScreenOpenProvider), isTrue);
+    expect(container.read(settingsSectionProvider), SettingsSection.display);
+    expect(container.read(themeLibraryOpenProvider), isTrue);
+    expect(container.read(appLauncherOpenProvider), isFalse);
   });
 
   testWidgets('the hold hint shows only on a page with an app that can be removed', (tester) async {

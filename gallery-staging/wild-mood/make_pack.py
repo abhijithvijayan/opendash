@@ -1,245 +1,435 @@
 #!/usr/bin/env python3
-"""Wild Mood (PR #16) as a theme pack, from phases 3 and 4 of the format only.
+"""Wild Mood (PR #16 at a0ae1dc) as a format 1 theme pack, version 7.
 
     python3 -I gallery-staging/wild-mood/make_pack.py
 
 writes gallery-staging/wild-mood/wild-mood.odtheme from this layout and the
-pictures beside it (pictures/, made from the PR's own files by
-make_pictures.sh). Coordinates are the PR's (WildLayout, wild_cluster.dart,
-wild_charging.dart); where the format or the check moved something, the
-line says so.
+pictures beside it (pictures/, see make_pictures.sh). The gallery's
+packs/wild-mood/pack.json is the same pack with its pictures as files.
 """
 import base64
 import json
+import math
 import pathlib
 
 HERE = pathlib.Path(__file__).resolve().parent
+OUT = HERE / 'wild-mood.odtheme'
+F = 'Archivo'
 
 
-def rect(x, y, w, h):
-    return [x, y, w, h]
+def r(*v):
+    return [round(x, 1) for x in v]
 
 
-def readout(bind, r, size, color="bone", align="left", lh=1.12, when=None, weight=600, upper=False):
-    e = {"kind": "readout", "bind": bind, "rect": r, "size": size, "family": "Archivo", "weight": weight,
-         "color": color, "align": align, "lineHeight": lh}
-    if upper:
-        e["upperCase"] = True
-    if when:
-        e["when"] = when
-    return e
-
-
-def label(text, r, size=20, color="ash", align="left", when=None, weight=500):
-    e = {"kind": "label", "text": text, "rect": r, "size": size, "family": "Archivo", "weight": weight,
-         "color": color, "align": align, "lineHeight": 1.12}
-    if when:
-        e["when"] = when
-    return e
-
-
-def image(asset, r, fit="contain"):
-    return {"kind": "image", "asset": asset, "rect": r, "fit": fit}
-
-
-def control(name, r, when=None, **kw):
-    e = {"kind": "control", "name": name, "rect": r}
-    if when:
-        e["when"] = when
+def text(bind, rect, size, color='bone', weight=600, align='left', **kw):
+    e = {'kind': 'readout', 'bind': bind, 'rect': r(*rect), 'size': size, 'family': F,
+         'weight': weight, 'color': color, 'align': align, 'lineHeight': 1.12}
     e.update(kw)
     return e
 
 
-def metric(value_bind, caption, x, y, w, icon=None, unit_bind=None, unit_label=None):
-    """WildMetric: a 36 px mark, then the value (35) over its caption (20)."""
-    out = []
-    tx = x
-    if icon:
-        out.append(image(icon, rect(x, y + 15, 36, 36)))
-        tx = x + 48
-    vw = w - (tx - x)
-    if unit_bind or unit_label:
-        out.append(readout(value_bind, rect(tx, y, vw - 84, 40), 35))
-        if unit_bind:
-            out.append(readout(unit_bind, rect(tx + vw - 80, y, 80, 40), 35))
-        else:
-            out.append(label(unit_label, rect(tx + vw - 80, y, 80, 40), 35, color="bone", weight=600))
+def label(t, rect, size=20, color='ash', weight=500, align='left', **kw):
+    e = {'kind': 'label', 'text': t, 'rect': r(*rect), 'size': size, 'family': F,
+         'weight': weight, 'color': color, 'align': align, 'lineHeight': 1.12}
+    e.update(kw)
+    return e
+
+
+def shape(kind, rect, **kw):
+    e = {'kind': 'shape', 'shape': kind, 'rect': r(*rect)}
+    e.update(kw)
+    return e
+
+
+def unit(t=None, bind=None, size=35, color='bone', weight=600, space=True, **kw):
+    e = {'size': size, 'color': color, 'weight': weight, 'space': space}
+    if bind:
+        e['bind'] = bind
     else:
-        out.append(readout(value_bind, rect(tx, y, vw, 40), 35))
-    out.append(label(caption, rect(tx, y + 43, vw, 23)))
+        e['text'] = t
+    e.update(kw)
+    return e
+
+
+# ---------------------------------------------------------------- icons
+# Drawn in the PR's 40-unit icon box, placed at (x, y) at [s] px a unit.
+
+def motor_icon(x, y, s=1.0, ink='brand', tint='tile'):
+    def b(l, t, w, h):
+        return (x + l * s, y + t * s, w * s, h * s)
+    return [
+        shape('poly', b(1.5, 10.5, 8, 21), fill=ink,
+              points=[[r(p * s)[0], r(q * s)[0]] for p, q in [(6.5, 0.5), (2.5, 2), (0.5, 6), (0.5, 15), (2.5, 19), (6.5, 20)]]),
+        shape('rrect', b(9.5, 10, 21.5, 21), fill=ink, radius=3 * s),
+        shape('rrect', b(32.5, 15, 6.5, 11), fill=ink, radius=1 * s),
+        shape('rrect', b(10, 30, 6, 5), fill=ink, radius=1 * s),
+        shape('rrect', b(24.5, 30, 6, 5), fill=ink, radius=1 * s),
+        shape('rect', b(13, 15.5, 14, 1.8), fill=tint),
+        shape('rect', b(13, 20, 14, 1.8), fill=tint),
+        shape('rect', b(13, 24.5, 14, 1.8), fill=tint),
+    ]
+
+
+def battery_icon(x, y, s=1.0, ink='brand'):
+    def b(l, t, w, h):
+        return (x + l * s, y + t * s, w * s, h * s)
+    bolt = [(20, 12.8), (13.2, 21.5), (18, 21.5), (16.3, 27.2), (23, 18.3), (18.5, 18.3)]
+    return [
+        shape('rrect', b(2.5, 10, 30.5, 20), stroke=ink, strokeWidth=round(2.1 * s, 1), radius=4 * s),
+        shape('rrect', b(35, 15.5, 4, 9), fill=ink, radius=2 * s),
+        shape('poly', b(13, 12.6, 10.2, 14.8), fill=ink,
+              points=[[round((p - 13) * s, 1), round((q - 12.6) * s, 1)] for p, q in bolt]),
+    ]
+
+
+def route_icon(x, y, s=1.0, ink='brand'):
+    def b(l, t, w, h):
+        return (x + l * s, y + t * s, w * s, h * s)
+    return [
+        shape('circle', b(25, 5, 10, 10), stroke=ink, strokeWidth=round(3 * s, 1)),
+        shape('circle', b(5, 25, 10, 10), stroke=ink, strokeWidth=round(3 * s, 1)),
+        shape('poly', b(9, 9, 22, 22), stroke=ink, strokeWidth=round(3 * s, 1),
+              points=[[round(p * s, 1), round(q * s, 1)] for p, q in [(17, 1), (6, 1), (2, 5), (6, 10), (16, 11), (20, 16), (16, 21), (4, 21)]]),
+    ]
+
+
+def gauge_icon(x, y, s=1.0, ink='brand'):
+    def b(l, t, w, h):
+        return (x + l * s, y + t * s, w * s, h * s)
+    return [
+        shape('circle', b(4, 6, 32, 32), stroke=ink, strokeWidth=round(3.2 * s, 1)),
+        shape('poly', b(17, 13, 13, 13), fill=ink,
+              points=[[round(p * s, 1), round(q * s, 1)] for p, q in [(12.5, 0), (5.5, 12.5), (0, 9)]]),
+    ]
+
+
+def clock_icon(x, y, s=1.0, ink='brand'):
+    def b(l, t, w, h):
+        return (x + l * s, y + t * s, w * s, h * s)
+    return [
+        shape('circle', b(5.5, 5.5, 29, 29), stroke=ink, strokeWidth=round(3 * s, 1)),
+        shape('poly', b(18.8, 12, 8.4, 14.4), stroke=ink, strokeWidth=round(2.5 * s, 1),
+              points=[[round(p * s, 1), round(q * s, 1)] for p, q in [(1.2, 0), (1.2, 9), (7.2, 13)]]),
+    ]
+
+
+def charge_battery_icon(x, y, s=1.0, ink='brand'):
+    def b(l, t, w, h):
+        return (x + l * s, y + t * s, w * s, h * s)
+    return [
+        shape('rrect', b(1, 11, 32, 18), fill=ink, radius=4 * s),
+        shape('rrect', b(35, 16, 4, 8), fill=ink, radius=2 * s),
+    ]
+
+
+TILE = 54
+TILE_GAP = 14
+
+
+def tile(x, y):
+    return shape('rrect', (x, y, TILE, TILE), fill='tile', radius=13)
+
+
+def icon_at(fn, tx, ty):
+    return fn(tx + 7, ty + 7, 1.0)
+
+
+# ---------------------------------------------------------------- pages
+# Page coordinates: 320 wide, 244 of content over core's 80 px row of dots.
+PAGE_W, PAGE_H = 320, 244 + 80
+
+
+def page_temperatures():
+    tx, row1, row2 = 79, 44, 134
+    out = [tile(tx, row1 + 6), *icon_at(motor_icon, tx, row1 + 6),
+           shape('rect', (89, 121, 141, 2), fill='slate', radius=1),
+           tile(tx, row2 + 6), *icon_at(battery_icon, tx, row2 + 6)]
+    vx = tx + TILE + TILE_GAP
+    out.append({'kind': 'control', 'name': 'temps', 'rect': r(vx, row1, 140, row2 + 66 - row1),
+                'child': [
+                    text('temps.motor', (0, 0, 140, 39), 35, suffix=unit(bind='temps.unit', space=False)),
+                    label('MOTOR', (0, 43, 140, 23)),
+                    text('temps.pack', (0, row2 - row1, 140, 39), 35, suffix=unit(bind='temps.unit', space=False)),
+                    label('BATTERY', (0, row2 - row1 + 43, 140, 23)),
+                ]})
     return out
 
 
-def colours(**c):
-    return c
-
-
-NIGHT = colours(ink="#0A211A", inkLift="#122E25", bone="#F8F2E0", ash="#B9C5B5", slate="#44664B", eco="#39D353",
-                normal="#5AA9FF", sport="#FF6600", hyper="#FF2EC4", diy="#F95581", charging="#CEFA9E",
-                parked="#B0BCA8", critical="#FF6973", warning="#FFCC68", brand="#A8E879")
-DAY = colours(ink="#E6EFE3", inkLift="#F7FBF4", bone="#142D22", ash="#43594A", slate="#B4C7B2", eco="#127534",
-              normal="#1858BD", sport="#A54700", hyper="#A6158F", diy="#B0245A", charging="#336C2F",
-              parked="#616B61", critical="#A80C24", warning="#7A5C00", brand="#376642")
-LOCK = colours(ink="#000000", inkLift="#101010", bone="#F3F5EB", ash="#C3C9C0", slate="#252525", eco="#A8E879",
-               normal="#85B8FF", sport="#FF6600", hyper="#FF2EC4", charging="#CEFA9E", parked="#B0BCA8",
-               critical="#FF6973", warning="#FFCC68")
-
-ART = rect(381, 92, 518, 468)
-SIDE_TOP = 260
-
-
-def dash():
-    left_pages = {
-        "kind": "pages", "id": "wild-mood-left", "rect": rect(93, SIDE_TOP, 256, 244 + 80),
-        "dot": {"active": "brand", "idle": "slate"},
-        "children": [
-            [control("temps", rect(0, 0, 232, 160), child=[
-                readout("temps.motor", rect(48, 6, 184, 40), 35),
-                label("MOTOR", rect(48, 49, 184, 23)),
-                image("battery", rect(0, 96, 36, 36)),
-                readout("temps.pack", rect(48, 82, 184, 40), 35),
-                label("BATTERY", rect(48, 125, 184, 23)),
-            ])],
-            [
-                readout("media.title", rect(0, 24, 256, 34), 28),
-                readout("media.subtitle", rect(0, 62, 256, 26), 20, color="ash", weight=500),
-                {"kind": "bar", "bind": "media.progress", "rect": rect(0, 100, 256, 4), "track": "slate", "fill": "brand", "thickness": 4},
-                control("mediaTransport", rect(0, 124, 256, 80), style={"radius": 40}),
-            ],
-            [*metric("power.kw", "POWER", 0, 50, 256, unit_label="kW"),
-             readout("power.limitedWord", rect(0, 124, 256, 26), 20, color="ash")],
-        ],
-    }
-    right_pages = {
-        # Its dots end where the turn starts (y 468).
-        "kind": "pages", "id": "wild-mood-data", "rect": rect(1012, SIDE_TOP, 200, 128 + 80),
-        "dot": {"active": "brand", "idle": "slate"},
-        "children": [
-            metric("motor.torque", "TORQUE", 0, 31, 200, unit_label="Nm"),
-            [
-                control("trip", rect(0, 0, 200, 64), figure=[
-                    readout("trip.value", rect(0, 0, 136, 40), 35),
-                    readout("trip.unit", rect(140, 0, 60, 40), 35),
-                    label("TRIP", rect(0, 41, 200, 23)),
-                ]),
-                readout("ride.odo", rect(0, 66, 136, 38), 35, lh=1.0),
-                readout("ride.unit", rect(140, 66, 60, 38), 35, lh=1.0),
-                label("ODOMETER", rect(0, 105, 200, 23)),
-            ],
-        ],
-    }
+def meter(bind, value, label_el, unit_text, regen=False):
+    cx, top = 160, 43.5
+    pivot = top + 63 - 4
+    pts = [[round(50 + 48 * math.cos(math.pi * (1 + i / 16)), 1), round(50 + 48 * math.sin(math.pi * (1 + i / 16)), 1)]
+           for i in range(17)]
+    arc = {'kind': 'path', 'bind': bind, 'rect': r(cx - 50, pivot - 50, 100, 52), 'track': 'slate',
+           'fill': 'brand', 'thickness': 3, 'points': pts}
+    bar = {'kind': 'bar', 'bind': bind, 'rect': r(cx - 112, top + 63 + 44 + 6 + 6, 224, 8), 'track': 'slate',
+           'fill': 'brand', 'thickness': 8}
+    if regen:
+        bar['regenFill'] = 'normal'
     return [
-        image("ride", ART),
-        # The PR's glow in the wreath's opening (its top colour: the check
-        # cannot hold text to a fade into the picture), the speed on it: over
-        # the wreath itself the speed missed its floor even under a 60 % scrim.
-        {"kind": "shape", "shape": "circle", "rect": rect(480, 166, 320, 320), "fill": "glow"},
-        readout("hero.text", rect(516, 236, 248, 140), 124, align="center"),
-        readout("hero.unit", rect(560, 380, 160, 27), 24, color="ash", align="center"),
-        # The PR shows the mode and the battery only in the strip; the check
-        # holds must-haves to the face (a slot gives way to core's lamps), so
-        # both are here too, under the wreath.
-        control("modeBadge", rect(540, 566, 200, 80), child=[
-            readout("mode.label", rect(0, 20, 200, 40), 30, color="mode", align="center"),
-        ]),
-        readout("battery.soc", rect(540, 650, 200, 36), 28, align="center"),
-        left_pages,
-        right_pages,
-        control("turnArrow", rect(930, 486, 45, 45), when="navActive", style={"foreground": "brand"}),
-        readout("nav.distance", rect(983, 476, 150, 28), 24, when="navActive"),
-        readout("nav.instruction", rect(983, 506, 150, 24), 20, color="ash", when="navActive", lh=1.0),
-        control("navClose", rect(1136, 468, 80, 80), when="navActive"),
-        control("modePicker", rect(440, 158, 400, 432)),
+        arc,
+        text(value, (cx - 120, top + 63, 240, 44), 39, weight=800, align='center',
+             suffix=unit(unit_text, size=39, weight=800)),
+        bar,
+        label_el(cx - 120, top + 63 + 44 + 6 + 20),
     ]
 
 
-def charging():
+def page_torque():
+    return meter('motor.torqueFraction', 'motor.torque',
+                 lambda x, y: label('TORQUE', (x, y, 240, 24), size=21, weight=600, align='center'), 'Nm')
+
+
+def page_power():
+    return meter('power.fraction', 'power.kw',
+                 lambda x, y: text('power.word', (x, y, 240, 24), 21, color='ash', align='center',
+                                   suffix={'bind': 'power.limitedWord', 'size': 21, 'color': 'ash', 'space': True}),
+                 'kW', regen=True)
+
+
+def page_music():
+    cx = 160
+    note = [
+        shape('circle', (cx - 10, 50, 13, 11), fill='brand'),
+        shape('rect', (cx + 0.5, 25, 3, 31), fill='brand'),
+        shape('poly', (cx + 0.5, 25, 11, 12), fill='brand', points=[[0, 0], [11, 4], [11, 12], [0, 8]]),
+    ]
     return [
-        image("charge", rect(380, 86, 474, 474)),
-        {"kind": "shape", "shape": "circle", "rect": rect(467, 173, 300, 300), "fill": "glow"},
-        readout("charging.soc", rect(497, 250, 240, 135), 120, align="center"),
-        readout("charging.status", rect(517, 390, 200, 26), 20, color="ash", align="center", lh=1.12),
-        *metric("charging.rateKw", "CHARGE RATE", 98, SIDE_TOP, 238, unit_label="kW"),
-        *metric("charging.addedKwh", "ENERGY USED", 98, SIDE_TOP + 90, 238, unit_label="kWh"),
-        *metric("charging.packTemp", "BATTERY TEMP", 925, 309, 260),
-        *metric("charging.started", "STARTED", 925, 399, 260),
-        control("chargeLimitKey", rect(386, 560, 508, 80), child=[
-            label("CHARGE LIMIT", rect(16, 26, 200, 28), 24, color="bone", weight=600),
-            readout("charging.limit", rect(380, 26, 112, 28), 24, align="right"),
-        ]),
+        shape('rrect', (cx - 32, 8, 64, 64), fill='inkLift', radius=10),
+        *note,
+        text('media.title', (30, 80, 260, 28), 24, align='center', when='mediaHasTrack'),
+        text('media.subtitle', (30, 108, 260, 23), 20, color='ash', weight=600, align='center', when='mediaHasTrack'),
+        {'kind': 'bar', 'bind': 'media.progress', 'rect': r(cx - 112, 140, 224, 8), 'track': 'slate',
+         'fill': 'bone', 'thickness': 8},
+        {'kind': 'control', 'name': 'mediaTransport', 'rect': r(cx - 128, 156, 256, 80),
+         'style': {'foreground': 'bone', 'radius': 26,
+                   'primary': {'fill': 'bone', 'foreground': 'ink', 'radius': 26}}},
     ]
 
 
-def pack():
-    assets = {
-        "foliage": ("image/jpeg", "pictures/foliage.jpg"),
-        "ride": ("image/webp", "pictures/ride.webp"),
-        "charge": ("image/webp", "pictures/charge.webp"),
-        "battery": ("image/png", "pictures/battery.png"),
-    }
-    return {
-        "format": 1,
-        "id": "wild-mood",
-        "version": 1,
-        "name": "Wild Mood",
-        "blurb": "A wildlife wreath round the speed, on foliage",
-        "credits": {
-            "author": "the Wild Mood contributor (PR 16)",
-            "license": "GPL-3.0",
-            "note": "Foliage from the Wild Mood design handoff; the wreaths made from its design references.",
-            "thirdParty": [
-                {"what": "Battery icon", "author": "Scarlab (SVG Repo)", "license": "MIT", "url": "https://www.svgrepo.com/svg/507937/battery/"},
-                {"what": "Beam and DRL icons (not drawn: core's lamps)", "author": "SVG Repo", "license": "SVG Repo License", "url": "https://www.svgrepo.com/page/licensing/"},
-                {"what": "Side stand icon (not drawn: core's lamp)", "author": "Pham Duy Phuong Hung (Noun Project)", "license": "CC-BY-3.0", "url": "https://thenounproject.com/icon/side-stand-1416061/"},
-            ],
-        },
-        "appearance": "both",
-        "palettes": [
-            {"id": "wild-mood", "light": False, "colors": NIGHT, "extras": {"glow": "#122E25"}},
-            {"id": "wild-mood-day", "light": True, "colors": DAY, "extras": {"glow": "#E4ECE2"}},
-            {"id": "wild-mood-lock", "light": False, "colors": LOCK, "extras": {"glow": "#101010"}},
-        ],
-        "assets": {k: {"type": t, "data": base64.b64encode((HERE / f).read_bytes()).decode()} for k, (t, f) in assets.items()},
-        # The PR washes the foliage 84 % toward a pale green by day; a pack
-        # cannot wash a picture, and a fourth picture would leave no room for
-        # the battery mark, so the day side is a plain ground of its palette.
-        "background": {"dark": {"image": "foliage"}, "light": {"gradient": {"colors": ["inkLift", "ink"]}}},
-        "host": {
-            "statusStrip": "bottom",
-            "appsEntry": ["swipeUp"],
-            "nav": "cluster",
-            "shade": {"radius": 20},
-            "badge": {"top": 157, "onCharging": True},
-            "noticeAt": [90, 495],
-            "strip": {
-                "clear": True,
-                "onCharging": True,
-                "slots": {
-                    "leading": [readout("battery.soc", rect(8, 16, 200, 40), 29)],
-                    "centre": [
-                        readout("mode.label", rect(0, 16, 320, 40), 31, when="riding", align="center"),
-                        control("trunkKey", rect(62, 4, 196, 64), when="parked",
-                                style={"foreground": "bone", "radius": 30, "labelSize": 24}),
-                        control("trunkKey", rect(62, 4, 196, 64), when="charging",
-                                style={"foreground": "bone", "radius": 30, "labelSize": 24}),
-                    ],
-                },
-            },
-            "lock": {"layout": "centre", "palette": "wild-mood-lock"},
-        },
-        "dash": {"elements": dash()},
-        "charging": charging(),
-        "lock": {
-            "elements": [
-                readout("lock.date", rect(0, 22, 300, 36), 26, color="ash"),
-                readout("lock.charge", rect(310, 24, 300, 32), 24, color="charging", align="center"),
-                readout("lock.time", rect(760, 22, 288, 36), 30, align="right"),
-            ],
-        },
-    }
+def page_trip():
+    tx, row1, row2 = 35, 43, 134
+    vx = tx + TILE + TILE_GAP
+    return [
+        tile(tx, row1 + 6.5), *icon_at(route_icon, tx, row1 + 6.5),
+        shape('rect', (60, 122, 200, 2), fill='slate', radius=1),
+        tile(tx, row2 + 6.5), *icon_at(gauge_icon, tx, row2 + 6.5),
+        {'kind': 'control', 'name': 'trip', 'rect': r(vx, row1, 215, 67), 'style': {'flow': 'left'},
+         'figure': [
+             text('trip.value', (0, 0, 190, 40), 32, suffix=unit(bind='trip.unit', size=32)),
+             text('trip.word', (0, 44, 190, 23), 20, color='ash', weight=500),
+         ],
+         'reset': [{'kind': 'glyph', 'name': 'reset', 'rect': [0, 0, 22, 22], 'color': 'ash'}]},
+        text('ride.odo', (vx, row2, 190, 40), 35, shrink=True, suffix=unit(bind='ride.unit')),
+        label('ODOMETER', (vx, row2 + 44, 190, 23)),
+    ]
 
 
-if __name__ == "__main__":
-    out = HERE / "wild-mood.odtheme"
-    out.write_text(json.dumps(pack(), indent=1) + "\n")
-    print(out, out.stat().st_size, "bytes")
+def pages(pid, x, y, entries):
+    makers = {'temperatures': page_temperatures, 'music': page_music, 'power': page_power,
+              'torque': page_torque, 'trip': page_trip}
+    e = {'kind': 'pages', 'id': pid, 'rect': r(x, y, PAGE_W, PAGE_H),
+         'dot': {'active': 'brand', 'idle': 'slate'},
+         'names': entries, 'children': [makers[n]() for n in entries]}
+    if 'trip' in entries:
+        e['trip'] = entries.index('trip')
+    return e
+
+
+# ---------------------------------------------------------------- dash
+HERO_Y = 368                    # the PR's 326, under core's top strip
+PANEL_Y = 379 - 122             # the PR's side panels, as far under the hero
+FOOT_Y = 666                    # a row of keys clear of core's Apps handle
+
+
+def footer(face):
+    y = FOOT_Y + 40
+    out = [
+        shape('rrect', (56, y - 11, 34, 22), stroke='brand', strokeWidth=2.5, radius=5),
+        shape('rrect', (91, y - 5, 4, 10), fill='brand', radius=1.5),
+        {'kind': 'bar', 'bind': 'battery.level', 'rect': [60.5, y - 6.5, 25, 13], 'fillByLevel': True, 'fill': 'brand',
+         'thickness': 13},
+        text('battery.soc', (104, y - 22, 150, 44), 29, valign='center'),
+    ]
+    return out
+
+
+def trunk(rect):
+    return {'kind': 'control', 'name': 'trunkKey', 'rect': r(*rect),
+            'style': {'fill': 'cream', 'foreground': 'trunkInk', 'radius': 30, 'labelSize': 24}}
+
+
+def veil(rect, fill='ground', when=None):
+    # The ground the text really stands on, where the picture over it is
+    # clear: core's picture check reads clear pixels as black.
+    e = shape('rect', rect, fill=fill)
+    if when:
+        e['when'] = when
+    return e
+
+
+SPEED = (490, 232, 300, 166)
+UNIT = (540, HERO_Y + 32, 200, 34)
+WORD = (540, HERO_Y + 68, 200, 30)
+dash = [
+    {'kind': 'image', 'asset': 'ride', 'rect': r(640 - 324, HERO_Y - 292.5, 648, 585), 'fit': 'contain'},
+    veil(SPEED), veil(UNIT), veil(WORD),
+    text('hero.text', SPEED, 165, align='center', lineHeight=1.0, valign='center'),
+    text('hero.unit', UNIT, 30, color='ash', align='center'),
+    text('hero.word', WORD, 25, align='center'),
+    *footer('dash'),
+    {'kind': 'control', 'name': 'modeBadge', 'rect': r(520, FOOT_Y, 240, 80),
+     'child': [text('mode.label', (0, 18, 240, 44), 31, align='center', valign='center')]},
+    trunk((1028, FOOT_Y, 196, 80)),
+    pages('wild-mood-left', 182 - 160, PANEL_Y, ['temperatures', 'music', 'power', 'torque']),
+    pages('wild-mood-data', 1098 - 160, PANEL_Y, ['torque', 'trip']),
+    {'kind': 'control', 'name': 'turnArrow', 'rect': [946, 590, 48, 48], 'when': 'navActive',
+     'style': {'foreground': 'brand'}},
+    text('nav.distance', (1004, 584, 170, 28), 24, when='navActive'),
+    text('nav.instruction', (1004, 614, 170, 24), 20, color='ash', weight=600, when='navActive'),
+    {'kind': 'control', 'name': 'navClose', 'rect': [1178, 584, 80, 64], 'when': 'navActive'},
+    {'kind': 'control', 'name': 'modePicker', 'rect': [440, 184, 400, 432], 'style': {'rowShape': 'rounded'}},
+]
+
+# ---------------------------------------------------------------- charging
+CY = 390      # the PR's ring centre 350, under core's top strip
+R_OUT, R_IN = 246, 228
+
+
+def ring():
+    pts, inner = [], []
+    n = 32
+    a0, a1 = 150, 390
+    xs, ys = [], []
+    for i in range(n):
+        a = math.radians(a0 + (a1 - a0) * i / (n - 1))
+        pts.append((640 + R_OUT * math.cos(a), CY + R_OUT * math.sin(a)))
+        inner.append((640 + R_IN * math.cos(a), CY + R_IN * math.sin(a)))
+    allp = pts + inner
+    x0, y0 = math.floor(min(p[0] for p in allp)), math.floor(min(p[1] for p in allp))
+    x1, y1 = math.ceil(max(p[0] for p in allp)), math.ceil(max(p[1] for p in allp))
+
+    def rel(ps):
+        return [[round(p[0] - x0, 1), round(p[1] - y0, 1)] for p in ps]
+    return {'kind': 'band', 'bind': 'charging.level', 'rect': [x0, y0, x1 - x0, y1 - y0],
+            'track': 'slate', 'fill': 'vine', 'points': rel(pts), 'inner': rel(inner),
+            'fade': [1, 1], 'head': 'bead', 'glow': 6, 'flow': True}
+
+
+def milestone(x, w, bind, word, when):
+    return {'kind': 'group', 'rect': r(x, 0, w, 66), 'when': when, 'children': [
+        text(bind, (0, 0, w, 34), 28, weight=700, align='center', shrink=True),
+        label(word, (0, 37, w, 23), align='center', weight=600),
+    ]}
+
+
+def milestones():
+    y = 32 + 355 + 40
+    left, w = 469, 171
+    groups = [
+        milestone(left, w - 1, 'charging.to80At', 'Eighty at', 'chargeBelow80'),
+        milestone(left + w + 1, w - 1, 'charging.fullAt', 'Full at', 'chargeBelow80'),
+        milestone(left, 2 * w, 'charging.fullAt', 'Full at', 'chargeTimed'),
+    ]
+    for g in groups:
+        g['rect'][1] = y
+    veils = [veil(tuple(g['rect']), when=g['when']) for g in groups]
+    return [*veils, shape('rect', (left + w - 1, y + 4, 2, 52), fill='slate', when='chargeBelow80'), *groups]
+
+
+SX, SY = 966, 304 + 40
+charging = [
+    {'kind': 'image', 'asset': 'charge', 'rect': [345, 32 + 40, 590, 590], 'fit': 'contain'},
+    veil((486, 222, 308, 116)),
+    veil((460, 350, 360, 44)),
+    text('charging.soc', (486, 222, 308, 116), 110, weight=800, align='center', lineHeight=0.95,
+         suffix=unit(bind='charging.tenthSign', size=52, weight=800, space=False, keep=True)),
+    text('charging.status', (460, 350, 360, 44), 35, color='charging', weight=700, align='center',
+         shrink=True, valign='center'),
+    # The PR's divider under the status, as the charge's own level: the vine
+    # ring that grows round the picture needs core (see the port notes).
+    {'kind': 'bar', 'bind': 'charging.level', 'rect': [490, 405, 300, 6], 'track': 'slate', 'fill': 'vine',
+     'thickness': 6},
+    *milestones(),
+    # Charging power, left.
+    shape('poly', (137, 236, 72, 90), fill='slate',
+          points=[[44, 0], [4, 52], [32, 52], [24, 90], [68, 34], [40, 34], [52, 0]]),
+    text('charging.rateKw', (54, 330, 238, 40), 32, weight=800, align='center', suffix=unit('kW', size=32, weight=800)),
+    label('CHARGE POWER', (54, 372, 238, 23), align='center', weight=600),
+    {'kind': 'control', 'name': 'chargeLimitKey', 'rect': [73, 412, 200, 80],
+     'style': {'fill': 'tile', 'radius': 20},
+     'child': [label('LIMIT', (16, 28, 72, 24), color='bone', weight=600),
+               text('charging.limitWord', (96, 24, 88, 32), 26, align='right')]},
+    # Battery temperature and the charge's start, right.
+    tile(SX + 3, SY + 6), *icon_at(charge_battery_icon, SX + 3, SY + 6),
+    text('charging.packTemp', (SX + 71, SY, 190, 39), 35, suffix=unit(bind='charging.tempUnit', space=False)),
+    label('BATTERY TEMP', (SX + 71, SY + 43, 190, 23)),
+    shape('rect', (SX + 28, SY + 76, 202, 2), fill='slate', radius=1),
+    tile(SX + 3, SY + 94), *icon_at(clock_icon, SX + 3, SY + 94),
+    text('charging.started', (SX + 71, SY + 88, 190, 39), 35, shrink=True),
+    label('STARTED AT', (SX + 71, SY + 131, 190, 23)),
+    trunk((542, FOOT_Y + 4, 196, 80)),
+]
+
+lock = {
+    'background': {'color': 'lockGround'},
+    'elements': [
+        text('lock.date', (0, 22, 330, 36), 26, color='ash'),
+        text('lock.charge', (340, 24, 368, 32), 24, color='charging', align='center', shrink=True),
+        text('lock.time', (718, 22, 330, 36), 30, align='right'),
+    ],
+}
+
+night = {'ink': '#0A211A', 'inkLift': '#122E25', 'bone': '#F8F2E0', 'ash': '#B9C5B5', 'slate': '#44664B',
+         'eco': '#39D353', 'normal': '#5AA9FF', 'sport': '#FF6600', 'hyper': '#FF2EC4', 'diy': '#F95581',
+         'charging': '#CEFA9E', 'parked': '#B0BCA8', 'critical': '#FF6973', 'warning': '#FFCC68', 'brand': '#A8E879'}
+day = {'ink': '#E6EFE3', 'inkLift': '#F7FBF4', 'bone': '#142D22', 'ash': '#43594A', 'slate': '#B4C7B2',
+       'eco': '#127534', 'normal': '#1858BD', 'sport': '#A54700', 'hyper': '#A6158F', 'diy': '#B0245A',
+       'charging': '#336C2F', 'parked': '#616B61', 'critical': '#A80C24', 'warning': '#725600', 'brand': '#376642'}
+
+pack = {
+    'format': 1,
+    'id': 'wild-mood',
+    'version': 7,
+    'name': 'Wild Mood',
+    'blurb': 'A wildlife wreath round the speed, on foliage',
+    'credits': {
+        'author': 'himanshuksr0007',
+        'license': 'GPL-3.0',
+        'note': 'Foliage, wreath, vines and animals are the author\'s own artwork, made with ChatGPT image generation.',
+    },
+    'minOpenDash': 59972,
+    'appearance': 'both',
+    'palettes': [
+        {'id': 'wild-mood', 'name': 'Wild Mood', 'light': False, 'colors': night,
+         'extras': {'tile': '#2C4E33', 'cream': '#EEDBA8', 'trunkInk': '#173C30',
+                    'lockGround': '#000000', 'vine': '#459D39', 'ground': '#043830'}},
+        {'id': 'wild-mood-day', 'name': 'Wild Mood Day', 'light': True, 'colors': day,
+         'extras': {'tile': '#B8CAB9', 'cream': '#EEDBA8', 'trunkInk': '#173C30',
+                    'lockGround': '#FFFFFF', 'vine': '#1D6B57', 'ground': '#C8D8CA'}},
+    ],
+    'assets': {
+        k: {'type': 'image/webp', 'data': base64.b64encode((HERE / 'pictures' / f).read_bytes()).decode()}
+        for k, f in [('foliage', 'foliage.webp'), ('foliageDay', 'foliage-day.webp'),
+                     ('ride', 'ride.webp'), ('charge', 'charge.webp')]
+    },
+    'background': {'dark': {'image': 'foliage'}, 'light': {'image': 'foliageDay'}},
+    'host': {
+        'statusStrip': 'top',
+        'quickControls': 'topPull',
+        'appsEntry': ['swipeUp'],
+        'telltales': 'statusLeft',
+        'nav': 'cluster',
+        'shade': {'radius': 20},
+        'badge': {'top': 157, 'onCharging': True},
+        'noticeAt': [90, 495],
+        'lock': {'layout': 'centre'},
+        'tourMode': 'the badge at the bottom',
+    },
+    'dash': {'elements': dash},
+    'charging': charging,
+    'lock': lock,
+}
+
+OUT.write_text(json.dumps(pack, indent=1, ensure_ascii=False) + '\n')
+print(OUT, OUT.stat().st_size, 'bytes')

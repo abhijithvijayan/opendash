@@ -112,7 +112,7 @@ class ModeView {
 enum Level { normal, warning, critical }
 
 class BatteryView {
-  const BatteryView({required this.soc, required this.level, required this.charging, this.seen = false});
+  const BatteryView({required this.soc, required this.level, required this.charging, this.seen = false, this.tenth});
 
   /// Null until the scooter reports one, unless an earlier session saw one:
   /// then that, with [seen] set.
@@ -120,14 +120,20 @@ class BatteryView {
   final Level level;
   final bool charging;
 
+  /// ".7" after [soc] while the rider shows tenths, else null.
+  final String? tenth;
+
+  /// [soc] as drawn: "84.7" with tenths on, "84" without.
+  String? get figure => soc == null ? null : '$soc${tenth ?? ''}';
+
   /// [soc] is the last one seen, not a reading: draw it dimmed.
   final bool seen;
 
   @override
   bool operator ==(Object other) =>
-      other is BatteryView && other.soc == soc && other.level == level && other.charging == charging && other.seen == seen;
+      other is BatteryView && other.soc == soc && other.tenth == tenth && other.level == level && other.charging == charging && other.seen == seen;
   @override
-  int get hashCode => Object.hash(soc, level, charging, seen);
+  int get hashCode => Object.hash(soc, tenth, level, charging, seen);
 }
 
 class RangeView {
@@ -177,7 +183,7 @@ class BatteryAsideView {
   final RangeView range;
 
   /// '82%', or a dash: never a false 0.
-  String get socText => battery.soc == null ? '—' : '${battery.soc}%';
+  String get socText => battery.soc == null ? '—' : '${battery.figure}%';
 
   /// The figure alone ('83'), or a dash; [RangeView.unit] beside it.
   String get rangeText => range.value == null ? '—' : '${range.value}';
@@ -821,10 +827,10 @@ Reading powerReading(PowerView v, String field) => switch (field) {
 Reading modeReading(ModeView v, String field) => field == 'label' ? Reading(v.label) : _unknown('mode', field);
 
 Reading batteryReading(BatteryView v, String field) => switch (field) {
-      'soc' => v.soc == null ? const Reading(_dash, dim: true) : Reading('${v.soc}%', level: v.level, dim: v.seen),
+      'soc' => v.soc == null ? const Reading(_dash, dim: true) : Reading('${v.figure}%', level: v.level, dim: v.seen),
       'value' => v.soc == null
           ? const Reading(_dash, dim: true)
-          : Reading('${v.soc}', level: v.level, dim: v.seen, role: v.charging ? 'charging' : null),
+          : Reading('${v.figure}', level: v.level, dim: v.seen, role: v.charging ? 'charging' : null),
       _ => _unknown('battery', field),
     };
 

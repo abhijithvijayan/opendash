@@ -180,7 +180,8 @@
    "id",
    "image",
    "light",
-   "name"
+   "name",
+   "palette"
   ],
   [
    "id",
@@ -252,6 +253,14 @@
   ],
   [
    "colors"
+  ],
+  [
+   "dark",
+   "light"
+  ],
+  [
+   "dark",
+   "light"
   ],
   [
    "dark",

@@ -719,19 +719,21 @@ void main() {
       for (final t in themeRegistry) {
         expect(t.host.appsEntry, isNotEmpty, reason: t.id);
         expect(t.host.validate(), isEmpty, reason: t.id);
-        if (t.host.lock.palette case final id?)
+        if (t.host.lock.palette case final id?) {
           expect(
             t.palette(id),
             isNotNull,
             reason: '${t.id}: its lock palette is one of its own',
           );
+        }
         // Core's own charging screen keeps its strip at the top.
-        if (t.host.strip.onCharging)
+        if (t.host.strip.onCharging) {
           expect(
             t.buildChargingFace(CoreKit(t.defaultNight.palette)),
             isNotNull,
             reason: t.id,
           );
+        }
       }
     },
   );

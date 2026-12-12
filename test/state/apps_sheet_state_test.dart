@@ -12,6 +12,7 @@ import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/platform_service.dart';
 import 'package:opendash/state/access_state.dart';
 import 'package:opendash/state/apps_sheet_state.dart';
+import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/apps_passcode.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/passcode_gate.dart';
@@ -93,8 +94,13 @@ void handOverTests() {
       await up();
       await c.read(overlaySheetProvider.notifier).toDash(focus: 'maps', then: then, id: 'maps');
       expect(order({'closeAppsOverlay', 'bringToFront'}), ['closeAppsOverlay', 'bringToFront']);
-      expect(c.read(appLauncherOpenProvider), isTrue);
-      expect(c.read(appsFocusProvider), 'maps');
+      // Themes: Apps gives way once Settings has opened on its themes.
+      expect(c.read(appLauncherOpenProvider), then != SheetHandOver.themes);
+      if (then == SheetHandOver.themes) {
+        expect(c.read(themeLibraryOpenProvider), isTrue);
+      } else {
+        expect(c.read(appsFocusProvider), 'maps');
+      }
       expect(
         [for (final e in AnalyticsLogger.instance.recent('apps', 'sheet_handover')) e['data']].last,
         {'then': then.name},
@@ -206,7 +212,7 @@ void handOverTests() {
     expect(c.read(overlaySheetProvider.notifier).refusal, 'own_page');
   });
 
-  test('a sheet nobody touches in 15 s may not be on screen: the dash comes forward with it', () {
+  test('a sheet nobody touches in 15 s may not be on screen: it closes, and the rider stays where they were', () {
     expect(OverlaySheet.unseenAfter, const Duration(seconds: 15), reason: 'a rider reading for 8 s was moved (2026-12-07)');
     fakeAsync((async) {
       c.read(overlaySheetProvider.notifier).open(SheetOrigin.nav);
@@ -217,9 +223,12 @@ void handOverTests() {
       async.elapse(const Duration(milliseconds: 1));
       async.flushMicrotasks();
       expect(c.read(overlaySheetProvider), isNull);
-      expect(order({'closeAppsOverlay', 'bringToFront'}), ['closeAppsOverlay', 'bringToFront']);
-      expect(c.read(appLauncherOpenProvider), isTrue);
+      expect(order({'closeAppsOverlay', 'bringToFront'}), ['closeAppsOverlay'], reason: 'no jump to the dashboard (owner, 2026-12-12)');
+      expect(c.read(appLauncherOpenProvider), isFalse);
       expect(AnalyticsLogger.instance.recent('apps', 'sheet_unseen'), hasLength(1));
+      expect(c.read(overlaySheetProvider.notifier).closedUnseenRecently, isTrue);
+      async.elapse(OverlaySheet.againWithin);
+      expect(c.read(overlaySheetProvider.notifier).closedUnseenRecently, isFalse);
     });
   });
 

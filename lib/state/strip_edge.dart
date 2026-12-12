@@ -1,7 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../themes/engine/theme_api.dart' show StripEdge;
+import '../themes/engine/theme_api.dart' show ImageBackground, StripEdge;
 import 'active_theme.dart';
+import 'ground.dart';
 import 'overlay_state.dart';
 import 'screen_state.dart';
 
@@ -21,3 +22,8 @@ final stripAtBottomProvider = Provider<bool>((ref) {
 
 /// Core's strip is drawn with no band of its own, over the theme's ground.
 final stripClearProvider = Provider<bool>((ref) => ref.watch(stripAtBottomProvider) && ref.watch(activeSkinProvider.select((t) => t.host.strip.clear)));
+
+/// Core's strip is glass over the rider's or the theme's picture
+/// (`StripGlass`): its words in a lamp's or a warning's colour, which keep
+/// the text floor only on the ink, carry ink of their own there.
+final stripOnGlassProvider = Provider<bool>((ref) => !ref.watch(stripClearProvider) && ref.watch(groundProvider) is ImageBackground);

@@ -28,7 +28,7 @@ import '../status_bar/status_bar.dart';
 import '../status_bar/status_icons.dart';
 import 'control_panel.dart';
 import 'edge_swipe.dart';
-import '../../themes/engine/core_kit.dart' show shownSocProvider;
+import '../../themes/engine/core_kit.dart' show shownSocProvider, shownSocTenthProvider, socFigure;
 
 /// Core's quick controls as a shade pulled down from the status strip, for a
 /// theme that asks for one (`HostChoices.shade`). Ported from
@@ -217,6 +217,7 @@ class _Full extends ConsumerWidget {
     final v = (
       time: ref.watch(vehicleProvider.select((v) => v.time)),
       soc: ref.watch(shownSocProvider),
+      tenth: ref.watch(shownSocTenthProvider),
     );
     final dateOrder = ref.watch(dateOrderProvider);
     // The richer brightness row stands for the step key here, and Settings
@@ -243,7 +244,7 @@ class _Full extends ConsumerWidget {
                   Text(formatDate(TrustedClock.wall(), order: dateOrder).toUpperCase(),
                       key: const ValueKey('shade-date'), style: _label(style, 24, p.ash)),
                 const Spacer(),
-                Text(v.soc == null ? '—' : '${v.soc}%', key: const ValueKey('shade-battery'), style: _label(style, 32, p.bone, spacing: 0)),
+                Text(v.soc == null ? '—' : '${socFigure(v.soc!, v.tenth)}%', key: const ValueKey('shade-battery'), style: _label(style, 32, p.bone, spacing: 0)),
               ],
             ),
           ),

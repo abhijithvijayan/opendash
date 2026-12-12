@@ -31,8 +31,9 @@ abstract final class PackRegistry {
     for (final id in PackCore.galleryThemeIds) {
       unregisterGalleryTheme(id);
     }
-    if (!registerSystemClassic(systemClassic ?? _systemClassicBytes))
+    if (!registerSystemClassic(systemClassic ?? _systemClassicBytes)) {
       return false;
+    }
     try {
       store ??= PackStore.atBoot();
       if (store == null) return true;
@@ -130,8 +131,9 @@ abstract final class PackRegistry {
     final pack = parsePack(files.pack, fromGallery: e.gallery).pack;
     if (pack == null) return null;
     final galleryTheme = isGalleryThemeId(e.storedId);
-    if (galleryTheme && (pack.id != e.storedId || !pack.galleryCopy))
+    if (galleryTheme && (pack.id != e.storedId || !pack.galleryCopy)) {
       return null;
+    }
     return fromPack(
       e.storedId,
       pack,
@@ -333,6 +335,7 @@ abstract final class PackRegistry {
     for (final b in pack.backgrounds) {
       final byPalette = <String, BackgroundSpec>{};
       for (final p in pack.palettes) {
+        if (!b.wornWith(p)) continue;
         final g = ground(p.light ? b.light : b.dark, p, dashRegions);
         if (g == null) return null;
         byPalette[p.name] = g;
@@ -372,6 +375,10 @@ abstract final class PackRegistry {
       previewOf: preview,
       grounds: grounds,
       backgroundNames: {for (final b in pack.backgrounds) b.id: b.name},
+      backgroundPalettes: {
+        for (final b in pack.backgrounds)
+          if (b.paired) b.id: (dark: b.darkPalette, light: b.lightPalette),
+      },
       lockGrounds: lockGrounds,
       credits: ThemeCredits(
         author: pack.credits.author,
