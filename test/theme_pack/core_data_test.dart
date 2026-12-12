@@ -189,13 +189,16 @@ void main() {
     final dial = PackCore.classicProtected.firstWhere(
       (r) => r.id == 'dial-arc',
     );
+    final ticks = PackCore.classicProtected.firstWhere(
+      (r) => r.id == 'dial-ticks',
+    );
     final numerals = PackCore.classicProtected.firstWhere(
       (r) => r.id == 'dial-numerals',
     );
     // Where the system pack puts the dial.
     const dialAt = Offset(300, 90);
 
-    for (final ring in [dial, numerals]) {
+    for (final ring in [dial, ticks, numerals]) {
       test('${ring.id}\'s rect is its ring\'s bounds', () {
         final b = ring.ring!.bounds;
         expect(ring.rect, Rect.fromLTRB(b.left.floorToDouble(), b.top.floorToDouble(), b.right.ceilToDouble(), b.bottom.ceilToDouble()));
@@ -210,7 +213,7 @@ void main() {
       final power = PackCore.classicProtected.firstWhere((r) => r.id == 'power').rect;
       for (final (max, miles) in [(80, false), (200, false), (40, true), (120, true)]) {
         final g = dialGlass(max, useMiles: miles);
-        for (final path in [g.band, g.plates]) {
+        for (final path in [g.band, g.ticks, g.plates]) {
           final drawn = path.shift(dialAt);
           for (final (what, keep) in [('the keys', keys), ('the trunk key', PackCore.trunkKeyRect)]) {
             for (var y = keep.top; y < keep.bottom; y += 2) {
@@ -232,11 +235,14 @@ void main() {
     test('the glass the dial draws lies in the rings measured', () {
       for (final (max, miles) in [(80, false), (200, false), (40, true), (120, true)]) {
         final g = dialGlass(max, useMiles: miles);
-        final band = g.band.shift(dialAt).getBounds();
-        for (var y = band.top; y <= band.bottom; y += 3) {
-          for (var x = band.left; x <= band.right; x += 3) {
-            if (g.band.shift(dialAt).contains(Offset(x, y))) {
-              expect(dial.ring!.contains(Offset(x, y)), isTrue, reason: 'band at $x,$y');
+        for (final (what, path, ring) in [('band', g.band, dial), ('tick', g.ticks, ticks)]) {
+          final drawn = path.shift(dialAt);
+          final b = drawn.getBounds();
+          for (var y = b.top; y <= b.bottom; y += 2) {
+            for (var x = b.left; x <= b.right; x += 2) {
+              if (drawn.contains(Offset(x, y))) {
+                expect(ring.ring!.contains(Offset(x, y)), isTrue, reason: '$what at $x,$y');
+              }
             }
           }
         }
@@ -267,8 +273,9 @@ void main() {
           final kmh = miles ? v * kmPerMile : v.toDouble();
           final a = (150 + kmh / maxKmh * 240) * math.pi / 180;
           final at = Offset(math.cos(a), math.sin(a));
-          holds(c + at * (r + 10), 'tick $v');
-          holds(c + at * (r + 26), 'tick $v');
+          for (final d in [10.0, 26.0]) {
+            expect(ticks.ring!.contains(dialAt + c + at * (r + d)), isTrue, reason: 'tick $v');
+          }
           if (v % (miles ? 10 : 20) != 0) continue;
           final tp = TextPainter(
             text: TextSpan(text: '$v', style: DashText.scale),
