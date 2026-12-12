@@ -1331,9 +1331,7 @@ class _Check {
   /// The colours of the face's ground under [r], by what laid them.
   List<(String, Color)> _groundUnder(PackFace face, Rect r, PackPalette p) {
     final room = _room(face);
-    final grounds = face == PackFace.lock
-        ? [?pack.lock?.background]
-        : pack.backgrounds;
+    final grounds = _groundsOf(face, p);
     if (grounds.isEmpty) return [('the ground (ink)', p.colors.ink)];
     return [
       for (final bg in grounds)
@@ -1593,12 +1591,21 @@ class _Check {
     return ok ? p : null;
   }
 
+  /// The face's grounds [p] is ever drawn over. In a picture set, only the
+  /// backgrounds paired with [p]: core draws no other under it, and none
+  /// (its ink) where none is.
+  List<PackBackground> _groundsOf(PackFace face, PackPalette p) =>
+      face == PackFace.lock
+      ? [?pack.lock?.background]
+      : [
+          for (final b in pack.backgrounds)
+            if (b.wornWith(p)) b,
+        ];
+
   /// The pictures of the face's grounds, as (name, picture, the room it fills).
   List<_PictureUnder> _picturesUnder(PackFace face, PackPalette p) {
     final room = _room(face);
-    final grounds = face == PackFace.lock
-        ? [?pack.lock?.background]
-        : pack.backgrounds;
+    final grounds = _groundsOf(face, p);
     return [
       for (final bg in grounds)
         if ((p.light ? bg.light : bg.dark) case PackImage(:final asset))
