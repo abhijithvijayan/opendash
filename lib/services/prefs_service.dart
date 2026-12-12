@@ -195,6 +195,10 @@ abstract final class PrefsKeys {
   static const useFahrenheit = 'useFahrenheit';
   static const chargingPercentDecimal = 'chargingPercentDecimal';
 
+  /// Whether protected apps and Android's pages ask for the passcode
+  /// (`lib/state/apps_passcode.dart`).
+  static const appsPasscode = 'appsPasscode';
+
   /// The dash's temperature figure shows all four parts, not one: the
   /// rider's tap on it, kept until they tap again (`lib/state/temp_readout.dart`).
   static const tempsAll = 'temps.all';

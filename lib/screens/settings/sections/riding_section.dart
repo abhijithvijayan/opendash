@@ -11,6 +11,7 @@ import '../widgets.dart';
 import '../../../theme/colors.dart';
 import '../../../theme/tokens.dart';
 import '../../../theme/typography.dart';
+import '../../../state/apps_passcode.dart';
 import '../../../state/backup_controls.dart';
 import '../../../state/brake_by_wire.dart';
 import '../../../state/scooter_capabilities.dart';
@@ -133,6 +134,13 @@ class SafetySection extends ConsumerWidget {
         // the tested firmware did not act on its Lock_Now
         // (`RidingSettings.autoLockEnabled`).
         const FeatureRows([RidingFeature.proximityUnlock, RidingFeature.vacationMode]),
+        ToggleRow(
+          key: const ValueKey('safety-apps-passcode'),
+          label: 'Passcode to open apps',
+          caption: 'For Files, Terminal and Android\'s own settings. Changing this asks for the passcode.',
+          value: ref.watch(appsPasscodeProvider),
+          onChanged: ref.read(appsPasscodeProvider.notifier).request,
+        ),
         const SizedBox(height: 8),
         PrimaryButton(
           'Change passcode ›',
