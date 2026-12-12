@@ -13,6 +13,7 @@ import '../overlays/toast_overlay.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 import 'status_icons.dart';
+import '../../themes/engine/core_kit.dart' show shownSocProvider;
 
 /// Slim strip that stands in for the status bar while a full-screen
 /// overlay is up: back, the overlay's title, clock and battery. Nothing
@@ -50,7 +51,7 @@ class _OverlayToolbarState extends ConsumerState<OverlayToolbar> {
     _title = ref.watch(overlayTitleProvider) ?? _title;
     final title = _title;
     final time = ref.watch(vehicleProvider.select((v) => v.time));
-    final soc = ref.watch(vehicleProvider.select((v) => v.socKnown ? v.batterySoc : null));
+    final soc = ref.watch(shownSocProvider);
     final bars = ref.watch(vehicleProvider.select((v) => v.shownSignalBars));
     final wifi = ref.watch(vehicleProvider.select((v) => v.wifiConnected));
     final (wifiLevel, wifiValidated) = ref.watch(vehicleProvider.select((v) => (v.wifiName.level, v.wifiValidated)));

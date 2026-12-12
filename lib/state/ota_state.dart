@@ -31,6 +31,9 @@ import 'notices_state.dart';
 import 'settings_state.dart';
 import 'toast_state.dart';
 import 'usage_ping.dart';
+import 'pack_inbox.dart' show localPackVersions, packStoreProvider;
+import 'theme_ratings.dart' show RaterIds;
+import 'theme_states.dart' show installedThemesProvider;
 
 /// Where OpenDash's own update stands.
 enum OtaStatus { upToDate, available, downloading, ready, installing, failed }
@@ -422,6 +425,8 @@ class OtaNotifier extends Notifier<OtaData> {
     ref.listen(usageCountedProvider, (_, _) => _publish());
     // The theme in use, which the companion shows as chosen.
     ref.listen(storedThemeIdProvider, (_, _) => _publish());
+    // The versions of the rider's own themes, which the companion sends above.
+    ref.listen(installedThemesProvider, (_, _) => _publish());
     ref.listen(
       vehicleProvider.select(
         (v) => (v.vehicleType, v.moveOsVersion, v.hhmisBacked),
@@ -953,7 +958,11 @@ class OtaNotifier extends Notifier<OtaData> {
       'skipped': state.skippedBuild,
       'beta': state.beta,
       'themeReceipts': 1,
-      'themeRatings': 1,
+      // 2: pairing takes the id of this scooter and the phone, which the
+      // phone derives from its own secret and [RaterIds.pairKey].
+      'themeRatings': 2,
+      'ratingKey': RaterIds.pairKey(),
+      'localPacks': localPackVersions(ref.read(packStoreProvider)),
       'usage': ref.read(usagePingProvider.notifier).companionConfig(),
     });
     _platform.companionPublish(json).catchError((_) {});

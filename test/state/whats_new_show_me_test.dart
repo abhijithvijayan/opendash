@@ -47,12 +47,12 @@ List<String>? target(
   // Its figures are in Diagnostics only while it is on.
   'true-range' => trueRange ? ['diag-true-range'] : null,
   'my-mode' => ['custom-ride-card'],
-  'quick-controls' => theme == 'apex' ? null : ['quick-shade'],
+  'quick-controls' => ['quick-shade'],
   // The Wi-Fi rows' top (the name, on the head unit, is right above).
   'connectivity' => ['wifi-panel'],
   'fixes' => null,
   // 0.5.0-beta.1
-  'hotspot' => theme == 'apex' ? null : ['shade-hotspot'],
+  'hotspot' => ['shade-hotspot'],
   'memory' => ['diag-memory'],
   'low-battery-ack' => null,
   'apex' => theme == 'apex' ? null : ['apex-hero'],
@@ -118,7 +118,7 @@ List<String>? target(
         ? ['battery-aside']
         : null,
   'warned-apps' => ['apps-sheet'],
-  'lock-stable' => theme == 'apex' ? null : ['quick-shade'],
+  'lock-stable' => ['quick-shade'],
   'appearance' => ['appearance'],
   'storage' => ['diag-storage'],
   'theme-guide' => ['theme-guide-title'],

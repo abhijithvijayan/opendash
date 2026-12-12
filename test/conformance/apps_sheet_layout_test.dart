@@ -177,7 +177,9 @@ void main() {
 
   for (final profile in profiles) {
     testWidgets('the Apps sheet over another app at ${profile.name}', (tester) async {
-      final d = await Dash.boot(tester, profile);
+      // Something can press Android's Back (the Back service or the helper):
+      // the sheet's Back is shown.
+      final d = await Dash.boot(tester, profile, overrides: [platformServiceProvider.overrideWithValue(MockPlatformService())]);
       d.container.read(appSurfaceProvider.notifier).set(AppSurface.overlay);
       await d.settle();
       expect(find.byType(OverlayAppsSheet), findsOneWidget);

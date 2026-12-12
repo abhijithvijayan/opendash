@@ -937,6 +937,9 @@ void main() {
         // This file leaves the app: exactly these keys, and no others.
         final first = published(p);
         final usage = first.remove('usage') as Map;
+        // Not secret: the phone derives the pair's rating id from it and
+        // its own secret.
+        expect(first.remove('ratingKey'), matches(RegExp(r'^[0-9a-f]{64}$')));
         expect(first, {
           'v': 1,
           'auto': true,
@@ -944,7 +947,8 @@ void main() {
           'skipped': 0,
           'beta': false,
           'themeReceipts': 1,
-          'themeRatings': 1,
+          'themeRatings': 2,
+          'localPacks': <String, Object?>{},
         });
         expect(usage.keys.toSet(), {'enabled', 'counted', 'url', 'payload', 'wcode_week'});
         expect(usage, containsPair('enabled', true));

@@ -91,6 +91,10 @@ Map<Object?, Object?>? _lockLine(Map<String, Object?> model) {
   return '${sub?['text']}'.startsWith('Locking') ? sub : null;
 }
 
+/// The first idle tucks also say how to bring the island back: the hint
+/// comes on top of the quiet time (audit 2026-12-12 I6).
+Duration get _hintedTuck => DashIsland.tuckAfter + DashIsland.tuckHintFor - DashIsland.tuckWarning;
+
 void main() {
   // These tests are about the beam key, a backup control that is off by default.
   setUp(() => BackupControls.debugInitial = {BackupControl.highBeam});
@@ -795,7 +799,7 @@ void main() {
     test('a tab tucked to the bottom comes back on a pull up, and only that way', () {
       island((async, c, b, platform, v) {
         open(async, c, auto);
-        async.elapse(DashIsland.tuckAfter + const Duration(milliseconds: 10));
+        async.elapse(_hintedTuck + const Duration(milliseconds: 10));
         expect(b.sets.last['state'], 'tucked');
         b.emit('gesture', {'kind': 'pull_down', 'up': 1, 'edge': 'bottom'});
         expect(b.sets.last['state'], 'tucked', reason: 'down runs into the bottom edge');
@@ -968,7 +972,7 @@ void main() {
     test('a pull down on the tab brings the island back', () {
       island((async, c, b, platform, v) {
         open(async, c, auto);
-        async.elapse(DashIsland.tuckAfter + const Duration(milliseconds: 10));
+        async.elapse(_hintedTuck + const Duration(milliseconds: 10));
         expect(b.sets.last['state'], 'tucked');
         expect(b.sets.last['pulls'], isTrue);
         b.emit('gesture', {'kind': 'pull_down', 'up': 1});
@@ -980,13 +984,13 @@ void main() {
     test('a pull up on the tab does nothing', () {
       island((async, c, b, platform, v) {
         open(async, c, auto);
-        async.elapse(DashIsland.tuckAfter + const Duration(milliseconds: 10));
+        async.elapse(_hintedTuck + const Duration(milliseconds: 10));
         b.emit('gesture', {'kind': 'pull_up', 'up': 1});
         expect(b.sets.last['state'], 'tucked');
       });
     });
 
-    test('over Android\'s own screens the tucked row untucks on a pull down', () {
+    test('over Android\'s own screens the row never tucks idle, and a pull there acts on nothing', () {
       island((async, c, b, platform, v) {
         platform.sdk = '33';
         platform.notificationAccess = false;
@@ -996,10 +1000,12 @@ void main() {
         c.read(promptSurfaceVisibleProvider.notifier).screenShown(false);
         async.flushMicrotasks();
         expect(b.sets.last['state'], 'controls');
-        async.elapse(DashIsland.tuckAfter + const Duration(milliseconds: 10));
-        expect(b.sets.last['state'], 'tucked');
-        expect(b.sets.last['pulls'], isTrue);
-        b.emit('gesture', {'kind': 'pull_down', 'up': 1});
+        // The row is the only way back there (audit 2026-12-12 I6).
+        async.elapse(_hintedTuck * 3);
+        expect(b.sets.last['state'], 'controls');
+        expect(b.sets.last['tucking'], isFalse);
+        expect(b.sets.last['pulls'], isFalse);
+        b.emit('gesture', {'kind': 'pull_up', 'up': 1});
         expect(b.sets.last['state'], 'controls');
       });
     });
@@ -1075,7 +1081,9 @@ void main() {
       });
     });
 
-    test('Android 10 keeps the Apps sheet over Settings when overlays are allowed', () {
+    // Android 10 hides app overlays over some of its pages too, and the owner's
+    // Gen 1 lost the island with no sheet to show (audit 2026-12-12 I3).
+    test('on Android 10 too, Apps over Android\'s own page brings the dash forward with the sheet', () {
       island((async, c, b, platform, v) {
         platform.sdk = '29';
         platform.notificationAccess = false;
@@ -1088,8 +1096,53 @@ void main() {
         expect(c.read(outsideAppProvider)?.id, 'system-notification_access');
         b.emit('tap', {'id': 'apps'});
         async.flushMicrotasks();
+        expect(c.read(overlaySheetProvider), isNull);
+        expect(platform.overlayCalls, isEmpty);
+        expect(c.read(appLauncherOpenProvider), isTrue);
+      });
+    });
+
+    test('what is in front is read at the tap: a Settings page reached since the last read counts', () {
+      island((async, c, b, platform, v) {
+        platform.sdk = '29';
+        platform.setInstalled(weather.package);
+        platform.frontPackage = weather.package;
+        helper5(b);
+        c.listen(appLauncherOpenProvider, (_, _) {});
+        open(async, c, weather);
+        async.elapse(const Duration(seconds: 2));
+        platform.frontPackage = DashIsland.androidSettingsPackage;
+        b.emit('tap', {'id': 'apps'});
+        async.flushMicrotasks();
+        expect(c.read(overlaySheetProvider), isNull);
+        expect(c.read(appLauncherOpenProvider), isTrue);
+        expect(_logged('ui', 'tap').last, {'target': 'island-all-apps', 'from': 'helper_apps', 'over': 'android_page'});
+      });
+    });
+
+    test('over an app Android names as itself the sheet waits 15 s unseen; over an unknown page, 5 s', () {
+      island((async, c, b, platform, v) {
+        platform.setInstalled(weather.package);
+        platform.frontPackage = weather.package;
+        helper5(b);
+        c.listen(appLauncherOpenProvider, (_, _) {});
+        open(async, c, weather);
+        async.elapse(const Duration(seconds: 2));
+        b.emit('tap', {'id': 'apps'});
+        async.flushMicrotasks();
         expect(c.read(overlaySheetProvider), SheetOrigin.nav);
-        expect(platform.broughtToFront, 0);
+        async.elapse(OverlaySheet.unseenOverAndroidAfter);
+        expect(c.read(overlaySheetProvider), SheetOrigin.nav);
+        c.read(overlaySheetProvider.notifier).close('close');
+        async.flushMicrotasks();
+        platform.frontPackage = 'com.android.systemui.something';
+        b.emit('tap', {'id': 'apps'});
+        async.flushMicrotasks();
+        expect(c.read(overlaySheetProvider), SheetOrigin.nav);
+        async.elapse(OverlaySheet.unseenOverAndroidAfter);
+        async.flushMicrotasks();
+        expect(c.read(overlaySheetProvider), isNull);
+        expect(c.read(appLauncherOpenProvider), isTrue);
       });
     });
 
@@ -1167,9 +1220,10 @@ void main() {
       });
     });
 
-    test('refused (a page that hides app overlays), the Apps key opens the panel', () {
+    test('refused over OpenDash\'s own installer or permission page, the Apps key opens the panel', () {
       island((async, c, b, platform, v) {
         platform.overlayOpens = false;
+        platform.overlayRefusal = 'own_page';
         helper5(b);
         open(async, c, auto);
         b.emit('tap', {'id': 'more'});
@@ -1275,9 +1329,10 @@ void main() {
       });
     });
 
-    test('refused, the panel the rider had open comes back', () {
+    test('refused over OpenDash\'s own page, the panel the rider had open comes back', () {
       island((async, c, b, platform, v) {
         platform.overlayOpens = false;
+        platform.overlayRefusal = 'own_page';
         helper5(b);
         open(async, c, auto);
         b.emit('tap', {'id': 'row'});
@@ -1289,19 +1344,40 @@ void main() {
       });
     });
 
-    test('a system page that hides overlays: the sheet does not open and the dash is not forced', () {
+    test('OpenDash\'s own installer page: the sheet does not open and the dash is not forced over it', () {
       island((async, c, b, platform, v) {
         platform.overlayOpens = false;
+        platform.overlayRefusal = 'own_page';
         open(async, c, auto);
         b.emit('gesture', {'kind': 'pull_down', 'up': 1});
         b.emit('gesture', {'kind': 'pull_down', 'up': 2});
         async.flushMicrotasks();
         expect(c.read(overlaySheetProvider), isNull);
         expect(c.read(appLauncherOpenProvider), isFalse);
-        expect(_logged('apps', 'sheet_refused').single, {'reason': 'overlay_refused'});
+        expect(platform.broughtToFront, 0, reason: 'CLEAR_TOP would end the installer unanswered');
+        expect(_logged('apps', 'sheet_refused').single, {'reason': 'overlay_refused', 'why': 'own_page'});
         expect(b.sets.last['state'], 'panel');
       });
     });
+
+    // A refusal used to reopen the panel, and the rider's Apps did nothing
+    // visible (audit 2026-12-12 I8).
+    for (final why in ['no_overlay_permission', 'add_failed', 'activity_visible']) {
+      test('refused ($why), the dash comes forward with the sheet on it', () {
+        island((async, c, b, platform, v) {
+          platform.overlayOpens = false;
+          platform.overlayRefusal = why;
+          helper5(b);
+          c.listen(appLauncherOpenProvider, (_, _) {});
+          open(async, c, auto);
+          b.emit('tap', {'id': 'apps'});
+          async.flushMicrotasks();
+          expect(c.read(overlaySheetProvider), isNull);
+          expect(c.read(appLauncherOpenProvider), isTrue);
+          expect(_logged('apps', 'sheet_fallback').last, {'from': 'nav', 'reason': 'overlay_refused', 'why': why});
+        });
+      });
+    }
 
     test('Kotlin closing the window (a touch outside, overlays hidden, the dash gone) gives the island back', () {
       island((async, c, b, platform, v) {
@@ -1577,7 +1653,7 @@ void main() {
         expect(b.sets.last['state'], isNot('tucked'));
         expect(guide(b)!['step'], 'tap');
         b.emit('guide', {'choice': 'skip'});
-        async.elapse(DashIsland.tuckAfter + const Duration(milliseconds: 10));
+        async.elapse(_hintedTuck + const Duration(milliseconds: 10));
         expect(b.sets.last['state'], 'tucked');
       });
     });
@@ -1972,7 +2048,7 @@ void main() {
           // Over the helper's row alone the island comes up to say it is
           // tucking away.
           expect(b.sets.last['state'], resting == 'controls' ? 'compact' : resting);
-          async.elapse(const Duration(seconds: 1));
+          async.elapse(DashIsland.tuckHintFor);
           expect(b.sets.last['state'], 'tucked');
           expect(b.sets.last['ghost'], isFalse);
           b.emit('tap', {'id': 'untuck'});
@@ -2001,7 +2077,7 @@ void main() {
         async.elapse(DashIsland.tuckAfter);
         expect(b.sets.last['state'], 'compact');
         b.emit('carried', {'on': false});
-        async.elapse(DashIsland.tuckAfter);
+        async.elapse(_hintedTuck);
         expect(b.sets.last['state'], 'tucked');
       });
     });
@@ -2985,7 +3061,10 @@ void main() {
       island((async, c, b, platform, v) {
         clock(async);
         open(async, c, auto);
-        var quiet = DashIsland.tuckAfter - DashIsland.tuckHintFor;
+        // The hint comes on top of the whole quiet time: taken from it, a new
+        // rider saw the row ~2 s, too short to reach Apps (2026-12-07,
+        // 2026-12-12).
+        final quiet = DashIsland.tuckAfter - DashIsland.tuckWarning;
         for (var i = 0; i < DashIsland.tuckHintsShown; i++) {
           async.elapse(quiet - ms);
           expect(subText(b.sets.last), isNot(DashIsland.tuckingText));
@@ -3001,10 +3080,6 @@ void main() {
           expect(b.sets.last.containsKey('ends_at'), isFalse);
           b.emit('tap', {'id': 'untuck'});
           expect(b.sets.last['state'], 'compact');
-          // Untucked by the rider, the hint comes on top of the whole quiet
-          // time: taken from it, the row was up ~2 s, too short to reach
-          // Apps (2026-12-07).
-          quiet = DashIsland.tuckAfter - DashIsland.tuckWarning;
         }
         // From the fourth on, only the last second says anything.
         async.elapse(DashIsland.tuckAfter - DashIsland.tuckWarning - ms);
@@ -3017,50 +3092,60 @@ void main() {
       });
     });
 
-    for (final (name, stock) in [('Android\'s own screens', false), ('the stock dashboard', true)]) {
-      test('over $name with the helper\'s row, "Tucking away" shows on the island, then the row tucks', () {
-        island((async, c, b, platform, v) {
-          clock(async);
-          b.emit('helper', {'connected': true, 'a11y': true, 'drawsIsland': true, 'version': 5, 'installed': 15});
-          if (stock) {
-            c.read(appManagerProvider.notifier).trackOutsideStock();
-            async.flushMicrotasks();
-          } else {
-            platform.notificationAccess = false;
-            c.read(appManagerProvider.notifier).launch(auto);
-            async.flushMicrotasks();
-          }
-          c.read(promptSurfaceVisibleProvider.notifier).screenShown(false);
-          async.flushMicrotasks();
-          expect(b.sets.last['pill'], isTrue);
-          expect(b.sets.last['ghost'], isTrue, reason: 'only the row, until the tuck is coming');
-          expect(b.sets.last['tucking'], isFalse);
-          async.elapse(DashIsland.tuckAfter - DashIsland.tuckHintFor);
-          // Drawn, with its words and the bar running down to the tuck; the
-          // helper's row steps aside under it.
-          expect(b.sets.last['ghost'], isFalse);
-          expect(b.sets.last['tucking'], isTrue);
-          expect(subText(b.sets.last), DashIsland.tuckingText);
-          expect(b.sets.last['ends_ms'], DashIsland.tuckHintFor.inMilliseconds);
-          async.elapse(DashIsland.tuckWarning);
-          expect(b.sets.last['ghost'], isFalse);
-          expect(subText(b.sets.last), 'Pull down to bring it back');
-          async.elapse(DashIsland.tuckHintFor - DashIsland.tuckWarning);
-          expect(b.sets.last['state'], 'tucked');
-          expect(b.sets.last['tucked'], isTrue);
-          expect(b.sets.last['tucking'], isFalse);
-          b.emit('tap', {'id': 'untuck'});
-          expect(b.sets.last['ghost'], isTrue, reason: 'back to the row alone');
-          // Untucked by the rider, the row stays its whole quiet time
-          // before the tuck starts again, hint or not.
-          async.elapse(DashIsland.tuckAfter - DashIsland.tuckWarning - ms);
-          expect(b.sets.last['ghost'], isTrue);
-          expect(b.sets.last['tucking'], isFalse);
-          async.elapse(ms);
-          expect(b.sets.last['tucking'], isTrue);
-        });
+    test('over the stock dashboard with the helper\'s row, "Tucking away" shows on the island, then the row tucks', () {
+      island((async, c, b, platform, v) {
+        clock(async);
+        b.emit('helper', {'connected': true, 'a11y': true, 'drawsIsland': true, 'version': 5, 'installed': 15});
+        c.read(appManagerProvider.notifier).trackOutsideStock();
+        async.flushMicrotasks();
+        c.read(promptSurfaceVisibleProvider.notifier).screenShown(false);
+        async.flushMicrotasks();
+        expect(b.sets.last['pill'], isTrue);
+        expect(b.sets.last['ghost'], isTrue, reason: 'only the row, until the tuck is coming');
+        expect(b.sets.last['tucking'], isFalse);
+        async.elapse(DashIsland.tuckAfter - DashIsland.tuckWarning - ms);
+        expect(b.sets.last['ghost'], isTrue, reason: 'the row stays its whole quiet time first');
+        async.elapse(ms);
+        // Drawn, with its words and the bar running down to the tuck; the
+        // helper's row steps aside under it.
+        expect(b.sets.last['ghost'], isFalse);
+        expect(b.sets.last['tucking'], isTrue);
+        expect(subText(b.sets.last), DashIsland.tuckingText);
+        expect(b.sets.last['ends_ms'], DashIsland.tuckHintFor.inMilliseconds);
+        async.elapse(DashIsland.tuckWarning);
+        expect(b.sets.last['ghost'], isFalse);
+        expect(subText(b.sets.last), 'Pull down to bring it back');
+        async.elapse(DashIsland.tuckHintFor - DashIsland.tuckWarning);
+        expect(b.sets.last['state'], 'tucked');
+        expect(b.sets.last['tucked'], isTrue);
+        expect(b.sets.last['tucking'], isFalse);
+        b.emit('tap', {'id': 'untuck'});
+        expect(b.sets.last['ghost'], isTrue, reason: 'back to the row alone');
+        async.elapse(DashIsland.tuckAfter - DashIsland.tuckWarning - ms);
+        expect(b.sets.last['ghost'], isTrue);
+        expect(b.sets.last['tucking'], isFalse);
+        async.elapse(ms);
+        expect(b.sets.last['tucking'], isTrue);
       });
-    }
+    });
+
+    test('over Android\'s own screens the helper\'s row never tucks idle: it is the only way back', () {
+      island((async, c, b, platform, v) {
+        clock(async);
+        b.emit('helper', {'connected': true, 'a11y': true, 'drawsIsland': true, 'version': 5, 'installed': 15});
+        platform.notificationAccess = false;
+        c.read(appManagerProvider.notifier).launch(auto);
+        async.flushMicrotasks();
+        c.read(promptSurfaceVisibleProvider.notifier).screenShown(false);
+        async.flushMicrotasks();
+        expect(c.read(outsideAppProvider)?.id, startsWith('system-'));
+        expect(b.sets.last['ghost'], isTrue);
+        async.elapse(_hintedTuck * 3);
+        expect(b.sets.last['ghost'], isTrue);
+        expect(b.sets.last['tucking'], isFalse);
+        expect(b.sets.last['tucked'], isFalse);
+      });
+    });
 
     test('over a parked app with the helper\'s row, the island says it is tucking away too', () {
       island((async, c, b, platform, v) {
@@ -3070,7 +3155,7 @@ void main() {
         b.emit('helper', {'drawsIsland': true, 'connected': true, 'a11y': true});
         open(async, c, weather);
         expect(b.sets.last['ghost'], isTrue);
-        async.elapse(DashIsland.tuckAfter - DashIsland.tuckHintFor);
+        async.elapse(DashIsland.tuckAfter - DashIsland.tuckWarning);
         expect(b.sets.last['ghost'], isFalse);
         expect(b.sets.last['tucking'], isTrue);
         expect(subText(b.sets.last), DashIsland.tuckingText);
@@ -3084,12 +3169,12 @@ void main() {
         clock(async);
         open(async, c, auto);
         b.emit('edge', {'edge': 'bottom'});
-        async.elapse(DashIsland.tuckAfter - DashIsland.tuckWarning);
+        async.elapse(DashIsland.tuckAfter);
         expect(subText(b.sets.last), 'Pull up to bring it back');
         b.emit('touch');
         expect(subText(b.sets.last), 'Tap for more');
         expect(b.sets.last.containsKey('ends_at'), isFalse);
-        async.elapse(DashIsland.tuckAfter - ms);
+        async.elapse(_hintedTuck - ms);
         expect(b.sets.last['state'], 'compact');
         async.elapse(ms);
         expect(b.sets.last['state'], 'tucked');

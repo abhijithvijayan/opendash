@@ -15,13 +15,9 @@ object Rules {
     /// An app in full screen, untouched this long, gets the object tucked.
     const val TUCK_AFTER_MS = 5_000L
 
-    /// OpenDash brings the dash forward from a sheet untouched for 15 s
-    /// (`OverlaySheet.unseenAfter`); the helper's own way back follows if it
-    /// did not.
-    const val SHEET_UNSEEN_MS = 18_000L
-
     /// How long OpenDash's "my screen is in front" outweighs another app
-    /// Android has named since.
+    /// Android has named since, or Android's own word to OpenDash that its
+    /// activity is not on top ([Inputs.notTopMs]).
     const val OWN_FRONT_TRUST_MS = 3_000L
 
     /// After the head unit starts, how long a helper that has not seen
@@ -93,6 +89,13 @@ object Rules {
         /// Back or Dashboard, the last app named stayed "in front" and the
         /// row sat over the dashboard (api33 and api29, 2026-12-07).
         val openDashTop: Boolean = false,
+        /// How long OpenDash has passed on Android's word that its activity
+        /// is not the top resumed one; 0 while it is, and from an OpenDash
+        /// that does not say ([HelperContract.K_OWN_TOP] absent). An "in
+        /// front" that Android contradicts this long is stale: the Apps
+        /// sheet's lent engine once said it and the helper drew nothing,
+        /// whatever came after (audit 2026-12-12 I5).
+        val notTopMs: Long = 0L,
         /// OpenDash has linked at least once since the head unit started.
         val linkedSinceBoot: Boolean = true,
         /// Since the head unit started (elapsed realtime).
@@ -120,8 +123,6 @@ object Rules {
         val islandTucking: Boolean = false,
         /// A finger has touched OpenDash's Apps sheet since it opened (`sheet_seen`).
         val islandSheetSeen: Boolean = false,
-        /// How long the island's model has said the sheet is up.
-        val sheetUpMs: Long = 0L,
         /// OpenDash has an island model up for the app in front
         /// ([HelperContract.K_ISLAND_UP]), whoever draws it, ghost or not.
         /// An OpenDash from before the key never says so; there
@@ -199,13 +200,13 @@ object Rules {
         // what Android named (a window passing over it), then Android's word
         // wins: a stale "in front" would leave the rider nothing to tap over
         // another app, as a hidden Apps sheet did on a Gen 3 (2026-12-07).
-        if (i.locked || i.openDashTop || (i.ownFront && i.otherFrontMs < OWN_FRONT_TRUST_MS)) return Shown.Nothing
+        if (i.locked || i.openDashTop || (i.ownFront && i.otherFrontMs < OWN_FRONT_TRUST_MS && i.notTopMs < OWN_FRONT_TRUST_MS)) return Shown.Nothing
         // The sheet covers the app and carries its own way out, so nothing is
-        // drawn over it. But a sheet nobody has touched may not be on screen:
-        // Android hides app overlays over some of its pages without a word,
-        // and a Gen 3 rider was left with nothing to tap (2026-12-07). Past
-        // [SHEET_UNSEEN_MS] the way back comes back.
-        if (i.islandSheet && (i.islandSheetSeen || i.sheetUpMs < SHEET_UNSEEN_MS)) return Shown.Nothing
+        // drawn over it once a finger has proved it is on screen. Until then
+        // the row stays: Android hides app overlays over some of its pages
+        // without a word, and riders were left with nothing to tap for up to
+        // 18 s (a Gen 3, 2026-12-07; the owner, 2026-12-12).
+        if (i.islandSheet && i.islandSheetSeen) return Shown.Nothing
         // The island the helper draws: OpenDash handed it over.
         val draws = i.islandModel
         val body = draws && !i.islandGhost
@@ -241,7 +242,8 @@ object Rules {
             // it and it was only inside the island's panel (2026-12-06).
             // Whoever draws the island: a ghost one OpenDash draws itself
             // (its window places nothing) has a model up all the same.
-            if (!i.moving && (draws || i.islandUp || i.islandShowing)) add(Button.APPS)
+            // Not over the sheet itself: it is already up.
+            if (!i.moving && !i.islandSheet && (draws || i.islandUp || i.islandShowing)) add(Button.APPS)
             if (i.portrait && i.lockSettled) add(Button.ROTATE)
         }
         return row(i, Body.NONE, buttons, under = showing, island = draws, stale = stale)

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show File;
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -715,11 +716,8 @@ final modeViewProvider = Provider<ModeView>((ref) {
 // The last values seen fill in, marked, while the live ones have not come
 // (`lib/state/last_known.dart`): presentation only, nothing decides on them.
 final batteryViewProvider = Provider<BatteryView>((ref) {
-  final (live, charging) = ref.watch(
-    vehicleProvider.select(
-      (v) => (v.socKnown ? v.batterySoc : null, v.isCharging),
-    ),
-  );
+  final live = ref.watch(shownSocProvider);
+  final charging = ref.watch(vehicleProvider.select((v) => v.isCharging));
   final soc = live ?? ref.watch(staleSocProvider);
   // Stock's BATTERY_LOW is SOC <= 20, as `DashColors.batteryFill`.
   final level = soc == null || soc > 20
@@ -964,6 +962,22 @@ final todayViewProvider = Provider<TodayView>((ref) {
 /// 0.01 % steps), cut to a tenth. Null at 100 % (stock shows it as it is),
 /// while it is not known, or if it is more than a percent from the whole
 /// number the scooter shows (never seen; a sign it is stale).
+/// The battery's whole percent wherever it is shown: while charging with
+/// tenths on, the whole of the figure the tenths are read from, so a
+/// "84.7%" ring never sits beside an "85%" elsewhere; else the scooter's.
+final shownSocProvider = Provider<int?>((ref) {
+  final tenths = ref.watch(chargingPercentDecimalProvider);
+  return ref.watch(
+    vehicleProvider.select((v) {
+      if (!v.socKnown) return null;
+      if (tenths && (v.isCharging || v.chargerCharging)) {
+        return socPrecise(v)?.$1 ?? v.batterySoc;
+      }
+      return v.batterySoc;
+    }),
+  );
+});
+
 (int, String)? socPrecise(VehicleData v) {
   final raw = v.rawBatterySoc;
   if (!v.socKnown ||
@@ -2555,44 +2569,237 @@ class BackgroundLayer extends StatelessWidget {
   };
 }
 
-class _PictureGround extends StatelessWidget {
+class _PictureGround extends StatefulWidget {
   const _PictureGround(this.image);
   final ImageBackground image;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      ColoredBox(key: const ValueKey('ground-ink'), color: image.ink),
-      if (image.bytes case final bytes?)
-        Image.memory(
-          bytes,
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-        )
-      else
-        Image.file(
-          File(image.path),
-          fit: BoxFit.cover,
-          gaplessPlayback: true,
-          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-        ),
-      for (final (i, s) in image.scrims.indexed)
-        if (s.id?.startsWith('keypad-') != true)
-          Positioned.fromRect(
-            key: ValueKey('scrim-$i'),
-            rect: s.rect.inflate(8),
-            child: WallpaperGlass(
-              key: ValueKey('wallpaper-glass-$i'),
-              tint: image.ink,
-              strength: s.opacity,
-              radius: DashRadius.dialog,
-              child: const SizedBox.expand(),
-            ),
+  State<_PictureGround> createState() => _PictureGroundState();
+}
+
+class _PictureGroundState extends State<_PictureGround> {
+  ui.Image? _blurred;
+  GlassSink? _sink;
+  int _made = 0;
+
+  /// Each region's plate fitted to the text it backs (null: no text there,
+  /// no plate); a region not measured yet keeps its whole rect.
+  Map<int, Rect?> _fitted = const {};
+
+  /// For a scrim with the id [autoScrim]: one plate per group of text in it.
+  List<Rect> _auto = const [];
+  bool _fitQueued = false;
+  final _sinceFit = Stopwatch();
+  static const _fitEvery = Duration(milliseconds: 250);
+  static const _platePad = 10.0;
+
+  /// After a frame (never on its own: a still dash draws none), at most
+  /// every [_fitEvery]: readings change width as they change.
+  void _queueFit() {
+    if (_fitQueued || !mounted) return;
+    _fitQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _fitQueued = false;
+      if (!mounted) return;
+      if (_sinceFit.isRunning && _sinceFit.elapsed < _fitEvery) {
+        _queueFit();
+        return;
+      }
+      _sinceFit
+        ..reset()
+        ..start();
+      _fit();
+      _queueFit();
+    });
+  }
+
+  void _fit() {
+    final root = _sink?.box;
+    if (root == null || !root.attached || !root.hasSize) return;
+    final scrims = widget.image.scrims;
+    final next = <int, Rect?>{};
+    var auto = <Rect>[];
+    for (final (i, s) in scrims.indexed) {
+      if (s.id?.startsWith('keypad-') == true) continue;
+      if (s.id == autoScrim) {
+        auto = groupPlates(
+          drawnText(root, root, within: s.rect).map((t) => t.intersect(s.rect)),
+          pad: _platePad,
+        );
+        continue;
+      }
+      final region = s.rect.inflate(8);
+      final text = unionOf([
+        for (final t in drawnText(root, root, within: region))
+          t.intersect(region.inflate(_platePad)),
+      ]);
+      next[i] = text == null
+          ? null
+          : snapPlate(
+              text.inflate(_platePad).intersect(region.inflate(_platePad)),
+            );
+    }
+    final changed =
+        next.length != _fitted.length ||
+        next.entries.any(
+          (e) => !_fitted.containsKey(e.key) || e.value != _fitted[e.key],
+        );
+    final autoChanged =
+        auto.length != _auto.length ||
+        [for (var i = 0; i < auto.length; i++) auto[i] != _auto[i]].any((x) => x);
+    if (changed || autoChanged) {
+      setState(() {
+        _fitted = next;
+        _auto = auto;
+      });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sink = GlassScope.sinkOf(context);
+    if (sink == _sink) return;
+    _sink = sink;
+    if (sink == null) return;
+    if (_blurred case final b?) {
+      sink.publish(b, this);
+    } else if (_made == 0) {
+      _make();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_PictureGround old) {
+    super.didUpdateWidget(old);
+    final o = old.image, n = widget.image;
+    if (_sink != null &&
+        (o.path != n.path || !identical(o.bytes, n.bytes) || o.ink != n.ink)) {
+      _make();
+    }
+    if (!identical(o.scrims, n.scrims)) _fitted = const {};
+  }
+
+  /// The ground as it is drawn, blurred once at a quarter of its size, for
+  /// the glass over it ([GlassScope]).
+  Future<void> _make() async {
+    final ticket = ++_made;
+    final image = widget.image;
+    ui.Image? source;
+    try {
+      final bytes = image.bytes ?? await File(image.path).readAsBytes();
+      final codec = await ui.instantiateImageCodec(bytes);
+      source = (await codec.getNextFrame()).image;
+      codec.dispose();
+      if (!mounted || ticket != _made) return;
+      const canvas = Size(1280, 768);
+      final out = canvas * GlassScope.copyScale;
+      final rec = ui.PictureRecorder();
+      final c = Canvas(rec);
+      final blur = GlassScope.copyBlur;
+      c.drawRect(Offset.zero & out, Paint()..color = image.ink);
+      c.saveLayer(
+        Offset.zero & out,
+        Paint()
+          ..imageFilter = ui.ImageFilter.blur(
+            sigmaX: blur,
+            sigmaY: blur,
+            tileMode: TileMode.clamp,
           ),
-    ],
-  );
+      );
+      final src = Size(source.width.toDouble(), source.height.toDouble());
+      final fit = applyBoxFit(BoxFit.cover, src, out);
+      c.drawImageRect(
+        source,
+        Alignment.center.inscribe(fit.source, Offset.zero & src),
+        Alignment.center.inscribe(fit.destination, Offset.zero & out),
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      c.restore();
+      final made = await rec.endRecording().toImage(
+        out.width.round(),
+        out.height.round(),
+      );
+      if (!mounted || ticket != _made) {
+        made.dispose();
+        return;
+      }
+      final was = _blurred;
+      _blurred = made;
+      _sink?.publish(made, this);
+      was?.dispose();
+    } catch (_) {
+      // The glass keeps its plain tint.
+    } finally {
+      source?.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    _made++;
+    final was = _blurred;
+    if (was != null) {
+      _sink?.publish(null, this);
+      // Plates still on screen this frame may paint it once more.
+      WidgetsBinding.instance.addPostFrameCallback((_) => was.dispose());
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final image = widget.image;
+    if (_sink != null) _queueFit();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(key: const ValueKey('ground-ink'), color: image.ink),
+        if (image.bytes case final bytes?)
+          Image.memory(
+            bytes,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          )
+        else
+          Image.file(
+            File(image.path),
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        for (final s in image.scrims)
+          if (s.id == autoScrim)
+            for (final (j, plate) in _auto.indexed)
+              Positioned.fromRect(
+                key: ValueKey('auto-scrim-$j'),
+                rect: plate,
+                child: WallpaperGlass(
+                  tint: image.ink,
+                  strength: s.opacity,
+                  radius: DashRadius.dialog,
+                  child: const SizedBox.expand(),
+                ),
+              ),
+        for (final (i, s) in image.scrims.indexed)
+          if (s.id != autoScrim &&
+              s.id?.startsWith('keypad-') != true &&
+              (!_fitted.containsKey(i) || _fitted[i] != null))
+            Positioned.fromRect(
+              key: ValueKey('scrim-$i'),
+              rect: _fitted[i] ?? s.rect.inflate(8),
+              child: WallpaperGlass(
+                key: ValueKey('wallpaper-glass-$i'),
+                tint: image.ink,
+                strength: s.opacity,
+                radius: DashRadius.dialog,
+                child: const SizedBox.expand(),
+              ),
+            ),
+      ],
+    );
+  }
 }
 
 // ---------------------------------------------------------------- entrance

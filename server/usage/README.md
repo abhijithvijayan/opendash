@@ -60,6 +60,20 @@ linked across different themes. Each app creates its ID only when the rider
 submits their first vote. The vote sends no VIN, MAC address or scooter
 details. The **Count this install** setting does not control ratings.
 
+The themes that may be rated are one list, `RATING_THEMES` in `src/index.js`;
+`GET /v1/ratings` answers it as `themes` (and every theme's summary when no
+`themes` is asked), and both apps offer a rating only for those ids. A vote
+or a merge carries 18 bits of proof of work (`RATING_BITS`), a few seconds on
+the head unit.
+
+One vote per scooter and phone: a scooter on its own votes with its own ID.
+When a phone pairs, it derives the pair's ID as HMAC-SHA-256 of its own
+secret over the scooter's published rating key, so neither secret leaves its
+app, and the scooter votes as the pair from then on, keeping its own ID. The
+IDs either side voted with before are merged into the pair's by
+`POST /v1/rating/pair` (the phone does it while online, the scooter when it
+is), and the scooter keeps each until a merge is confirmed.
+
 Companion only offers voting for the theme its connected, verified OpenDash
 reports as active. OpenDash offers voting for its currently kept theme.
 Since both clients are open source, the Worker cannot prove that a vote came

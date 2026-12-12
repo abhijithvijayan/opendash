@@ -10,7 +10,7 @@ package `in`.abhijithvijayan.opendash.helper
 object HelperContract {
     /// Raised with every change to this file's meaning. Each side says its
     /// own (MSG_HELLO, MSG_WELCOME) and uses only what both know.
-    const val VERSION = 5
+    const val VERSION = 6
 
     /// Version 3 understands the compact, controls and panel model states.
     /// Version 2 helpers shipped with different state names under the same
@@ -26,6 +26,11 @@ object HelperContract {
     /// and draws the guide (model key `guide`, answered with [EV_GUIDE] and
     /// [K_CHOICE]). An older helper is never sent any of them.
     const val SHEET_SINCE = 5
+
+    /// Version 6 presses Android's Back when OpenDash asks ([MSG_BACK]): the
+    /// Apps sheet's Back over an app, where OpenDash's own Back service is
+    /// not on because the helper carries it. It answers with [EV_BACK].
+    const val BACK_SINCE = 6
 
     const val OPENDASH = "in.abhijithvijayan.opendash"
     const val OPENDASH_ACTIVITY = "in.abhijithvijayan.opendash.MainActivity"
@@ -68,6 +73,9 @@ object HelperContract {
     /// whether Dart has gone quiet. No [K_MODEL]: no island.
     const val MSG_ISLAND = 5
 
+    /// Press Android's Back for the app in front (contract [BACK_SINCE]).
+    const val MSG_BACK = 6
+
     // Helper -> OpenDash.
     const val MSG_WELCOME = 101
     const val MSG_TAP = 102
@@ -85,6 +93,7 @@ object HelperContract {
     const val EV_HOSTED = "hosted" // K_ON: the helper's island window is up (or gone)
     const val EV_PULL = "pull" // K_KIND: pull_down, pull_up or hold; K_UP: uptime of the release
     const val EV_GUIDE = "guide" // K_CHOICE: next or skip
+    const val EV_BACK = "back" // K_ON: Android took the Back ([MSG_BACK])
 
     // MSG_HELLO, MSG_WELCOME
     const val K_VERSION = "version"

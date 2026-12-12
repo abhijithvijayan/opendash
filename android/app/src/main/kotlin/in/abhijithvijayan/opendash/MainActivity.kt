@@ -213,6 +213,11 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onResume() {
+        // A page that only paused the dashboard (the Wi-Fi panel, an
+        // installer or permission dialog) has gone: the sheet over it would
+        // stay over the dash with the engine lent (audit 2026-12-12 I2).
+        // Handed back before Flutter hears the resume, as in onStart.
+        if (!retired) AppsOverlay.close("activity_resume")
         super.onResume()
         if (retired) return
         DashIsland.foreground(true)
@@ -241,6 +246,7 @@ class MainActivity : FlutterActivity() {
         super.onTopResumedActivityChanged(isTopResumedActivity)
         covered = !isTopResumedActivity
         if (retired) return
+        if (isTopResumedActivity) AppsOverlay.close("activity_top")
         HelperBridge.top(isTopResumedActivity)
         DashIsland.covered(!isTopResumedActivity)
     }

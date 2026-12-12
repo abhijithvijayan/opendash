@@ -297,19 +297,19 @@ void main() {
         hintFor(HostChange.quickControls, const RightEdgeTheme().host),
         contains('right edge'),
       );
-      // Apex's quick controls are on the right edge; Classic's are pulled
-      // from the top, so the guide points out the move.
+      // Every theme's quick controls are pulled from the top, as Classic's
+      // (owner, 2026-12-12): a switch never moves them.
       expect(
         hintFor(HostChange.quickControls, classicTheme.host),
         contains('Pull down from the top'),
       );
       expect(
-        hintFor(HostChange.quickControls, themeById('apex').host),
-        contains('right edge'),
+        themeById('apex').host.quickControls,
+        QuickControlsPull.topPull,
       );
       expect(
         themeById('apex').host.changesFrom(classicTheme.host),
-        contains(HostChange.quickControls),
+        isNot(contains(HostChange.quickControls)),
       );
     });
 

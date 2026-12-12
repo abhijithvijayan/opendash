@@ -172,8 +172,9 @@ class DashIsland extends Notifier<IslandModel?> {
 
   /// For the first [tuckHintsShown] idle tucks, the last [tuckHintFor] also
   /// say how to bring the island back, after [tuckWarning] of "Tucking away".
-  /// After the rider untucks it, the hint comes on top of [tuckAfter] less
-  /// [tuckWarning] of quiet, as without one.
+  /// The hint comes on top of [tuckAfter] less [tuckWarning] of quiet, as
+  /// without one: taken from it, a new rider saw the way-back row for 2 s
+  /// (audit 2026-12-12 I6).
   static const tuckHintFor = Duration(seconds: 3);
   static const tuckHintsShown = 3;
 
@@ -266,19 +267,21 @@ class DashIsland extends Notifier<IslandModel?> {
 
   /// Android's own page is in front: Android Settings, a page OpenDash sent
   /// the rider to, or one reached from there. Settings hides other apps'
-  /// overlays from Android 12 on (some of its pages on 10), and says nothing
-  /// to the app: a Gen 3 rider's Apps sheet opened there and was never seen
-  /// (log 2026-12-07). The island is drawn by the helper and stays. Over such
-  /// a page Apps brings the dash forward with the sheet instead.
+  /// overlays from Android 12 on, and some of its pages and dialogs on 10
+  /// (the installer, permissions, "Display over other apps"), and says
+  /// nothing to the app: a Gen 3 rider's Apps sheet opened there and was
+  /// never seen (log 2026-12-07), and on the owner's Gen 1 the island went
+  /// with no sheet to show for it (2026-12-12). The island is drawn by the
+  /// helper and stays. Over such a page Apps brings the dash forward with
+  /// the sheet instead, on every Android.
   ///
-  /// What Android says is in front decides when it has said: the app last
-  /// opened from Apps can be long gone (a Wi-Fi page left for an app opened
-  /// another way), and then every Apps tap brought the dash forward. Only
-  /// without usage access does the app opened last stand in for it.
+  /// What Android says is in front decides when it has said, read at the
+  /// tap: the app last opened from Apps can be long gone (a Wi-Fi page left
+  /// for an app opened another way), and then every Apps tap brought the
+  /// dash forward. Only without usage access does the app opened last stand
+  /// in for it.
   bool get _overAndroidPage {
-    final sdk = ref.read(androidSdkProvider);
-    if (sdk != null && sdk < 31) return false;
-    final front = _front;
+    final front = _frontNow();
     if (front != null) return androidPagePackages.contains(front);
     final app = ref.read(outsideAppProvider);
     return app != null && (app.id == CatalogApp.androidSettingsId || app.id.startsWith('system-'));
@@ -288,13 +291,39 @@ class DashIsland extends Notifier<IslandModel?> {
 
   /// Android's own pages that hide other apps' overlays: Settings, and the
   /// installer and permission screens OpenDash sends the rider to.
-  static const androidPagePackages = {
-    androidSettingsPackage,
+  static const androidPagePackages = {androidSettingsPackage, ...androidDialogPackages};
+
+  /// The installer's and the permission screens' dialogs: small, over the
+  /// app, the island's way back the only one there.
+  static const androidDialogPackages = {
     'com.android.packageinstaller',
     'com.google.android.packageinstaller',
     'com.android.permissioncontroller',
     'com.google.android.permissioncontroller',
   };
+
+  /// One of those dialogs is in front: the way back does not tuck under it.
+  bool get _overDialog => _front != null && androidDialogPackages.contains(_front);
+
+  /// What Android says is in front now, read at the tap: the island's own
+  /// read every other second can be a page behind.
+  String? _frontNow() {
+    try {
+      final front = ref.read(platformServiceProvider).foregroundPackage();
+      if (front != null && front.isNotEmpty) _front = front;
+    } catch (_) {}
+    return _front;
+  }
+
+  /// The sheet is about to open over a page the island cannot name as the
+  /// app it opened (unknown, or another app's over it): Android may hide it
+  /// there, so an untouched sheet hands over sooner.
+  Duration get _unseenAfter {
+    final front = _front;
+    final app = ref.read(outsideAppProvider);
+    final known = front != null && app != null && (front == app.package || front == ownPackage);
+    return known ? OverlaySheet.unseenAfter : OverlaySheet.unseenOverAndroidAfter;
+  }
 
   /// The rider has opened the panel at least once (kept in prefs): until
   /// then a parked island says it opens.
@@ -755,7 +784,9 @@ class DashIsland extends Notifier<IslandModel?> {
       final moving = v.speedTrusted && ref.read(ridingLockoutProvider);
       final sheetUp = !closing && !_closeSheetFor(lockIn != null ? 'lock_countdown' : null) && _sheetWanted;
       _held = lockIn != null;
-      final tucked = _quietTab(!moving && lockIn == null && !sheetUp);
+      // Over Android's own pages the row is the only way back: no idle tuck
+      // there (a pull may still tuck it).
+      final tucked = _quietTab(!moving && lockIn == null && !sheetUp, waiting: app.id.startsWith('system-'));
       // "Tucking away" is the island's line: with the helper's row alone
       // there was no island to say it on, and the row tucked unannounced
       // over Android Settings (2026-12-06).
@@ -859,7 +890,7 @@ class DashIsland extends Notifier<IslandModel?> {
     // A guide step on screen waits for the rider: no idle tuck under it.
     final guideUp = !_tucked && _guide(diagnostics || moving || sheetUp || _held || attention != null) != null;
     final tucked = _quietTab(!moving && !_panelOpen && live && attention == null &&
-        lockIn == null && _volume == null && _toast == null && !sheetUp, waiting: guideUp);
+        lockIn == null && _volume == null && _toast == null && !sheetUp, waiting: guideUp || _overDialog);
     final showControls = !tucked && lockIn == null && helperRow &&
         _tuckPhase == 0 &&
         !app.usableWhileRiding &&
@@ -1394,7 +1425,6 @@ class DashIsland extends Notifier<IslandModel?> {
     switch (id) {
       case 'untuck' when model.content['tucked'] == true:
         _resetTuck(false);
-        _untucked = true;
         uiTap('island-untuck');
         _sync('untuck');
       case 'row' when model.content['pill'] == true:
@@ -1544,7 +1574,6 @@ class DashIsland extends Notifier<IslandModel?> {
       // Away from the edge it is tucked to.
       case ('pull_down', 'tucked'):
         _resetTuck(false);
-        _untucked = true;
         uiTap('island-untuck', {'from': 'pull'});
         _sync('untuck');
       case ('pull_down', 'compact'):
@@ -1612,9 +1641,21 @@ class DashIsland extends Notifier<IslandModel?> {
     _panelOpen = false;
     _sheetOpening = true;
     _sync('sheet');
-    ref.read(overlaySheetProvider.notifier).open(from).then((ok) {
+    final sheet = ref.read(overlaySheetProvider.notifier);
+    sheet.open(from, unseen: _unseenAfter).then((ok) {
       _sheetOpening = false;
       if (ok || !ref.mounted) return;
+      // The window could not go up over this app: the rider asked for
+      // Apps, and the dash brings it (audit 2026-12-12 I8).
+      if (!keepOnRefusal.contains(sheet.refusal)) {
+        logEvent('apps', 'sheet_fallback', {'from': from.name, 'reason': 'overlay_refused', 'why': sheet.refusal});
+        final model = state;
+        _panelOpen = false;
+        _panelTimer?.cancel();
+        if (model != null) _returnToDashboard(model);
+        ref.read(appLauncherOpenProvider.notifier).open();
+        return;
+      }
       if (panel) {
         _setPanelOpen(true, 'sheet_refused');
       } else {
@@ -1624,15 +1665,17 @@ class DashIsland extends Notifier<IslandModel?> {
     });
   }
 
+  /// Refusals after which the island stays as it was: riding or locked,
+  /// a sheet already up, no dashboard to lend, and Android's installer or
+  /// permission page in OpenDash's own task, which the way to the dash
+  /// (CLEAR_TOP) would end unanswered (audit 2026-12-12 I7).
+  static const keepOnRefusal = {'riding', 'locked', 'off', 'open', 'no_activity', 'no_engine', 'own_page'};
+
   bool _touchedHeld = false;
 
   /// The finger now down came down on "Tucking away": its gesture only
   /// brings the island back.
   bool _waking = false;
-
-  /// The rider brought the tucked island back; cleared when the next tuck
-  /// starts to say so.
-  bool _untucked = false;
 
   void _resetTuck(bool tucked) {
     _tuckTimer?.cancel();
@@ -1649,10 +1692,9 @@ class DashIsland extends Notifier<IslandModel?> {
     } else if (waiting) {
       _resetTuck(_tucked);
     } else if (!_tucked) {
-      // After the rider untucked it, the hint comes on top of the quiet
-      // time: taken from it, the row was up only ~2 s, too short to reach
-      // Apps (2026-12-07).
-      _tuckTimer ??= Timer(tuckAfter - (_tuckHint && !_untucked ? tuckHintFor : tuckWarning), () => _tuckStep(1));
+      // The hint comes on top of the quiet time: taken from it, the row was
+      // up only ~2 s, too short to reach Apps (2026-12-07, 2026-12-12).
+      _tuckTimer ??= Timer(tuckAfter - tuckWarning, () => _tuckStep(1));
     }
     return _tucked;
   }
@@ -1663,7 +1705,6 @@ class DashIsland extends Notifier<IslandModel?> {
     final hint = _tuckHint;
     _waking = false;
     if (phase == 1) {
-      _untucked = false;
       _tuckSpanMs = (hint ? tuckHintFor : tuckWarning).inMilliseconds;
       _tuckEndsMs = nowMs + _tuckSpanMs;
     }

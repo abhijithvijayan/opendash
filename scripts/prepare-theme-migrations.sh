@@ -87,6 +87,15 @@ for theme_id in ids:
     target = os.path.join(out, theme_id + '.odtheme')
     with open(target, 'wb') as dest:
         dest.write(data)
+    # The gallery's own picture of this version, for its card when the
+    # gallery cannot be reached (optional: the card falls back to a drawing).
+    preview = os.path.join(os.path.dirname(packs_dir), 'previews', f'{theme_id}-{expected_version}.png')
+    picture = os.path.join(out, theme_id + '.png')
+    if os.path.isfile(preview):
+        with open(preview, 'rb') as source, open(picture, 'wb') as dest:
+            dest.write(source.read())
+    elif os.path.exists(picture):
+        os.remove(picture)
     manifest['themes'][theme_id] = {
         'version': expected_version,
         'sha256': hashlib.sha256(data).hexdigest(),

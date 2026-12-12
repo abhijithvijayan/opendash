@@ -40,6 +40,9 @@ class DisplaySection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // First: what riders come to Display for, and the way to more themes.
+        const ThemeLibraryLink(),
+        const SizedBox(height: 24),
         const SectionHeader('Screen'),
         ToggleRow(
           key: const ValueKey('display-autoBrightness'),
@@ -168,8 +171,6 @@ class DisplaySection extends ConsumerWidget {
                   ),
                 ),
         ),
-        const SizedBox(height: 24),
-        const ThemeLibraryLink(),
       ],
     );
   }

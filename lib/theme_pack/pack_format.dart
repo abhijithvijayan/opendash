@@ -187,7 +187,7 @@ class PackVolumeLook {
 class PackHost {
   const PackHost({
     this.statusStrip = 'top',
-    this.quickControls = 'rightEdge',
+    this.quickControls = 'topPull',
     this.appsEntry = const {'swipeUp'},
     this.telltales = 'belowStatus',
     this.nav = 'bar',
@@ -249,15 +249,21 @@ class PackHost {
   static const navs = {'bar', 'cluster'};
   static const lockLayouts = {'side', 'centre'};
 
-  /// Keep the actions riders need to reach while moving in predictable,
-  /// core-owned places. A layout may retain its other host styling, but it
-  /// cannot move these actions or remove the Apps swipe entry.
-  PackHost get withCoreAffordances => PackHost(
+  /// One way to reach the quick controls and Apps on every theme, the
+  /// pull-down shade and the swipe up, as on Classic (owner, 2026-12-12):
+  /// a pack cannot move them. A strip along the bottom leaves no top edge
+  /// to pull from, so there the shade comes in from the right edge. Where
+  /// a pack shows tell-tales stays its own, and navigation in its cluster
+  /// only when the cluster draws it ([drawsNav]); else core's nav bar.
+  static String pullFor(String strip) =>
+      strip == 'bottom' ? 'rightEdge' : 'topPull';
+
+  PackHost withCoreAffordances({required bool drawsNav}) => PackHost(
     statusStrip: statusStrip,
-    quickControls: 'rightEdge',
+    quickControls: pullFor(statusStrip),
     appsEntry: {...appsEntry, 'swipeUp'},
-    telltales: 'belowStatus',
-    nav: 'bar',
+    telltales: telltales,
+    nav: nav == 'cluster' && drawsNav ? 'cluster' : 'bar',
     shade: shade,
     shadeRadius: shadeRadius,
     shadeFamily: shadeFamily,
@@ -932,8 +938,27 @@ class Pack {
   /// bundled Classic keeps its authored host; installed packs keep their
   /// styling but core retains the Apps, quick-controls, tell-tale and nav
   /// entry points.
-  PackHost get effectiveHost => systemClassic ? host : host.withCoreAffordances;
+  PackHost get effectiveHost => systemClassic
+      ? host
+      : host.withCoreAffordances(
+          drawsNav: switch (dash) {
+            PackElements(:final elements) => _drawsNav(elements),
+            _ => false,
+          },
+        );
 }
+
+/// A navigation readout on the face itself, not on a page the rider may
+/// have swiped away from, nor where a banner or toast takes its place.
+bool _drawsNav(List<PackElement> elements) => elements.any(
+  (e) => switch (e) {
+    PackReadout(:final bind, :final rect) =>
+      bind.startsWith('nav.') &&
+          !rect.overlaps(PackCore.alertReach(stripAtBottom: false)),
+    PackGroup(:final children) => _drawsNav(children),
+    _ => false,
+  },
+);
 
 bool _hasAlwaysTrunk(List<PackElement> elements) {
   for (final element in elements) {
@@ -2146,7 +2171,10 @@ class _Reader {
       statusStrip:
           str(m, 'statusStrip', 'host', oneOf: PackHost.strips) ?? 'top',
       quickControls:
-          str(m, 'quickControls', 'host', oneOf: PackHost.pulls) ?? 'rightEdge',
+          str(m, 'quickControls', 'host', oneOf: PackHost.pulls) ??
+          PackHost.pullFor(
+            str(m, 'statusStrip', 'host', oneOf: PackHost.strips) ?? 'top',
+          ),
       appsEntry: m.containsKey('appsEntry') ? entries : const {'swipeUp'},
       telltales:
           str(m, 'telltales', 'host', oneOf: PackHost.anchors) ?? 'belowStatus',

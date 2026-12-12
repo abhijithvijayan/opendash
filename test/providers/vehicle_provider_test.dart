@@ -15,6 +15,8 @@ import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/providers/battery_diagnostics_provider.dart';
 import 'package:opendash/services/can_link.dart' show CanLink, CanLockResult;
 import 'package:opendash/services/can_session.dart' show canWriteTimeout;
+import 'package:opendash/state/app_surface.dart';
+import 'package:opendash/state/prompt_surface.dart';
 import 'package:opendash/state/control_panel.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/alert_state.dart';
@@ -2661,6 +2663,25 @@ void main() {
         });
       });
 
+      test('the overlay Apps sheet resuming the lent engine is not the dashboard in front', () {
+        onFakeClock((async, h) {
+          h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_SPEED': 0});
+          h.notifier.onLifecyclePause();
+          async.elapse(const Duration(seconds: 74));
+          h.container.read(appSurfaceProvider.notifier).set(AppSurface.overlay);
+          h.notifier.onLifecycleResume();
+          async.flushMicrotasks();
+          expect(reattaches(h), 0, reason: 'stale data behind another app is not reclaimed from the sheet');
+          expect(events('hhmis', 'lifecycle_resume'), isEmpty);
+          expect(data(events('hhmis', 'lifecycle_resume_ignored').single), {'surface': 'overlay'});
+          expect(h.container.read(ownScreenVisibleProvider), isFalse);
+          h.container.read(appSurfaceProvider.notifier).set(AppSurface.dash);
+          h.notifier.onLifecycleResume();
+          async.flushMicrotasks();
+          expect(events('hhmis', 'lifecycle_resume'), hasLength(1));
+        });
+      });
+
       test('resume with stale data reattaches at once', () {
         onFakeClock((async, h) {
           h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_SPEED': 0});
@@ -2872,6 +2893,7 @@ void main() {
           async.flushMicrotasks();
           async.elapse(const Duration(milliseconds: 1500));
           h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 4});
+          async.elapse(AidlVehicleNotifier.lockStateWait);
           expect(h.state.lockFailedAtMicros, isNotNull);
           async.elapse(AidlVehicleNotifier.canLockEchoWait);
           expect(h.calls.where((c) => c == 'sendIntCmd {cmd: INT_ESCL_LOCK_CMD, value: 0}'), isEmpty);
@@ -2956,7 +2978,7 @@ void main() {
           expect(h.state.pendingLock, isNull, reason: 'the attempt is over; a spinner must not outlive it');
           h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 4});
           h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 3});
-          expect(events('safety', 'lock_rejected'), isEmpty, reason: 'a later ESCL report is not this attempt');
+          expect(events('safety', 'lock_not_latched'), isEmpty, reason: 'a later ESCL report is not this attempt');
           expect(events('safety', 'lock_confirmed'), isEmpty);
         });
       });
@@ -2976,17 +2998,40 @@ void main() {
         });
       });
 
-      test('ESCL "lock failed" (4) fails the lock at once', () {
+      test('ESCL "lock failed" (4) fails the lock when no LOCK follows within the wait', () {
         onFakeClock((async, h) {
           h.notifier.onEvent({'_connected': true});
           h.notifier.lockScooter();
           async.elapse(const Duration(milliseconds: 600));
           h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 4});
+          expect(h.state.lockFailedAtMicros, isNull, reason: 'the vehicle may still say LOCK');
+          expect(data(events('safety', 'lock_escl_free').single), {'source': 'userLock', 'took_ms': 600});
+          async.elapse(AidlVehicleNotifier.lockStateWait);
           expect(h.state.lockFailedAtMicros, isNotNull);
-          expect(data(events('safety', 'lock_rejected').single), {'source': 'userLock', 'took_ms': 600});
+          expect(data(events('safety', 'lock_not_latched').single), {'source': 'userLock', 'took_ms': 1600});
           expect(h.container.read(toastProvider), isNull, reason: 'no toast under the lock screen coming in');
           async.elapse(AidlVehicleNotifier.lockEchoTimeout);
           expect(events('safety', 'lock_timeout'), isEmpty, reason: 'one failure, not two');
+        });
+      });
+
+      // 2026-12-12 log: ESCL 4 at 2.34 s, LOCK 270 ms later with the handlebar
+      // free. One lock, never failed: the key keeps its spinner throughout.
+      test('ESCL 4 then LOCK within the wait confirms the lock, never failed', () {
+        onFakeClock((async, h) {
+          h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 3});
+          h.notifier.lockScooter();
+          async.elapse(const Duration(milliseconds: 2340));
+          h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 4});
+          async.elapse(const Duration(milliseconds: 270));
+          expect(h.state.lockFailedAtMicros, isNull);
+          h.notifier.onEvent({'INT_VEHICLE_STATE': 0});
+          expect(h.state.pendingLock, isNull);
+          expect(h.state.handlebarFree, isTrue);
+          expect(data(events('safety', 'lock_confirmed').single)['after_failure'], isFalse);
+          async.elapse(AidlVehicleNotifier.lockStateWait * 2);
+          expect(events('safety', 'lock_not_latched'), isEmpty);
+          expect(h.state.lockFailedAtMicros, isNull);
         });
       });
 
@@ -3149,7 +3194,7 @@ void main() {
           h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 4, 'INT_VEHICLE_STATE': 0});
           expect(h.state.pendingLock, isNull, reason: 'confirmed via the state change');
           expect(h.state.lockFailedAtMicros, isNull);
-          expect(events('safety', 'lock_rejected'), isEmpty);
+          expect(events('safety', 'lock_not_latched'), isEmpty);
           expect(events('safety', 'lock_confirmed'), hasLength(1));
         });
       });

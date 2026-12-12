@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/widgets.dart';
 
@@ -116,22 +115,11 @@ class _SpeedDialState extends State<SpeedDial>
             builder: (context, speed, _) {
               return Stack(
                 children: [
-                  if (widget.wallpaper)
-                    Positioned(
-                      left: SpeedDial.center.dx - SpeedDial.radius,
-                      top: SpeedDial.center.dy - SpeedDial.radius,
-                      child: ClipOval(
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
-                          child: ColoredBox(
-                            color: widget.theme.ink.withValues(alpha: 0.08),
-                            child: const SizedBox.square(
-                              dimension: SpeedDial.radius * 2,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                  // No frosted disc over a wallpaper: its live blur re-ran on
+                  // every speed step on the head unit's GPU and greyed the
+                  // middle of the rider's photo. The ring and labels carry
+                  // their own edge contrast; the numerals get the measured
+                  // glass of the 'speed' region.
                   RepaintBoundary(
                     child: CustomPaint(
                       size: SpeedDial.size,

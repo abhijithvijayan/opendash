@@ -10,6 +10,7 @@ import '../../services/analytics_logger.dart';
 import '../../state/apps_state.dart';
 import '../../state/ground.dart';
 import '../../themes/engine/core_kit.dart' show BackgroundLayer;
+import '../../themes/engine/wallpaper_glass.dart' show GlassScope;
 import '../../state/backup_controls.dart';
 import '../../state/crash_recovery.dart';
 import '../../state/format_settings.dart';
@@ -146,7 +147,8 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
               if (s.id?.startsWith('keypad-') == true) s.id!: s.opacity,
           }
         : const <String, double>{};
-    return Stack(
+    return GlassScope(
+      child: Stack(
       children: [
         if (ground != null)
           Positioned.fill(
@@ -341,6 +343,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
             ),
           ),
       ],
+      ),
     );
   }
 }

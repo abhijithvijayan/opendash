@@ -12,6 +12,7 @@ import '../../widgets/overlays/alert_overlay.dart';
 import '../../widgets/overlays/call_overlay.dart';
 import 'sections/more_themes.dart';
 import 'sections/theme_picker.dart';
+import 'sections/theme_rating.dart';
 import 'widgets.dart';
 
 class ThemeLibraryScreen extends ConsumerWidget {
@@ -52,7 +53,8 @@ class ThemeLibraryLink extends ConsumerWidget {
         ref.read(themeListFocusProvider.notifier).done();
       });
     }
-    final preview = previewPaletteFor(skin, palette);
+    // The kept theme as the dash wears it: its style and accents.
+    final preview = palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -107,6 +109,40 @@ class ThemeLibraryLink extends ConsumerWidget {
   }
 }
 
+/// Everything about the kept theme, after the themes: its styles, accents,
+/// background and the rider's rating.
+class _Customise extends ConsumerWidget {
+  const _Customise();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final skin = ref.watch(activeSkinProvider);
+    return Column(
+      key: const ValueKey('theme-customise'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 40),
+        Container(height: 1.5, color: DashColors.slate),
+        const SizedBox(height: 24),
+        Text(
+          'Customise ${skin.name}',
+          key: const ValueKey('theme-customise-title'),
+          style: DashText.value(28, color: DashColors.bone),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Changes apply to the theme you keep, right away.',
+          style: DashText.caption(20, color: DashColors.ash),
+        ),
+        const SizedBox(height: 16),
+        const ThemeStyleControls(),
+        const ThemeGroundRows(),
+        ThemeRatingPanel(themeId: skin.id, name: skin.name),
+      ],
+    );
+  }
+}
+
 class _Body extends ConsumerWidget {
   const _Body();
 
@@ -126,15 +162,16 @@ class _Body extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Tap a theme to try it on the dash. It is saved only when you keep it.',
+                  'Tap a theme to try it on the dash for 30 seconds. Keep it to save it.',
                   style: DashText.caption(20, color: DashColors.ash),
                 ),
                 const SizedBox(height: 12),
-                const ThemeList(cardWidth: 300, heading: 'Choose a theme'),
-                const SizedBox(height: 24),
-                const ThemeStyleControls(),
-                const ThemeGroundRows(),
+                const ThemeList(
+                  cardWidth: ThemeList.wideCard,
+                  heading: 'Your themes',
+                ),
                 const MoreThemes(),
+                const _Customise(),
               ],
             ),
           ),

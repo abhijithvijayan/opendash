@@ -385,14 +385,14 @@ void main() {
   group('the guide is a tour of the theme', () {
     test('Apex after Classic: its essentials in order, what moved marked', () {
       expect(tourFor(themeById('apex'), before: classicTheme.host), const [
-        GuideLine(
-          'Swipe in from the right edge, or tap its handle: quick controls, Wi-Fi, Bluetooth, brightness',
-          moved: true,
-        ),
+        // The pull-down on every theme (owner, 2026-12-12): not a move.
+        GuideLine('Pull down from the top: quick controls, Wi-Fi, Bluetooth, brightness'),
         GuideLine('Swipe up from the bottom, or APPS: your apps', moved: true),
         GuideLine('Swipe the right panel: battery, performance, today'),
         GuideLine('Mode: on the badge; change it on the handlebar'),
         GuideLine('Shortcut key: choose it in Settings → General'),
+        // Apex draws the next turn in its cluster; Classic has the bar.
+        GuideLine('Navigation: the next turn shows on the dash', moved: true),
       ]);
     });
 

@@ -223,8 +223,8 @@ class RulesTest {
 
     private fun handed(front: String? = carplay) = alive(front).copy(islandModel = true)
 
-    @Test fun `with the sheet up the helper shows neither island nor row`() =
-        assertEquals(Shown.Nothing, Rules.decide(handed().copy(islandSheet = true)).shown)
+    @Test fun `with the sheet up and touched the helper shows neither island nor row`() =
+        assertEquals(Shown.Nothing, Rules.decide(handed().copy(islandSheet = true, islandSheetSeen = true)).shown)
 
     @Test fun `the island and row come back when the sheet goes`() =
         assertTrue(Rules.decide(handed().copy(islandSheet = false)).shown is Shown.Row)
@@ -376,15 +376,27 @@ class RulesTest {
     }
 
     @Test
-    fun aSheetNobodyTouchedGetsTheWayBackAfterEighteenSeconds() {
-        // OpenDash's own handover comes at 15 s (OverlaySheet.unseenAfter):
-        // the helper's follows only if that did not happen.
-        assertEquals(18_000L, Rules.SHEET_UNSEEN_MS)
+    fun aSheetNobodyTouchedKeepsTheWayBackUntilItIsSeen() {
+        // Android hides app overlays over some of its pages without a word:
+        // until a finger lands on the sheet, the row stays (audit 2026-12-12 I3).
         val i = handed().copy(islandSheet = true)
-        assertEquals(Shown.Nothing, Rules.decide(i.copy(sheetUpMs = 17_000)).shown)
-        assertEquals("a touched sheet is on screen", Shown.Nothing, Rules.decide(i.copy(sheetUpMs = 60_000, islandSheetSeen = true)).shown)
-        val back = Rules.decide(i.copy(sheetUpMs = Rules.SHEET_UNSEEN_MS)).shown as Shown.Row
+        val back = Rules.decide(i).shown as Shown.Row
+        assertEquals(listOf(Button.DASHBOARD, Button.BACK), back.buttons)
+        assertFalse("the sheet is already up: no Apps key over it", back.buttons.contains(Button.APPS))
+        assertEquals("a touched sheet is on screen", Shown.Nothing, Rules.decide(i.copy(islandSheetSeen = true)).shown)
+    }
+
+    @Test
+    fun anOwnFrontAndroidContradictsIsStalePastTheTrustWindow() {
+        // The Apps sheet's lent engine said "in front" with the app already
+        // named before it: nothing newer was ever named, and the helper drew
+        // nothing for as long as that lasted (audit 2026-12-12 I5).
+        val i = alive().copy(ownFront = true, otherFrontMs = 0)
+        assertEquals("an older OpenDash says nothing of the top", Shown.Nothing, Rules.decide(i).shown)
+        assertEquals("a moment off the top: a window passing", Shown.Nothing, Rules.decide(i.copy(notTopMs = 2_000)).shown)
+        val back = Rules.decide(i.copy(notTopMs = Rules.OWN_FRONT_TRUST_MS)).shown as Shown.Row
         assertTrue(back.buttons.contains(Button.DASHBOARD))
+        assertEquals("Android's top word still wins", Shown.Nothing, Rules.decide(i.copy(notTopMs = 60_000, openDashTop = true)).shown)
     }
 
     @Test

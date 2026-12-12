@@ -161,7 +161,15 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
   /// 8: a rider reading the sheet over an app without touching it was moved
   /// to the dashboard (2026-12-07).
   static const unseenAfter = Duration(seconds: 15);
+
+  /// Over a page that may be Android's own (one the island cannot name as
+  /// the app it opened): sooner, as nothing else is on screen if it hid the
+  /// sheet (audit 2026-12-12 I3).
+  static const unseenOverAndroidAfter = Duration(seconds: 5);
   Timer? _unseen;
+
+  /// Why the last [open] did not open: Dart's own reason or Kotlin's.
+  String? refusal;
 
   /// Any touch on the sheet: it is visible.
   void touched() {
@@ -183,28 +191,29 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
     return null;
   }
 
-  Future<bool> open(SheetOrigin from) async {
+  Future<bool> open(SheetOrigin from, {Duration unseen = unseenAfter}) async {
     if (state != null) return true;
-    final refused = _refusal(from);
-    if (refused != null) {
-      logEvent('apps', 'sheet_refused', {'reason': refused});
+    refusal = _refusal(from);
+    if (refusal != null) {
+      logEvent('apps', 'sheet_refused', {'reason': refusal});
       return false;
     }
-    var ok = false;
+    String? why = 'channel';
     try {
-      ok = await ref.read(platformServiceProvider).openAppsOverlay();
+      why = await ref.read(platformServiceProvider).openAppsOverlay();
     } catch (_) {}
     if (!ref.mounted) return false;
-    if (!ok) {
-      logEvent('apps', 'sheet_refused', {'reason': 'overlay_refused'});
+    if (why != null) {
+      refusal = why;
+      logEvent('apps', 'sheet_refused', {'reason': 'overlay_refused', 'why': why});
       return false;
     }
     state = from;
     ref.read(overlaySheetSeenProvider.notifier).set(false);
     _unseen?.cancel();
-    _unseen = Timer(unseenAfter, () {
+    _unseen = Timer(unseen, () {
       if (!ref.mounted || state == null || ref.read(overlaySheetSeenProvider)) return;
-      logEvent('apps', 'sheet_unseen', {'after_ms': unseenAfter.inMilliseconds});
+      logEvent('apps', 'sheet_unseen', {'after_ms': unseen.inMilliseconds});
       unawaited(toDash());
     });
     return true;
@@ -239,8 +248,19 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
       logEvent('apps', 'sheet_fallback', {'from': from?.name, 'reason': 'overlay_hidden'});
       ref.read(appLauncherOpenProvider.notifier).open();
       unawaited(ref.read(platformServiceProvider).bringToFront().catchError((Object _) => false));
+      return;
+    }
+    // The dashboard came forward under the sheet (the page it was over went:
+    // Back on the Wi-Fi panel, a dialog closed). The rider asked for Apps:
+    // it stays open, on the dash (audit 2026-12-12 I2).
+    if (dashInFront.contains(reason) && _refusal(from ?? SheetOrigin.nav) == null) {
+      logEvent('apps', 'sheet_fallback', {'from': from?.name, 'reason': reason});
+      ref.read(appLauncherOpenProvider.notifier).open();
     }
   }
+
+  /// Kotlin's reasons for a close because OpenDash's activity came forward.
+  static const dashInFront = {'activity_start', 'activity_resume', 'activity_top'};
 
   Future<void> launch(CatalogApp app) async {
     await close('launch');
@@ -273,10 +293,25 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
     await ref.read(platformServiceProvider).bringToFront();
   }
 
+  /// Android's Back for the app under the sheet: OpenDash's own Back
+  /// service, else the helper's (`HelperContract.MSG_BACK`).
   Future<void> back() async {
     await close('back');
     if (!ref.mounted) return;
-    await ref.read(platformServiceProvider).islandBack();
+    var pressed = false;
+    try {
+      pressed = await ref.read(platformServiceProvider).islandBack();
+    } catch (_) {}
+    logEvent('apps', 'sheet_back', {'pressed': pressed});
+  }
+
+  /// Something can press Android's Back for the sheet's Back key.
+  bool get canBack {
+    try {
+      return ref.read(platformServiceProvider).hasIslandBack();
+    } catch (_) {
+      return false;
+    }
   }
 
   /// What needs the whole dashboard: closes, brings the dash forward with

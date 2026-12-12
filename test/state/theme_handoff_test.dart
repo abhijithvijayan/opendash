@@ -95,6 +95,30 @@ void main() {
     expect(c.read(themeProvider).isLight, isFalse);
   });
 
+  testWidgets('a theme kept from a trial at noon under Auto is light, whatever was on screen before', (tester) async {
+    // The field log: Apex kept at 12:09 after a dark-only picture theme came
+    // up dark until the rider touched the schedule.
+    final now = DateTime(2026, 1, 1, 12, 9);
+    TrustedClock.wall = () => now;
+    AutoThemeScheduler.clock = () => now;
+    addTearDown(TrustedClock.resetForTest);
+    addTearDown(() => AutoThemeScheduler.clock = DateTime.now);
+    final c = await boot(tester);
+    c.read(vehicleProvider.notifier).setVehicleState(VehicleState.parked);
+    await tester.pump();
+    c.read(autoDarkModeProvider.notifier).setMode(AutoThemeMode.timeBased);
+    // What a theme with only a dark style leaves on screen.
+    c.read(themeProvider.notifier).setTheme(DashTheme.dark);
+    expect(c.read(themeProvider).isLight, isFalse);
+
+    expect(c.read(themeTrialProvider.notifier).start('apex', source: 'picker'), isTrue);
+    c.read(themeTrialProvider.notifier).keep();
+    await tester.pump();
+
+    expect(c.read(storedThemeIdProvider), 'apex');
+    expect(c.read(themeProvider).isLight, isTrue);
+  });
+
   testWidgets('Apex picked on the phone is kept at start, acknowledged, and no card offers it again', (tester) async {
     platform.themePending = handoff('apex');
     final c = await boot(tester);
@@ -108,6 +132,18 @@ void main() {
     expect(find.byKey(const ValueKey('theme-offer-card')), findsNothing);
     expect(logged(), [
       {'theme': 'apex', 'applied': true, 'reason': 'kept'},
+    ]);
+  });
+
+  testWidgets('a rider who keeps a theme of their own is asked, not overruled: the phone\'s pick is a trial', (tester) async {
+    // An update carried Cockpit over; a stale pick of Apex waits in the inbox.
+    ThemeChoice.load().switchTo('cockpit').save();
+    platform.themePending = handoff('apex');
+    final c = await boot(tester);
+    expect(c.read(storedThemeIdProvider), 'cockpit', reason: 'kept until the rider keeps the other');
+    expect(c.read(themeTrialProvider)?.to, 'apex');
+    expect(logged(), [
+      {'theme': 'apex', 'applied': false, 'reason': 'trial'},
     ]);
   });
 

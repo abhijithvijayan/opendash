@@ -63,13 +63,20 @@ abstract final class PrefsKeys {
   static const autoBrightnessNight = 'autoBrightnessNight';
   static const theme = 'theme';
 
-  /// Random id for one editable, theme-scoped rating, shared with Companion
-  /// after the verified ADB pairing handoff.
+  /// This install's own random rating id: never handed over or replaced.
   static const themeRaterId = 'theme.ratingId';
 
-  /// OpenDash's prior private rating id, queued for a one-time merge after a
-  /// Companion identity is paired over ADB.
+  /// The 0.6 betas' single prior rating id, read into [themeRaterUnmerged].
   static const themeRaterPreviousId = 'theme.ratingPreviousId';
+
+  /// The id of this scooter and the paired phone, which votes go out as.
+  static const themeRaterPairId = 'theme.ratingPairId';
+
+  /// Ids no longer voted as whose votes the server has not merged yet (JSON list).
+  static const themeRaterUnmerged = 'theme.ratingUnmerged';
+
+  /// Not secret: published to the companion, which derives the pair id from it.
+  static const themeRatingKey = 'theme.ratingKey';
 
   /// This installation's last submitted star for each rated theme.
   static const themeRatingVotes = 'theme.ratingVotes';

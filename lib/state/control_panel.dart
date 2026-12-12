@@ -45,22 +45,33 @@ final lockConfirmProvider =
 /// window locks the scooter, otherwise it disarms.
 class LockConfirm extends Notifier<bool> {
   static const window = Duration(seconds: 2);
-  Timer? _timer;
+  Timer? _timer, _settle;
 
   @override
   bool build() {
-    ref.onDispose(() => _timer?.cancel());
+    ref.onDispose(() {
+      _timer?.cancel();
+      _settle?.cancel();
+    });
     ref.listen(screenStateProvider, (_, _) => cancel());
+    onOwnScreenLost(ref, cancel);
     return false;
   }
 
   void tap() {
     if (state) {
+      // A bounce or a double tap is not a second decision.
+      if (_settle?.isActive ?? false) {
+        uiTap('ctl-lock', {'result': 'too_soon'});
+        return;
+      }
       cancel();
       ref.read(lockingProvider.notifier).start();
       return;
     }
     state = true;
+    _settle?.cancel();
+    _settle = Timer(confirmSettle, () {});
     _timer?.cancel();
     _timer = Timer(window, cancel);
   }
@@ -72,6 +83,11 @@ class LockConfirm extends Notifier<bool> {
   }
 }
 
+/// How long after arming a lock key a second tap still counts as the
+/// first: the touch panel bounces, and a quick double tap is one decision.
+/// The field log had a confirm 190 ms after arming.
+const confirmSettle = Duration(milliseconds: 400);
+
 final shortcutLockProvider = NotifierProvider<ShortcutLock, bool>(ShortcutLock.new);
 
 /// The dashboard's shortcut key on Lock: the first tap arms it for [window],
@@ -82,13 +98,18 @@ final shortcutLockProvider = NotifierProvider<ShortcutLock, bool>(ShortcutLock.n
 class ShortcutLock extends Notifier<bool> {
   static const window = Duration(seconds: 3);
   static const target = 'shortcut-lock';
-  Timer? _timer;
+  Timer? _timer, _settle;
 
   @override
   bool build() {
-    ref.onDispose(() => _timer?.cancel());
+    ref.onDispose(() {
+      _timer?.cancel();
+      _settle?.cancel();
+    });
     ref.listen(screenStateProvider, (_, _) => _disarm());
     onRidingLockout(ref, _disarm);
+    // Armed only while the rider can see it armed.
+    onOwnScreenLost(ref, _disarm);
     return false;
   }
 
@@ -108,6 +129,8 @@ class ShortcutLock extends Notifier<bool> {
         return;
       }
       state = true;
+      _settle?.cancel();
+      _settle = Timer(confirmSettle, () {});
       _timer?.cancel();
       _timer = Timer(window, () {
         _timer = null;
@@ -115,6 +138,10 @@ class ShortcutLock extends Notifier<bool> {
         state = false;
       });
       uiTap(target, {'result': 'armed'});
+      return;
+    }
+    if (_settle?.isActive ?? false) {
+      uiTap(target, {'result': 'too_soon'});
       return;
     }
     _disarm();

@@ -121,7 +121,8 @@ void main() {
       await tester.tap(k('ctl-handle'));
       await settle(tester);
       await tester.tap(k('ctl-lock'));
-      await tester.pump();
+      // A rider's second tap, not a bounce (`confirmSettle`).
+      await tester.pump(const Duration(milliseconds: 450));
       await tester.tap(k('ctl-lock'));
       await tester.pump();
       expect(container.read(lockingProvider), isTrue);

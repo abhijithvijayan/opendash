@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/services/trusted_clock.dart';
 import 'package:opendash/main.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
@@ -153,6 +154,12 @@ void main() {
   });
 
   testWidgets('Keep stores it; it survives a restart; going back to Classic finds the palette as it was', (tester) async {
+    // Under Auto a kept theme takes the sun's side: these run at night.
+    final night = DateTime(2026, 1, 1, 21);
+    TrustedClock.wall = () => night;
+    AutoThemeScheduler.clock = () => night;
+    addTearDown(TrustedClock.resetForTest);
+    addTearDown(() => AutoThemeScheduler.clock = DateTime.now);
     final c = await boot(tester);
     c.read(themeProvider.notifier).setTheme(DashTheme.neonPulse);
     c.read(themeTrialProvider.notifier).start('apex', source: 'test');
@@ -177,6 +184,12 @@ void main() {
   });
 
   testWidgets('Apex is light by day and dark at night, as Classic is', (tester) async {
+    // Under Auto a kept theme takes the sun's side: these run at night.
+    final night = DateTime(2026, 1, 1, 21);
+    TrustedClock.wall = () => night;
+    AutoThemeScheduler.clock = () => night;
+    addTearDown(TrustedClock.resetForTest);
+    addTearDown(() => AutoThemeScheduler.clock = DateTime.now);
     final c = await boot(tester);
     // Parked: an automatic switch waits for the motor to be off.
     c.read(vehicleProvider.notifier).setVehicleState(VehicleState.parked);

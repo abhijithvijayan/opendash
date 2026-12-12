@@ -38,9 +38,14 @@ const LONG = /^[\w .()+-]{0,80}$/;
 // a short lowercase name, never free text.
 const THEME = /^[a-z][a-z0-9-]{0,23}$/;
 const RATING_VOTER = /^[0-9a-f]{64}$/;
-const RATING_BITS = 22;
-// Keep this in step with the built-in themes in catalog/catalog.json.
-const RATING_THEMES = new Set(['classic', 'apex', 'pulse', 'ember', 'cockpit', 'blades', 'ribbon', 'terrain']);
+// Less work than a ping: a vote is made on the head unit, where Dart's
+// SHA-256 at 22 bits took 40-90 s; 18 bits is a few seconds there and about
+// 0.3 s on a desktop. Votes from apps that still do 22 bits pass.
+export const RATING_BITS = 18;
+// The themes that may be rated: the one list. Both apps read it from
+// GET /v1/ratings (`themes`) and offer a rating only for these. Add a
+// gallery theme here when it is published.
+export const RATING_THEMES = new Set(['classic', 'apex', 'pulse', 'ember', 'cockpit', 'blades', 'ribbon', 'terrain', 'wild-mood']);
 
 // The head unit's eMMC (OpenDash 0.5 on), to see whether scooters of one age
 // wear out alike: the chip's model, the year it was made, its worse life
@@ -250,9 +255,10 @@ async function myRatings(request, env) {
   return Response.json({ votes }, { headers: { 'cache-control': 'no-store' } });
 }
 
-/// Merges a prior local app id into the shared paired id. The shared id wins
-/// if both ids already rated a theme; otherwise the prior vote is preserved.
-/// Only theme-scoped hashes are written, so the raw ids remain ephemeral.
+/// Merges a prior id into a scooter + phone pair's id (the phone derives it,
+/// and sends this from the receipt OpenDash gave it). The pair's vote wins
+/// if both rated a theme; otherwise the prior vote moves over. Only
+/// theme-scoped hashes are written, so the raw ids remain ephemeral.
 async function pairRatings(request, env) {
   if (Number(request.headers.get('content-length') ?? 0) > 1024) return new Response(null, { status: 413 });
   const address = request.headers.get('cf-connecting-ip') ?? '';
@@ -308,15 +314,18 @@ async function ratings(request, env) {
   if (env.RATING_LIMIT && !(await env.RATING_LIMIT.limit({ key: address })).success) {
     return new Response(null, { status: 429 });
   }
-  const requested = new URL(request.url).searchParams.get('themes') ?? '';
-  const themes = [...new Set(requested.split(',').filter((id) => RATING_THEMES.has(id)))];
-  if (themes.length === 0) return Response.json({ ratings: {} }, { headers: { 'cache-control': 'no-store' } });
+  // Without `themes`, every theme that may be rated; `themes` in the answer
+  // is always the whole list, so the apps need none of their own.
+  const requested = new URL(request.url).searchParams.get('themes');
+  const allowed = [...RATING_THEMES];
+  const themes = requested == null ? allowed : [...new Set(requested.split(',').filter((id) => RATING_THEMES.has(id)))];
+  if (themes.length === 0) return Response.json({ ratings: {}, themes: allowed }, { headers: { 'cache-control': 'no-store' } });
   const rows = await env.DB.prepare(
     `SELECT theme, ROUND(AVG(stars), 2) AS average, COUNT(*) AS count
      FROM theme_ratings WHERE theme IN (${themes.map(() => '?').join(', ')}) GROUP BY theme`,
   ).bind(...themes).all();
   const summary = Object.fromEntries(rows.results.map(({ theme, average, count }) => [theme, { average, count }]));
-  return Response.json({ ratings: summary }, { headers: { 'cache-control': 'no-store' } });
+  return Response.json({ ratings: summary, themes: allowed }, { headers: { 'cache-control': 'no-store' } });
 }
 
 // Every version ever released on GitHub, or null when GitHub did not answer.

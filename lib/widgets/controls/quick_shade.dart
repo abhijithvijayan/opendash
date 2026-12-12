@@ -28,6 +28,7 @@ import '../status_bar/status_bar.dart';
 import '../status_bar/status_icons.dart';
 import 'control_panel.dart';
 import 'edge_swipe.dart';
+import '../../themes/engine/core_kit.dart' show shownSocProvider;
 
 /// Core's quick controls as a shade pulled down from the status strip, for a
 /// theme that asks for one (`HostChoices.shade`). Ported from
@@ -213,10 +214,10 @@ class _Full extends ConsumerWidget {
     final p = ref.watch(uiThemeProvider);
     final live = ref.watch(accentProvider);
     final accent = style.accent?.of(p, live: live) ?? live;
-    final v = ref.watch(vehicleProvider.select((v) => (
-          time: v.time,
-          soc: v.socKnown ? v.batterySoc : null,
-        )));
+    final v = (
+      time: ref.watch(vehicleProvider.select((v) => v.time)),
+      soc: ref.watch(shownSocProvider),
+    );
     final dateOrder = ref.watch(dateOrderProvider);
     // The richer brightness row stands for the step key here, and Settings
     // is a card.

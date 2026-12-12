@@ -66,6 +66,24 @@ void main() {
     });
   });
 
+  test('a bounce or a quick double tap does not lock: the second tap must come after the settle', () {
+    live((async, c, v) {
+      final lock = c.read(shortcutLockProvider.notifier);
+      lock.tap();
+      // The field log's double tap: 190 ms after arming.
+      async.elapse(const Duration(milliseconds: 190));
+      lock.tap();
+      expect(c.read(lockingProvider), isFalse);
+      expect(c.read(shortcutLockProvider), isTrue, reason: 'still armed for a real second tap');
+      async.elapse(confirmSettle);
+      lock.tap();
+      expect(c.read(lockingProvider), isTrue);
+      async.elapse(const Duration(seconds: 5));
+      expect(v.locks, 1);
+      expect(results(), ['armed', 'too_soon', 'confirmed']);
+    });
+  });
+
   test('one tap disarms after 3 s; the next tap arms again, it does not lock', () {
     live((async, c, v) {
       final lock = c.read(shortcutLockProvider.notifier);
@@ -119,6 +137,7 @@ void main() {
       final lock = c.read(shortcutLockProvider.notifier);
       lock.tap();
       v.stale(true);
+      async.elapse(confirmSettle);
       lock.tap();
       expect(c.read(lockingProvider), isFalse);
       expect(toast(c), untrustedDataMessage);

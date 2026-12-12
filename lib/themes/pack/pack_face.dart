@@ -211,28 +211,16 @@ class _Interpreter {
     child = _entrance(e, child);
     final scrim = theme.scrims[e.path] ?? 0;
     if (scrim > 0 && _scrimShows(e, s)) {
-      child = Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: -8,
-            top: -8,
-            right: -8,
-            bottom: -8,
-            child: IgnorePointer(
-              child: look(
-                (l) => WallpaperGlass(
-                  key: ValueKey('wallpaper-glass-${packElementKey(e)}'),
-                  tint: l.p.ink,
-                  strength: scrim,
-                  radius: 16,
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ),
-          ),
-          child,
-        ],
+      final inner = child;
+      // Around what the element draws, not its whole slot: a short reading
+      // in a slot sized for the longest kept a long plate.
+      child = look(
+        (l) => FittedGlass(
+          plateKey: ValueKey('wallpaper-glass-${packElementKey(e)}'),
+          tint: l.p.ink,
+          strength: scrim,
+          child: inner,
+        ),
       );
     }
     child = _when(e, child);
