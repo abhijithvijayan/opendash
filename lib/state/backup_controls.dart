@@ -10,7 +10,7 @@ import '../services/prefs_service.dart';
 /// until the rider turns it on, and best turned off once the switch is
 /// repaired.
 enum BackupControl {
-  highBeam('High beam key', "For a broken beam switch: a key on the island and in the quick controls. It can disagree with the switch, which doesn't know about it");
+  highBeam('High beam key', "For a broken beam switch: adds a high beam key to the island and the quick controls. The switch does not know about the key, so the two can disagree");
 
   const BackupControl(this.label, this.caption);
   final String label;

@@ -152,8 +152,8 @@ class _OpenDashCard extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
                 ota.auto
-                    ? 'The OpenDash Companion app on your phone also sends new versions here by itself. Tap for the download.'
-                    : 'With "Only when I ask", the OpenDash Companion app on your phone sends a new version only when you tell it to. Tap for the download.',
+                    ? 'The OpenDash Companion phone app also sends new versions here by itself. Tap here to get the app.'
+                    : 'With "Only when I ask", the OpenDash Companion phone app sends a new version only when you tell it to. Tap here to get the app.',
                 style: DashText.caption(DashType.floor),
               ),
             ),
