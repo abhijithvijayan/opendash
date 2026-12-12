@@ -175,6 +175,12 @@ class PasscodeGate extends Notifier<PasscodeGateState> {
     state = state.copyWith(enteredDigits: state.enteredDigits.sublist(0, state.enteredDigits.length - 1));
   }
 
+  void clearEntry() {
+    if (state.enteredDigits.isEmpty || state.failed) return;
+    uiTap('passcode-clear', {'screen': 'gate', 'count': state.enteredDigits.length});
+    state = state.copyWith(enteredDigits: const []);
+  }
+
   void cancel() => _cancel('user');
 
   void _cancel(String reason) {

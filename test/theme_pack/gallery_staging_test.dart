@@ -30,8 +30,13 @@ void main() {
     });
     final checked = checkPackFully(pack, pictures: pictures!);
     expect(checked.refusals, isEmpty, reason: checked.refusals.join('\n'));
-    expect(pack.credits.thirdParty.map((t) => t.license), containsAll(['MIT', 'SVG Repo License', 'CC-BY-3.0']));
+    expect(pack.version, 7);
+    expect(pack.credits.license, 'GPL-3.0');
+    // Every mark is drawn from shapes: no icon files, so nobody else to credit.
+    expect(pack.credits.thirdParty, isEmpty);
+    expect(pack.assets.keys, unorderedEquals(['foliage', 'foliageDay', 'ride', 'charge']));
     expect(pack.appearance, 'both');
+    expect(pack.host.statusStrip, 'top');
     expect(pack.host.quickControls, 'topPull');
     expect(pack.host.nav, 'cluster');
     expect(pack.host.lockLayout, 'centre');
