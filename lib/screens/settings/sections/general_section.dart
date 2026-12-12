@@ -84,9 +84,6 @@ class GeneralSection extends ConsumerWidget {
           onChanged: ref.read(chargingPercentDecimalProvider.notifier).set,
         ),
         const SettingsDivider(),
-        const SectionHeader('Shortcut key'),
-        const _ShortcutChoice(),
-        const SettingsDivider(),
         const SectionHeader('Guides'),
         _GuideRow(
           key: const ValueKey('theme-guide-replay'),
@@ -186,8 +183,10 @@ class _IslandGuideRow extends ConsumerWidget {
 /// or Lock.
 /// The one chosen stays offered even if it has gone: the key offers to get
 /// it again.
-class _ShortcutChoice extends ConsumerWidget {
-  const _ShortcutChoice();
+/// The shortcut key's chooser, under Themes in Settings → Display, where it
+/// was in 0.5 and where riders look for it.
+class ShortcutChoiceSection extends ConsumerWidget {
+  const ShortcutChoiceSection({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
