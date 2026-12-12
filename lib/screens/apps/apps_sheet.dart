@@ -65,7 +65,7 @@ class AppsSheet extends ConsumerStatefulWidget {
   /// Over another app, the first tile: the way back to OpenDash, among the
   /// apps where a rider looks for it (owner, 2026-12-06).
   static const dashboardTile = SheetApp(
-    id: 'dashboard',
+    id: dashboardTileId,
     label: 'Dashboard',
     package: ownPackage,
     installed: InstalledApp(package: ownPackage, label: appName),
@@ -73,7 +73,7 @@ class AppsSheet extends ConsumerStatefulWidget {
   );
 
   /// Settings → Display's themes, among the apps (owner, 2026-12-12).
-  static const themesTile = SheetApp(id: 'themes', label: 'Themes', group: AppsGroup.all);
+  static const themesTile = SheetApp(id: themesTileId, label: 'Themes', group: AppsGroup.all);
 
   /// Tiles that are OpenDash's own: no long press, no remove.
   static bool own(SheetApp a) => identical(a, dashboardTile) || identical(a, themesTile);

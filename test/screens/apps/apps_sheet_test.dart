@@ -164,7 +164,8 @@ void main() {
     await pumpSheet(t);
     await t.tap(k('apps-group-system'));
     await t.pump();
-    final system = tileIds(t).toSet();
+    final system = tileIds(t).toSet()..removeAll(['apps-tile-themes', 'apps-tile-themes-icon']);
+    expect(tileIds(t), contains('apps-tile-themes'), reason: 'OpenDash\'s own setting, with Android\'s');
     expect(system, isNotEmpty);
     for (final id in system) {
       expect(systemAppIds.any((s) => id == 'apps-tile-$s'), isTrue, reason: id);
@@ -327,13 +328,22 @@ void main() {
     expect(AnalyticsLogger.instance.recent('ui', 'tap').last['data'], {'target': 'apps-tile', 'id': 'dashboard'});
   });
 
-  testWidgets('a search for it finds the Dashboard tile; the groups other than All do not hold it', (t) async {
+  testWidgets('Dashboard leads every group but Not trusted; Themes is in All and System; a search finds both', (t) async {
     final (c, _) = await pumpSheet(t, surface: AppSurface.overlay);
     c.read(vehicleProvider.notifier).setLocked(false);
     expect(await c.read(overlaySheetProvider.notifier).open(SheetOrigin.island), isTrue);
-    await t.tap(k('apps-group-tools'));
+    for (final (group, themes) in [('tools', false), ('music', false), ('system', true), ('all', true)]) {
+      await t.tap(k('apps-group-$group'));
+      await t.pump();
+      expect(tileIds(t).first, 'apps-tile-dashboard', reason: group);
+      expect(tileIds(t).contains('apps-tile-themes'), themes, reason: group);
+    }
+    await t.tap(k('apps-group-notTrusted'));
     await t.pump();
     expect(tileIds(t), isNot(contains('apps-tile-dashboard')));
+    expect(tileIds(t), isNot(contains('apps-tile-themes')));
+    await t.tap(k('apps-group-tools'));
+    await t.pump();
     await t.enterText(k('apps-sheet-search-field'), 'dash');
     await t.pump();
     expect(tileIds(t), contains('apps-tile-dashboard'));
