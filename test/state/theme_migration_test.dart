@@ -10,12 +10,17 @@ import 'package:opendash/state/theme_migration.dart';
 import 'package:opendash/themes/registry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../conformance/support.dart';
+
 void main() {
   late Directory files;
   late PackStore store;
 
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
+    // The check measures with the faces the scooter draws: the test font's
+    // square glyphs put Cockpit's dial numerals under its keys.
+    await loadDashFonts();
   });
 
   setUp(() async {
