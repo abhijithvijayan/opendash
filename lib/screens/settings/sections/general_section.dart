@@ -228,7 +228,11 @@ class _ShortcutChoice extends ConsumerWidget {
           child: Text(
             tour?.shortcutKey ?? false
                 ? 'One tap on the dashboard, ${tour!.shortcutPlace}. '
-                    '${_andList([for (final a in choices) if (a.usableWhileRiding) a.name])} open on the move too, the others when stopped. '
+                    '${switch ([for (final a in installed) if (a.usableWhileRiding) a.name]) {
+                      [] => 'Apps on it open when stopped. ',
+                      [final one] => '$one also opens on the move, other apps when stopped. ',
+                      final ride => '${_andList(ride)} also open on the move, other apps when stopped. ',
+                    }}'
                     'Lock: tap, then tap again within ${ShortcutLock.window.inSeconds} s to lock.'
                 : 'This theme has no shortcut key. Your choice is kept for themes that have one.',
             key: const ValueKey('shortcut-key-description'),
