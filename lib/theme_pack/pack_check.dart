@@ -4,6 +4,7 @@ import 'package:flutter/painting.dart';
 
 import 'color_maths.dart';
 import 'core_data.dart';
+import 'ground_check.dart';
 import 'pack_format.dart';
 import 'pack_scenes.dart';
 import 'palette_check.dart';
@@ -180,6 +181,7 @@ class _Check {
     if (pack.lock case final lock?) {
       _face(lock.elements, PackFace.lock, _lockFace.size, 'lock');
     }
+    _lockPictures();
     if (host.stripClear && host.statusStrip == 'bottom') _underClearStrip();
     if (host.stripOnCharging && pack.charging == null) {
       refuse(
@@ -1606,14 +1608,47 @@ class _Check {
 
   /// The face's grounds [p] is ever drawn over. In a picture set, only the
   /// backgrounds paired with [p]: core draws no other under it, and none
-  /// (its ink) where none is.
+  /// (its ink) where none is. A lock that follows the picture shows those
+  /// it can be drawn under [p] there.
   List<PackBackground> _groundsOf(PackFace face, PackPalette p) =>
-      face == PackFace.lock
-      ? [?pack.lock?.background]
-      : [
+      face != PackFace.lock
+      ? [
           for (final b in pack.backgrounds)
             if (b.wornWith(p)) b,
-        ];
+        ]
+      : pack.lockFollowsPicture
+      ? [
+          for (final (b, l) in pack.lockPictures)
+            if (l.id == p.id) b,
+        ]
+      : [?pack.lock?.background];
+
+  /// A lock that follows the picture: core's lock screen over each picture
+  /// it can show, under each palette it is drawn in there, held as a
+  /// `lock.background` is.
+  void _lockPictures() {
+    final regions = PackCore.lockRegionsFor(
+      host.lockLayout,
+      faceLeft: host.lockLook.faceLeft,
+    );
+    for (final (b, l) in pack.lockPictures) {
+      final asset = ((l.light ? b.light : b.dark) as PackImage).asset;
+      final picture = _picture(asset);
+      if (picture == null) continue;
+      final r = checkGroundUnder(regions, [l], picture, where: 'lock');
+      for (final x in r.refusals) {
+        refuse(
+          x.rule,
+          x.where,
+          'On the lock screen over "${b.name}": ${x.message}',
+          palette: l.id,
+        );
+      }
+      for (final MapEntry(:key, :value) in r.scrims.entries) {
+        scrims['lock.$key'] = math.max(scrims['lock.$key'] ?? 0, value);
+      }
+    }
+  }
 
   /// The pictures of the face's grounds, as (name, picture, the room it fills).
   List<_PictureUnder> _picturesUnder(PackFace face, PackPalette p) {

@@ -351,6 +351,17 @@ abstract final class PackRegistry {
         lockGrounds[p.name] = g;
       }
     }
+    final lockSetGrounds = <String, Map<String, BackgroundSpec>>{};
+    // Scrims a build before this one found have none for the lock: it keeps
+    // its ink until the recheck finds them.
+    final lockPictures = scrims.containsKey('lock.emergency')
+        ? pack.lockPictures
+        : const <(PackBackground, PackPalette)>[];
+    for (final (b, p) in lockPictures) {
+      final g = ground(p.light ? b.light : b.dark, p, lockRegions);
+      if (g == null) return null;
+      (lockSetGrounds[b.id] ??= {})[p.name] = g;
+    }
     for (final asset in _elementPictures(pack)) {
       if (pngPaths[asset] == null && pictureBytes[asset] == null) return null;
     }
@@ -381,6 +392,7 @@ abstract final class PackRegistry {
           if (b.paired) b.id: (dark: b.darkPalette, light: b.lightPalette),
       },
       lockGrounds: lockGrounds,
+      lockSetGrounds: lockSetGrounds,
       credits: ThemeCredits(
         author: pack.credits.author,
         license: pack.credits.license,

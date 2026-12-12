@@ -84,7 +84,10 @@ BackgroundSpec? lockGroundFor(
     });
     if (own != null) return own;
   }
-  return skin.lockBackground(palette);
+  final choice = grounds['choice'];
+  return skin is PackTheme
+      ? skin.lockGroundIn(palette, choice is String ? choice : null)
+      : skin.lockBackground(palette);
 }
 
 /// A stored picture and its scrims; a scrim for a region the layout does

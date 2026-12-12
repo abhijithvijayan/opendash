@@ -263,6 +263,9 @@ class PackHost {
   /// null: [lockPalette] whatever the appearance.
   final String? lockPaletteLight;
 
+  String? lockPaletteFor({required bool light}) =>
+      light ? lockPaletteLight ?? lockPalette : lockPalette;
+
   /// The rest of `host.lock`, and `host.settings`, `host.chrome`,
   /// `host.volume`, `host.badge`, `host.noticeAt`: core's own choices,
   /// each read in a range `HostChoices.validate()` already allows.
@@ -942,6 +945,38 @@ class Pack {
   final PackDash dash;
   final List<PackElement>? charging;
   final PackLock? lock;
+
+  /// Whether the lock screen shows the background the rider picked: a
+  /// picture set that gives no `lock.background` of its own.
+  bool get lockFollowsPicture =>
+      lock?.background == null && backgrounds.any((b) => b.paired);
+
+  /// The palette the lock screen is drawn in while [p] is the dash's: a
+  /// layout's `lock.palette` for [p]'s side, else [p]. Over Classic, its
+  /// lock keeps the dash's.
+  String lockPaletteWith(PackPalette p) =>
+      (dash is PackElements
+          ? effectiveHost.lockPaletteFor(light: p.light)
+          : null) ??
+      p.id;
+
+  /// With [lockFollowsPicture], each background the lock screen can show
+  /// as a picture, with each palette it is drawn under there: the lock's
+  /// palette for every palette worn with it. Its picture is the side of
+  /// that palette, as a lock background's is.
+  List<(PackBackground, PackPalette)> get lockPictures {
+    if (!lockFollowsPicture) return const [];
+    final byId = {for (final p in palettes) p.id: p};
+    return [
+      for (final b in backgrounds)
+        for (final id in {
+          for (final p in palettes)
+            if (b.wornWith(p)) lockPaletteWith(p),
+        })
+          if (byId[id] case final l?)
+            if ((l.light ? b.light : b.dark) is PackImage) (b, l),
+    ];
+  }
 
   /// Whether this layout has an unconditional dashboard Trunk key. If not,
   /// core draws one in its fixed reserved location.
