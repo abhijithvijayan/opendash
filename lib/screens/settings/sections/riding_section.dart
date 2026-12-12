@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../models/vehicle_data.dart';
 import '../../../state/format_settings.dart';
 import '../../../state/hill_hold_calibration.dart';
+import '../../../state/riding_lockout.dart' show lockStateAllowed, parkForRidingSettings;
 import '../../../state/riding_settings.dart';
 import '../widgets.dart';
 import '../../../theme/colors.dart';
@@ -31,7 +32,8 @@ class RidingSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const CustomRideCard(),
+        const ParkOnlyNote(),
+        const ParkOnly(child: CustomRideCard()),
         const SectionHeader('Speed limit'),
         ToggleRow(
           key: const ValueKey('riding-speedLimit'),
@@ -61,6 +63,10 @@ class RidingSection extends ConsumerWidget {
                 ),
         ),
         SectionHeader('Braking', key: ValueKey('riding-group-${RidingFeature.hillHold.name}')),
+        ParkOnly(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
         // REGEN_SETTINGS_UPDATE carries a mode, not a level; Off is a mode
         // of its own, so there is no separate regen on/off toggle.
         if (scooter.regenModes && ref.watch(brakeByWireProvider) == null)
@@ -85,9 +91,54 @@ class RidingSection extends ConsumerWidget {
           ),
         if (scooter.brakeByWire) const BrakeByWireRow(),
         const FeatureRows([RidingFeature.hillHold]),
+            ],
+          ),
+        ),
         SectionHeader('Riding aids', key: ValueKey('riding-group-${RidingFeature.adaptivePowerBoost.name}')),
-        const FeatureRows([RidingFeature.adaptivePowerBoost, RidingFeature.smartPark, RidingFeature.predictedRange]),
+        const ParkOnly(child: FeatureRows([RidingFeature.adaptivePowerBoost, RidingFeature.smartPark])),
+        // OpenDash's own estimate: a stop is enough.
+        const FeatureRows([RidingFeature.predictedRange]),
       ],
+    );
+  }
+}
+
+/// Whether the riding settings may be changed now: Park or on charge,
+/// proven stopped (`refuseUnlessParkedForSettings`).
+final ridingSettingsOpenProvider = Provider<bool>(
+  (ref) => ref.watch(vehicleProvider.select((v) => lockStateAllowed(v) && v.provenStopped)),
+);
+
+/// Above the riding and safety settings while they cannot change: why, in
+/// one line, before the rider finds the rows dimmed.
+class ParkOnlyNote extends ConsumerWidget {
+  const ParkOnlyNote({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ref.watch(ridingSettingsOpenProvider)
+      ? const SizedBox.shrink()
+      : Padding(
+          key: const ValueKey('riding-park-only'),
+          padding: const EdgeInsets.only(top: 4, bottom: 12),
+          child: Text(
+            '$parkForRidingSettings. They change how the motor and brakes behave.',
+            style: DashText.caption(20, color: DashColors.warning),
+          ),
+        );
+}
+
+/// [child] dimmed and untouchable out of Park; the setting's own check
+/// refuses too, below it.
+class ParkOnly extends ConsumerWidget {
+  const ParkOnly({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final open = ref.watch(ridingSettingsOpenProvider);
+    return IgnorePointer(
+      ignoring: !open,
+      child: Opacity(opacity: open ? 1 : 0.4, child: child),
     );
   }
 }
@@ -107,11 +158,12 @@ class SafetySection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const ParkOnlyNote(),
         SectionHeader('Safety', key: ValueKey('riding-group-${RidingFeature.sideStandCutOff.name}')),
-        const FeatureRows([RidingFeature.sideStandCutOff, RidingFeature.motorCutOff, RidingFeature.fallDetection]),
+        const ParkOnly(child: FeatureRows([RidingFeature.sideStandCutOff, RidingFeature.motorCutOff, RidingFeature.fallDetection])),
         if (scooter.tpms) const TyrePressureRow(),
         SectionHeader('Security', key: ValueKey('riding-group-${RidingFeature.tamper.name}')),
-        const FeatureRows([RidingFeature.tamper]),
+        const ParkOnly(child: FeatureRows([RidingFeature.tamper])),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Column(
@@ -119,12 +171,14 @@ class SafetySection extends ConsumerWidget {
             children: [
               Text('Alarm sound', style: DashText.caption(22, color: DashColors.bone)),
               const SizedBox(height: 8),
-              ChipRow<AlarmSound>(
-                key: const ValueKey('riding-alarmSound'),
-                options: AlarmSound.values,
-                value: s.alarmSound,
-                label: (a) => a.label,
-                onSelected: n.setAlarmSound,
+              ParkOnly(
+                child: ChipRow<AlarmSound>(
+                  key: const ValueKey('riding-alarmSound'),
+                  options: AlarmSound.values,
+                  value: s.alarmSound,
+                  label: (a) => a.label,
+                  onSelected: n.setAlarmSound,
+                ),
               ),
             ],
           ),
@@ -132,7 +186,7 @@ class SafetySection extends ConsumerWidget {
         // Auto-lock on side-stand drop is hidden for the public beta:
         // the tested firmware did not act on its Lock_Now
         // (`RidingSettings.autoLockEnabled`).
-        const FeatureRows([RidingFeature.proximityUnlock, RidingFeature.vacationMode]),
+        const ParkOnly(child: FeatureRows([RidingFeature.proximityUnlock, RidingFeature.vacationMode])),
         const SizedBox(height: 8),
         PrimaryButton(
           'Change passcode ›',
