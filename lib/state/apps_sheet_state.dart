@@ -167,10 +167,12 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
   /// to the dashboard (2026-12-07).
   static const unseenAfter = Duration(seconds: 15);
 
-  /// Over a page that may be Android's own (one the island cannot name as
-  /// the app it opened): sooner, as nothing else is on screen if it hid the
-  /// sheet (audit 2026-12-12 I3).
-  static const unseenOverAndroidAfter = Duration(seconds: 5);
+  /// Over an Android Settings page, or one the island cannot name as the
+  /// app it opened: sooner, as Android may hide the sheet there and nothing
+  /// else is on screen (no island, no helper row over a sheet). About as
+  /// long as it takes to see that nothing came up (audit 2026-12-12 I3;
+  /// owner, 2026-12-12).
+  static const unseenOverAndroidAfter = Duration(seconds: 4);
   Timer? _unseen;
 
   /// Why the last [open] did not open: Dart's own reason or Kotlin's.
@@ -264,12 +266,25 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
     }
   }
 
-  /// Kotlin's reasons for a close because OpenDash's activity came forward.
+  /// Kotlin's reasons for a close because OpenDash's activity came forward
+  /// by itself. When the rider asked for the dashboard (the helper's
+  /// Dashboard, the island's) Kotlin says `dashboard` instead, and the
+  /// dash comes up as asked, with no sheet: a Dashboard tap reopened Apps
+  /// on the dash three times in one ride (owner's Gen 1, 2026-12-12).
   static const dashInFront = {'activity_start', 'activity_resume', 'activity_top'};
 
   Future<void> launch(CatalogApp app) async {
-    await close('launch');
+    // The passcode is asked on OpenDash's own screen: opened over another
+    // app it was asked behind it, and the tap did nothing anyone could see
+    // (rider report, 2026-12-12). The dash comes forward first.
+    final gated = ref.read(appManagerProvider.notifier).needsPasscode(app);
+    await close(gated ? 'passcode' : 'launch');
     if (!ref.mounted) return;
+    if (gated) {
+      logEvent('apps', 'sheet_handover', {'then': 'passcode'});
+      await ref.read(platformServiceProvider).bringToFront();
+      if (!ref.mounted) return;
+    }
     await _fromTap(() => ref.read(appManagerProvider.notifier).launch(app));
   }
 
@@ -432,4 +447,17 @@ class AppsSheetActions {
   }
 
   void toDash({String? focus, SheetHandOver? then, String? id}) => unawaited(_overlay.toDash(focus: focus, then: then, id: id));
+
+  /// An install or an update tapped on the sheet over an app: the finger
+  /// proves the rider saw it, as on the island ([islandTapInHand]), for the
+  /// stop checks [run] makes before its first await.
+  void fromSheet(AppSurface surface, void Function() run) {
+    if (surface != AppSurface.overlay) return run();
+    islandTapInHand = true;
+    try {
+      run();
+    } finally {
+      islandTapInHand = false;
+    }
+  }
 }

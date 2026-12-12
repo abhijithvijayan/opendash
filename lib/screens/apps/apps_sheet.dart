@@ -11,6 +11,7 @@ import '../../services/analytics_logger.dart';
 import '../../services/app_icon_cache.dart';
 import '../../services/build_info.dart';
 import '../../services/diagnostics_methods.dart';
+import '../../services/platform_provider.dart';
 import '../../services/platform_service.dart';
 import '../../state/access_state.dart';
 import '../../state/app_surface.dart';
@@ -257,7 +258,23 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     setState(() => _removeAsk = null);
   }
 
+  /// OpenDash may hand files to Android's installer.
+  bool get _canInstall {
+    try {
+      return ref.read(platformServiceProvider).canInstallApks();
+    } catch (_) {
+      return false;
+    }
+  }
+
   void _withAccess(CatalogApp app, String title, Set<Access> required, VoidCallback go) {
+    // Over another app the access prompt is the dashboard's: what is
+    // required is there already (or the tap went to the dash), and the
+    // rest waits for the dash.
+    if (_overApp) {
+      go();
+      return;
+    }
     ref.read(accessProvider.notifier).ask(
       title: title,
       accesses: [...required, if (!required.contains(Access.overlay)) Access.overlay, if (app.projection) Access.music, Access.front],
@@ -770,6 +787,20 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
                     style: DashText.caption(20, color: DashColors.warning),
                   ),
                 ),
+              // Over an Android page, or before Android lets OpenDash install
+              // apps, Install and Update go to the dashboard: said before the
+              // tap takes the rider there.
+              if (_overApp && !(_canInstall && ref.watch(outsideAppProvider) != null && manager.installsOverApp))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    _canInstall
+                        ? 'Install and Update open on the dashboard from here.'
+                        : 'Install and Update open on the dashboard: Android asks there to let OpenDash install apps.',
+                    key: const ValueKey('apps-install-on-dash'),
+                    style: DashText.caption(20, color: theme.ash),
+                  ),
+                ),
               if (ref.watch(accessProvider.select((v) => v.missing.length)) case final off when off > 0) ...[
                 const SizedBox(height: 12),
                 Row(
@@ -860,9 +891,15 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     final manager = ref.read(appManagerProvider.notifier);
     final actions = ref.read(appsSheetActionsProvider);
     // Over another app, anything beyond opening goes to the dashboard
-    // (spec §8.3): the flows there need the whole screen.
+    // (spec §8.3): the flows there need the whole screen. Installing and
+    // updating stay over an app (the installer opens over it), unless
+    // Android's "Install unknown apps" switch is still off (that page hides
+    // the sheet and is answered from the dashboard) or what is under the
+    // sheet is one of Android's own pages.
     bool handedOver(SheetHandOver then) {
       if (!_overApp) return false;
+      final installs = then == SheetHandOver.install || then == SheetHandOver.update;
+      if (installs && _canInstall && manager.installsOverApp) return false;
       actions.toDash(focus: app.id, then: then, id: app.id);
       return true;
     }
@@ -880,7 +917,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
               uiTap('app-install', {'id': app.id, if (statuses[app.id] == AppStatus.ready) 'ready': true});
               if (handedOver(SheetHandOver.install)) return;
               if (statuses[app.id] == AppStatus.ready) {
-                manager.install(app);
+                actions.fromSheet(widget.surface, () => manager.install(app, overApp: _overApp));
               } else {
                 _withAccess(app, 'Before ${app.name} is installed', {Access.install}, () => _confirm(app));
               }
@@ -898,13 +935,13 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
       onUpdate: () {
         uiTap('app-update', {'id': app.id});
         if (handedOver(SheetHandOver.update)) return;
-        _withAccess(app, 'Before ${app.name} is updated', {Access.install}, () => manager.update(app));
+        _withAccess(app, 'Before ${app.name} is updated', {Access.install}, () => actions.fromSheet(widget.surface, () => manager.update(app, overApp: _overApp)));
       },
       failure: ref.watch(appFailuresProvider)[app.id],
       onRetry: () {
         uiTap('app-retry', {'id': app.id});
         if (handedOver(SheetHandOver.install)) return;
-        _withAccess(app, 'Before ${app.name} is installed', {Access.install}, () => manager.install(app));
+        _withAccess(app, 'Before ${app.name} is installed', {Access.install}, () => actions.fromSheet(widget.surface, () => manager.install(app, overApp: _overApp)));
       },
       newerVersion: manager.newerVersion(app.id),
       heldVersion: manager.heldVersion(app.id),
@@ -952,7 +989,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
             onPrimary: () {
               logModalDismiss('install_confirm', reason: 'user', extra: {'button': 'install', 'id': app.id});
               setState(() => _confirmApp = null);
-              manager.install(app);
+              ref.read(appsSheetActionsProvider).fromSheet(widget.surface, () => manager.install(app, overApp: _overApp));
             },
             secondaryLabel: 'Cancel',
             onSecondary: () {

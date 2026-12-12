@@ -96,7 +96,10 @@ object HelperBridge {
                 // More): Dart opens the Apps sheet. Not a "row" tap: over
                 // Android's own screens that tap is the way back.
                 if (id == "more" || id == "apps") DashIsland.helperTap(id)
-                if (id == "dashboard") DashIsland.helperDashboard()
+                if (id == "dashboard") {
+                    AppsOverlay.dashboardAsked()
+                    DashIsland.helperDashboard()
+                }
             }
             HelperContract.MSG_RECOVERY -> Analytics.log("helper", "recovery", mapOf(
                 "cause" to d.getString(HelperContract.K_CAUSE),

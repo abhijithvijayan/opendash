@@ -655,10 +655,14 @@ class PlatformPlugin private constructor(
                 file
             )
             // In our task, like the permission screens, so finishing or
-            // cancelling the installer lands back on the dashboard.
+            // cancelling the installer lands back on the dashboard. Asked
+            // for from the Apps sheet over another app (the dashboard not in
+            // front), in a task of its own: our task would bring the
+            // dashboard up under it, and the rider is back in their app after.
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if ((activity as? MainActivity)?.let { it.covered || it.stopped } == true) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             activity.startActivity(intent)
             result.success(true)

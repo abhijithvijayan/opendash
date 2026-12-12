@@ -166,9 +166,7 @@ class _CardState extends ConsumerState<_Card> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    notes.guide
-                        ? "What's changed since 0.5"
-                        : 'Updated to ${notes.version}',
+                    notes.guide ? upgradeGuideHeading() : 'Updated to ${notes.version}',
                     key: const ValueKey('whats-new-title'),
                     style: DashText.value(28, color: p.bone),
                   ),
@@ -464,7 +462,7 @@ class _Guide extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          "What's changed since 0.5",
+                          upgradeGuideHeading(),
                           key: const ValueKey('whats-new-heading'),
                           style: DashText.value(30, color: p.bone),
                         ),

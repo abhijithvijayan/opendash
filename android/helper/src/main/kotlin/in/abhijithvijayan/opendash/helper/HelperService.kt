@@ -291,7 +291,6 @@ class HelperService : AccessibilityService() {
             islandOffersDashboard = model?.get("wayBack") == true || (model?.get("apps") as? List<*>).orEmpty().any { (it as? Map<*, *>)?.get("id") == "dashboard" },
             silentMs = now - Hub.lastHeard,
             islandSheet = sheet,
-            islandSheetSeen = model?.get("sheet_seen") == true,
             guide = model?.get("guide") != null,
         )
     }

@@ -73,6 +73,13 @@ void main() {
   Finder k(String key) => find.byKey(ValueKey(key));
   String text(WidgetTester t, String key) => t.widget<Text>(k(key)).data!;
 
+  // A 0.4 rider was told "since 0.5" (upgrade from 0.4.0 on api29_test, 2026-12-12).
+  testWidgets('from 0.4 the guide says since 0.4', (tester) async {
+    final c = await boot(tester, seen: '0.4.0');
+    expect(c.read(whatsNewPendingProvider), upgradeGuide);
+    expect(text(tester, 'whats-new-title'), "What's changed since 0.4");
+  });
+
   testWidgets('from 0.5: the card, then a page at a time with Next, Back and Done', (tester) async {
     final c = await boot(tester, seen: '0.5.0');
     expect(c.read(whatsNewPendingProvider), upgradeGuide);

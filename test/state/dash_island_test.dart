@@ -1081,9 +1081,9 @@ void main() {
       });
     });
 
-    // Android 10 hides app overlays over some of its pages too, and the owner's
-    // Gen 1 lost the island with no sheet to show (audit 2026-12-12 I3).
-    test('on Android 10 too, Apps over Android\'s own page brings the dash forward with the sheet', () {
+    // Android 10 hides app overlays over some Settings pages only: there the
+    // sheet opens, and goes to the dash if nobody touches it (owner, 2026-12-12).
+    test('on Android 10 Apps over a Settings page opens the sheet there, handed to the dash after 4 s untouched', () {
       island((async, c, b, platform, v) {
         platform.sdk = '29';
         platform.notificationAccess = false;
@@ -1096,15 +1096,101 @@ void main() {
         expect(c.read(outsideAppProvider)?.id, 'system-notification_access');
         b.emit('tap', {'id': 'apps'});
         async.flushMicrotasks();
+        expect(c.read(overlaySheetProvider), SheetOrigin.nav);
+        expect(_logged('ui', 'tap').last, {'target': 'island-all-apps', 'from': 'helper_apps', 'over': 'settings'});
+        async.elapse(OverlaySheet.unseenOverAndroidAfter);
+        async.flushMicrotasks();
         expect(c.read(overlaySheetProvider), isNull);
-        expect(platform.overlayCalls, isEmpty);
+        expect(c.read(appLauncherOpenProvider), isTrue);
+      });
+    });
+
+    test('on Android 10 a touched sheet over Settings stays', () {
+      island((async, c, b, platform, v) {
+        platform.sdk = '29';
+        platform.setInstalled(weather.package);
+        helper5(b);
+        c.listen(appLauncherOpenProvider, (_, _) {});
+        open(async, c, weather);
+        async.elapse(const Duration(seconds: 6));
+        platform.frontPackage = DashIsland.androidSettingsPackage;
+        b.emit('tap', {'id': 'apps'});
+        async.flushMicrotasks();
+        c.read(overlaySheetProvider.notifier).touched();
+        async.elapse(OverlaySheet.unseenAfter);
+        expect(c.read(overlaySheetProvider), SheetOrigin.nav);
+        expect(c.read(appLauncherOpenProvider), isFalse);
+      });
+    });
+
+    for (final page in DashIsland.androidDialogPackages) {
+      test('over $page Apps brings the dash forward with the sheet, on Android 10 too', () {
+        island((async, c, b, platform, v) {
+          platform.sdk = '29';
+          platform.setInstalled(weather.package);
+          helper5(b);
+          c.listen(appLauncherOpenProvider, (_, _) {});
+          open(async, c, weather);
+          async.elapse(const Duration(seconds: 2));
+          platform.frontPackage = page;
+          b.emit('tap', {'id': 'apps'});
+          async.flushMicrotasks();
+          expect(c.read(overlaySheetProvider), isNull);
+          expect(platform.overlayCalls, isEmpty);
+          expect(c.read(appLauncherOpenProvider), isTrue);
+          expect(_logged('ui', 'tap').last, {'target': 'island-all-apps', 'from': 'helper_apps', 'over': 'android_page'});
+        });
+      });
+    }
+
+    test('without usage access, the installer OpenDash opened stands for Android: the dash brings the sheet', () {
+      island((async, c, b, platform, v) {
+        platform.sdk = '29';
+        helper5(b);
+        c.listen(appLauncherOpenProvider, (_, _) {});
+        open(async, c, weather);
+        c.read(outsideAppProvider.notifier).set(const CatalogApp(id: 'system-installer', name: 'Installer', package: '', description: '', releaseUrl: '', license: ''));
+        b.emit('tap', {'id': 'apps'});
+        async.flushMicrotasks();
+        expect(c.read(overlaySheetProvider), isNull);
+        expect(c.read(appLauncherOpenProvider), isTrue);
+      });
+    });
+
+    // NewPipe opened just after its install was still "the installer" to
+    // Android two seconds later (owner's Gen 1, 2026-12-12).
+    test('the page Android still names just after a launch is the one before it: the sheet opens over the app', () {
+      island((async, c, b, platform, v) {
+        AnalyticsLogger.instance.monoOverride = () => async.elapsed.inMicroseconds;
+        addTearDown(() => AnalyticsLogger.instance.monoOverride = null);
+        platform.sdk = '29';
+        platform.setInstalled(weather.package);
+        platform.frontPackage = 'com.android.packageinstaller';
+        helper5(b);
+        c.listen(appLauncherOpenProvider, (_, _) {});
+        open(async, c, weather);
+        async.elapse(const Duration(seconds: 2));
+        b.emit('tap', {'id': 'apps'});
+        async.flushMicrotasks();
+        expect(c.read(overlaySheetProvider), SheetOrigin.nav);
+        expect(c.read(appLauncherOpenProvider), isFalse);
+        expect(_logged('island', 'front_unsettled').last, containsPair('package', 'com.android.packageinstaller'));
+        async.elapse(OverlaySheet.unseenOverAndroidAfter);
+        expect(c.read(overlaySheetProvider), SheetOrigin.nav, reason: 'over the app it waits the app\'s 15 s');
+        c.read(overlaySheetProvider.notifier).close('close');
+        async.flushMicrotasks();
+        // Past the settling time Android's word stands.
+        async.elapse(DashIsland.frontSettles);
+        b.emit('tap', {'id': 'apps'});
+        async.flushMicrotasks();
+        expect(c.read(overlaySheetProvider), isNull);
         expect(c.read(appLauncherOpenProvider), isTrue);
       });
     });
 
     test('what is in front is read at the tap: a Settings page reached since the last read counts', () {
       island((async, c, b, platform, v) {
-        platform.sdk = '29';
+        platform.sdk = '33';
         platform.setInstalled(weather.package);
         platform.frontPackage = weather.package;
         helper5(b);
@@ -1153,9 +1239,9 @@ void main() {
         platform.setInstalled(weather.package);
         helper5(b);
         c.listen(appLauncherOpenProvider, (_, _) {});
-        platform.frontPackage = 'com.android.settings';
         open(async, c, weather);
         async.elapse(const Duration(seconds: 2));
+        platform.frontPackage = 'com.android.settings';
         b.emit('tap', {'id': 'more'});
         async.flushMicrotasks();
         expect(c.read(overlaySheetProvider), isNull);
@@ -1405,17 +1491,14 @@ void main() {
       async.flushMicrotasks();
     }
 
-    test('the island model says whether the sheet has been touched', () {
+    test('the island model never asks for the helper\'s row over the sheet, touched or not', () {
       island((async, c, b, platform, v) {
         open(async, c, auto);
         b.emit('tap', {'id': 'row'});
         b.emit('tap', {'id': 'allApps'});
         async.flushMicrotasks();
         expect(b.sets.last['state'], 'sheet');
-        expect(b.sets.last['sheet_seen'], isFalse);
-        c.read(overlaySheetProvider.notifier).touched();
-        async.flushMicrotasks();
-        expect(b.sets.last['sheet_seen'], isTrue);
+        expect(b.sets.last['sheet_seen'], isTrue, reason: 'a contract 5-6 helper keeps its row until this is true');
       });
     });
 

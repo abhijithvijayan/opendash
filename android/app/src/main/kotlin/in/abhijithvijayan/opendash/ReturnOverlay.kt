@@ -17,6 +17,7 @@ object ReturnOverlay {
     /// inside our own task: with REORDER_TO_FRONT Android saw the task already
     /// in front and did nothing (four taps during an install). For an app in another task NEW_TASK brings ours forward.
     fun bringToFront(context: Context) {
+        AppsOverlay.dashboardAsked()
         val intent = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         context.startActivity(intent)
