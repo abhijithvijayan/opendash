@@ -1,10 +1,13 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/screens/dashboard/dashboard_screen.dart';
+import 'package:opendash/screens/locked/locked_screen.dart';
+import 'package:opendash/constants.dart';
 import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/theme/tokens.dart';
 import 'package:opendash/theme/typography.dart';
@@ -12,7 +15,9 @@ import 'package:opendash/theme_pack/core_data.dart';
 import 'package:opendash/theme_pack/pack_scenes.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
+import 'package:opendash/state/format_settings.dart';
 import 'package:opendash/widgets/controls/control_panel.dart';
+import 'package:opendash/widgets/gauges/speed_dial.dart';
 import 'package:opendash/widgets/controls/edge_handle.dart';
 import 'package:opendash/widgets/indicators/telltale_strip.dart';
 import 'package:opendash/widgets/overlays/alert_overlay.dart';
@@ -50,6 +55,59 @@ class _Slots extends _Probe {
     bool charging = false,
   }) => SizedBox.expand(key: ValueKey('slot-${slot.name}'));
 }
+
+/// Each line of text drawn under [of] and shown, as its ink lies on the
+/// canvas: the box a plate is fitted to.
+List<(String, Rect)> _inkedText(Dash d, Finder of) {
+  final scale = 1280 / (d.profile.pixels.width / (d.profile.dpi / 160));
+  bool shown(RenderObject o) {
+    for (RenderObject? p = o; p != null; p = p.parent) {
+      if (p is RenderOpacity && p.opacity == 0) return false;
+      if (p is RenderAnimatedOpacity && p.opacity.value == 0) return false;
+    }
+    return true;
+  }
+
+  return [
+    for (final e in find
+        .descendant(of: of, matching: find.byType(RichText))
+        .evaluate())
+      if (e.renderObject case final RenderParagraph p
+          when p.hasSize && shown(p) && p.text.toPlainText().trim().isNotEmpty)
+        if (p.getBoxesForSelection(
+              TextSelection(baseOffset: 0, extentOffset: p.text.toPlainText().length),
+            )
+            case final boxes when boxes.isNotEmpty)
+          () {
+            final b = boxes
+                .map((x) => x.toRect())
+                .reduce((a, b) => a.expandToInclude(b));
+            final ink = Rect.fromLTRB(b.left, b.top + 0.16 * b.height, b.right, b.bottom - 0.08 * b.height);
+            return (
+              p.text.toPlainText(),
+              Rect.fromPoints(p.localToGlobal(ink.topLeft) * scale, p.localToGlobal(ink.bottomRight) * scale),
+            );
+          }(),
+  ];
+}
+
+/// Text of [texts] that no region of [regions] holds: measured where its
+/// plate is fitted, the region its middle is in, and lying within it.
+List<String> _loose(List<(String, Rect)> texts, List<CoreRegion> regions) => [
+  for (final (text, ink) in texts)
+    if (regions
+            .where(
+              (r) =>
+                  r.rect.inflate(8).contains(ink.center) &&
+                  (r.ring?.contains(ink.center) ?? true),
+            )
+            .firstOrNull
+        case final home
+        when home == null ||
+            !home.rect.inflate(10).contains(ink.topLeft) ||
+            !home.rect.inflate(10).contains(ink.bottomRight))
+      '"$text" $ink in ${home?.id}',
+];
 
 bool _near(Rect? a, Rect b) =>
     a != null &&
@@ -115,12 +173,184 @@ void main() {
 
   test('Classic\'s protected regions', () {
     expect(
-      [for (final r in PackCore.classicProtected) (r.id, r.rect, r.kind)],
+      [
+        for (final r in PackCore.classicProtected)
+          (r.id, r.rect, r.kind, r.inks, r.ring),
+      ],
       [
         for (final r in classicTheme.protectedRegions)
-          (r.id, r.rect, r.kind.name),
+          (r.id, r.rect, r.kind.name, r.inks, r.ring),
       ],
     );
+  });
+
+  group('Classic\'s regions hold what it draws over a picture', () {
+    setUpAll(loadDashFonts);
+    final dial = PackCore.classicProtected.firstWhere(
+      (r) => r.id == 'dial-arc',
+    );
+    final ticks = PackCore.classicProtected.firstWhere(
+      (r) => r.id == 'dial-ticks',
+    );
+    final numerals = PackCore.classicProtected.firstWhere(
+      (r) => r.id == 'dial-numerals',
+    );
+    // Where the system pack puts the dial.
+    const dialAt = Offset(300, 90);
+
+    for (final ring in [dial, ticks, numerals]) {
+      test('${ring.id}\'s rect is its ring\'s bounds', () {
+        final b = ring.ring!.bounds;
+        expect(ring.rect, Rect.fromLTRB(b.left.floorToDouble(), b.top.floorToDouble(), b.right.ceilToDouble(), b.bottom.ceilToDouble()));
+        expect(ring.ring!.center, dialAt + SpeedDial.center);
+      });
+    }
+
+    // The dial's glass stays off the keys left of it, and apart from the
+    // power row's plate under it.
+    test('the dial\'s glass keeps clear of the keys and the power row', () {
+      final keys = PackCore.classicProtected.firstWhere((r) => r.id == 'left-keys').rect;
+      final power = PackCore.classicProtected.firstWhere((r) => r.id == 'power').rect;
+      for (final (max, miles) in [(80, false), (200, false), (40, true), (120, true)]) {
+        final g = dialGlass(max, useMiles: miles);
+        for (final path in [g.band, g.ticks, g.plates]) {
+          final drawn = path.shift(dialAt);
+          for (final (what, keep) in [('the keys', keys), ('the trunk key', PackCore.trunkKeyRect)]) {
+            for (var y = keep.top; y < keep.bottom; y += 2) {
+              for (var x = keep.left; x < keep.right; x += 2) {
+                expect(drawn.contains(Offset(x, y)), isFalse, reason: '$what at $x,$y, $max');
+              }
+            }
+          }
+          // The power row's words start well inside its rect.
+          for (var y = power.top; y <= power.bottom; y += 2) {
+            for (var x = power.left + 24; x <= power.right - 24; x += 2) {
+              expect(drawn.contains(Offset(x, y)), isFalse, reason: 'the power row at $x,$y');
+            }
+          }
+        }
+      }
+    });
+
+    test('the glass the dial draws lies in the rings measured', () {
+      for (final (max, miles) in [(80, false), (200, false), (40, true), (120, true)]) {
+        final g = dialGlass(max, useMiles: miles);
+        for (final (what, path, ring) in [('band', g.band, dial), ('tick', g.ticks, ticks)]) {
+          final drawn = path.shift(dialAt);
+          final b = drawn.getBounds();
+          for (var y = b.top; y <= b.bottom; y += 2) {
+            for (var x = b.left; x <= b.right; x += 2) {
+              if (drawn.contains(Offset(x, y))) {
+                expect(ring.ring!.contains(Offset(x, y)), isTrue, reason: '$what at $x,$y');
+              }
+            }
+          }
+        }
+      }
+    });
+
+    // Every scale a scooter can bring, in km/h and in miles.
+    for (final (miles, max) in [
+      for (var m = 80; m <= 200; m += 20) (false, m),
+      for (var m = 40; m <= 120; m += 20) (true, m),
+    ]) {
+      test('the rings hold the arc, every tick and numeral of 0-$max ${miles ? 'mph' : 'km/h'}', () {
+        final ring = dial.ring!;
+        final maxKmh = miles ? max * kmPerMile : max.toDouble();
+        void holds(Offset local, String what) => expect(
+          ring.contains(dialAt + local),
+          isTrue,
+          reason: '$what at ${dialAt + local}',
+        );
+        const c = SpeedDial.center, r = SpeedDial.radius;
+        for (var i = 0; i <= 64; i++) {
+          final a = (150 + 240 * i / 64) * math.pi / 180;
+          final at = Offset(math.cos(a), math.sin(a));
+          holds(c + at * (r - 6), 'the arc');
+          holds(c + at * (r + 6), 'the arc');
+        }
+        for (var v = 0; v <= max; v += 5) {
+          final kmh = miles ? v * kmPerMile : v.toDouble();
+          final a = (150 + kmh / maxKmh * 240) * math.pi / 180;
+          final at = Offset(math.cos(a), math.sin(a));
+          for (final d in [10.0, 26.0]) {
+            expect(ticks.ring!.contains(dialAt + c + at * (r + d)), isTrue, reason: 'tick $v');
+          }
+          if (v % (miles ? 10 : 20) != 0) continue;
+          final tp = TextPainter(
+            text: TextSpan(text: '$v', style: DashText.scale),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          final box = (scaleNumeralCenter(kmh, tp.size, maxKmh: maxKmh) -
+                  Offset(tp.width / 2, tp.height / 2)) &
+              tp.size;
+          // Its ink, as a plate measures one line.
+          final ink = Rect.fromLTRB(
+            box.left,
+            box.top + 0.16 * box.height,
+            box.right,
+            box.bottom - 0.08 * box.height,
+          );
+          for (final p in [ink.topLeft, ink.topRight, ink.bottomLeft, ink.bottomRight, ink.center]) {
+            expect(numerals.ring!.contains(dialAt + p), isTrue, reason: 'numeral $v at ${dialAt + p}');
+          }
+        }
+      });
+    }
+
+    for (final profile in profiles) {
+      for (final (scene, set) in <(String, void Function(Dash))>[
+        ('ready', (d) => d.vehicle.setVehicleState(VehicleState.ready)),
+        ('parked', (d) => d.vehicle.setVehicleState(VehicleState.parked)),
+        (
+          'riding',
+          (d) => d.vehicle
+            ..setVehicleState(VehicleState.ready)
+            ..setSideStand(false)
+            ..setSpeed(48)
+            ..setPower(8.5),
+        ),
+        (
+          'regenerating',
+          (d) => d.vehicle
+            ..setVehicleState(VehicleState.ready)
+            ..setSideStand(false)
+            ..setSpeed(48)
+            ..setPower(-6.5),
+        ),
+        (
+          'reversing',
+          (d) => d.vehicle
+            ..setVehicleState(VehicleState.ready)
+            ..setSideStand(false)
+            ..setSpeed(4)
+            ..debugSetMotion(reverse: true),
+        ),
+        (
+          'cruising',
+          (d) => d.vehicle
+            ..setVehicleState(VehicleState.ready)
+            ..setSideStand(false)
+            ..setSpeed(48)
+            ..setCruise(CruiseMode.active),
+        ),
+      ]) {
+        testWidgets(
+          'every word on the cluster lies in a region at ${profile.name}, $scene',
+          (tester) async {
+            final d = await Dash.boot(tester, profile, theme: classicTheme);
+            set(d);
+            await d.settle();
+            await tester.pump(const Duration(seconds: 1));
+            final loose = _loose(
+              _inkedText(d, find.byKey(const ValueKey('theme-cluster'))),
+              PackCore.classicProtected,
+            );
+            expect(loose, isEmpty);
+          },
+        );
+      }
+    }
   });
 
   test(
@@ -225,6 +455,40 @@ void main() {
 
   group('the lock regions', () {
     setUpAll(loadDashFonts);
+    for (final profile in profiles) {
+      for (final (layout, theme) in [
+        ('side', classicTheme),
+        ('centre', const _Probe(HostChoices(lock: LockStyle(layout: LockLayout.centre)))),
+      ]) {
+        for (final (scene, set) in <(String, void Function(Dash))>[
+          ('waiting', (d) {}),
+          (
+            'charging, full',
+            (d) => d.vehicle
+              ..setBattery(100)
+              ..setCharging(true),
+          ),
+          ('low', (d) => d.vehicle.setBattery(4)),
+          ('not connected', (d) => d.vehicle.setConnected(false)),
+        ]) {
+          testWidgets(
+            'hold every word the $layout lock draws at ${profile.name}, $scene',
+            (tester) async {
+              final d = await Dash.boot(tester, profile, theme: theme);
+              d.vehicle.setLocked(true);
+              await d.settle();
+              set(d);
+              await d.settle();
+              await tester.pump(const Duration(seconds: 1));
+              final texts = _inkedText(d, find.byType(LockedScreen));
+              expect(texts.map((t) => t.$1), contains('v$appVersion'));
+              expect(_loose(texts, PackCore.lockRegionsFor(layout)), isEmpty);
+            },
+          );
+        }
+      }
+    }
+
     testWidgets('are where the lock screen draws', (tester) async {
       final d = await Dash.boot(tester, profiles.first);
       d.vehicle.setLocked(true);
@@ -311,9 +575,14 @@ void main() {
           expect(inside(style.faceRect, d.rect(k)!), isTrue, reason: k);
         }
         expect(d.rect('lock-version')!.overlaps(style.faceRect), isFalse);
+        // The face's line flows, and what is over the keys takes turns:
+        // those may reach into each other, their plates meeting as one.
+        bool shares(String a, String b) =>
+            (a.startsWith('face-') && b.startsWith('face-')) ||
+            ({a, b}.difference(const {'heading', 'message', 'pin-dots', 'pin-hint'}).isEmpty);
         for (final a in PackCore.lockRegionsCentre) {
           for (final b in PackCore.lockRegionsCentre) {
-            if (a.id.compareTo(b.id) < 0) {
+            if (a.id.compareTo(b.id) < 0 && !shares(a.id, b.id)) {
               expect(
                 a.rect.deflate(0.5).overlaps(b.rect.deflate(0.5)),
                 isFalse,

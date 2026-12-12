@@ -8,6 +8,7 @@ import 'package:opendash/state/pack_registry.dart';
 import 'package:opendash/state/pack_store.dart';
 import 'package:opendash/state/theme_choice.dart';
 import 'package:opendash/state/usage_ping.dart';
+import 'package:opendash/theme_pack/core_data.dart' show groundKey, scrimKey;
 import 'package:opendash/theme_pack/pack_format.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/pack/pack_theme.dart';
@@ -50,6 +51,14 @@ void main() {
     expect(g.scrims.single.opacity, 0.25);
     expect(t.lockBackground(t.defaultNight.palette), isA<GradientBackground>());
     expect(t.ownPicture, isFalse);
+  });
+
+  test('each ground draws the glass it needs itself, not the most any ground of the pack needs', () {
+    final p = pack();
+    final own = scrimKey('classic.speed', groundKey(p.backgrounds.single.id, 'night'));
+    final t = PackRegistry.fromPack('pack:local/dusk', p, {'sky': '/files/sky.png'}, {'classic.speed': 0.8, own: 0.3})!;
+    final g = t.background(t.defaultNight.palette) as ImageBackground;
+    expect(g.scrims.single.opacity, 0.3);
   });
 
   test('a pack made for one side says so; its credits name everyone whose work it carries', () {

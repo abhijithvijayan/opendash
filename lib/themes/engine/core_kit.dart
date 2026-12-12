@@ -110,7 +110,18 @@ class CoreKit implements ClusterKit {
   @override
   ClassicParts get classic {
     placed.add('classic');
-    return _ClassicParts(wallpaper: ground is ImageBackground);
+    return _ClassicParts(
+      wallpaper: ground is ImageBackground,
+      glass: {
+        for (final id in [classicKeysRegion, classicArcRegion, classicTicksRegion, classicNumeralsRegion])
+          id: classicGlass(ground, id),
+      },
+      halo: {
+        if (ground case ImageBackground(:final scrims))
+          for (final sc in scrims)
+            if (sc.halo) ?sc.id?.replaceFirst('classic.', ''),
+      },
+    );
   }
 
   Size _floor(Size s) => Size(
@@ -1921,12 +1932,14 @@ class _ShortcutKey extends ConsumerWidget {
     this.style,
     this.classic = false,
     this.wallpaper = false,
+    this.glass = 0,
   });
   final CatalogApp app;
   final Size size;
   final ControlStyle? style;
   final bool classic;
   final bool wallpaper;
+  final double glass;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1987,6 +2000,7 @@ class _ShortcutKey extends ConsumerWidget {
               over: installed ? null : get,
               name: app.chipName,
               wallpaper: wallpaper,
+              glass: glass,
             )
           : _KeyFace(
               enabled: enabled,
@@ -2012,6 +2026,7 @@ class _ClassicShortcutFace extends ConsumerWidget {
     this.over,
     required this.name,
     this.wallpaper = false,
+    this.glass = 0,
   });
   final bool enabled;
   final Size size;
@@ -2019,6 +2034,10 @@ class _ClassicShortcutFace extends ConsumerWidget {
   final String? over;
   final String name;
   final bool wallpaper;
+
+  /// What the picture under the keys needs, when it needs more than the
+  /// key's own.
+  final double glass;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2070,7 +2089,7 @@ class _ClassicShortcutFace extends ConsumerWidget {
       child: wallpaper
           ? WallpaperGlass(
               tint: theme.ink,
-              strength: 0.55,
+              strength: math.max(0.55, glass),
               radius: DashRadius.button,
               child: face,
             )
@@ -2089,11 +2108,13 @@ class _LockShortcutKey extends ConsumerWidget {
     this.style,
     this.classic = false,
     this.wallpaper = false,
+    this.glass = 0,
   });
   final Size size;
   final ControlStyle? style;
   final bool classic;
   final bool wallpaper;
+  final double glass;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -2130,6 +2151,7 @@ class _LockShortcutKey extends ConsumerWidget {
                   glyph: glyph,
                   name: label,
                   wallpaper: wallpaper,
+                  glass: glass,
                 )
               : _KeyFace(
                   enabled: enabled,
@@ -2409,8 +2431,18 @@ class _WayBackFace extends StatelessWidget {
 }
 
 class _ClassicParts implements ClassicParts {
-  const _ClassicParts({this.wallpaper = false});
+  const _ClassicParts({
+    this.wallpaper = false,
+    this.glass = const {},
+    this.halo = const {},
+  });
+
+  /// The regions a halo alone holds over this picture.
+  final Set<String> halo;
   final bool wallpaper;
+
+  /// By region, the glass the parts that draw their own need.
+  final Map<String, double> glass;
 
   // Each gauge sits in its own layer, so a speed tick repaints the dial
   // and nothing else on the head unit's GPU.
@@ -2431,13 +2463,31 @@ class _ClassicParts implements ClassicParts {
           ),
         ),
         scaleMax: ref.watch(heroViewProvider.select((h) => h.dialMax)),
+        arcGlass: glass[classicArcRegion] ?? 0,
+        tickGlass: glass[classicTicksRegion] ?? 0,
+        numeralGlass: glass[classicNumeralsRegion] ?? 0,
+        arcHalo: halo.contains(classicArcRegion),
+        tickHalo: halo.contains(classicTicksRegion),
+        numeralHalo: halo.contains(classicNumeralsRegion),
       ),
     ),
   );
 
+  /// Over a picture, a halo on every word of [child] that has no shadow
+  /// of its own.
+  Widget _halo(Widget child) => !wallpaper
+      ? child
+      : Consumer(
+          builder: (context, ref, child) => DefaultTextStyle.merge(
+            style: TextStyle(shadows: haloShadows(ref.watch(uiThemeProvider).ink)),
+            child: child!,
+          ),
+          child: child,
+        );
+
   @override
   Widget powerBar() => RepaintBoundary(
-    child: Center(
+    child: _halo(Center(
       child: Consumer(
         builder: (context, ref, _) => PowerBar(
           power: ref.watch(vehicleProvider.select((v) => v.power)),
@@ -2449,11 +2499,11 @@ class _ClassicParts implements ClassicParts {
           theme: ref.watch(uiThemeProvider),
         ),
       ),
-    ),
+    )),
   );
 
   @override
-  Widget stateWordmark() => const RepaintBoundary(child: StateWordmark());
+  Widget stateWordmark() => RepaintBoundary(child: _halo(const StateWordmark()));
 
   // The ladder only matters once the motor is live; a parked scooter
   // shows the trunk button and nothing else in the left column.
@@ -2504,7 +2554,12 @@ class _ClassicParts implements ClassicParts {
 
   @override
   Widget trunk() =>
-      RepaintBoundary(child: DashboardTrunkButton(wallpaper: wallpaper));
+      RepaintBoundary(
+        child: DashboardTrunkButton(
+          wallpaper: wallpaper,
+          glass: glass[classicKeysRegion] ?? 0,
+        ),
+      );
 
   @override
   Widget resumeProjection() => Consumer(
@@ -2558,6 +2613,7 @@ class _ClassicParts implements ClassicParts {
             size: classicShortcutSize,
             classic: true,
             wallpaper: wallpaper,
+            glass: glass[classicKeysRegion] ?? 0,
           ),
         );
       }
@@ -2570,6 +2626,7 @@ class _ClassicParts implements ClassicParts {
                 size: classicShortcutSize,
                 classic: true,
                 wallpaper: wallpaper,
+                glass: glass[classicKeysRegion] ?? 0,
               ),
             );
     },
@@ -2580,6 +2637,30 @@ class _ClassicParts implements ClassicParts {
 
   @override
   Widget tripStrip() => const RepaintBoundary(child: TripStrip());
+}
+
+/// Classic's region under its shortcut and Trunk keys, whose glass they
+/// draw themselves.
+const classicKeysRegion = 'left-keys';
+
+/// Classic's regions under the dial's arc and ticks, and its numerals, whose
+/// glass the dial draws itself, hugging what it draws.
+const classicArcRegion = 'dial-arc',
+    classicTicksRegion = 'dial-ticks',
+    classicNumeralsRegion = 'dial-numerals';
+
+/// The lock's region under Emergency, which draws its own glass.
+const lockEmergencyRegion = 'emergency';
+
+/// The glass the check found [ground] needs under the region [id] (Classic's
+/// or the lock's); 0 over a ground that is no picture.
+double classicGlass(BackgroundSpec? ground, String id) {
+  if (ground is! ImageBackground) return 0;
+  var most = 0.0;
+  for (final s in ground.scrims) {
+    if (s.id?.replaceFirst('classic.', '') == id) most = math.max(most, s.opacity);
+  }
+  return most;
 }
 
 /// Core's background layer, from the theme's description. Wallpaper stays on
@@ -2622,11 +2703,14 @@ class _PictureGroundState extends State<_PictureGround> {
 
   /// Each region's plate fitted to the text it backs (null: no text there,
   /// no plate); a region not measured yet keeps its whole rect.
-  Map<int, Rect?> _fitted = const {};
+  Map<int, List<Rect>?> _fitted = const {};
 
   /// For a scrim with the id [autoScrim]: one plate per group of text in it.
   List<Rect> _auto = const [];
-  static const _platePad = 10.0;
+  static const _platePad = 10.0, _pillPad = 6.0;
+
+  /// Regions that are a card in the design: one panel, never pills.
+  static const _cards = {StripStyle.regionId};
 
   /// Readings change width as they change ([PlateFit]).
   late final _plateFit = PlateFit(() => mounted, _fit);
@@ -2635,10 +2719,10 @@ class _PictureGroundState extends State<_PictureGround> {
     final root = _sink?.box;
     if (root == null || !root.attached || !root.hasSize) return;
     final scrims = widget.image.scrims;
-    final next = <int, Rect?>{};
+    final next = <int, List<Rect>?>{};
     var auto = <Rect>[];
     for (final (i, s) in scrims.indexed) {
-      if (s.id?.startsWith('keypad-') == true) continue;
+      if (_ownGlass(s) || s.halo) continue;
       if (s.id == autoScrim) {
         auto = groupPlates(
           drawnText(root, root, within: s.rect, skipGlass: true).map((t) => t.intersect(s.rect)),
@@ -2651,16 +2735,27 @@ class _PictureGroundState extends State<_PictureGround> {
       // and cutting it at a region's edge gave one plate over two readings
       // and another that began inside its own text.
       final region = s.rect.inflate(8);
-      final text = unionOf([
+      final texts = [
         for (final t in drawnText(root, root, within: region))
           if (region.contains(t.center)) t,
-      ]);
-      next[i] = text == null ? null : snapPlate(text.inflate(_platePad));
+      ];
+      final id = s.id?.replaceFirst('classic.', '');
+      next[i] = texts.isEmpty
+          ? (s.marks ? [s.rect] : null)
+          : !_cards.contains(id)
+          // A figure and its unit or caption on one line are one reading.
+          ? groupPlates(texts, pad: _pillPad)
+          : [snapPlate(unionOf(texts)!.inflate(_platePad))];
     }
+    bool same(List<Rect>? a, List<Rect>? b) =>
+        a == null || b == null
+        ? a == b
+        : a.length == b.length &&
+              [for (var j = 0; j < a.length; j++) a[j] == b[j]].every((x) => x);
     final changed =
         next.length != _fitted.length ||
         next.entries.any(
-          (e) => !_fitted.containsKey(e.key) || e.value != _fitted[e.key],
+          (e) => !_fitted.containsKey(e.key) || !same(e.value, _fitted[e.key]),
         );
     final autoChanged =
         auto.length != _auto.length ||
@@ -2801,24 +2896,47 @@ class _PictureGroundState extends State<_PictureGround> {
                   child: const SizedBox.expand(),
                 ),
               ),
-        for (final (i, s) in image.scrims.indexed)
-          if (s.id != autoScrim &&
-              s.id?.startsWith('keypad-') != true &&
-              (!_fitted.containsKey(i) || _fitted[i] != null))
-            Positioned.fromRect(
-              key: ValueKey('scrim-$i'),
-              rect: _fitted[i] ?? s.rect.inflate(8),
-              child: WallpaperGlass(
-                key: ValueKey('wallpaper-glass-$i'),
-                tint: image.ink,
-                strength: s.opacity,
-                radius: DashRadius.dialog,
-                child: const SizedBox.expand(),
-              ),
+        for (final g in _glass(image))
+          Positioned.fromRect(
+            key: ValueKey('scrim-${g.first}'),
+            rect: g.bounds,
+            child: WallpaperGlass(
+              key: ValueKey('wallpaper-glass-${g.first}'),
+              tint: image.ink,
+              strength: g.strength,
+              radius: g.card ? DashRadius.dialog : pillRadius,
+              child: const SizedBox.expand(),
             ),
+          ),
       ],
     );
   }
+
+  /// A region drawn with glass of its own by the part that lies there.
+  static bool _ownGlass(ScrimRegion s) {
+    final id = s.id?.replaceFirst('classic.', '');
+    return id != null && (id.startsWith('keypad-') || _ownGlassIds.contains(id));
+  }
+
+  static const _ownGlassIds = {
+    classicKeysRegion,
+    classicArcRegion,
+    classicTicksRegion,
+    classicNumeralsRegion,
+    lockEmergencyRegion,
+    'pin-dots',
+  };
+
+  /// The glass under the regions a halo does not hold: a pill under each
+  /// reading, one plate under a card; never one shape over several.
+  List<({int first, Rect bounds, double strength, bool card})> _glass(
+    ImageBackground image,
+  ) => [
+    for (final (i, s) in image.scrims.indexed)
+      if (s.id != autoScrim && !_ownGlass(s) && !s.halo && !(_fitted.containsKey(i) && _fitted[i] == null))
+        for (final (j, plate) in (_fitted[i] ?? [s.rect.inflate(8)]).indexed)
+          (first: i * 100 + j, bounds: plate, strength: s.opacity, card: _cards.contains(s.id)),
+  ];
 }
 
 // ---------------------------------------------------------------- entrance

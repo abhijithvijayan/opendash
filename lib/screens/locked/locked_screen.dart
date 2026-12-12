@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,8 +10,11 @@ import '../../providers/mock_provider.dart';
 import '../../services/analytics_logger.dart';
 import '../../state/apps_state.dart';
 import '../../state/ground.dart';
-import '../../themes/engine/core_kit.dart' show BackgroundLayer;
-import '../../themes/engine/wallpaper_glass.dart' show GlassScope;
+import '../../theme_pack/core_data.dart' show PackCore;
+import '../../themes/engine/core_kit.dart'
+    show BackgroundLayer, classicGlass, lockEmergencyRegion;
+import '../../themes/engine/wallpaper_glass.dart'
+    show GlassScope, WallpaperGlass, haloShadows;
 import '../../state/backup_controls.dart';
 import '../../state/crash_recovery.dart';
 import '../../state/format_settings.dart';
@@ -141,13 +145,27 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
     };
 
     final ground = ref.watch(lockGroundProvider);
+    // A key is a control, not a word: its round shows where to press even
+    // where its digit reads with no glass at all.
     final keypadGlass = ground is ImageBackground
         ? {
-            for (final s in ground.scrims)
-              if (s.id?.startsWith('keypad-') == true) s.id!: s.opacity,
+            for (final r in PackCore.lockRegions)
+              if (r.id.startsWith('keypad-'))
+                r.id: math.max(
+                  _keyGlassLeast,
+                  ground.scrims.where((s) => s.id == r.id).firstOrNull?.opacity ?? 0,
+                ),
           }
         : const <String, double>{};
+    final dots = ground is ImageBackground
+        ? ground.scrims.where((s) => s.id == 'pin-dots').firstOrNull
+        : null;
+    final dotsBacking = dots == null || dots.halo ? 0.0 : dots.opacity;
     return GlassScope(
+      child: DefaultTextStyle.merge(
+      style: ground is ImageBackground
+          ? TextStyle(shadows: haloShadows(ground.ink))
+          : null,
       child: Stack(
       children: [
         if (ground != null)
@@ -192,7 +210,12 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
                     height: DashTouch.critical,
                     child: Center(
                       widthFactor: 1,
-                      child: _EmergencyFace(lockStyle),
+                      child: _EmergencyFace(
+                        lockStyle,
+                        glass: ground is ImageBackground
+                            ? (tint: ground.ink, strength: classicGlass(ground, lockEmergencyRegion))
+                            : null,
+                      ),
                     ),
                   ),
                 ),
@@ -253,6 +276,8 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
                     shakeTrigger: pass.failures,
                     color: dotColor,
                     slanted: lockStyle.slantedSlots,
+                    backing: dotsBacking,
+                    halo: ground is ImageBackground ? ground.ink : null,
                   ),
           ),
         ),
@@ -331,9 +356,13 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
           child: Text(
             'v$appVersion',
             key: const ValueKey('lock-version'),
+            // Over a picture at full strength: the check holds it there,
+            // and its plate keeps it apart from the picture.
             style: DashText.caption(
               DashType.floor,
-              color: DashColors.ash.withValues(alpha: 0.3),
+              color: ground is ImageBackground
+                  ? DashColors.ash
+                  : DashColors.ash.withValues(alpha: 0.3),
             ),
           ),
         ),
@@ -344,6 +373,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
             ),
           ),
       ],
+      ),
       ),
     );
   }
@@ -610,11 +640,31 @@ class _HandlebarKey extends ConsumerWidget {
 
 /// What Emergency draws, in the theme's look; the target around it is core's.
 class _EmergencyFace extends StatelessWidget {
-  const _EmergencyFace(this.style);
+  const _EmergencyFace(this.style, {this.glass});
   final LockStyle style;
+
+  /// Over a picture: the glass under the key, at least [minGlass], more
+  /// where the check found the picture needs it.
+  final ({Color tint, double strength})? glass;
+
+  /// A safety key keeps a body of its own over any picture.
+  static const minGlass = 0.4;
 
   @override
   Widget build(BuildContext context) {
+    final face = _face();
+    final g = glass;
+    if (g == null) return face;
+    return WallpaperGlass(
+      key: const ValueKey('lock-emergency-glass'),
+      tint: g.tint,
+      strength: g.strength < minGlass ? minGlass : g.strength,
+      radius: style.buttonRadius ?? DashRadius.button,
+      child: face,
+    );
+  }
+
+  Widget _face() {
     final filled = style.filledButtons;
     return Container(
       height: style.emergencyHeight,
@@ -676,6 +726,8 @@ class _NotConnectedNote extends StatelessWidget {
     );
   }
 }
+
+const _keyGlassLeast = 0.3;
 
 /// What the keys are for, on every theme's lock (Classic's had no words,
 /// Apex's only LOCKED): core's heading over the dots, in the theme's face.

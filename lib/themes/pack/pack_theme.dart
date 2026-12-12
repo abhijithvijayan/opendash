@@ -197,15 +197,7 @@ class PackTheme extends DashSkin {
       (systemClassic
           ? [
               for (final r in PackCore.classicProtected)
-                ProtectedRegion(
-                  r.id,
-                  r.rect,
-                  kind: switch (r.kind) {
-                    'gauge' => RegionKind.gauge,
-                    'accentText' => RegionKind.accentText,
-                    _ => RegionKind.text,
-                  },
-                ),
+                ProtectedRegion.of(r),
             ]
           : _regions(_dashElements, Offset.zero));
 

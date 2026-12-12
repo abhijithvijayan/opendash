@@ -423,6 +423,8 @@ class BatteryPage extends ConsumerWidget {
             accent: accent,
             theme: theme,
             diameter: WidgetPanel.ringSize,
+            // Over a picture the cluster's words carry a halo: the ring too.
+            halo: DefaultTextStyle.of(context).style.shadows?.firstOrNull?.color.withValues(alpha: 1),
           ),
           const SizedBox(height: 24),
           SizedBox(

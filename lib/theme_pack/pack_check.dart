@@ -1702,15 +1702,27 @@ class _Check {
         ]
       : [?pack.lock?.background];
 
-  /// A lock that follows the picture: core's lock screen over each picture
-  /// it can show, under each palette it is drawn in there, held as a
-  /// `lock.background` is.
+  /// Core's lock screen over each picture it can show, under each palette
+  /// it is drawn in there: a lock that follows the picture, or the pack's
+  /// own `lock.background`.
   void _lockPictures() {
     final regions = PackCore.lockRegionsFor(
       host.lockLayout,
       faceLeft: host.lockLook.faceLeft,
     );
-    for (final (b, l) in pack.lockPictures) {
+    final byId = {for (final p in pack.palettes) p.id: p};
+    final lockBg = pack.lock?.background;
+    final pairs = lockBg == null
+        ? pack.lockPictures
+        : [
+            for (final id in {
+              for (final p in pack.palettes) pack.lockPaletteWith(p),
+            })
+              if (byId[id] case final l?)
+                if ((l.light ? lockBg.light : lockBg.dark) is PackImage)
+                  (lockBg, l),
+          ];
+    for (final (b, l) in pairs) {
       final asset = ((l.light ? b.light : b.dark) as PackImage).asset;
       final picture = _picture(asset);
       if (picture == null) continue;
@@ -1719,20 +1731,27 @@ class _Check {
         refuse(
           x.rule,
           x.where,
-          'On the lock screen over "${b.name}": ${x.message}',
+          'On the lock screen over ${b.name.isEmpty ? 'its picture' : '"${b.name}"'}: ${x.message}',
           palette: l.id,
         );
       }
       for (final MapEntry(:key, :value) in r.scrims.entries) {
         scrims['lock.$key'] = math.max(scrims['lock.$key'] ?? 0, value);
+        final own = scrimKey('lock.$key', groundKey(b.id, l.id));
+        scrims[own] = math.max(scrims[own] ?? 0, value);
       }
     }
   }
 
-  /// The pictures of the face's grounds, as (name, picture, the room it fills).
-  List<_PictureUnder> _picturesUnder(PackFace face, PackPalette p) {
+  /// The pictures of the face's grounds, as (name, picture, the room it
+  /// fills); with [only], that ground's alone.
+  List<_PictureUnder> _picturesUnder(
+    PackFace face,
+    PackPalette p, {
+    PackBackground? only,
+  }) {
     final room = _room(face);
-    final grounds = _groundsOf(face, p);
+    final grounds = only == null ? _groundsOf(face, p) : [only];
     return [
       for (final bg in grounds)
         if ((p.light ? bg.light : bg.dark) case PackImage(:final asset))
@@ -1753,6 +1772,8 @@ class _Check {
     PackPalette p, {
     required bool parked,
     required bool riding,
+    bool Function(Offset at)? within,
+    String? ground,
   }) {
     for (final (what, pic, room, under, opacity) in pics) {
       if (!rect.overlaps(room)) continue;
@@ -1767,6 +1788,7 @@ class _Check {
           floor: need,
           under: under,
           opacity: opacity,
+          within: within,
         );
         if (worst == null) {
           refuse(
@@ -1777,6 +1799,28 @@ class _Check {
           );
         } else {
           scrims[path] = math.max(scrims[path] ?? 0, worst);
+          if (ground != null) {
+            final key = scrimKey(path, ground);
+            scrims[key] = math.max(scrims[key] ?? 0, worst);
+            if (worst > 0 &&
+                (!PackCore.haloed(path) ||
+                    scrimFor(
+                          pic,
+                          rect,
+                          room: room,
+                          ink: p.colors.ink,
+                          foreground: ink,
+                          floor: need,
+                          under: under,
+                          opacity: opacity,
+                          within: within,
+                          halo: true,
+                        ) ==
+                        null)) {
+              scrims[scrimKey(PackCore.pill(path), ground)] = 1;
+              scrims[PackCore.pill(path)] = 1;
+            }
+          }
         }
       }
     }
@@ -1784,15 +1828,9 @@ class _Check {
 
   /// A recolour over Classic: each of Classic's regions stands in for an element.
   void _classic(PackPalette p) {
-    final c = p.colors;
-    final weakest = c.stockModes.values.reduce(
-      (a, b) => contrast(a, c.ink) <= contrast(b, c.ink) ? a : b,
-    );
     for (final region in PackCore.classicProtected) {
       final path = 'classic.${region.id}';
-      final inks = region.kind == 'text'
-          ? [('ash', c.ash, PackCore.textContrast)]
-          : [('the weakest mode accent', weakest, PackCore.gaugeContrast)];
+      final inks = regionInks(region, p.colors);
       for (final (name, ink, need) in inks) {
         for (final (what, ground) in _groundUnder(
           PackFace.dash,
@@ -1810,15 +1848,21 @@ class _Check {
           }
         }
       }
-      _overPictures(
-        path,
-        region.rect,
-        inks,
-        _picturesUnder(PackFace.dash, p),
-        p,
-        parked: true,
-        riding: true,
-      );
+      // Each ground on its own: core draws its glass at what that ground,
+      // in this palette, needs.
+      for (final bg in _groundsOf(PackFace.dash, p)) {
+        _overPictures(
+          path,
+          region.rect,
+          inks,
+          _picturesUnder(PackFace.dash, p, only: bg),
+          p,
+          parked: true,
+          riding: true,
+          within: region.ring?.contains,
+          ground: groundKey(bg.id, p.id),
+        );
+      }
     }
   }
 }

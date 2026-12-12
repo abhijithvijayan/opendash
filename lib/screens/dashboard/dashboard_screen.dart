@@ -19,7 +19,7 @@ import '../../state/active_theme.dart';
 import '../../state/ground.dart';
 import '../../themes/registry.dart' show classicTheme;
 import '../../themes/engine/core_kit.dart';
-import '../../themes/engine/wallpaper_glass.dart' show GlassScope;
+import '../../themes/engine/wallpaper_glass.dart' show GlassScope, haloShadows;
 import '../../themes/engine/theme_api.dart';
 import '../../themes/pack/pack_theme.dart';
 import '../../widgets/status_bar/status_bar.dart';
@@ -73,7 +73,7 @@ class DashboardScreen extends ConsumerWidget {
         Positioned.fill(
             child: KeyedSubtree(
                 key: const ValueKey('theme-cluster'),
-                child: EntranceHost(child: KeyedSubtree(key: ValueKey('cluster-${skin.id}'), child: _cluster(context, ref, skin, palette, ground))))),
+                child: _haloOver(ground, skin, palette, EntranceHost(child: KeyedSubtree(key: ValueKey('cluster-${skin.id}'), child: _cluster(context, ref, skin, palette, ground)))))),
         if (skin.host.appsEntry.contains(AppsEntry.swipeUp) && !bottom) const Positioned(left: 0, right: 0, bottom: 0, child: AppsSwipeZone()),
         if (skin.host.nav == NavPlacement.bar) const NavBar(),
         if (bottom) const Positioned(left: 0, right: 0, top: 0, height: StatusBar.height, child: RepaintBoundary(child: TurnCorners())),
@@ -82,6 +82,13 @@ class DashboardScreen extends ConsumerWidget {
     );
   }
 }
+
+/// Over a picture under Classic's layout, a halo on every word that has no
+/// shadow of its own ([haloShadows]).
+Widget _haloOver(BackgroundSpec ground, DashSkin skin, DashPalette palette, Widget child) =>
+    ground is ImageBackground && skin.protectedRegions.any((r) => r.id == 'dial-arc')
+    ? DefaultTextStyle.merge(style: TextStyle(shadows: haloShadows(palette.ink)), child: child)
+    : child;
 
 /// The tell-tales of a theme that keeps them out of the status strip
 /// (`TelltaleAnchor.belowStatus`): under the strip and any banner, or in

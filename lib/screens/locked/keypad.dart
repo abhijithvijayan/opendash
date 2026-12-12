@@ -453,9 +453,16 @@ class PinDots extends StatefulWidget {
     required this.shakeTrigger,
     required this.color,
     this.slanted = false,
+    this.backing = 0,
+    this.halo,
   });
 
   final int filled;
+
+  /// Over a picture: each dot's own round glass at this strength (0: none),
+  /// and a halo in [halo] around each.
+  final double backing;
+  final Color? halo;
 
   /// Slanted slots in place of round dots (`LockStyle.slantedSlots`).
   final bool slanted;
@@ -471,6 +478,19 @@ class PinDots extends StatefulWidget {
 }
 
 class _PinDotsState extends State<PinDots> with SingleTickerProviderStateMixin {
+  Widget _backed(Widget dot) => widget.backing <= 0
+      ? dot
+      : SizedBox(
+          width: (widget.slanted ? 40 : 24) + 16,
+          height: 40,
+          child: WallpaperGlass(
+            tint: widget.halo ?? DashColors.ink,
+            strength: widget.backing,
+            radius: 20,
+            child: Center(child: dot),
+          ),
+        );
+
   late final AnimationController _shake = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 320),
@@ -501,8 +521,8 @@ class _PinDotsState extends State<PinDots> with SingleTickerProviderStateMixin {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (var i = 0; i < PinDots.count; i++) ...[
-            if (i > 0) SizedBox(width: widget.slanted ? 20 : 36),
-            AnimatedContainer(
+            if (i > 0) SizedBox(width: (widget.slanted ? 20 : 36) - (widget.backing > 0 ? 16 : 0)),
+            _backed(AnimatedContainer(
               transform: widget.slanted ? Matrix4.skewX(-0.3) : null,
               transformAlignment: Alignment.center,
               duration: DashMotion.fast,
@@ -520,16 +540,17 @@ class _PinDotsState extends State<PinDots> with SingleTickerProviderStateMixin {
                   color: i < widget.filled ? widget.color : DashColors.ash,
                   width: 2,
                 ),
-                boxShadow: i < widget.filled
-                    ? [
-                        BoxShadow(
-                          color: widget.color.withValues(alpha: 0.45),
-                          blurRadius: 10,
-                        ),
-                      ]
-                    : null,
+                boxShadow: [
+                  if (widget.halo case final h?)
+                    BoxShadow(color: h.withValues(alpha: 0.75), blurRadius: 4, spreadRadius: 2),
+                  if (i < widget.filled)
+                    BoxShadow(
+                      color: widget.color.withValues(alpha: 0.45),
+                      blurRadius: 10,
+                    ),
+                ],
               ),
-            ),
+            )),
           ],
         ],
       ),

@@ -83,6 +83,96 @@ class WallpaperGlass extends StatelessWidget {
   }
 }
 
+/// [WallpaperGlass] in the shape of [path], in its own box, its tint even:
+/// plates and a ring that meet are drawn as one glass, never as two over
+/// each other, at the strongest strength any of them needs.
+class ShapedGlass extends StatelessWidget {
+  const ShapedGlass({
+    super.key,
+    required this.tint,
+    required this.strength,
+    required this.path,
+  });
+
+  final Color tint;
+  final double strength;
+  final Path path;
+
+  @override
+  Widget build(BuildContext context) {
+    if (strength <= 0) return const SizedBox.expand();
+    final opacity = PackCore.glassOpacity(strength);
+    final tinted = CustomPaint(
+      foregroundPainter: _Edge(
+        path,
+        tint.withValues(alpha: (opacity * 0.48).clamp(0.035, 0.2).toDouble()),
+      ),
+      child: ColoredBox(
+        color: tint.withValues(alpha: opacity),
+        child: const SizedBox.expand(),
+      ),
+    );
+    final scope = GlassScope._of(context);
+    final clip = _PathClip(path);
+    if (scope == null) {
+      return _GlassMark(
+        child: ClipPath(
+          clipper: clip,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(
+              sigmaX: PackCore.glassBlur,
+              sigmaY: PackCore.glassBlur,
+              tileMode: TileMode.clamp,
+            ),
+            child: tinted,
+          ),
+        ),
+      );
+    }
+    return _GlassMark(
+      child: ClipPath(
+        clipper: clip,
+        child: ValueListenableBuilder<ui.Image?>(
+          valueListenable: scope.blurred,
+          builder: (context, image, child) => image == null
+              ? child!
+              : _GlassPiece(image: image, scope: scope, child: child),
+          child: tinted,
+        ),
+      ),
+    );
+  }
+}
+
+class _PathClip extends CustomClipper<Path> {
+  const _PathClip(this.path);
+  final Path path;
+
+  @override
+  Path getClip(Size size) => path;
+
+  @override
+  bool shouldReclip(_PathClip old) => !identical(old.path, path);
+}
+
+class _Edge extends CustomPainter {
+  const _Edge(this.path, this.color);
+  final Path path;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawPath(
+    path,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = color,
+  );
+
+  @override
+  bool shouldRepaint(_Edge old) => !identical(old.path, path) || old.color != color;
+}
+
 /// Marks a plate in the render tree, so [drawnText] can leave out text that
 /// already has glass of its own.
 class _GlassMark extends SingleChildRenderObjectWidget {
@@ -414,11 +504,14 @@ class _RenderGlassPiece extends RenderProxyBox {
 /// own boxes, not the boxes laid out for them, so a short reading in a slot
 /// sized for the longest gives a short rect. [within] keeps only text that
 /// lies in it; with [skipGlass], text on a [WallpaperGlass] of its own is
-/// left out (it needs no second plate).
+/// left out (it needs no second plate). Text faded out is left out.
 List<Rect> drawnText(RenderObject root, RenderBox ref, {Rect? within, bool skipGlass = false}) {
   final out = <Rect>[];
   void visit(RenderObject o) {
     if (skipGlass && o is _RenderGlassMark) return;
+    // Faded out, it is not read: no plate waits under it.
+    if (o is RenderOpacity && o.opacity == 0) return;
+    if (o is RenderAnimatedOpacity && o.opacity.value == 0) return;
     if (o is RenderParagraph && o.attached && o.hasSize) {
       final text = o.text.toPlainText();
       if (text.trim().isNotEmpty) {
@@ -598,6 +691,30 @@ class PlateFit {
 /// A scrim's id for a face whose regions no check measured (Classic's
 /// charging screen): every group of text in its rect gets a plate.
 const autoScrim = 'auto';
+
+/// One radius for every pill, so they read as one design detail.
+const pillRadius = 10.0;
+
+/// Over a picture (owner, 2026-12-13), what core draws reads first by a
+/// halo: the palette's ink, tight to the glyph, strongest at its edge, so
+/// the photo stays whole. Where a halo does not hold on a picture, the item
+/// gets its own pill. [PackCore.haloOpacity] is what the check holds it to.
+/// The halo under a mark [width] wide (an arc, a tick, a ring): a stroke
+/// [markHaloSpread] wider each side, softened at its edge.
+Paint markHalo(Color ink, double width) => Paint()
+  ..style = PaintingStyle.stroke
+  ..strokeWidth = width + 2 * markHaloSpread
+  ..color = ink
+  ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5);
+const markHaloSpread = 4.0;
+
+List<Shadow> haloShadows(Color ink) => [
+  // Stacked tight shadows stand in for a dilation of the glyph: one soft
+  // shadow reached only a third of the way to the ink at its edge.
+  for (final o in const [Offset(1, 0), Offset(-1, 0), Offset(0, 1), Offset(0, -1)])
+    Shadow(color: ink, offset: o, blurRadius: 1),
+  Shadow(color: ink, blurRadius: 2.5),
+];
 
 /// One plate per group of [texts]: those within [pad] * 4 of each other
 /// share one (a column of figures and their captions is one card, not a
