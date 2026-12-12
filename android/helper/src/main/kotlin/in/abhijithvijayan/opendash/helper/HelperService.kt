@@ -207,9 +207,9 @@ class HelperService : AccessibilityService() {
         home = packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == HelperContract.OPENDASH
     }
 
-    /// When the island's model last turned to the Apps sheet (elapsed
-    /// realtime), 0 while it is not.
-    private var sheetSince = 0L
+    /// Since when OpenDash has said its activity is not on top (elapsed
+    /// realtime), 0 while it is or has not said.
+    private var notTopSince = 0L
 
     private fun inputs(): Rules.Inputs {
         val now = SystemClock.elapsedRealtime()
@@ -226,7 +226,6 @@ class HelperService : AccessibilityService() {
         val lastMoving = s.getLong(HelperContract.K_LAST_MOVING, 0L)
         val model = if (linked) Hub.island else null
         val sheet = model?.get("state") == "sheet"
-        if (!sheet) sheetSince = 0L else if (sheetSince == 0L) sheetSince = now
         // Android names the app in front only when it changes, and the helper
         // reads no window content, so after a (re)start it may not know. What
         // Android said wins: it is said at once, and OpenDash's word lags at
@@ -239,6 +238,8 @@ class HelperService : AccessibilityService() {
         if (ownFront && !lastOwnFront) ownFrontAt = now
         lastOwnFront = ownFront
         val top = openDashTop()
+        val saysTop = linked && s.containsKey(HelperContract.K_OWN_TOP)
+        if (!saysTop || top) notTopSince = 0L else if (notTopSince == 0L) notTopSince = now
         // OpenDash's own stamp of when its screen came forward: unlike the
         // moment the helper saw "in front" begin, it moves on every return,
         // including one where "in front" never went false.
@@ -270,6 +271,7 @@ class HelperService : AccessibilityService() {
             // front: how long ago. 0 while OpenDash's word is the newer one.
             otherFrontMs = Rules.otherFrontMs(now, frontAt, ownSince),
             openDashTop = top,
+            notTopMs = if (notTopSince == 0L) 0L else now - notTopSince,
             linkedSinceBoot = linkedSinceBoot,
             sinceBootMs = now,
             islandShowing = s.getBoolean(HelperContract.K_ISLAND, false),
@@ -288,7 +290,6 @@ class HelperService : AccessibilityService() {
             silentMs = now - Hub.lastHeard,
             islandSheet = sheet,
             islandSheetSeen = model?.get("sheet_seen") == true,
-            sheetUpMs = if (sheet) now - sheetSince else 0L,
             guide = model?.get("guide") != null,
         )
     }
