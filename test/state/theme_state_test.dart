@@ -13,6 +13,9 @@ import 'package:opendash/theme/dash_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  // The suite's noon (flutter_test_config.dart), put back after a test pins
+  // its own: the wall clock made later tests fail after sunset.
+  final suiteClock = AutoThemeScheduler.clock;
   group('AutoDarkMode modes', () {
     test('defaults to time-based and keeps the enabled shorthand', () {
       const d = AutoDarkMode();
@@ -72,7 +75,7 @@ void main() {
 
     tearDown(() {
       c.dispose();
-      AutoThemeScheduler.clock = DateTime.now;
+      AutoThemeScheduler.clock = suiteClock;
     });
 
     test('crossing 40% switches to light, falling below 25% switches back', () {
@@ -153,7 +156,7 @@ void main() {
     tearDown(() {
       c.dispose();
       PrefsService.resetForTest();
-      AutoThemeScheduler.clock = DateTime.now;
+      AutoThemeScheduler.clock = suiteClock;
     });
 
     test('waits with the motor on, in reverse or in park assist, and switches at the stop', () {

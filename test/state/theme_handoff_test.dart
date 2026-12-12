@@ -45,6 +45,9 @@ List<Map<String, Object?>> logged() => [
     ];
 
 void main() {
+  // The suite's noon (flutter_test_config.dart), put back after a test pins
+  // its own: the wall clock made later tests fail after sunset.
+  final suiteClock = AutoThemeScheduler.clock;
   late MockPlatformService platform;
 
   Future<ProviderContainer> boot(WidgetTester tester, {List<Map<String, Object?>>? themes, bool liveCatalogue = false}) async {
@@ -82,7 +85,7 @@ void main() {
     TrustedClock.wall = () => now;
     AutoThemeScheduler.clock = () => now;
     addTearDown(TrustedClock.resetForTest);
-    addTearDown(() => AutoThemeScheduler.clock = DateTime.now);
+    addTearDown(() => AutoThemeScheduler.clock = suiteClock);
     final c = await boot(tester);
     c.read(autoDarkModeProvider.notifier).setMode(AutoThemeMode.timeBased);
     c.read(themeProvider.notifier).setTheme(DashTheme.light);
@@ -102,7 +105,7 @@ void main() {
     TrustedClock.wall = () => now;
     AutoThemeScheduler.clock = () => now;
     addTearDown(TrustedClock.resetForTest);
-    addTearDown(() => AutoThemeScheduler.clock = DateTime.now);
+    addTearDown(() => AutoThemeScheduler.clock = suiteClock);
     final c = await boot(tester);
     c.read(vehicleProvider.notifier).setVehicleState(VehicleState.parked);
     await tester.pump();
