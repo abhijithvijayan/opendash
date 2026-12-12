@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import '../../providers/mock_provider.dart';
 import '../../services/analytics_logger.dart';
 import '../../state/apps_state.dart';
 import '../../state/ground.dart';
+import '../../theme_pack/core_data.dart' show PackCore;
 import '../../themes/engine/core_kit.dart'
     show BackgroundLayer, classicGlass, lockEmergencyRegion;
 import '../../themes/engine/wallpaper_glass.dart'
@@ -143,10 +145,16 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
     };
 
     final ground = ref.watch(lockGroundProvider);
+    // A key is a control, not a word: its round shows where to press even
+    // where its digit reads with no glass at all.
     final keypadGlass = ground is ImageBackground
         ? {
-            for (final s in ground.scrims)
-              if (s.id?.startsWith('keypad-') == true) s.id!: s.opacity,
+            for (final r in PackCore.lockRegions)
+              if (r.id.startsWith('keypad-'))
+                r.id: math.max(
+                  _keyGlassLeast,
+                  ground.scrims.where((s) => s.id == r.id).firstOrNull?.opacity ?? 0,
+                ),
           }
         : const <String, double>{};
     final dots = ground is ImageBackground
@@ -718,6 +726,8 @@ class _NotConnectedNote extends StatelessWidget {
     );
   }
 }
+
+const _keyGlassLeast = 0.3;
 
 /// What the keys are for, on every theme's lock (Classic's had no words,
 /// Apex's only LOCKED): core's heading over the dots, in the theme's face.
