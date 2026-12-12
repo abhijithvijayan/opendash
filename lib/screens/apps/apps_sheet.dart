@@ -472,8 +472,10 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
 
   Widget _recentRow(DashTheme theme, List<RecentApp> recent) {
     final labels = {for (final a in ref.read(outsideAppsProvider.notifier).installed) a.package: a.label};
+    // A catalogue app is named as its tile names it ("Weather", not
+    // Android's "Breezy Weather").
     for (final a in appCatalog) {
-      labels.putIfAbsent(a.package, () => a.name);
+      labels[a.package] = a.name;
     }
     final notifier = ref.read(recentAppsProvider.notifier);
     return SizedBox(
