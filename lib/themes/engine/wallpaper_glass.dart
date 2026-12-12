@@ -54,7 +54,7 @@ class WallpaperGlass extends StatelessWidget {
     final scope = GlassScope._of(context);
     final shape = BorderRadius.circular(radius);
     if (scope == null) {
-      return ClipRRect(
+      return _GlassMark(child: ClipRRect(
         borderRadius: shape,
         child: BackdropFilter(
           filter: ImageFilter.blur(
@@ -64,9 +64,9 @@ class WallpaperGlass extends StatelessWidget {
           ),
           child: tinted,
         ),
-      );
+      ));
     }
-    return ClipRRect(
+    return _GlassMark(child: ClipRRect(
       borderRadius: shape,
       child: ValueListenableBuilder<ui.Image?>(
         valueListenable: scope.blurred,
@@ -75,9 +75,20 @@ class WallpaperGlass extends StatelessWidget {
             : _GlassPiece(image: image, scope: scope, child: child),
         child: tinted,
       ),
-    );
+    ));
   }
 }
+
+/// Marks a plate in the render tree, so [drawnText] can leave out text that
+/// already has glass of its own.
+class _GlassMark extends SingleChildRenderObjectWidget {
+  const _GlassMark({super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderGlassMark();
+}
+
+class _RenderGlassMark extends RenderProxyBox {}
 
 /// Where a screen's ground and the glass over it meet: the ground publishes
 /// its blurred copy here, made once per picture, and every [WallpaperGlass]
@@ -212,10 +223,12 @@ class _RenderGlassPiece extends RenderProxyBox {
 /// Where text is drawn under [root], in [ref]'s coordinates: the glyphs'
 /// own boxes, not the boxes laid out for them, so a short reading in a slot
 /// sized for the longest gives a short rect. [within] keeps only text that
-/// lies in it.
-List<Rect> drawnText(RenderObject root, RenderBox ref, {Rect? within}) {
+/// lies in it; with [skipGlass], text on a [WallpaperGlass] of its own is
+/// left out (it needs no second plate).
+List<Rect> drawnText(RenderObject root, RenderBox ref, {Rect? within, bool skipGlass = false}) {
   final out = <Rect>[];
   void visit(RenderObject o) {
+    if (skipGlass && o is _RenderGlassMark) return;
     if (o is RenderParagraph && o.attached && o.hasSize) {
       final text = o.text.toPlainText();
       if (text.trim().isNotEmpty) {

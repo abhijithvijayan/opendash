@@ -144,7 +144,7 @@ class _BootScreenState extends ConsumerState<BootScreen> with TickerProviderStat
                           onTap: () => ref.read(qrCardProvider.notifier).companionApp(from: 'boot'),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Text('To update OpenDash, use the OpenDash Companion app on your phone. Tap for the download.',
+                            child: Text('To update OpenDash, use the OpenDash Companion app on your phone. Tap here to get it.',
                                 style: DashText.caption(DashType.floor, color: DashColors.bone)),
                           ),
                         ),

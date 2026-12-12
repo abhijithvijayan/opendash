@@ -839,8 +839,10 @@ class SettingsRailItem extends StatelessWidget {
         HapticFeedback.selectionClick();
         onTap();
       },
-      child: SizedBox(
-        height: DashTouch.row,
+      // A theme's wider type can need two lines for a long section name
+      // ("SAFETY & SECU…" on Cockpit): the row grows rather than cut it.
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: DashTouch.row),
         child: Row(
           children: [
             if (s.slanted)
@@ -871,7 +873,7 @@ class SettingsRailItem extends StatelessWidget {
               child: AnimatedDefaultTextStyle(
                 duration: DashMotion.fast,
                 style: s.label(DashText.value(20, color: active ? on : DashColors.ash), 24),
-                child: Text(s.cased(label), maxLines: 1, overflow: TextOverflow.ellipsis),
+                child: Text(s.cased(label), maxLines: 2, overflow: TextOverflow.ellipsis),
               ),
             ),
             if (badge) ...[

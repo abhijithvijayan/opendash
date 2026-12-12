@@ -161,6 +161,19 @@ final appManagerProvider =
       AppManagerNotifier.new,
     );
 
+/// The head unit's apps have been looked at once this run: before that,
+/// every app reads as not installed.
+final appsScannedProvider = NotifierProvider<AppsScanned, bool>(AppsScanned.new);
+
+class AppsScanned extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void done() {
+    if (!state) state = true;
+  }
+}
+
 /// What the rider reads when an app's download failed for [reason]: a
 /// [FetchFailure] reason, or `verify` for a file that was refused.
 /// [mobileData]: GitHub has connected and then never answered on the
@@ -357,6 +370,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     _rollbackTo.removeWhere((id, _) => !held.containsKey(id));
     _noFixYet.removeWhere((id) => !held.containsKey(id));
     state = updated;
+    ref.read(appsScannedProvider.notifier).done();
     _dropGoneWayBack();
     unawaited(_lookBackThenCheck());
   }

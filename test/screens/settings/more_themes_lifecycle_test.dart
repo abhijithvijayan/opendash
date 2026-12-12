@@ -26,17 +26,18 @@ const _entry = GalleryEntry(
 );
 
 class _HeldGallery extends GalleryNotifier {
-  _HeldGallery(this.finished);
+  _HeldGallery(this.finished, {this.entry = _entry});
 
   final Completer<void> finished;
+  final GalleryEntry entry;
 
   @override
   GalleryView build() => GalleryView(
-    index: const GalleryIndex(
+    index: GalleryIndex(
       format: 1,
       name: 'Test',
       issued: 1,
-      packs: [_entry],
+      packs: [entry],
     ),
   );
 
@@ -44,7 +45,7 @@ class _HeldGallery extends GalleryNotifier {
   bool get configured => true;
 
   @override
-  List<GalleryEntry> get offered => const [_entry];
+  List<GalleryEntry> get offered => [entry];
 
   @override
   void opened() {}
@@ -97,5 +98,40 @@ void main() {
     finished.complete();
     await tester.pump();
     await tester.pump();
+  });
+
+  testWidgets('a theme for a newer OpenDash says so on its card, with no Get', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    const tooNew = GalleryEntry(
+      id: 'dusk',
+      version: 1,
+      name: 'Dusk',
+      blurb: 'A quiet theme',
+      author: 'OpenDash',
+      appearance: 'dark',
+      sha256: 'a',
+      bytes: 2048,
+      url: 'packs/dusk.odtheme',
+      preview: null,
+      minOpenDash: 999999,
+      kind: 'hosted',
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          galleryConfigProvider.overrideWithValue((url: 'https://example.test', key: 'test')),
+          galleryReachableProvider.overrideWithValue(true),
+          galleryProvider.overrideWith(() => _HeldGallery(Completer<void>(), entry: tooNew)),
+          galleryDotProvider.overrideWith(_NoGalleryDot.new),
+        ],
+        child: const Directionality(
+          textDirection: TextDirection.ltr,
+          child: SettingsLook(style: SettingsStyle(), child: MoreThemes()),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('gallery-get-dusk')), findsNothing);
+    expect(find.byKey(const ValueKey('gallery-too-new-dusk')), findsOneWidget);
   });
 }

@@ -36,6 +36,7 @@ class RidingSection extends ConsumerWidget {
         ToggleRow(
           key: const ValueKey('riding-speedLimit'),
           label: 'Speed limit warning',
+          caption: 'A warning on the dash above your limit. It does not slow the scooter.',
           value: s.speedLimitEnabled,
           onChanged: n.setSpeedLimitEnabled,
         ),

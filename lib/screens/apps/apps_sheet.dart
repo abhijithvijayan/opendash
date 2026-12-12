@@ -139,7 +139,10 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     // Read now: the provider is not to be read from dispose.
     _shownMicros;
     _icons;
-    _searchFocus.addListener(() => ref.read(appsSearchFocusProvider.notifier).set(_searchFocus.hasFocus));
+    _searchFocus.addListener(() {
+      ref.read(appsSearchFocusProvider.notifier).set(_searchFocus.hasFocus);
+      if (mounted) setState(() {});
+    });
     // Over an app, after the window's first frame is on screen: the reads
     // (a JNI usage query among them) would otherwise run while it is made.
     final overlaid = ref.read(appSurfaceProvider) == AppSurface.overlay;
@@ -358,12 +361,16 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _header(theme),
-                    if (ref.watch(recentAppsProvider) case final recent? when recent.isNotEmpty) ...[
+                    // While typing, the keyboard covers the lower half: the
+                    // rows above the results stand aside so the matches show.
+                    if (!_searchFocus.hasFocus) ...[
+                      if (ref.watch(recentAppsProvider) case final recent? when recent.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        _recentRow(theme, recent),
+                      ],
                       const SizedBox(height: 12),
-                      _recentRow(theme, recent),
+                      _chips(theme, group, hasFlagged, updates),
                     ],
-                    const SizedBox(height: 12),
-                    _chips(theme, group, hasFlagged, updates),
                     const SizedBox(height: 16),
                     Expanded(
                       child: ref.watch(removeAppsProvider.select((r) => r.open))
@@ -472,8 +479,10 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
 
   Widget _recentRow(DashTheme theme, List<RecentApp> recent) {
     final labels = {for (final a in ref.read(outsideAppsProvider.notifier).installed) a.package: a.label};
+    // A catalogue app is named as its tile names it ("Weather", not
+    // Android's "Breezy Weather").
     for (final a in appCatalog) {
-      labels.putIfAbsent(a.package, () => a.name);
+      labels[a.package] = a.name;
     }
     final notifier = ref.read(recentAppsProvider.notifier);
     return SizedBox(
@@ -574,9 +583,11 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
 
   Widget _grid(DashTheme theme, List<SheetApp> shown) {
     if (shown.isEmpty) {
-      return Center(
+      return Align(
+        // Above the keyboard while typing.
+        alignment: _searchFocus.hasFocus ? Alignment.topCenter : Alignment.center,
         child: Text(
-          _search.text.trim().isEmpty ? 'No apps here yet.' : 'No app called "${_search.text.trim()}"',
+          _search.text.trim().isEmpty ? 'No apps here yet.' : 'No app called "${_search.text.trim()}". The Store has more.',
           key: const ValueKey('apps-sheet-empty'),
           style: DashText.caption(22, color: theme.ash),
         ),

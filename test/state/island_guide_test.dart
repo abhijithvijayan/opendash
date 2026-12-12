@@ -43,7 +43,7 @@ void main() {
   });
 
   test('the last step points a broken handlebar switch to the backup controls', () {
-    expect(GuideStep.values.last.text, contains('Broken switch'));
+    expect(GuideStep.values.last.text, contains('Handlebar switch broken'));
     expect(GuideStep.values.last.text, contains('My scooter'), reason: 'where Backup controls is: the page, as the full path does not fit the card');
   });
 

@@ -8,6 +8,9 @@ enum ShowMe {
   /// Settings → Display at the theme list: several new themes to look at.
   themes,
 
+  /// The Themes page, whatever is installed: it also offers the gallery.
+  themeList,
+
   /// The gesture and control guide for the rider's current theme.
   themeGuide,
 
@@ -111,7 +114,7 @@ const upgradeGuide = ReleaseNotes('0.6.0-guide', guide: true, [
   ReleaseNote('g-themes', 'Themes from the gallery',
       detail: 'Classic is built in; get more in Themes, or send them and your own photo from the phone app. '
           'Try each for 30 seconds before you keep it.',
-      kind: NoteKind.added, showMe: ShowMe.themes),
+      kind: NoteKind.added, showMe: ShowMe.themeList),
   ReleaseNote('g-dash', "Your dashboard's own tour",
       detail: 'Where the swipes, the trip, the pages and the controls are on your theme.',
       kind: NoteKind.added, showMe: ShowMe.themeGuide),

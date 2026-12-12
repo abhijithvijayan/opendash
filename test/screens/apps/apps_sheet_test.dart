@@ -181,6 +181,10 @@ void main() {
     await t.pump();
     expect(k('apps-tile-warn-com.mod.hmi'), findsOneWidget);
     await t.enterText(k('apps-sheet-search'), '');
+    // While typing the chips stand aside for the keyboard; a tap away brings them.
+    expect(k('apps-group-notTrusted'), findsNothing);
+    await t.tapAt(t.getCenter(k('apps-sheet-search')) + const Offset(0, 300));
+    await t.pump();
     await t.tap(k('apps-group-notTrusted'));
     await t.pump();
     expect(k('flagged-app-com.mod.hmi'), findsOneWidget);
@@ -389,7 +393,7 @@ void main() {
     await t.tap(k('apps-sheet-search'));
     await t.pump();
     expect(platform.overlayFocusable, [true]);
-    await t.tap(k('apps-group-all'));
+    await t.tapAt(t.getCenter(k('apps-sheet-search')) + const Offset(0, 300));
     await t.pump();
     expect(platform.overlayFocusable, [true, false]);
   });

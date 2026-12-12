@@ -156,10 +156,13 @@ void main() {
   testWidgets('Keep stores it; it survives a restart; going back to Classic finds the palette as it was', (tester) async {
     // Under Auto a kept theme takes the sun's side: these run at night.
     final night = DateTime(2026, 1, 1, 21);
+    final clock = AutoThemeScheduler.clock;
     TrustedClock.wall = () => night;
     AutoThemeScheduler.clock = () => night;
     addTearDown(TrustedClock.resetForTest);
-    addTearDown(() => AutoThemeScheduler.clock = DateTime.now);
+    // Back to the suite's noon, not the wall clock: the tests after this
+    // one failed after sunset.
+    addTearDown(() => AutoThemeScheduler.clock = clock);
     final c = await boot(tester);
     c.read(themeProvider.notifier).setTheme(DashTheme.neonPulse);
     c.read(themeTrialProvider.notifier).start('apex', source: 'test');
@@ -186,10 +189,13 @@ void main() {
   testWidgets('Apex is light by day and dark at night, as Classic is', (tester) async {
     // Under Auto a kept theme takes the sun's side: these run at night.
     final night = DateTime(2026, 1, 1, 21);
+    final clock = AutoThemeScheduler.clock;
     TrustedClock.wall = () => night;
     AutoThemeScheduler.clock = () => night;
     addTearDown(TrustedClock.resetForTest);
-    addTearDown(() => AutoThemeScheduler.clock = DateTime.now);
+    // Back to the suite's noon, not the wall clock: the tests after this
+    // one failed after sunset.
+    addTearDown(() => AutoThemeScheduler.clock = clock);
     final c = await boot(tester);
     // Parked: an automatic switch waits for the motor to be off.
     c.read(vehicleProvider.notifier).setVehicleState(VehicleState.parked);

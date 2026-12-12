@@ -135,9 +135,29 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       expect(c.read(settingsScreenOpenProvider), isTrue, reason: '$show');
       if (section != null) expect(c.read(settingsSectionProvider), section);
+      if (show == ShowMe.shortcutKey) {
+        await tester.pump(const Duration(milliseconds: 600));
+        final chooser = tester.getRect(k('shortcut-key-choice'));
+        expect(chooser.top, greaterThanOrEqualTo(0), reason: 'scrolled to the chooser');
+        expect(chooser.bottom, lessThanOrEqualTo(768), reason: 'scrolled to the chooser');
+      }
       c.read(settingsScreenOpenProvider.notifier).close();
       await tester.pump(const Duration(seconds: 1));
     }
+  });
+
+  // On a fresh 0.6 the only theme may be Classic: Themes still offers the
+  // gallery, so the page always has its Show me.
+  testWidgets('the themes page shows the Themes page, whatever is installed', (tester) async {
+    final c = await boot(tester, seen: '0.5.0');
+    c.read(whatsNewListProvider.notifier).open(via: 'list');
+    await tester.pump(const Duration(milliseconds: 600));
+    final i = upgradeGuide.items.indexWhere((n) => n.id == 'g-themes');
+    c.read(guidePageProvider.notifier).set(i);
+    await tester.pump();
+    await tester.tap(find.byKey(ValueKey('whats-new-show-$i')));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(c.read(themeLibraryOpenProvider), isTrue);
   });
 
   testWidgets('a rider who had a 0.6 beta gets the usual notes, not the guide', (tester) async {

@@ -114,6 +114,7 @@ class PackTheme extends DashSkin {
         ),
         mode: 'the ladder at the left',
         shortcutKey: true,
+        shortcutPlace: 'beside the trunk',
       );
     }
     final pages = _pages;
@@ -121,13 +122,28 @@ class PackTheme extends DashSkin {
         ? null
         : PanelPages(id: pagesId(pages), names: pages.names, trip: pages.trip);
     if (!_hasBadge && panel == null) return null;
+    final shortcut = _dashElements
+        .where((e) => e is PackControl && e.name == 'shortcutKey')
+        .firstOrNull;
     return ThemeTour(
       panel: panel,
       mode: layout?.host.tourMode ?? 'the badge',
-      shortcutKey: _dashElements.any(
-        (e) => e is PackControl && e.name == 'shortcutKey',
-      ),
+      shortcutKey: shortcut != null,
+      shortcutPlace: shortcut == null ? 'on the dashboard' : _placeOf(shortcut.rect.center),
     );
+  }
+
+  /// A point on the 1280x768 canvas as a rider would say it: 'at the top
+  /// right', 'at the bottom'.
+  static String _placeOf(Offset c) {
+    final row = c.dy < 768 / 3 ? 'top' : c.dy > 768 * 2 / 3 ? 'bottom' : null;
+    final column = c.dx < 1280 / 3 ? 'left' : c.dx > 1280 * 2 / 3 ? 'right' : null;
+    return switch ((row, column)) {
+      (final r?, final col?) => 'at the $r $col',
+      (final r?, null) => 'at the $r',
+      (null, final col?) => 'at the $col',
+      (null, null) => 'in the middle',
+    };
   }
 
   bool get _hasBadge =>

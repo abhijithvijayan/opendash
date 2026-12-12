@@ -263,7 +263,7 @@ class _Return extends ConsumerWidget {
     final at = ref.watch(whatsNewReturnAtProvider);
     final name = notes.guide ? 'the guide' : "What's new";
     final key = PrimaryButton(
-      left > 0 ? 'Back to $name · $left left' : 'Back to $name',
+      left > 0 ? 'Back to $name · $left to see' : 'Back to $name',
       key: const ValueKey('whats-new-return'),
       onTap: () {
         uiTap('whats-new-return');
@@ -324,7 +324,7 @@ class _List extends ConsumerWidget {
                       ),
                       if (visited.isNotEmpty) ...[
                         Text(
-                          left > 0 ? '$left left' : 'All seen',
+                          left > 0 ? '$left to see' : 'All seen',
                           key: const ValueKey('whats-new-left'),
                           style: DashText.caption(22, color: p.ash),
                         ),

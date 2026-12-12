@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../services/build_info.dart';
 import '../../../state/bundled_themes.dart';
 import '../../../state/gallery_state.dart';
 import '../../../state/pack_inbox.dart' show packStoreProvider;
@@ -238,6 +239,8 @@ class _GalleryCard extends ConsumerWidget {
     final have = gallery.installed(e);
     final had = gallery.galleryThemeVersion(e) ?? have?.version;
     final update = had != null && had < e.version;
+    // Said on the card, not only after a tap on Get.
+    final tooNew = e.minOpenDash > (BuildInfo.number ?? 0);
     final action = getting
         ? 'Getting…'
         : update
@@ -294,7 +297,13 @@ class _GalleryCard extends ConsumerWidget {
           if (update)
             Text('Version ${e.version} is out; you have $had', style: DashText.caption(20, color: DashColors.bone)),
           const SizedBox(height: 8),
-          if (update || have == null)
+          if (tooNew && (update || have == null))
+            Text(
+              'Needs a newer OpenDash. Update it in Help & updates.',
+              key: ValueKey('gallery-too-new-${e.id}'),
+              style: DashText.caption(20, color: DashColors.ash),
+            )
+          else if (update || have == null)
             PrimaryButton(
               action,
               key: ValueKey('gallery-get-${e.id}'),

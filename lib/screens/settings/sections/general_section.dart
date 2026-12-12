@@ -195,8 +195,15 @@ class _ShortcutChoice extends ConsumerWidget {
     final lock = ref.watch(shortcutIsLockProvider);
     final status = ref.watch(appManagerProvider);
     final choices = ref.watch(shortcutChoicesProvider);
-    final skin = ref.watch(activeSkinProvider);
+    final tour = ref.watch(activeSkinProvider.select((s) => s.tour));
     final installed = [for (final a in choices) if ((status[a.id]?.present ?? false) || a.id == shown?.id) a];
+    if (ref.watch(shortcutFocusProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        Scrollable.ensureVisible(context, alignment: 0.05);
+        ref.read(shortcutFocusProvider.notifier).done();
+      });
+    }
     final missing = choices.length - installed.length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -219,9 +226,15 @@ class _ShortcutChoice extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.only(top: 6, bottom: 4),
           child: Text(
-            'One tap on the dashboard, ${skin.id == 'classic' ? 'beside the trunk' : 'in the bottom row'}. '
-            '${_andList([for (final a in choices) if (a.usableWhileRiding) a.name])} open on the move too, the others when stopped. '
-            'Lock: tap, then tap again within ${ShortcutLock.window.inSeconds} s to lock.',
+            tour?.shortcutKey ?? false
+                ? 'One tap on the dashboard, ${tour!.shortcutPlace}. '
+                    '${switch ([for (final a in installed) if (a.usableWhileRiding) a.name]) {
+                      [] => 'Apps on it open when stopped. ',
+                      [final one] => '$one also opens on the move, other apps when stopped. ',
+                      final ride => '${_andList(ride)} also open on the move, other apps when stopped. ',
+                    }}'
+                    'Lock: tap, then tap again within ${ShortcutLock.window.inSeconds} s to lock.'
+                : 'This theme has no shortcut key. Your choice is kept for themes that have one.',
             key: const ValueKey('shortcut-key-description'),
             style: DashText.caption(20, color: DashColors.ash),
           ),

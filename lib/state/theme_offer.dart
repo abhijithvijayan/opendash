@@ -34,7 +34,7 @@ class ThemeOffer extends Notifier<String?> {
   /// them anywhere else.
   ///
   /// A fresh install has every theme it ships with as seen: its welcome
-  /// tour ([WelcomeTour]) ends at Settings → Display → Theme, and "7 new
+  /// tour ([WelcomeTour]) ends at Settings → Display → Themes, and "7 new
   /// themes" was news to nobody (UX audit 2026-12-06, §2.1). Only themes
   /// a later update brings are offered.
   static void decideSeen({bool firstStart = false}) {
@@ -190,7 +190,7 @@ List<GuideLine> tourFor(DashSkin to, {HostChoices? before}) {
     line(HostChange.appsEntry),
     if (tour?.panel case final p?) GuideLine('Swipe ${p.place}: ${p.names.join(', ')}'),
     if (tour != null) GuideLine('Mode: on ${tour.mode}; change it on the handlebar'),
-    if (tour?.shortcutKey ?? false) const GuideLine('Shortcut key: choose it in Settings → General'),
+    if (tour?.shortcutKey ?? false) GuideLine('Shortcut key ${tour!.shortcutPlace}: choose it in Settings → General'),
     if (moved.contains(HostChange.nav)) line(HostChange.nav),
   ];
   while (lines.length > ThemeGuide.most) {
@@ -315,7 +315,7 @@ class WelcomeTour extends Notifier<bool> {
 /// looks are.
 ThemeGuide welcomeGuide(DashSkin skin) => ThemeGuide(theme: skin.id, lines: [
       ...tourFor(skin).take(ThemeGuide.most - 1),
-      const GuideLine('Other looks: Settings → Display → Theme'),
+      const GuideLine('Other looks: Settings → Display → Themes'),
     ]);
 
 /// The welcome tour would be up now: the terms answered, the set-up asked

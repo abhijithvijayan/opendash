@@ -122,4 +122,24 @@ void main() {
     await tester.pumpWidget(_screen(const Stack(children: [_plate])));
     expect(find.byType(BackdropFilter), findsOneWidget);
   });
+
+  // Classic charging over a picture: the Trunk key draws its own glass, and
+  // the screen's per-text plates gave it a second one inside it.
+  testWidgets('text on its own glass is left out of the plates for bare text', (tester) async {
+    await tester.pumpWidget(_screen(const Stack(children: [
+      Positioned(left: 40, top: 40, child: Text('bare', style: TextStyle(fontSize: 20))),
+      Positioned(
+        left: 40,
+        top: 400,
+        width: 200,
+        height: 80,
+        child: WallpaperGlass(tint: Color(0xFF000000), strength: 0.5, child: Text('own', style: TextStyle(fontSize: 20))),
+      ),
+    ])));
+    final root = tester.renderObject<RenderBox>(find.byType(Stack));
+    expect(drawnText(root, root), hasLength(2));
+    final skipped = drawnText(root, root, skipGlass: true);
+    expect(skipped, hasLength(1));
+    expect(skipped.single.top, lessThan(100));
+  });
 }

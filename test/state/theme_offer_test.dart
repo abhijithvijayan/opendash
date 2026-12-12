@@ -110,7 +110,7 @@ void main() {
       expect(c.read(promptTurnProvider), DashPrompt.welcomeTour);
       expect(find.text('Where things are on Classic'), findsOneWidget);
       final lines = welcomeGuide(classicTheme).lines;
-      expect(lines.last.text, 'Other looks: Settings → Display → Theme');
+      expect(lines.last.text, 'Other looks: Settings → Display → Themes');
       expect(lines.length, lessThanOrEqualTo(ThemeGuide.most));
       expect(
         tester
@@ -336,7 +336,7 @@ void main() {
     GuideLine('Swipe up from the bottom: your apps'),
     GuideLine('Swipe the right panel: battery, motor, trip'),
     GuideLine('Mode: on the ladder at the left; change it on the handlebar'),
-    GuideLine('Shortcut key: choose it in Settings → General'),
+    GuideLine('Shortcut key beside the trunk: choose it in Settings → General'),
   ];
 
   testWidgets(
@@ -390,7 +390,7 @@ void main() {
         GuideLine('Swipe up from the bottom, or APPS: your apps', moved: true),
         GuideLine('Swipe the right panel: battery, performance, today'),
         GuideLine('Mode: on the badge; change it on the handlebar'),
-        GuideLine('Shortcut key: choose it in Settings → General'),
+        GuideLine('Shortcut key at the bottom: choose it in Settings → General'),
         // Apex draws the next turn in its cluster; Classic has the bar.
         GuideLine('Navigation: the next turn shows on the dash', moved: true),
       ]);
