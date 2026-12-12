@@ -217,4 +217,115 @@ void main() {
       expect(scrims.values.any((s) => s > 0), isTrue);
     },
   );
+
+  group('a transparent pixel shows what lies under it', () {
+    PackPicture clear(int w, int h, {int alpha = 0}) => PackPicture(
+      w,
+      h,
+      Uint8List.fromList([
+        for (var i = 0; i < w * h; i++) ...[0, 0, 0, alpha],
+      ]),
+    );
+    const paper = Color(0xFFF2F2F2), type = Color(0xFF0D0D0D);
+
+    test('the ink, for a ground picture, not black', () {
+      expect(
+        scrimFor(
+          clear(16, 16),
+          rect,
+          room: room,
+          ink: paper,
+          foreground: type,
+          floor: 4.5,
+        ),
+        0,
+      );
+      expect(
+        scrimFor(
+          flat(16, 16, 0, 0, 0),
+          rect,
+          room: room,
+          ink: paper,
+          foreground: type,
+          floor: 4.5,
+        ),
+        greaterThan(0),
+      );
+    });
+
+    test('what it is laid over, when given', () {
+      double? over(Color c) => scrimFor(
+        clear(16, 16),
+        rect,
+        room: room,
+        ink: ink,
+        foreground: bone,
+        floor: 4.5,
+        under: (_) => c,
+      );
+      expect(over(ink), 0);
+      expect(over(const Color(0xFFFFFFFF)), greaterThan(0));
+    });
+
+    test('half of each, at half alpha or half opacity', () {
+      final half = clear(4, 4, alpha: 128);
+      final at = pictureOver(half, room, (_) => const Color(0xFFFFFFFF));
+      expect(at(const Offset(10, 10)).r, closeTo(127 / 255, 0.01));
+      final white = flat(4, 4, 255, 255, 255);
+      final faded = pictureOver(
+        white,
+        room,
+        (_) => const Color(0xFF000000),
+        opacity: 0.5,
+      );
+      expect(faded(const Offset(10, 10)).g, closeTo(0.5, 0.01));
+      expect(
+        scrimFor(
+          white,
+          rect,
+          room: room,
+          ink: ink,
+          foreground: bone,
+          floor: 4.5,
+          opacity: 0,
+        ),
+        0,
+      );
+    });
+
+    test('outside its room, only what is under it', () {
+      final at = pictureOver(
+        flat(4, 4, 255, 0, 0),
+        const Rect.fromLTWH(0, 0, 100, 100),
+        (_) => const Color(0xFF0000FF),
+      );
+      expect(at(const Offset(50, 50)), const Color(0xFFFF0000));
+      expect(at(const Offset(150, 50)), const Color(0xFF0000FF));
+    });
+
+    test('a pack picture element lets its ground show through', () {
+      final j = jsonDecode(
+        File('test/theme_pack/fixtures/full.odtheme').readAsStringSync(),
+      ) as Map<String, dynamic>;
+      final elements = (j['dash'] as Map)['elements'] as List;
+      final image = elements.cast<Map<String, dynamic>>().firstWhere(
+        (e) => e['kind'] == 'image',
+      );
+      image['rect'] = [400, 140, 480, 60];
+      final at = elements.indexOf(image) + 1;
+      elements.insert(at, {
+        'kind': 'label',
+        'text': 'Over',
+        'rect': [420, 150, 200, 32],
+        'size': 24,
+        'color': 'bone',
+      });
+      final p = parsePack(utf8.encode(jsonEncode(j)));
+      expect(p.refusals, isEmpty, reason: p.refusals.join('\n'));
+      final pictures = {'badge': clear(48, 6)};
+      final checked = checkPackFully(p.pack!, pictures: pictures);
+      expect(checked.refusals, isEmpty, reason: checked.refusals.join('\n'));
+      expect(checked.scrims['dash.elements[$at] (label "Over")'], 0);
+    });
+  });
 }
