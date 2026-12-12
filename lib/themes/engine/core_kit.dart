@@ -2623,7 +2623,7 @@ class _PictureGroundState extends State<_PictureGround> {
       if (s.id?.startsWith('keypad-') == true) continue;
       if (s.id == autoScrim) {
         auto = groupPlates(
-          drawnText(root, root, within: s.rect).map((t) => t.intersect(s.rect)),
+          drawnText(root, root, within: s.rect, skipGlass: true).map((t) => t.intersect(s.rect)),
           pad: _platePad,
         );
         continue;
