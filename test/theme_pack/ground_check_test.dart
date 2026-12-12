@@ -86,11 +86,14 @@ void main() {
           'emergency',
           'way-out',
           'heading',
+          'message',
+          'pin-dots',
+          'pin-hint',
           'brightness',
+          'version',
           'face-time',
           'face-date',
-          'face-battery',
-          'face-range',
+          'face-figures',
           'face-charge',
         },
       );
@@ -103,7 +106,7 @@ void main() {
             .where((r) => r.id.startsWith('face-'))
             .map((r) => r.rect)
             .reduce((a, b) => a.expandToInclude(b)),
-        const Rect.fromLTRB(96, 130, 676, 524),
+        const Rect.fromLTRB(96, 120, 676, 502),
       );
     },
   );

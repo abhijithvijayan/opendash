@@ -307,9 +307,14 @@ abstract final class PackRegistry {
                 scrims: [
                   for (final MapEntry(:key, :value) in regions.entries)
                     if (scrims[key] case final s? when s > 0)
-                      key.startsWith('lock.')
-                          ? ScrimRegion(value, s, id: key.substring('lock.'.length))
-                          : ScrimRegion.shaped(value, s, key, shapes[key]),
+                      ScrimRegion.shaped(
+                        value,
+                        s,
+                        key.startsWith('lock.')
+                            ? key.substring('lock.'.length)
+                            : key,
+                        shapes[key],
+                      ),
                 ],
               ),
     };
@@ -333,6 +338,13 @@ abstract final class PackRegistry {
       ))
         'lock.${r.id}': r.rect,
     };
+    final lockShapes = {
+      for (final r in PackCore.lockRegionsFor(
+        pack.effectiveHost.lockLayout,
+        faceLeft: pack.effectiveHost.lockLook.faceLeft,
+      ))
+        'lock.${r.id}': ProtectedRegion.of(r),
+    };
     final grounds = <String, Map<String, BackgroundSpec>>{};
     for (final b in pack.backgrounds) {
       final byPalette = <String, BackgroundSpec>{};
@@ -352,7 +364,12 @@ abstract final class PackRegistry {
     final lockGrounds = <String, BackgroundSpec>{};
     if (pack.lock?.background case final b?) {
       for (final p in pack.palettes) {
-        final g = ground(p.light ? b.light : b.dark, p, lockRegions);
+        final g = ground(
+          p.light ? b.light : b.dark,
+          p,
+          lockRegions,
+          shapes: lockShapes,
+        );
         if (g == null) return null;
         lockGrounds[p.name] = g;
       }
@@ -364,7 +381,12 @@ abstract final class PackRegistry {
         ? pack.lockPictures
         : const <(PackBackground, PackPalette)>[];
     for (final (b, p) in lockPictures) {
-      final g = ground(p.light ? b.light : b.dark, p, lockRegions);
+      final g = ground(
+          p.light ? b.light : b.dark,
+          p,
+          lockRegions,
+          shapes: lockShapes,
+        );
       if (g == null) return null;
       (lockSetGrounds[b.id] ??= {})[p.name] = g;
     }

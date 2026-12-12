@@ -32,6 +32,9 @@ class CoreRegion {
   /// ring.
   final CoreRing? ring;
 
+  /// The same region over [to].
+  CoreRegion moved(Rect to) => CoreRegion(id, to, kind, inks: inks, ring: ring);
+
   /// Whether [at] is in the region.
   bool contains(Offset at) => rect.contains(at) && (ring?.contains(at) ?? true);
 }
@@ -301,7 +304,8 @@ abstract final class PackCore {
 
   /// What the lock screen draws over its ground, where a picture under it
   /// is measured: the keypad, Emergency and the way out beside it, the
-  /// heading over the keys, brightness, and the face. Held to the lock
+  /// heading, the dots and the line under them over the keys, a message in
+  /// their place, brightness, the version, and the face. Held to the lock
   /// screen by `core_data_test.dart`.
   static final lockRegions = <CoreRegion>[
     for (var row = 0; row < 4; row++)
@@ -312,15 +316,85 @@ abstract final class PackCore {
             Rect.fromLTWH(772 + col * 132, 160 + row * 128, 112, 112),
             'text',
           ),
-    CoreRegion('emergency', Rect.fromLTRB(96, 592, 247, 704), 'text'),
-    CoreRegion('way-out', Rect.fromLTRB(247, 592, 676, 704), 'text'),
-    CoreRegion('heading', Rect.fromLTRB(772, 40, 1148, 96), 'text'),
+    CoreRegion(
+      'emergency',
+      Rect.fromLTRB(96, 592, 247, 704),
+      'text',
+      inks: _emergency,
+    ),
+    CoreRegion('way-out', Rect.fromLTRB(247, 592, 676, 704), 'text', inks: _wayOut),
+    ..._overKeys(960),
     CoreRegion('brightness', Rect.fromLTRB(1168, 662, 1248, 742), 'gauge'),
-    CoreRegion('face-time', Rect.fromLTRB(96, 130, 652, 306), 'text'),
-    CoreRegion('face-date', Rect.fromLTRB(96, 312, 396, 350), 'text'),
-    CoreRegion('face-battery', Rect.fromLTRB(96, 368, 280, 456), 'text'),
-    CoreRegion('face-range', Rect.fromLTRB(328, 368, 672, 456), 'text'),
-    CoreRegion('face-charge', Rect.fromLTRB(96, 472, 676, 524), 'text'),
+    CoreRegion('version', Rect.fromLTRB(16, 724, 260, 760), 'text'),
+    CoreRegion('face-time', Rect.fromLTRB(96, 120, 664, 258), 'text'),
+    CoreRegion('face-date', Rect.fromLTRB(96, 258, 496, 296), 'text'),
+    // The battery and the range are one row that flows with their widths.
+    CoreRegion(
+      'face-figures',
+      Rect.fromLTRB(96, 356, 676, 452),
+      'text',
+      inks: _levels,
+    ),
+    CoreRegion(
+      'face-charge',
+      Rect.fromLTRB(96, 466, 676, 502),
+      'text',
+      inks: _charge,
+    ),
+  ];
+
+  /// Emergency's word and edge, in the fault red.
+  static const _emergency = {'critical': textContrast};
+
+  /// The way out, and Lock handlebar with the line saying why.
+  static const _wayOut = {
+    'ash': textContrast,
+    'bone': textContrast,
+    'warning': textContrast,
+  };
+
+  /// A figure in grey or bone, or in the low battery's colours.
+  static const _levels = {
+    'ash': textContrast,
+    'critical': textContrast,
+    'warning': textContrast,
+  };
+
+  /// The charger's line: the charging colour, held as the palette holds it
+  /// on the ink, or the warning amber.
+  static const _charge = {
+    'charging': gaugeContrast,
+    'warning': textContrast,
+  };
+
+  /// Over the keys centred at [x]: the heading (or why the keys wait), a
+  /// message in its place, the dots (or the lockout's line) and "Wrong
+  /// passcode" under them.
+  static List<CoreRegion> _overKeys(double x) => [
+    CoreRegion(
+      'heading',
+      Rect.fromLTRB(x - 188, 40, x + 188, 96),
+      'text',
+      inks: {'ash': textContrast, 'warning': textContrast},
+    ),
+    CoreRegion('message', Rect.fromLTRB(x - 250, 16, x + 250, 74), 'text'),
+    CoreRegion(
+      'pin-dots',
+      Rect.fromLTRB(x - 170, 96, x + 170, 126),
+      'gauge',
+      inks: {
+        'ash': gaugeContrast,
+        'parked': gaugeContrast,
+        'accent': gaugeContrast,
+        'critical': textContrast,
+      },
+    ),
+    CoreRegion(
+      'pin-hint',
+      Rect.fromLTRB(x - 200, 128, x + 200, 158),
+      'text',
+      inks: {'critical': textContrast},
+    ),
   ];
 
   /// [lockRegions] with the keys in the middle: Emergency left of them, the
@@ -329,65 +403,52 @@ abstract final class PackCore {
     for (final r in lockRegions)
       if (r.id.startsWith('keypad-'))
         CoreRegion(r.id, r.rect.shift(const Offset(-320, 0)), r.kind),
-    CoreRegion('emergency', Rect.fromLTRB(96, 544, 247, 656), 'text'),
-    CoreRegion('way-out', Rect.fromLTRB(852, 160, 1184, 656), 'text'),
-    CoreRegion('heading', Rect.fromLTRB(452, 40, 828, 96), 'text'),
+    CoreRegion(
+      'emergency',
+      Rect.fromLTRB(96, 544, 247, 656),
+      'text',
+      inks: _emergency,
+    ),
+    CoreRegion('way-out', Rect.fromLTRB(852, 160, 1184, 656), 'text', inks: _wayOut),
+    ..._overKeys(640),
     CoreRegion('brightness', Rect.fromLTRB(1168, 662, 1248, 742), 'gauge'),
-    CoreRegion('face-time', Rect.fromLTRB(96, 672, 330, 752), 'text'),
-    CoreRegion('face-status', Rect.fromLTRB(350, 672, 690, 752), 'text'),
-    CoreRegion('face-battery', Rect.fromLTRB(730, 672, 900, 752), 'text'),
-    CoreRegion('face-range', Rect.fromLTRB(900, 672, 1144, 752), 'text'),
+    CoreRegion('version', Rect.fromLTRB(16, 8, 260, 44), 'text'),
+    // One line that flows: the date or the charger's line follows the time,
+    // and the battery and the range stand at the right. Neighbours reach
+    // into each other; their plates meet as one.
+    CoreRegion('face-time', Rect.fromLTRB(96, 672, 340, 752), 'text'),
+    CoreRegion(
+      'face-status',
+      Rect.fromLTRB(300, 672, 720, 752),
+      'text',
+      inks: {..._charge, 'ash': textContrast},
+    ),
+    CoreRegion(
+      'face-figures',
+      Rect.fromLTRB(720, 672, 1144, 752),
+      'text',
+      inks: _levels,
+    ),
   ];
 
-  /// With [faceLeft], the face and Emergency start there and the way out
-  /// follows Emergency, as `LockStyle.emergencyRoom` moves them.
+  /// With [faceLeft], the face and Emergency move by as much from 96, and
+  /// the way out follows Emergency, as `LockStyle.emergencyRoom` moves them.
   static List<CoreRegion> lockRegionsFor(
     String layout, {
     double faceLeft = 96,
-  }) => layout == 'centre'
-      ? lockRegionsCentre
-      : faceLeft == 96
-      ? lockRegions
-      : [
-          for (final r in lockRegions)
-            switch (r.id) {
-              'emergency' => CoreRegion(
-                r.id,
-                Rect.fromLTRB(
-                  faceLeft,
-                  r.rect.top,
-                  faceLeft + r.rect.width,
-                  r.rect.bottom,
-                ),
-                r.kind,
-              ),
-              'way-out' => CoreRegion(
-                r.id,
-                Rect.fromLTRB(
-                  faceLeft + 151,
-                  r.rect.top,
-                  r.rect.right,
-                  r.rect.bottom,
-                ),
-                r.kind,
-              ),
-              'face-time' ||
-              'face-date' ||
-              'face-battery' ||
-              'face-range' ||
-              'face-charge' => CoreRegion(
-                r.id,
-                Rect.fromLTRB(
-                  faceLeft,
-                  r.rect.top,
-                  faceLeft + r.rect.width,
-                  r.rect.bottom,
-                ),
-                r.kind,
-              ),
-              _ => r,
-            },
-        ];
+  }) {
+    if (layout == 'centre') return lockRegionsCentre;
+    if (faceLeft == 96) return lockRegions;
+    final dx = faceLeft - 96;
+    return [
+      for (final r in lockRegions)
+        r.id == 'emergency' || r.id.startsWith('face-')
+            ? r.moved(Rect.fromLTRB(r.rect.left + dx, r.rect.top, r.rect.right + dx, r.rect.bottom))
+            : r.id == 'way-out'
+            ? r.moved(Rect.fromLTRB(faceLeft + 151, r.rect.top, r.rect.right, r.rect.bottom))
+            : r,
+    ];
+  }
 
   /// Classic's protected regions, held equal to its system pack and code
   /// fallback by conformance checks.

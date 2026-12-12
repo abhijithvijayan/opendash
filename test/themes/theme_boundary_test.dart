@@ -72,7 +72,7 @@ void main() {
         "import 'package:flutter/foundation.dart' show setEquals;",
         "import 'package:flutter/widgets.dart';",
         "import '../../theme/dash_theme.dart';",
-        "import '../../theme_pack/core_data.dart' show CoreRing;",
+        "import '../../theme_pack/core_data.dart' show CoreRegion, CoreRing;",
         "export '../../models/vehicle_data.dart' show DriveMode;",
         "export '../../theme/dash_theme.dart' show DashTheme, DashPalette;",
         "export 'readouts.dart';",

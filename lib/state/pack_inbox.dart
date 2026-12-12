@@ -1564,10 +1564,8 @@ String _measureKey(
 
 /// [judgePictures] off the UI thread ([checkPackOffThread]).
 Future<({PackRefusal? refusal, Map<String, double> scrims})>
-judgePicturesOffThread(Pack pack, Map<String, PackPicture> pictures) async {
-  final checked = await checkPackOffThread(pack, pictures);
-  return Isolate.run(() => _lockScrims(pack, pictures, checked));
-}
+judgePicturesOffThread(Pack pack, Map<String, PackPicture> pictures) async =>
+    _judged(await checkPackOffThread(pack, pictures));
 
 /// [pack] judged with its pictures as OpenDash decoded them: the first
 /// refusal, or the scrims to store (`classic.<region>`, `lock.<region>`).
@@ -1576,53 +1574,13 @@ judgePicturesOffThread(Pack pack, Map<String, PackPicture> pictures) async {
 ({PackRefusal? refusal, Map<String, double> scrims}) judgePictures(
   Pack pack,
   Map<String, PackPicture> pictures,
-) => _lockScrims(pack, pictures, checkPackFully(pack, pictures: pictures));
+) => _judged(checkPackFully(pack, pictures: pictures));
 
-({PackRefusal? refusal, Map<String, double> scrims}) _lockScrims(
-  Pack pack,
-  Map<String, PackPicture> pictures,
+({PackRefusal? refusal, Map<String, double> scrims}) _judged(
   ({List<PackRefusal> refusals, Map<String, double> scrims}) checked,
-) {
-  if (checked.refusals.isNotEmpty) {
-    return (refusal: checked.refusals.first, scrims: const {});
-  }
-  final scrims = {...checked.scrims};
-  if (pack.lock?.background case final lockBg?) {
-    for (final p in pack.palettes) {
-      if ((p.light ? lockBg.light : lockBg.dark) case PackImage(:final asset)) {
-        final picture = pictures[asset];
-        if (picture == null) {
-          return (
-            refusal: PackRefusal(
-              PackRule.picture,
-              'assets.$asset',
-              'The picture was not decoded.',
-            ),
-            scrims: const {},
-          );
-        }
-        final r = checkGroundUnder(
-          PackCore.lockRegionsFor(
-            pack.host.lockLayout,
-            faceLeft: pack.host.lockLook.faceLeft,
-          ),
-          [p],
-          picture,
-          where: 'lock',
-        );
-        if (r.refusals.isNotEmpty) {
-          return (refusal: r.refusals.first, scrims: const {});
-        }
-        for (final MapEntry(:key, :value) in r.scrims.entries) {
-          scrims['lock.$key'] = (scrims['lock.$key'] ?? 0) > value
-              ? scrims['lock.$key']!
-              : value;
-        }
-      }
-    }
-  }
-  return (refusal: null, scrims: scrims);
-}
+) => checked.refusals.isNotEmpty
+    ? (refusal: checked.refusals.first, scrims: const {})
+    : (refusal: null, scrims: checked.scrims);
 
 /// The version of each theme the rider made on a phone (`local` space) that
 /// is here, installed or waiting for Keep: the companion sends the next one

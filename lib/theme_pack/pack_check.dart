@@ -1623,15 +1623,27 @@ class _Check {
         ]
       : [?pack.lock?.background];
 
-  /// A lock that follows the picture: core's lock screen over each picture
-  /// it can show, under each palette it is drawn in there, held as a
-  /// `lock.background` is.
+  /// Core's lock screen over each picture it can show, under each palette
+  /// it is drawn in there: a lock that follows the picture, or the pack's
+  /// own `lock.background`.
   void _lockPictures() {
     final regions = PackCore.lockRegionsFor(
       host.lockLayout,
       faceLeft: host.lockLook.faceLeft,
     );
-    for (final (b, l) in pack.lockPictures) {
+    final byId = {for (final p in pack.palettes) p.id: p};
+    final lockBg = pack.lock?.background;
+    final pairs = lockBg == null
+        ? pack.lockPictures
+        : [
+            for (final id in {
+              for (final p in pack.palettes) pack.lockPaletteWith(p),
+            })
+              if (byId[id] case final l?)
+                if ((l.light ? lockBg.light : lockBg.dark) is PackImage)
+                  (lockBg, l),
+          ];
+    for (final (b, l) in pairs) {
       final asset = ((l.light ? b.light : b.dark) as PackImage).asset;
       final picture = _picture(asset);
       if (picture == null) continue;
@@ -1640,7 +1652,7 @@ class _Check {
         refuse(
           x.rule,
           x.where,
-          'On the lock screen over "${b.name}": ${x.message}',
+          'On the lock screen over ${b.name.isEmpty ? 'its picture' : '"${b.name}"'}: ${x.message}',
           palette: l.id,
         );
       }

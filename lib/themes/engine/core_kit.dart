@@ -2609,9 +2609,12 @@ class _ClassicParts implements ClassicParts {
 /// draw themselves.
 const classicKeysRegion = 'left-keys';
 
-/// The glass the check found [ground] needs under Classic's region [id]; 0
-/// over a ground that is no picture.
-double classicGlass(BackgroundSpec ground, String id) {
+/// The lock's region under Emergency, which draws its own glass.
+const lockEmergencyRegion = 'emergency';
+
+/// The glass the check found [ground] needs under the region [id] (Classic's
+/// or the lock's); 0 over a ground that is no picture.
+double classicGlass(BackgroundSpec? ground, String id) {
   if (ground is! ImageBackground) return 0;
   var most = 0.0;
   for (final s in ground.scrims) {
@@ -2664,7 +2667,7 @@ class _PictureGroundState extends State<_PictureGround> {
 
   /// For a scrim with the id [autoScrim]: one plate per group of text in it.
   List<Rect> _auto = const [];
-  static const _platePad = 10.0;
+  static const _platePad = 10.0, _seam = 8.0;
 
   /// Readings change width as they change ([PlateFit]).
   late final _plateFit = PlateFit(() => mounted, _fit);
@@ -2871,13 +2874,35 @@ class _PictureGroundState extends State<_PictureGround> {
     );
   }
 
+  /// The strip across the seam between plates [a] and [b], where they face
+  /// each other.
+  static Rect _bridge(Rect a, Rect b) {
+    final r = DashRadius.dialog;
+    if (a.bottom <= b.top || b.bottom <= a.top) {
+      final top = a.bottom <= b.top ? a : b, low = identical(top, a) ? b : a;
+      return Rect.fromLTRB(
+        math.max(top.left, low.left) + r,
+        top.bottom - r,
+        math.min(top.right, low.right) - r,
+        low.top + r,
+      );
+    }
+    final left = a.right <= b.left ? a : b, right = identical(left, a) ? b : a;
+    return Rect.fromLTRB(
+      left.right - r,
+      math.max(left.top, right.top) + r,
+      right.left + r,
+      math.min(left.bottom, right.bottom) - r,
+    );
+  }
+
   /// A region drawn with glass of its own by the part that lies there.
   static bool _ownGlass(ScrimRegion s) {
     final id = s.id?.replaceFirst('classic.', '');
     return id != null && (id.startsWith('keypad-') || _ownGlassIds.contains(id));
   }
 
-  static const _ownGlassIds = {classicKeysRegion};
+  static const _ownGlassIds = {classicKeysRegion, lockEmergencyRegion};
 
   /// The glass under the regions, as drawn: a plate fitted to each one's
   /// text, a ring as it is; those that meet one glass, at the strongest
@@ -2909,7 +2934,8 @@ class _PictureGroundState extends State<_PictureGround> {
       ({int first, Rect bounds, Path? shape, double strength}) a,
       ({int first, Rect bounds, Path? shape, double strength}) b,
     ) {
-      if (!a.bounds.overlaps(b.bounds)) return false;
+      // Plates a few pixels apart read as one card broken by a seam.
+      if (!a.bounds.inflate(_seam).overlaps(b.bounds)) return false;
       if (a.shape == null && b.shape == null) return true;
       return !Path.combine(PathOperation.intersect, outline(a), outline(b))
           .getBounds()
@@ -2925,10 +2951,18 @@ class _PictureGroundState extends State<_PictureGround> {
         for (var j = 0; j < out.length; j++) {
           if (meet(out[j], g)) {
             final o = out.removeAt(j);
+            final bridge = o.shape == null && g.shape == null && !o.bounds.overlaps(g.bounds)
+                ? _bridge(o.bounds, g.bounds)
+                : null;
+            final apart = bridge != null && bridge.width > 0 && bridge.height > 0;
             g = (
               first: math.min(o.first, g.first),
               bounds: o.bounds.expandToInclude(g.bounds),
-              shape: Path.combine(PathOperation.union, outline(o), outline(g)),
+              shape: Path.combine(
+                PathOperation.union,
+                outline(o),
+                apart ? (Path()..addRect(bridge)..addPath(outline(g), Offset.zero)) : outline(g),
+              ),
               strength: math.max(o.strength, g.strength),
             );
             merged = true;

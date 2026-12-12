@@ -9,8 +9,10 @@ import '../../providers/mock_provider.dart';
 import '../../services/analytics_logger.dart';
 import '../../state/apps_state.dart';
 import '../../state/ground.dart';
-import '../../themes/engine/core_kit.dart' show BackgroundLayer;
-import '../../themes/engine/wallpaper_glass.dart' show GlassScope;
+import '../../themes/engine/core_kit.dart'
+    show BackgroundLayer, classicGlass, lockEmergencyRegion;
+import '../../themes/engine/wallpaper_glass.dart'
+    show GlassScope, WallpaperGlass;
 import '../../state/backup_controls.dart';
 import '../../state/crash_recovery.dart';
 import '../../state/format_settings.dart';
@@ -192,7 +194,12 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
                     height: DashTouch.critical,
                     child: Center(
                       widthFactor: 1,
-                      child: _EmergencyFace(lockStyle),
+                      child: _EmergencyFace(
+                        lockStyle,
+                        glass: ground is ImageBackground
+                            ? (tint: ground.ink, strength: classicGlass(ground, lockEmergencyRegion))
+                            : null,
+                      ),
                     ),
                   ),
                 ),
@@ -331,9 +338,13 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
           child: Text(
             'v$appVersion',
             key: const ValueKey('lock-version'),
+            // Over a picture at full strength: the check holds it there,
+            // and its plate keeps it apart from the picture.
             style: DashText.caption(
               DashType.floor,
-              color: DashColors.ash.withValues(alpha: 0.3),
+              color: ground is ImageBackground
+                  ? DashColors.ash
+                  : DashColors.ash.withValues(alpha: 0.3),
             ),
           ),
         ),
@@ -610,11 +621,31 @@ class _HandlebarKey extends ConsumerWidget {
 
 /// What Emergency draws, in the theme's look; the target around it is core's.
 class _EmergencyFace extends StatelessWidget {
-  const _EmergencyFace(this.style);
+  const _EmergencyFace(this.style, {this.glass});
   final LockStyle style;
+
+  /// Over a picture: the glass under the key, at least [minGlass], more
+  /// where the check found the picture needs it.
+  final ({Color tint, double strength})? glass;
+
+  /// A safety key keeps a body of its own over any picture.
+  static const minGlass = 0.4;
 
   @override
   Widget build(BuildContext context) {
+    final face = _face();
+    final g = glass;
+    if (g == null) return face;
+    return WallpaperGlass(
+      key: const ValueKey('lock-emergency-glass'),
+      tint: g.tint,
+      strength: g.strength < minGlass ? minGlass : g.strength,
+      radius: style.buttonRadius ?? DashRadius.button,
+      child: face,
+    );
+  }
+
+  Widget _face() {
     final filled = style.filledButtons;
     return Container(
       height: style.emergencyHeight,

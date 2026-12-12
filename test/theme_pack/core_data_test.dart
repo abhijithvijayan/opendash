@@ -6,6 +6,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/screens/dashboard/dashboard_screen.dart';
+import 'package:opendash/screens/locked/locked_screen.dart';
+import 'package:opendash/constants.dart';
 import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/theme/tokens.dart';
 import 'package:opendash/theme/typography.dart';
@@ -53,6 +55,55 @@ class _Slots extends _Probe {
     bool charging = false,
   }) => SizedBox.expand(key: ValueKey('slot-${slot.name}'));
 }
+
+/// Each line of text drawn under [of] and shown, as its ink lies on the
+/// canvas: the box a plate is fitted to.
+List<(String, Rect)> _inkedText(Dash d, Finder of) {
+  final scale = 1280 / (d.profile.pixels.width / (d.profile.dpi / 160));
+  bool shown(RenderObject o) {
+    for (RenderObject? p = o; p != null; p = p.parent) {
+      if (p is RenderOpacity && p.opacity == 0) return false;
+      if (p is RenderAnimatedOpacity && p.opacity.value == 0) return false;
+    }
+    return true;
+  }
+
+  return [
+    for (final e in find
+        .descendant(of: of, matching: find.byType(RichText))
+        .evaluate())
+      if (e.renderObject case final RenderParagraph p
+          when p.hasSize && shown(p) && p.text.toPlainText().trim().isNotEmpty)
+        if (p.getBoxesForSelection(
+              TextSelection(baseOffset: 0, extentOffset: p.text.toPlainText().length),
+            )
+            case final boxes when boxes.isNotEmpty)
+          () {
+            final b = boxes
+                .map((x) => x.toRect())
+                .reduce((a, b) => a.expandToInclude(b));
+            final ink = Rect.fromLTRB(b.left, b.top + 0.16 * b.height, b.right, b.bottom - 0.08 * b.height);
+            return (
+              p.text.toPlainText(),
+              Rect.fromPoints(p.localToGlobal(ink.topLeft) * scale, p.localToGlobal(ink.bottomRight) * scale),
+            );
+          }(),
+  ];
+}
+
+/// Text of [texts] that no region of [regions] holds: measured where its
+/// plate is fitted, the region its middle is in, and lying within it.
+List<String> _loose(List<(String, Rect)> texts, List<CoreRegion> regions) => [
+  for (final (text, ink) in texts)
+    if (regions
+            .where((r) => r.rect.inflate(8).contains(ink.center))
+            .firstOrNull
+        case final home
+        when home == null ||
+            !home.rect.inflate(10).contains(ink.topLeft) ||
+            !home.rect.inflate(10).contains(ink.bottomRight))
+      '"$text" $ink in ${home?.id}',
+];
 
 bool _near(Rect? a, Rect b) =>
     a != null &&
@@ -235,40 +286,10 @@ void main() {
             set(d);
             await d.settle();
             await tester.pump(const Duration(seconds: 1));
-            final scale = 1280 / (profile.pixels.width / (profile.dpi / 160));
-            final loose = <String>[];
-            for (final e in find
-                .descendant(
-                  of: find.byKey(const ValueKey('theme-cluster')),
-                  matching: find.byType(RichText),
-                )
-                .evaluate()) {
-              final p = e.renderObject! as RenderParagraph;
-              final text = p.text.toPlainText();
-              if (!p.hasSize || text.trim().isEmpty) continue;
-              final boxes = p.getBoxesForSelection(
-                TextSelection(baseOffset: 0, extentOffset: text.length),
-              );
-              if (boxes.isEmpty) continue;
-              var b = boxes.first.toRect();
-              for (final x in boxes.skip(1)) {
-                b = b.expandToInclude(x.toRect());
-              }
-              b = Rect.fromLTRB(b.left, b.top + 0.16 * b.height, b.right, b.bottom - 0.08 * b.height);
-              final ink = Rect.fromPoints(
-                p.localToGlobal(b.topLeft) * scale,
-                p.localToGlobal(b.bottomRight) * scale,
-              );
-              // Measured where its plate is fitted: the region its middle is in.
-              final home = PackCore.classicProtected
-                  .where((r) => r.rect.inflate(8).contains(ink.center))
-                  .firstOrNull;
-              if (home == null ||
-                  !home.rect.inflate(10).contains(ink.topLeft) ||
-                  !home.rect.inflate(10).contains(ink.bottomRight)) {
-                loose.add('"$text" $ink in ${home?.id}');
-              }
-            }
+            final loose = _loose(
+              _inkedText(d, find.byKey(const ValueKey('theme-cluster'))),
+              PackCore.classicProtected,
+            );
             expect(loose, isEmpty);
           },
         );
@@ -378,6 +399,40 @@ void main() {
 
   group('the lock regions', () {
     setUpAll(loadDashFonts);
+    for (final profile in profiles) {
+      for (final (layout, theme) in [
+        ('side', classicTheme),
+        ('centre', const _Probe(HostChoices(lock: LockStyle(layout: LockLayout.centre)))),
+      ]) {
+        for (final (scene, set) in <(String, void Function(Dash))>[
+          ('waiting', (d) {}),
+          (
+            'charging, full',
+            (d) => d.vehicle
+              ..setBattery(100)
+              ..setCharging(true),
+          ),
+          ('low', (d) => d.vehicle.setBattery(4)),
+          ('not connected', (d) => d.vehicle.setConnected(false)),
+        ]) {
+          testWidgets(
+            'hold every word the $layout lock draws at ${profile.name}, $scene',
+            (tester) async {
+              final d = await Dash.boot(tester, profile, theme: theme);
+              d.vehicle.setLocked(true);
+              await d.settle();
+              set(d);
+              await d.settle();
+              await tester.pump(const Duration(seconds: 1));
+              final texts = _inkedText(d, find.byType(LockedScreen));
+              expect(texts.map((t) => t.$1), contains('v$appVersion'));
+              expect(_loose(texts, PackCore.lockRegionsFor(layout)), isEmpty);
+            },
+          );
+        }
+      }
+    }
+
     testWidgets('are where the lock screen draws', (tester) async {
       final d = await Dash.boot(tester, profiles.first);
       d.vehicle.setLocked(true);
@@ -464,9 +519,14 @@ void main() {
           expect(inside(style.faceRect, d.rect(k)!), isTrue, reason: k);
         }
         expect(d.rect('lock-version')!.overlaps(style.faceRect), isFalse);
+        // The face's line flows, and what is over the keys takes turns:
+        // those may reach into each other, their plates meeting as one.
+        bool shares(String a, String b) =>
+            (a.startsWith('face-') && b.startsWith('face-')) ||
+            ({a, b}.difference(const {'heading', 'message', 'pin-dots', 'pin-hint'}).isEmpty);
         for (final a in PackCore.lockRegionsCentre) {
           for (final b in PackCore.lockRegionsCentre) {
-            if (a.id.compareTo(b.id) < 0) {
+            if (a.id.compareTo(b.id) < 0 && !shares(a.id, b.id)) {
               expect(
                 a.rect.deflate(0.5).overlaps(b.rect.deflate(0.5)),
                 isFalse,

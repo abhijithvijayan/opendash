@@ -81,12 +81,16 @@ BackgroundSpec? lockGroundFor(
   Map<String, Object?> grounds,
 ) {
   if (skin.ownPicture) {
-    final own = _picture(grounds['lock'], palette, {
-      for (final r in PackCore.lockRegionsFor(
-        skin.host.lock.layout.name,
-        faceLeft: skin.host.lock.faceLeft,
-      )) ...{r.id: r.rect, 'lock.${r.id}': r.rect},
-    });
+    final regions = PackCore.lockRegionsFor(
+      skin.host.lock.layout.name,
+      faceLeft: skin.host.lock.faceLeft,
+    );
+    final own = _picture(
+      grounds['lock'],
+      palette,
+      {for (final r in regions) ...{r.id: r.rect, 'lock.${r.id}': r.rect}},
+      shapes: {for (final r in regions) r.id: ProtectedRegion.of(r)},
+    );
     if (own != null) return own;
   }
   final choice = grounds['choice'];

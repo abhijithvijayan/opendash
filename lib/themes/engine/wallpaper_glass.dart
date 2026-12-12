@@ -504,11 +504,14 @@ class _RenderGlassPiece extends RenderProxyBox {
 /// own boxes, not the boxes laid out for them, so a short reading in a slot
 /// sized for the longest gives a short rect. [within] keeps only text that
 /// lies in it; with [skipGlass], text on a [WallpaperGlass] of its own is
-/// left out (it needs no second plate).
+/// left out (it needs no second plate). Text faded out is left out.
 List<Rect> drawnText(RenderObject root, RenderBox ref, {Rect? within, bool skipGlass = false}) {
   final out = <Rect>[];
   void visit(RenderObject o) {
     if (skipGlass && o is _RenderGlassMark) return;
+    // Faded out, it is not read: no plate waits under it.
+    if (o is RenderOpacity && o.opacity == 0) return;
+    if (o is RenderAnimatedOpacity && o.opacity.value == 0) return;
     if (o is RenderParagraph && o.attached && o.hasSize) {
       final text = o.text.toPlainText();
       if (text.trim().isNotEmpty) {
