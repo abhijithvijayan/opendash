@@ -96,7 +96,11 @@ List<(String, Rect)> _inkedText(Dash d, Finder of) {
 List<String> _loose(List<(String, Rect)> texts, List<CoreRegion> regions) => [
   for (final (text, ink) in texts)
     if (regions
-            .where((r) => r.rect.inflate(8).contains(ink.center))
+            .where(
+              (r) =>
+                  r.rect.inflate(8).contains(ink.center) &&
+                  (r.ring?.contains(ink.center) ?? true),
+            )
             .firstOrNull
         case final home
         when home == null ||
@@ -183,15 +187,60 @@ void main() {
   group('Classic\'s regions hold what it draws over a picture', () {
     setUpAll(loadDashFonts);
     final dial = PackCore.classicProtected.firstWhere(
-      (r) => r.id == 'dial-scale',
+      (r) => r.id == 'dial-arc',
+    );
+    final numerals = PackCore.classicProtected.firstWhere(
+      (r) => r.id == 'dial-numerals',
     );
     // Where the system pack puts the dial.
     const dialAt = Offset(300, 90);
 
-    test('the scale\'s rect is its ring\'s bounds', () {
-      final b = dial.ring!.bounds;
-      expect(dial.rect, Rect.fromLTRB(b.left.floorToDouble(), b.top.floorToDouble(), b.right.ceilToDouble(), b.bottom.ceilToDouble()));
-      expect(dial.ring!.center, dialAt + SpeedDial.center);
+    for (final ring in [dial, numerals]) {
+      test('${ring.id}\'s rect is its ring\'s bounds', () {
+        final b = ring.ring!.bounds;
+        expect(ring.rect, Rect.fromLTRB(b.left.floorToDouble(), b.top.floorToDouble(), b.right.ceilToDouble(), b.bottom.ceilToDouble()));
+        expect(ring.ring!.center, dialAt + SpeedDial.center);
+      });
+    }
+
+    // The dial's glass stays off the keys left of it, and apart from the
+    // power row's plate under it.
+    test('the dial\'s glass keeps clear of the keys and the power row', () {
+      final keys = PackCore.classicProtected.firstWhere((r) => r.id == 'left-keys').rect;
+      final power = PackCore.classicProtected.firstWhere((r) => r.id == 'power').rect;
+      for (final (max, miles) in [(80, false), (200, false), (40, true), (120, true)]) {
+        final g = dialGlass(max, useMiles: miles);
+        for (final path in [g.band, g.plates]) {
+          final drawn = path.shift(dialAt);
+          for (final (what, keep) in [('the keys', keys), ('the trunk key', PackCore.trunkKeyRect)]) {
+            for (var y = keep.top; y < keep.bottom; y += 2) {
+              for (var x = keep.left; x < keep.right; x += 2) {
+                expect(drawn.contains(Offset(x, y)), isFalse, reason: '$what at $x,$y, $max');
+              }
+            }
+          }
+          // The power row's words start well inside its rect.
+          for (var y = power.top; y <= power.bottom; y += 2) {
+            for (var x = power.left + 24; x <= power.right - 24; x += 2) {
+              expect(drawn.contains(Offset(x, y)), isFalse, reason: 'the power row at $x,$y');
+            }
+          }
+        }
+      }
+    });
+
+    test('the glass the dial draws lies in the rings measured', () {
+      for (final (max, miles) in [(80, false), (200, false), (40, true), (120, true)]) {
+        final g = dialGlass(max, useMiles: miles);
+        final band = g.band.shift(dialAt).getBounds();
+        for (var y = band.top; y <= band.bottom; y += 3) {
+          for (var x = band.left; x <= band.right; x += 3) {
+            if (g.band.shift(dialAt).contains(Offset(x, y))) {
+              expect(dial.ring!.contains(Offset(x, y)), isTrue, reason: 'band at $x,$y');
+            }
+          }
+        }
+      }
     });
 
     // Every scale a scooter can bring, in km/h and in miles.
@@ -199,7 +248,7 @@ void main() {
       for (var m = 80; m <= 200; m += 20) (false, m),
       for (var m = 40; m <= 120; m += 20) (true, m),
     ]) {
-      test('the ring holds the arc, every tick and numeral of 0-$max ${miles ? 'mph' : 'km/h'}', () {
+      test('the rings hold the arc, every tick and numeral of 0-$max ${miles ? 'mph' : 'km/h'}', () {
         final ring = dial.ring!;
         final maxKmh = miles ? max * kmPerMile : max.toDouble();
         void holds(Offset local, String what) => expect(
@@ -236,7 +285,7 @@ void main() {
             box.bottom - 0.08 * box.height,
           );
           for (final p in [ink.topLeft, ink.topRight, ink.bottomLeft, ink.bottomRight, ink.center]) {
-            holds(p, 'numeral $v');
+            expect(numerals.ring!.contains(dialAt + p), isTrue, reason: 'numeral $v at ${dialAt + p}');
           }
         }
       });

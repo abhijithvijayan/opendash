@@ -1658,14 +1658,21 @@ class _Check {
       }
       for (final MapEntry(:key, :value) in r.scrims.entries) {
         scrims['lock.$key'] = math.max(scrims['lock.$key'] ?? 0, value);
+        final own = scrimKey('lock.$key', groundKey(b.id, l.id));
+        scrims[own] = math.max(scrims[own] ?? 0, value);
       }
     }
   }
 
-  /// The pictures of the face's grounds, as (name, picture, the room it fills).
-  List<_PictureUnder> _picturesUnder(PackFace face, PackPalette p) {
+  /// The pictures of the face's grounds, as (name, picture, the room it
+  /// fills); with [only], that ground's alone.
+  List<_PictureUnder> _picturesUnder(
+    PackFace face,
+    PackPalette p, {
+    PackBackground? only,
+  }) {
     final room = _room(face);
-    final grounds = _groundsOf(face, p);
+    final grounds = only == null ? _groundsOf(face, p) : [only];
     return [
       for (final bg in grounds)
         if ((p.light ? bg.light : bg.dark) case PackImage(:final asset))
@@ -1687,6 +1694,7 @@ class _Check {
     required bool parked,
     required bool riding,
     bool Function(Offset at)? within,
+    String? ground,
   }) {
     for (final (what, pic, room, under, opacity) in pics) {
       if (!rect.overlaps(room)) continue;
@@ -1712,6 +1720,10 @@ class _Check {
           );
         } else {
           scrims[path] = math.max(scrims[path] ?? 0, worst);
+          if (ground != null) {
+            final key = scrimKey(path, ground);
+            scrims[key] = math.max(scrims[key] ?? 0, worst);
+          }
         }
       }
     }
@@ -1739,16 +1751,21 @@ class _Check {
           }
         }
       }
-      _overPictures(
-        path,
-        region.rect,
-        inks,
-        _picturesUnder(PackFace.dash, p),
-        p,
-        parked: true,
-        riding: true,
-        within: region.ring?.contains,
-      );
+      // Each ground on its own: core draws its glass at what that ground,
+      // in this palette, needs.
+      for (final bg in _groundsOf(PackFace.dash, p)) {
+        _overPictures(
+          path,
+          region.rect,
+          inks,
+          _picturesUnder(PackFace.dash, p, only: bg),
+          p,
+          parked: true,
+          riding: true,
+          within: region.ring?.contains,
+          ground: groundKey(bg.id, p.id),
+        );
+      }
     }
   }
 }

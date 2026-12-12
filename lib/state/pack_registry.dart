@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart' show Alignment, CustomPainter, Rect;
 
 import '../theme/pack_colors.dart';
+import '../theme_pack/core_data.dart' show groundKey, scrimKey;
 import '../theme_pack/pack_format.dart';
 import '../themes/engine/theme_api.dart';
 import '../themes/pack/pack_theme.dart';
@@ -281,11 +282,13 @@ abstract final class PackRegistry {
     // system Classic, carries its own rendered elements.
     final base = pack.systemClassic ? null : classicTheme;
     // [regions]: scrim name to where it lies.
+    // [at]: the background it is, whose own strengths come first.
     BackgroundSpec? ground(
       PackGround g,
       PackPalette p,
       Map<String, Rect> regions, {
       Map<String, ProtectedRegion> shapes = const {},
+      required String at,
     }) => switch (g) {
       PackSolid(:final color) => BackgroundSpec.solid(
         p.colors.role(color) ?? p.colors.ink,
@@ -306,7 +309,8 @@ abstract final class PackRegistry {
                 ink: p.colors.ink,
                 scrims: [
                   for (final MapEntry(:key, :value) in regions.entries)
-                    if (scrims[key] case final s? when s > 0)
+                    if (scrims[scrimKey(key, groundKey(at, p.id))] ?? scrims[key]
+                        case final s? when s > 0)
                       ScrimRegion.shaped(
                         value,
                         s,
@@ -355,6 +359,7 @@ abstract final class PackRegistry {
           p,
           dashRegions,
           shapes: dashShapes,
+          at: b.id,
         );
         if (g == null) return null;
         byPalette[p.name] = g;
@@ -369,6 +374,7 @@ abstract final class PackRegistry {
           p,
           lockRegions,
           shapes: lockShapes,
+          at: b.id,
         );
         if (g == null) return null;
         lockGrounds[p.name] = g;
@@ -386,6 +392,7 @@ abstract final class PackRegistry {
           p,
           lockRegions,
           shapes: lockShapes,
+          at: b.id,
         );
       if (g == null) return null;
       (lockSetGrounds[b.id] ??= {})[p.name] = g;

@@ -6,6 +6,7 @@ import '../../state/format_settings.dart';
 import '../../theme/dash_theme.dart';
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
+import '../../themes/engine/wallpaper_glass.dart' show ShapedGlass;
 import 'arc_paint.dart';
 
 const _startAngle = 150.0;
@@ -43,6 +44,8 @@ class SpeedDial extends StatefulWidget {
     this.mark,
     this.cruiseSet,
     required this.scaleMax,
+    this.arcGlass = 0,
+    this.numeralGlass = 0,
   });
 
   final int speed;
@@ -72,6 +75,10 @@ class SpeedDial extends StatefulWidget {
   /// [scaleMax] in km/h, the unit every angle is worked out in.
   double get scaleKmh => useMiles ? scaleMax * kmPerMile : scaleMax.toDouble();
 
+  /// Over a picture, the glass the check found it needs under the arc and
+  /// ticks (`dial-arc`) and under the numerals (`dial-numerals`); 0: none.
+  final double arcGlass, numeralGlass;
+
   static const size = Size(680, 560);
   static const center = Offset(340, 340);
   static const radius = 280.0;
@@ -99,8 +106,56 @@ class _SpeedDialState extends State<SpeedDial>
     super.dispose();
   }
 
+  /// The glass under the arc and ticks, and the plates under the numerals,
+  /// for the scale they are drawn for.
+  /// [plates] with the band cut out, for plates beside a band of their own.
+  ({Path band, Path plates, Path beside})? _glass;
+  (int, bool)? _glassFor;
+
+  ({Path band, Path plates, Path beside}) _glassPaths() {
+    final key = (widget.scaleMax, widget.useMiles);
+    if (_glassFor == key) return _glass!;
+    _glassFor = key;
+    final g = dialGlass(widget.scaleMax, useMiles: widget.useMiles);
+    return _glass = (
+      band: g.band,
+      plates: g.plates,
+      beside: Path.combine(PathOperation.difference, g.plates, g.band),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final arc = widget.wallpaper ? widget.arcGlass : 0.0;
+    final numerals = widget.wallpaper ? widget.numeralGlass : 0.0;
+    final glass = arc > 0 || numerals > 0 ? _glassPaths() : null;
+    return SizedBox.fromSize(
+      size: SpeedDial.size,
+      child: Stack(
+        children: [
+          if (glass != null && arc > 0)
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: ShapedGlass(tint: widget.theme.ink, strength: arc, path: glass.band),
+              ),
+            ),
+          if (glass != null && numerals > 0)
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: ShapedGlass(
+                  tint: widget.theme.ink,
+                  strength: numerals,
+                  path: arc > 0 ? glass.beside : glass.plates,
+                ),
+              ),
+            ),
+          Positioned.fill(child: _dial()),
+        ],
+      ),
+    );
+  }
+
+  Widget _dial() {
     return SizedBox.fromSize(
       size: SpeedDial.size,
       child: TweenAnimationBuilder<Color?>(
@@ -117,10 +172,10 @@ class _SpeedDialState extends State<SpeedDial>
                 children: [
                   // No frosted disc over a wallpaper: its live blur re-ran on
                   // every speed step on the head unit's GPU and greyed the
-                  // middle of the rider's photo. The ground draws the
-                  // measured glass of the 'dial-scale' ring under the arc,
-                  // ticks and numerals, and of the 'speed' region under the
-                  // numerals.
+                  // middle of the rider's photo. The dial draws the measured
+                  // glass of 'dial-arc' and 'dial-numerals' itself, hugging
+                  // what it draws; the ground draws the 'speed' region's
+                  // under the speed.
                   RepaintBoundary(
                     child: CustomPaint(
                       size: SpeedDial.size,
@@ -280,6 +335,46 @@ Offset scaleNumeralCenter(double value, Size textSize, {double maxKmh = 120}) {
       (textSize.width / 2) * math.cos(a).abs() +
       (textSize.height / 2) * math.sin(a).abs();
   return onArc(SpeedDial.center, numeralInnerRadius + inset, a);
+}
+
+/// The glass a dial of [scaleMax] draws over a picture, in its own box: a
+/// band from inside the arc to past the longest tick, and a plate under the
+/// ink of each numeral.
+({Path band, Path plates}) dialGlass(int scaleMax, {bool useMiles = false}) {
+  const c = SpeedDial.center, r = SpeedDial.radius;
+  final maxKmh = useMiles ? scaleMax * kmPerMile : scaleMax.toDouble();
+  final rad = math.pi / 180;
+  // The arc's stroke and glow out to 8 from it, the ticks to r + 26.
+  const inner = r - 10, outer = r + 28, over = 2.0;
+  final band = Path()
+    ..addArc(Rect.fromCircle(center: c, radius: outer), (_startAngle - over) * rad, (_sweepAngle + 2 * over) * rad)
+    ..arcTo(Rect.fromCircle(center: c, radius: inner), (_startAngle + _sweepAngle + over) * rad, -(_sweepAngle + 2 * over) * rad, false)
+    ..close();
+  var plates = Path();
+  for (var v = 0; v <= scaleMax; v += useMiles ? 10 : 20) {
+    final kmh = useMiles ? v * kmPerMile : v.toDouble();
+    final tp = TextPainter(
+      text: TextSpan(text: '$v', style: DashText.scale),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final box = (scaleNumeralCenter(kmh, tp.size, maxKmh: maxKmh) -
+            Offset(tp.width / 2, tp.height / 2)) &
+        tp.size;
+    tp.dispose();
+    // The line's ink, as a plate fitted to text measures it.
+    final ink = Rect.fromLTRB(box.left, box.top + 0.16 * box.height, box.right, box.bottom - 0.08 * box.height);
+    plates = Path.combine(
+      PathOperation.union,
+      plates,
+      Path()..addRRect(RRect.fromRectAndRadius(ink.inflate(6), const Radius.circular(10))),
+    );
+  }
+  // In the dial's own box: Classic's keys start where it ends.
+  final box = Path()..addRect(Offset.zero & SpeedDial.size);
+  return (
+    band: Path.combine(PathOperation.intersect, band, box),
+    plates: Path.combine(PathOperation.intersect, plates, box),
+  );
 }
 
 class _TrackPainter extends CustomPainter {

@@ -112,7 +112,8 @@ class CoreKit implements ClusterKit {
     return _ClassicParts(
       wallpaper: ground is ImageBackground,
       glass: {
-        classicKeysRegion: classicGlass(ground, classicKeysRegion),
+        for (final id in [classicKeysRegion, classicArcRegion, classicNumeralsRegion])
+          id: classicGlass(ground, id),
       },
     );
   }
@@ -2449,6 +2450,8 @@ class _ClassicParts implements ClassicParts {
           ),
         ),
         scaleMax: ref.watch(heroViewProvider.select((h) => h.dialMax)),
+        arcGlass: glass[classicArcRegion] ?? 0,
+        numeralGlass: glass[classicNumeralsRegion] ?? 0,
       ),
     ),
   );
@@ -2608,6 +2611,10 @@ class _ClassicParts implements ClassicParts {
 /// Classic's region under its shortcut and Trunk keys, whose glass they
 /// draw themselves.
 const classicKeysRegion = 'left-keys';
+
+/// Classic's regions under the dial's arc and ticks, and its numerals, whose
+/// glass the dial draws itself, hugging what it draws.
+const classicArcRegion = 'dial-arc', classicNumeralsRegion = 'dial-numerals';
 
 /// The lock's region under Emergency, which draws its own glass.
 const lockEmergencyRegion = 'emergency';
@@ -2902,7 +2909,12 @@ class _PictureGroundState extends State<_PictureGround> {
     return id != null && (id.startsWith('keypad-') || _ownGlassIds.contains(id));
   }
 
-  static const _ownGlassIds = {classicKeysRegion, lockEmergencyRegion};
+  static const _ownGlassIds = {
+    classicKeysRegion,
+    classicArcRegion,
+    classicNumeralsRegion,
+    lockEmergencyRegion,
+  };
 
   /// The glass under the regions, as drawn: a plate fitted to each one's
   /// text, a ring as it is; those that meet one glass, at the strongest

@@ -14,6 +14,13 @@ class CoreLayer {
   String toString() => '$name $rect';
 }
 
+/// A ground of a pack under one of its palettes, as [scrimKey] names it.
+String groundKey(String background, String palette) => '$background/$palette';
+
+/// The strength [path] needs over the one [ground] ([groundKey]) alone; the
+/// plain [path] holds the most any ground needs.
+String scrimKey(String path, String ground) => '$path@$ground';
+
 /// A built-in theme's protected region, as data.
 class CoreRegion {
   const CoreRegion(this.id, this.rect, this.kind, {this.inks = const {}, this.ring});
@@ -473,16 +480,27 @@ abstract final class PackCore {
     // may end.
     CoreRegion('trip-value', Rect.fromLTWH(340, 680, 358, 64), 'text'),
     CoreRegion('trip-aside', Rect.fromLTWH(820, 680, 396, 64), 'text'),
-    // The dial's scale, its ticks and the speed's arc: one ring of glass
-    // under them, from inside the arc to past the widest numeral, as
-    // `SpeedDial` lays them out (centre 640, 430; arc radius 280; numerals
-    // from 312 out, the widest inked to 356). The rect is the ring's bounds.
+    // The speed's arc and the scale's ticks: a band under them only, from
+    // inside the arc to past the longest tick, as `SpeedDial` lays them out
+    // (centre 640, 430; arc radius 280, ticks to 306). The dial draws its
+    // own glass there, as a band. The rect is the ring's bounds.
     CoreRegion(
-      'dial-scale',
-      Rect.fromLTRB(280, 70, 1000, 647),
+      'dial-arc',
+      Rect.fromLTRB(330, 120, 950, 595),
       'gauge',
       inks: {'ash': gaugeContrast, 'accent': gaugeContrast},
-      ring: CoreRing(Offset(640, 430), 270, 360, 144, 253),
+      ring: CoreRing(Offset(640, 430), 266, 310, 148, 244),
+    ),
+    // The scale's numerals, of every scale 80-200 km/h and 40-120 mph,
+    // from 312 out, the widest inked to 361. Measured over the whole ring,
+    // wherever a scale puts one; the dial draws a plate under each numeral
+    // it shows.
+    CoreRegion(
+      'dial-numerals',
+      Rect.fromLTRB(278, 68, 1002, 643),
+      'gauge',
+      inks: {'ash': gaugeContrast},
+      ring: CoreRing(Offset(640, 430), 308, 362, 144, 252),
     ),
     // The unit under the speed, its line kept when a letter stands there.
     CoreRegion('speed-unit', Rect.fromLTWH(560, 498, 160, 28), 'text'),
