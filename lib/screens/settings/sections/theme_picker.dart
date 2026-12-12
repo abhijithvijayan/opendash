@@ -143,7 +143,7 @@ class ThemeList extends ConsumerWidget {
                     ref.read(settingsScreenOpenProvider.notifier).close();
                   }
                 } else {
-                  ref.read(packInboxProvider.notifier).remove(t.id);
+                  ref.read(themeRemoveAskProvider.notifier).ask(t.id, t.name);
                 }
               },
             );
@@ -282,8 +282,9 @@ class ThemeList extends ConsumerWidget {
                   _Key(
                     'pack-aside-remove-${p.storedId}',
                     'Remove',
-                    () =>
-                        ref.read(packInboxProvider.notifier).remove(p.storedId),
+                    () => ref
+                        .read(themeRemoveAskProvider.notifier)
+                        .ask(p.storedId, p.name),
                   ),
                 ],
               ),

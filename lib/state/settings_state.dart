@@ -152,6 +152,36 @@ class ThemeListFocus extends Notifier<bool> {
   void done() => state = false;
 }
 
+/// A theme the rider asked to remove from Themes, waiting for Remove or
+/// Cancel; put away by a ride or a lock.
+final themeRemoveAskProvider = NotifierProvider<ThemeRemoveAsk, ({String id, String name})?>(ThemeRemoveAsk.new);
+
+class ThemeRemoveAsk extends Notifier<({String id, String name})?> {
+  @override
+  ({String id, String name})? build() {
+    ref.listen(ridingLockoutProvider, (_, riding) {
+      if (riding) state = null;
+    });
+    ref.listen(vehicleProvider.select((v) => v.locked), (_, locked) {
+      if (locked) state = null;
+    });
+    return null;
+  }
+
+  void ask(String id, String name) {
+    logModalShow('theme_remove');
+    state = (id: id, name: name);
+  }
+
+  /// [button]: `remove` or `cancel`.
+  void answered(String button) {
+    if (state == null) return;
+    uiModalButton('theme_remove', button);
+    logModalDismiss('theme_remove', reason: 'user', extra: {'button': button});
+    state = null;
+  }
+}
+
 /// Settings → Display, at the themes. Refused riding or locked, as Settings.
 void openThemeList(Ref ref) {
   ref.read(settingsScreenOpenProvider.notifier).open();

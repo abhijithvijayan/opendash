@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/active_theme.dart';
 import '../../state/bundled_themes.dart' show bundledPictureProvider;
+import '../../state/pack_inbox.dart' show packInboxProvider;
 import '../../state/pack_registry.dart' show PackRegistry;
 import '../../state/settings_state.dart';
 import '../../state/theme_state.dart';
@@ -190,6 +191,23 @@ class _Body extends ConsumerWidget {
             ),
           ),
         ),
+        if (ref.watch(themeRemoveAskProvider) case final ask?)
+          Positioned.fill(
+            child: ConfirmCard(
+              key: const ValueKey('theme-remove-confirm'),
+              width: 520,
+              title: 'Remove ${ask.name}?',
+              body: 'It is taken off the scooter, with any picture of yours on it. '
+                  'If it is the one on your dash, Classic takes its place.',
+              primaryLabel: 'Remove',
+              onPrimary: () {
+                ref.read(themeRemoveAskProvider.notifier).answered('remove');
+                ref.read(packInboxProvider.notifier).remove(ask.id);
+              },
+              secondaryLabel: ConfirmCard.cancelLabel,
+              onSecondary: () => ref.read(themeRemoveAskProvider.notifier).answered('cancel'),
+            ),
+          ),
       ],
     ),
   );

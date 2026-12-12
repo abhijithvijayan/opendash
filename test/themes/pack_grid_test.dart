@@ -33,6 +33,11 @@ Uint8List packBytes() {
   return Uint8List.fromList(utf8.encode(jsonEncode(j)));
 }
 
+/// A button of the remove card, as the theme's settings look spells it.
+Finder answer(String label) => find.descendant(
+    of: find.byKey(const ValueKey('theme-remove-confirm')),
+    matching: find.byWidgetPredicate((w) => w is Text && w.data?.toLowerCase() == label));
+
 void main() {
   late ProviderContainer c;
   late Directory files;
@@ -103,9 +108,30 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(k('pack-remove-$id'));
     await tester.pump(const Duration(milliseconds: 600));
+    expect(k('theme-remove-confirm'), findsOneWidget);
+    expect(find.text('Remove Dusk?'), findsOneWidget);
+    expect(PackStore(files).index(), hasLength(1), reason: 'nothing goes before the answer');
+    await tester.tap(answer('remove'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(k('theme-remove-confirm'), findsNothing);
     expect(k('theme-family-$id'), findsNothing);
     expect(c.read(storedThemeIdProvider), 'classic');
     expect(PackStore(files).index(), isEmpty);
+  });
+
+  testWidgets('Cancel on the remove card keeps the theme, and its rider on it', (tester) async {
+    ThemeChoice.load().switchTo(id).save();
+    await open(tester);
+    await show(tester, 'theme-family-$id');
+    await tester.tap(k('pack-menu-$id'));
+    await tester.pumpAndSettle();
+    await tester.tap(k('pack-remove-$id'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(answer('cancel'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(k('theme-remove-confirm'), findsNothing);
+    expect(c.read(storedThemeIdProvider), id);
+    expect(PackStore(files).index(), hasLength(1));
   });
 
   testWidgets('system Classic has no pack remove menu; its picture keeps its own remove control', (tester) async {
@@ -141,6 +167,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(k('pack-remove-apex'));
     await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Remove Apex 2?'), findsOneWidget);
+    await tester.tap(answer('remove'));
+    await tester.pump(const Duration(milliseconds: 600));
     expect(k('theme-family-apex'), findsNothing);
     expect(c.read(storedThemeIdProvider), 'classic');
     expect(c.read(activeSkinProvider).name, 'Classic');
@@ -155,6 +184,9 @@ void main() {
     await show(tester, 'theme-group-aside');
     expect(find.descendant(of: k('pack-aside-$id'), matching: find.text('Dusk')), findsOneWidget);
     await tester.tap(k('pack-aside-remove-$id'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Remove Dusk?'), findsOneWidget);
+    await tester.tap(answer('remove'));
     await tester.pump(const Duration(milliseconds: 600));
     expect(k('theme-group-aside'), findsNothing);
     expect(PackStore(files).index(), isEmpty);
