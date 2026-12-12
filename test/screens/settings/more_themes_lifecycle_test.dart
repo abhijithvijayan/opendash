@@ -84,7 +84,7 @@ void main() {
         ],
         child: const Directionality(
           textDirection: TextDirection.ltr,
-          child: SettingsLook(style: SettingsStyle(), child: MoreThemes()),
+          child: SettingsLook(style: SettingsStyle(), child: SingleChildScrollView(child: MoreThemes())),
         ),
       ),
     );
@@ -126,7 +126,7 @@ void main() {
         ],
         child: const Directionality(
           textDirection: TextDirection.ltr,
-          child: SettingsLook(style: SettingsStyle(), child: MoreThemes()),
+          child: SettingsLook(style: SettingsStyle(), child: SingleChildScrollView(child: MoreThemes())),
         ),
       ),
     );
