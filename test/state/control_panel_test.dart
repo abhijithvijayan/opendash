@@ -119,6 +119,11 @@ void main() {
         lock.tap();
         expect(c2.read(lockConfirmProvider), isTrue);
         expect(c2.read(vehicleProvider).locked, isFalse);
+        // A tap inside the settle is a bounce, not the confirm.
+        lock.tap();
+        expect(c2.read(lockConfirmProvider), isTrue);
+        expect(c2.read(lockingProvider), isFalse);
+        async.elapse(confirmSettle);
         lock.tap();
         expect(c2.read(lockConfirmProvider), isFalse);
         expect(c2.read(lockingProvider), isTrue);
