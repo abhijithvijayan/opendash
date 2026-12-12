@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/analytics_logger.dart';
+import '../../state/active_theme.dart';
 import '../../state/strip_edge.dart';
 import '../../state/theme_state.dart';
 import '../status_bar/status_bar.dart';
@@ -85,7 +86,7 @@ class _BarState extends ConsumerState<_Bar> with SingleTickerProviderStateMixin 
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Showing ${preview.style.name} · ${preview.returning} returns in ${preview.secondsLeft} s',
+                        'Showing ${styleName(ref.watch(activeSkinProvider), preview.style)} · ${preview.returning} returns in ${preview.secondsLeft} s',
                         key: const ValueKey('style-preview-countdown'),
                         style: DashText.value(28, color: p.bone),
                         maxLines: 1,
