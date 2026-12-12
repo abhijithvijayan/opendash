@@ -6,6 +6,7 @@ import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/state/bundled_themes.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:opendash/services/prefs_service.dart';
+import 'package:opendash/state/qr_card.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -52,5 +53,13 @@ void main() {
     expect(k('more-themes-offline'), findsOneWidget);
     expect(k('bundled-card-apex'), findsOneWidget);
     expect(k('bundled-add-apex'), findsOneWidget);
+
+    // A photo theme is offered beside them, made in the companion app.
+    expect(k('photo-theme-card'), findsOneWidget);
+    await tester.ensureVisible(k('photo-theme-how'));
+    await tester.pump();
+    await tester.tap(k('photo-theme-how'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(c.read(qrCardProvider)?.id, 'photo-theme');
   });
 }

@@ -7,6 +7,7 @@ import '../../../services/build_info.dart';
 import '../../../state/bundled_themes.dart';
 import '../../../state/gallery_state.dart';
 import '../../../state/qr_card.dart';
+import '../../../constants.dart' show companionRepoUrl;
 import '../../../state/pack_inbox.dart' show packStoreProvider;
 import '../../../state/theme_state.dart' show themeProvider;
 import '../../../theme/dash_theme.dart';
@@ -46,7 +47,7 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
   Widget build(BuildContext context) {
     final gallery = ref.read(galleryProvider.notifier);
     if (!gallery.configured) {
-      return const _MoreColumn(children: [_Bundled(lead: null)]);
+      return const _MoreColumn(photoInGrid: true, children: [_Bundled(lead: null)]);
     }
     final view = ref.watch(galleryProvider);
     final reachable = ref.watch(galleryReachableProvider);
@@ -64,7 +65,9 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
         if (mounted) ref.read(galleryDotProvider.notifier).seen();
       });
     }
+    final bundledShown = !reachable || (entries.isEmpty && !view.looking && view.index == null);
     return _MoreColumn(
+      photoInGrid: bundledShown || entries.isNotEmpty,
       children: [
         if (!reachable)
           const _Bundled(
@@ -92,7 +95,7 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
           Text('From the OpenDash gallery. Each is checked here before you try it for ${ThemeTrialNotifier.length} seconds.',
               style: DashText.caption(20, color: DashColors.ash)),
           const SizedBox(height: 12),
-          Wrap(spacing: 24, runSpacing: 20, children: [for (final e in entries) _GalleryCard(e)]),
+          Wrap(spacing: 24, runSpacing: 20, children: [const PhotoThemeCard(), for (final e in entries) _GalleryCard(e)]),
         ],
       ],
     );
@@ -100,8 +103,11 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
 }
 
 class _MoreColumn extends StatelessWidget {
-  const _MoreColumn({required this.children});
+  const _MoreColumn({required this.children, this.photoInGrid = false});
   final List<Widget> children;
+
+  /// Whether [children] already hold [PhotoThemeCard] in their grid.
+  final bool photoInGrid;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -111,45 +117,109 @@ class _MoreColumn extends StatelessWidget {
       const SizedBox(height: 32),
       const SectionHeader('Get more themes'),
       ...children,
-      const _FromYourPhone(),
+      if (!photoInGrid) ...[const SizedBox(height: 16), const PhotoThemeCard()],
     ],
   );
 }
 
-/// Where a rider's own photo and theme files come from, and that the phone
-/// app must be current for them: riders who set up on 0.4 or 0.5 still have
-/// a companion that cannot send either.
-class _FromYourPhone extends ConsumerWidget {
-  const _FromYourPhone();
+/// A theme of the rider's own photo, made in the companion app: a card in
+/// the grid like any theme, so riders find it where they look for themes.
+/// Its tap says how, with the app's QR: one too old cannot send photos.
+class PhotoThemeCard extends ConsumerWidget {
+  const PhotoThemeCard({super.key});
+
+  static const qr = QrCard(
+    id: 'photo-theme',
+    title: 'Your own photo as a theme',
+    caption:
+        '1. Scan to get or update the OpenDash Companion app: older versions cannot send photos.\n'
+        '2. Connect it to the scooter.\n'
+        '3. In its Themes, tap Create a wallpaper theme, pick a photo and send it.\n'
+        'Try it here for 30 seconds, then Keep.',
+    url: 'https://$companionRepoUrl/releases/latest',
+    shown: companionRepoUrl,
+  );
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Padding(
-    key: const ValueKey('themes-from-phone'),
-    padding: const EdgeInsets.only(top: 24),
-    child: Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Your own photo, or a theme file', style: DashText.caption(22, color: DashColors.bone)),
-              const SizedBox(height: 2),
-              Text(
-                'Send them from the OpenDash Companion app on your phone. Use its latest version: older ones cannot send photos.',
-                style: DashText.caption(20, color: DashColors.ash),
+  Widget build(BuildContext context, WidgetRef ref) {
+    const w = ThemeList.wideCard;
+    void open() => ref.read(qrCardProvider.notifier).show(qr, from: 'themes');
+    return SizedBox(
+      key: const ValueKey('photo-theme-card'),
+      width: w,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: open,
+            child: Container(
+              width: w,
+              height: w * 0.6,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(DashRadius.card),
+                border: Border.all(color: DashColors.slate, width: 1.5),
               ),
-            ],
+              child: const CustomPaint(painter: _PhotoSketch()),
+            ),
           ),
-        ),
-        const SizedBox(width: 24),
-        PrimaryButton(
-          'Get the app',
-          key: const ValueKey('themes-get-companion'),
-          onTap: () => ref.read(qrCardProvider.notifier).companionApp(from: 'themes'),
-        ),
-      ],
-    ),
-  );
+          const SizedBox(height: 8),
+          Text('Your own photo', maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(22, color: DashColors.bone)),
+          Text('Made in the Companion app', maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(20, color: DashColors.ash)),
+          const SizedBox(height: 8),
+          PrimaryButton('How to', key: const ValueKey('photo-theme-how'), onTap: open),
+        ],
+      ),
+    );
+  }
+}
+
+/// A sunset over hills with the dash's readings on glass: what a photo
+/// theme looks like, drawn, so no one's picture is shipped.
+class _PhotoSketch extends CustomPainter {
+  const _PhotoSketch();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final all = Offset.zero & size;
+    canvas.drawRect(
+      all,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF2B3A67), Color(0xFFE8735A), Color(0xFFF6C177)],
+          stops: [0, 0.62, 1],
+        ).createShader(all),
+    );
+    canvas.drawCircle(Offset(w * 0.68, h * 0.58), h * 0.16, Paint()..color = const Color(0xFFFFE3A3));
+    Path hill(double y0, double a, double b) => Path()
+      ..moveTo(0, h * y0)
+      ..quadraticBezierTo(w * a, h * (y0 - 0.22), w * b, h * y0)
+      ..quadraticBezierTo(w * 0.85, h * (y0 + 0.08), w, h * (y0 - 0.06))
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(hill(0.74, 0.25, 0.55), Paint()..color = const Color(0xFF6B3A5B));
+    canvas.drawPath(hill(0.86, 0.4, 0.7), Paint()..color = const Color(0xFF3A2440));
+    final glass = Paint()..color = const Color(0x8C0B0F1A);
+    final ink = Paint()..color = const Color(0xFFF4F6FA);
+    RRect plate(Rect r) => RRect.fromRectAndRadius(r, Radius.circular(h * 0.04));
+    // The speed, the battery, the trip: each reading on its own glass.
+    canvas.drawRRect(plate(Rect.fromLTWH(w * 0.36, h * 0.30, w * 0.28, h * 0.26)), glass);
+    canvas.drawRRect(plate(Rect.fromLTWH(w * 0.40, h * 0.36, w * 0.20, h * 0.13)), ink);
+    canvas.drawRRect(plate(Rect.fromLTWH(w * 0.78, h * 0.28, w * 0.16, h * 0.16)), glass);
+    canvas.drawRRect(plate(Rect.fromLTWH(w * 0.81, h * 0.33, w * 0.10, h * 0.05)), ink);
+    canvas.drawRRect(plate(Rect.fromLTWH(w * 0.05, h * 0.84, w * 0.34, h * 0.10)), glass);
+    canvas.drawRRect(plate(Rect.fromLTWH(w * 0.08, h * 0.87, w * 0.18, h * 0.04)), ink);
+    // The status strip.
+    canvas.drawRect(Rect.fromLTWH(0, 0, w, h * 0.09), Paint()..color = const Color(0xCC05070A));
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// The gallery themes OpenDash carries, for when the gallery is out of
@@ -168,11 +238,18 @@ class _Bundled extends ConsumerWidget {
         if (!bundledInstalled(b.id, store)) b,
     ];
     if (offered.isEmpty) {
-      return Text(
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
         lead == null
             ? 'Send themes from the OpenDash companion app on your phone.'
             : 'Connect to Wi-Fi to see the gallery, or send themes from the OpenDash companion app.',
         style: DashText.caption(20, color: DashColors.ash),
+      ),
+          const SizedBox(height: 16),
+          const PhotoThemeCard(),
+        ],
       );
     }
     final palette = ref.watch(themeProvider);
@@ -187,6 +264,7 @@ class _Bundled extends ConsumerWidget {
           spacing: 24,
           runSpacing: 20,
           children: [
+            const PhotoThemeCard(),
             for (final b in offered)
               _BundledCard(b, palette),
           ],
