@@ -130,7 +130,6 @@ void main() {
           expect(solid, PackCore.solidBacked);
         }
 
-        Iterable<SolidPill> pills() => tester.widgetList<SolidPill>(find.byType(SolidPill));
         // Emergency: the ink, solid, where the check needs it; glass otherwise.
         final emergency = find.byKey(const ValueKey('lock-emergency-solid'));
         if (solid.contains('emergency')) {
@@ -146,7 +145,7 @@ void main() {
         }
         final soc = tester.getRect(find.byKey(const ValueKey('lock-soc')));
         final under = [
-          for (final e in find.byWidgetPredicate((w) => w.key is ValueKey<String> && '${(w.key! as ValueKey<String>).value}'.startsWith('solid-pill-')).evaluate())
+          for (final e in find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('solid-pill-')).evaluate())
             tester.getRect(find.byWidget(e.widget)),
         ];
         expect(under.any((r) => r.contains(soc.center)), solid.contains('face-figures'), reason: '$soc $under');
