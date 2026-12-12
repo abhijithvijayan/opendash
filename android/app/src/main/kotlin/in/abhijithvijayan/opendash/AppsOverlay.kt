@@ -205,17 +205,38 @@ object AppsOverlay {
     }
 
     /// Another app's page (the installer's confirmation, a permission
-    /// dialog) above the dashboard in OpenDash's own task.
+    /// dialog) above the dashboard in OpenDash's own task, and in front.
     private fun ownPageOnTop(host: MainActivity): Boolean = try {
-        host.getSystemService(ActivityManager::class.java).appTasks.any {
+        val top = host.getSystemService(ActivityManager::class.java).appTasks.firstNotNullOfOrNull {
             val info = it.taskInfo
             @Suppress("DEPRECATION")
             val id = if (android.os.Build.VERSION.SDK_INT >= 29) info.taskId else info.id
-            val top = info.topActivity
-            id == host.taskId && top != null && top.className != MainActivity::class.java.name
+            info.topActivity?.takeIf { id == host.taskId }
         }
+        top != null && top.className != MainActivity::class.java.name &&
+            ownPageInFront(top.packageName, frontPackage(host))
     } catch (_: Exception) {
         false
+    }
+
+    /// The last package Android brought forward in the past ten minutes;
+    /// null without usage access.
+    private fun frontPackage(context: Context): String? {
+        val ops = context.getSystemService(android.app.AppOpsManager::class.java)
+        @Suppress("DEPRECATION")
+        val mode = ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), context.packageName)
+        if (mode != android.app.AppOpsManager.MODE_ALLOWED) return null
+        val usage = context.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return null
+        val now = System.currentTimeMillis()
+        val events = usage.queryEvents(now - 600_000, now)
+        val event = android.app.usage.UsageEvents.Event()
+        var front: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            @Suppress("DEPRECATION")
+            if (event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) front = event.packageName
+        }
+        return front
     }
 
     /// Key input (the search field's keyboard) only while Dart says the
@@ -266,3 +287,10 @@ object AppsOverlay {
         return true
     }
 }
+
+/// The page on top of OpenDash's task is the one in front unless Android's
+/// usage log says another package came forward since: an app opened from
+/// App info leaves that page under it, in our task, and the sheet over that
+/// app was refused (emulator, 2026-12-13).
+internal fun ownPageInFront(topPackage: String, front: String?): Boolean =
+    front.isNullOrEmpty() || front == topPackage
