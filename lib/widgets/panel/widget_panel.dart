@@ -25,6 +25,7 @@ import 'performance_page.dart';
 import 'trip_stats_page.dart';
 import '../../services/analytics_logger.dart';
 import '../controls/edge_swipe.dart';
+import '../../themes/engine/core_kit.dart' show shownSocProvider;
 
 /// Swipeable pages where the battery ring used to be. Page 0 is the ring.
 class WidgetPanel extends ConsumerStatefulWidget {
@@ -382,9 +383,7 @@ class BatteryPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final accent = ref.watch(accentProvider);
     final theme = ref.watch(uiThemeProvider);
-    final soc = ref.watch(
-      vehicleProvider.select((v) => v.socKnown ? v.batterySoc : null),
-    );
+    final soc = ref.watch(shownSocProvider);
     final staleSoc = ref.watch(staleSocProvider);
     final staleRange = ref.watch(staleRangeProvider);
     final range = ref.watch(rangeReadoutProvider);

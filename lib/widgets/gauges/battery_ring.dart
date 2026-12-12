@@ -106,7 +106,13 @@ class BatteryRing extends StatelessWidget {
                         textBaseline: TextBaseline.alphabetic,
                         children: [
                           Text(
-                            soc == null ? '—' : value.round().toString(),
+                            // With a tenth beside it the whole steps at once:
+                            // a tween's midpoint read "84.0" between 84.9 and 85.0.
+                            soc == null
+                                ? '—'
+                                : tenth != null
+                                ? '$soc'
+                                : value.round().toString(),
                             style: (valueStyle ?? DashText.soc).copyWith(
                               color: stale ? theme.ash : theme.bone,
                             ),

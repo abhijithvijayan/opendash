@@ -716,11 +716,8 @@ final modeViewProvider = Provider<ModeView>((ref) {
 // The last values seen fill in, marked, while the live ones have not come
 // (`lib/state/last_known.dart`): presentation only, nothing decides on them.
 final batteryViewProvider = Provider<BatteryView>((ref) {
-  final (live, charging) = ref.watch(
-    vehicleProvider.select(
-      (v) => (v.socKnown ? v.batterySoc : null, v.isCharging),
-    ),
-  );
+  final live = ref.watch(shownSocProvider);
+  final charging = ref.watch(vehicleProvider.select((v) => v.isCharging));
   final soc = live ?? ref.watch(staleSocProvider);
   // Stock's BATTERY_LOW is SOC <= 20, as `DashColors.batteryFill`.
   final level = soc == null || soc > 20
@@ -965,6 +962,22 @@ final todayViewProvider = Provider<TodayView>((ref) {
 /// 0.01 % steps), cut to a tenth. Null at 100 % (stock shows it as it is),
 /// while it is not known, or if it is more than a percent from the whole
 /// number the scooter shows (never seen; a sign it is stale).
+/// The battery's whole percent wherever it is shown: while charging with
+/// tenths on, the whole of the figure the tenths are read from, so a
+/// "84.7%" ring never sits beside an "85%" elsewhere; else the scooter's.
+final shownSocProvider = Provider<int?>((ref) {
+  final tenths = ref.watch(chargingPercentDecimalProvider);
+  return ref.watch(
+    vehicleProvider.select((v) {
+      if (!v.socKnown) return null;
+      if (tenths && (v.isCharging || v.chargerCharging)) {
+        return socPrecise(v)?.$1 ?? v.batterySoc;
+      }
+      return v.batterySoc;
+    }),
+  );
+});
+
 (int, String)? socPrecise(VehicleData v) {
   final raw = v.rawBatterySoc;
   if (!v.socKnown ||

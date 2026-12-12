@@ -6,6 +6,7 @@ import '../../state/format_settings.dart';
 import '../../state/theme_state.dart';
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
+import '../../themes/engine/core_kit.dart' show shownSocProvider;
 
 /// Speed and battery pill that floats over full-screen apps.
 class NavOverlay extends ConsumerWidget {
@@ -14,7 +15,7 @@ class NavOverlay extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final speed = ref.watch(vehicleProvider.select((v) => v.speed));
-    final soc = ref.watch(vehicleProvider.select((v) => v.socKnown ? v.batterySoc : null));
+    final soc = ref.watch(shownSocProvider);
     final theme = ref.watch(uiThemeProvider);
     final useMiles = ref.watch(useMilesProvider);
     return TweenAnimationBuilder<double>(
