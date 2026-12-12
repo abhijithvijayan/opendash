@@ -176,7 +176,7 @@ const releaseNotes = <String, ReleaseNotes>{
   '0.6.0-beta.22': ReleaseNotes('0.6.0-beta.22', [
     ReleaseNote('picture-sets', 'Photo themes can hold up to eight pictures; each brings its own colours.',
         kind: NoteKind.added),
-    ReleaseNote('photo-labels', 'Over a photo the status bar is frosted, and every label stays readable.',
+    ReleaseNote('photo-labels', 'Photo themes keep every label readable and pull down the full quick controls.',
         kind: NoteKind.improved),
     ReleaseNote('tenths-everywhere', 'Battery tenths, when on, show wherever the battery does, at one size.',
         kind: NoteKind.improved),
