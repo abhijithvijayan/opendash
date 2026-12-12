@@ -76,7 +76,7 @@ class QrCardNotifier extends Notifier<QrCard?> {
           id: 'companion',
           title: 'OpenDash Companion',
           caption:
-              'Scan with your phone to download the companion app. It installs, updates and removes OpenDash from your phone, and sends updates to the scooter when it can\'t reach GitHub.',
+              'Scan with your phone to get the latest companion app. It installs and updates OpenDash, sends themes and your own photos, and sends updates when the scooter can\'t reach GitHub. Already have it? Update it from here.',
           url: 'https://$companionRepoUrl/releases/latest',
           shown: companionRepoUrl,
         ),

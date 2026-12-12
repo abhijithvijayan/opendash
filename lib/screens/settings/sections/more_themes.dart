@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../services/build_info.dart';
 import '../../../state/bundled_themes.dart';
 import '../../../state/gallery_state.dart';
+import '../../../state/qr_card.dart';
 import '../../../state/pack_inbox.dart' show packStoreProvider;
 import '../../../state/theme_state.dart' show themeProvider;
 import '../../../theme/dash_theme.dart';
@@ -110,7 +111,44 @@ class _MoreColumn extends StatelessWidget {
       const SizedBox(height: 32),
       const SectionHeader('Get more themes'),
       ...children,
+      const _FromYourPhone(),
     ],
+  );
+}
+
+/// Where a rider's own photo and theme files come from, and that the phone
+/// app must be current for them: riders who set up on 0.4 or 0.5 still have
+/// a companion that cannot send either.
+class _FromYourPhone extends ConsumerWidget {
+  const _FromYourPhone();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
+    key: const ValueKey('themes-from-phone'),
+    padding: const EdgeInsets.only(top: 24),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Your own photo, or a theme file', style: DashText.caption(22, color: DashColors.bone)),
+              const SizedBox(height: 2),
+              Text(
+                'Send them from the OpenDash Companion app on your phone. Use its latest version: older ones cannot send photos.',
+                style: DashText.caption(20, color: DashColors.ash),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 24),
+        PrimaryButton(
+          'Get the app',
+          key: const ValueKey('themes-get-companion'),
+          onTap: () => ref.read(qrCardProvider.notifier).companionApp(from: 'themes'),
+        ),
+      ],
+    ),
   );
 }
 
