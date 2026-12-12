@@ -35,7 +35,7 @@ class BrakeByWire extends Notifier<int?> {
     if (state != null || strength == v.bbwStrength || ref.read(ridingSettingsProvider).regenPending != null) return;
     if (v.vehicleState != VehicleState.parked) return;
     uiTap('riding-brakeByWire', {'strength': strength});
-    if (refuseUnlessStopped(ref, v, 'brake_by_wire', 'Stop to change riding settings')) return;
+    if (refuseUnlessParkedForSettings(ref, v, 'brake_by_wire')) return;
     logSettingsChange('riding.brakeByWire', v.bbwStrength, strength);
     state = strength;
     final ok = await ref.read(vehicleProvider.notifier).setBrakeByWire(strength);

@@ -217,6 +217,7 @@ void main() {
       'chime volume': (c) => c.read(soundSettingsProvider.notifier).setChimeVolume(93),
     };
 
+    const ridingSettings = {'feature toggle', 'hill hold terms', 'vacation mode', 'stand bypass', 'regen', 'alarm sound', 'sensitivity'};
     for (final MapEntry(key: name, value: act) in actions.entries) {
       test('$name: nothing is sent or changed while moving, it goes out when stopped', () {
         settings((async, c, v) {
@@ -232,6 +233,16 @@ void main() {
           expect(c.read(soundSettingsProvider).toJson(), sound.toJson());
 
           v.setSpeed(0);
+          // Riding settings change the motor and brakes: stopped with the
+          // motor on is not enough, they wait for Park.
+          if (ridingSettings.contains(name)) {
+            act(c);
+            async.flushMicrotasks();
+            expect(v.sent, isEmpty, reason: '$name with the motor on');
+            expect(toast(c), parkForRidingSettings);
+            v.setVehicleState(VehicleState.parked);
+            async.flushMicrotasks();
+          }
           act(c);
           async.flushMicrotasks();
           expect(v.sent, isNotEmpty);

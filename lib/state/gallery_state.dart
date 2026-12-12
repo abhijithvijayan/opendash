@@ -601,6 +601,11 @@ class GalleryNotifier extends Notifier<GalleryView> {
       ref.read(toastProvider.notifier).show('${e.name} needs a newer OpenDash');
       return;
     }
+    // Over the scooter's mobile data the gallery's host stalls.
+    if (!(v.wifiConnected && v.wifiValidated)) {
+      ref.read(toastProvider.notifier).show('Connect to Wi-Fi to download themes');
+      return;
+    }
     state = state.copyWith(getting: {...state.getting, e.id});
     try {
       Uint8List? bytes;

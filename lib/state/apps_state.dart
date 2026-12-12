@@ -22,6 +22,7 @@ import 'outside_apps.dart';
 import 'passcode_gate.dart';
 import 'presence_hold.dart';
 import 'prompt_surface.dart';
+import 'apps_passcode.dart';
 import 'riding_lockout.dart';
 import 'safety_screen.dart';
 import 'dash_snapshot.dart';
@@ -231,7 +232,8 @@ const downloadSpaceUnknownSize = 100 * 1000 * 1000;
 /// An app the island may offer and open over another app: one installed
 /// from Apps without the passcode, whose prompt would be on OpenDash's
 /// screen behind the app. Not Android's own screens or the stock dashboard.
-bool islandSwitchable(CatalogApp app) => (app.downloadable || app.outside) && !app.passcode;
+bool islandSwitchable(CatalogApp app, {bool askPasscode = true}) =>
+    (app.downloadable || app.outside) && !(app.passcode && askPasscode);
 
 /// Withdrawn in the catalogue as it is now, whatever an older copy of the
 /// entry in hand says. OpenDash opens, installs and updates none of these.
@@ -248,7 +250,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       ];
 
   void _noteRecent(CatalogApp app) {
-    if (!islandSwitchable(app)) return;
+    if (!islandSwitchable(app, askPasscode: ref.read(appsPasscodeProvider))) return;
     _recent = [app.id, ...recent.where((id) => id != app.id)].take(recentKept).toList();
     PrefsService.setString(PrefsKeys.islandRecentApps, _recent!.join(','));
   }
@@ -1579,6 +1581,15 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     )) {
       return;
     }
+    if (!ref.read(appsPasscodeProvider)) {
+      // The rider turned the passcode off for opening apps and pages.
+      unawaited(() async {
+        final ok = await tracedPlatformCall(method, open);
+        logEvent('apps', 'system_page', {'page': page, 'opened': ok, 'passcode': false});
+        if (!ok) ref.read(toastProvider.notifier).show('Could not open $name', type: ToastType.error);
+      }());
+      return;
+    }
     ref
         .read(passcodeGateProvider.notifier)
         .request(
@@ -1632,7 +1643,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       _outside = _systemFlow('system-wifi', 'Wi-Fi');
     }
 
-    if (!fullPage) return open();
+    if (!fullPage || !ref.read(appsPasscodeProvider)) return open();
     ref.read(passcodeGateProvider.notifier).request(purpose: 'Enter passcode to open Wi-Fi', onSuccess: open);
   }
 
@@ -1842,7 +1853,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       );
     }
 
-    if (app.passcode) {
+    if (app.passcode && ref.read(appsPasscodeProvider)) {
       ref
           .read(passcodeGateProvider.notifier)
           .request(

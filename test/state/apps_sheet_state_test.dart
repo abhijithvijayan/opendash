@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +24,20 @@ void main() {
     for (final id in systemAppIds) {
       final e = appCatalog.firstWhere((a) => a.id == id);
       expect(groupOf(InstalledApp(package: e.package, label: e.name), e), AppsGroup.system, reason: id);
+    }
+  });
+
+  test('the catalogue may name the group: Square is Music, though it may stay up while riding and Android files it nowhere', () {
+    final file = jsonDecode(File('catalog/catalog.json').readAsStringSync()) as Map<String, dynamic>;
+    final square = CatalogApp.fromJson(
+      (file['apps'] as List).cast<Map<String, dynamic>>().firstWhere((a) => a['id'] == 'square'),
+    );
+    expect(square.usableWhileRiding, isTrue);
+    expect(groupOf(InstalledApp(package: square.package, label: 'Square'), square), AppsGroup.music);
+    // A group that is not one, or All or System, is ignored.
+    for (final g in ['all', 'system', 'nonsense']) {
+      final e = CatalogApp.fromJson({...square.toJson(), 'group': g});
+      expect(groupOf(InstalledApp(package: e.package, label: 'Square'), e), AppsGroup.ride, reason: g);
     }
   });
 

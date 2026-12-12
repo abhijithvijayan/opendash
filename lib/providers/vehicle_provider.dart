@@ -3108,6 +3108,14 @@ class AidlVehicleNotifier extends VehicleNotifier {
   Future<void> _sendCustomRide() async {
     final cmd = profile.customRideCommand;
     if (cmd == null) return;
+    // The mode reconfigures the motor controller: with the motor on it
+    // waits for Park, as a rider's own change does.
+    if (!lockStateAllowed(state)) {
+      logEvent('hhmis', 'custom_ride_waits_for_park', {'state': state.vehicleState.name});
+      _customRideTimer?.cancel();
+      _customRideTimer = Timer(const Duration(seconds: 5), _sendCustomRide);
+      return;
+    }
     final owner = await _riderIsOwner();
     if (!ref.mounted) return;
     if (owner == false) return _sendGuestCustomRide(cmd);
@@ -3356,7 +3364,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
       logEvent('brake_by_wire', 'refused', {'strength': strength, 'levels': levels});
       return false;
     }
-    if (refuseUnlessStopped(ref, state, 'brake_by_wire', 'Stop to change riding settings')) return false;
+    if (refuseUnlessParkedForSettings(ref, state, 'brake_by_wire')) return false;
     final answer = _bbwAnswer = Completer<bool>();
     final r = await _send('sendIntCmd', {'cmd': cmd, 'value': strength});
     if (!r.ok) {
@@ -3376,7 +3384,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
   String? _customRideCmd() {
     final cmd = profile.customRideCommand;
     if (cmd == null || !capabilities.sends(cmd) || state.locked || lockHeld) return null;
-    if (refuseUnlessStopped(ref, state, 'custom_ride', 'Stop to change your ride mode')) return null;
+    if (refuseUnlessParkedForSettings(ref, state, 'custom_ride')) return null;
     return cmd;
   }
 
@@ -4872,6 +4880,12 @@ class AidlVehicleNotifier extends VehicleNotifier {
 
   @override
   void sendRegenMode(RegenMode mode) {
+    // Below the settings' own check: a regen change reconfigures the motor
+    // controller and must never go with the motor live.
+    if (!lockStateAllowed(state) || !state.provenStopped) {
+      logEvent('hhmis', 'regen_refused', {'state': state.vehicleState.name, 'stopped': state.provenStopped});
+      return;
+    }
     if (mode != RegenMode.standard && !capabilities.regenModes) {
       logEvent('hhmis', 'feature_blocked', {
         'feature': 'regen',

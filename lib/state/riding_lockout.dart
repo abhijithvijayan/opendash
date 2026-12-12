@@ -125,14 +125,30 @@ class LockHeld extends Notifier<bool> {
 /// sent the app's lock frame and then CTA_LOCK with the motor live.
 bool lockStateAllowed(VehicleData v) => v.vehicleState == VehicleState.parked || v.vehicleState == VehicleState.charging;
 
-bool refuseUnlessParked(Ref ref, VehicleData v, String flow) {
+bool refuseUnlessParked(
+  Ref ref,
+  VehicleData v,
+  String flow, {
+  String message = 'Switch to Park to lock the scooter',
+}) {
   if (lockStateAllowed(v)) return false;
   logEvent('safety', 'not_parked_refused', {'flow': flow, 'state': v.vehicleState.name});
   if (ref.read(promptSurfaceVisibleProvider) || islandTapInHand) {
-    ref.read(toastProvider.notifier).show('Switch to Park to lock the scooter', type: ToastType.warning);
+    ref.read(toastProvider.notifier).show(message, type: ToastType.warning);
   }
   return true;
 }
+
+/// What the riding settings (regen, brake by wire, the DIY mode, every
+/// scooter setting under Riding and Safety) are changed in: Park (or on
+/// charge), proven stopped. At a stop with the motor on, a regen change
+/// cut the throttle and let it back with a lurch (rider report,
+/// 2026-12-12): never with the motor live.
+const parkForRidingSettings = 'Switch to Park to change riding settings';
+
+bool refuseUnlessParkedForSettings(Ref ref, VehicleData v, String flow) =>
+    refuseUnlessStopped(ref, v, flow, 'Stop to change riding settings') ||
+    refuseUnlessParked(ref, v, flow, message: parkForRidingSettings);
 
 bool refuseUnlessStopped(Ref ref, VehicleData v, String flow, String movingMessage) {
   final seen = ref.read(promptSurfaceVisibleProvider) || islandTapInHand;
