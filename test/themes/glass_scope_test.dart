@@ -78,6 +78,46 @@ void main() {
     expect(find.byType(BackdropFilter), findsNothing);
   });
 
+  testWidgets('a region\'s plate fits the text it backs, and a region with no text has none', (tester) async {
+    final bytes = (await tester.runAsync(_png))!;
+    const odo = Rect.fromLTWH(72, 680, 290, 64);
+    const empty = Rect.fromLTWH(820, 680, 396, 64);
+    await tester.pumpWidget(
+      _screen(
+        GlassScope(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: BackgroundLayer(
+                  ImageBackground(
+                    '',
+                    bytes: bytes,
+                    scrims: const [ScrimRegion(odo, 0.5), ScrimRegion(empty, 0.5)],
+                  ),
+                ),
+              ),
+              // A short reading at the left of a slot sized for the longest.
+              const Positioned(
+                left: 72,
+                top: 690,
+                child: Text('12 km', style: TextStyle(fontSize: 28)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    final plate = tester.getRect(find.byKey(const ValueKey('scrim-0')));
+    final text = tester.getRect(find.text('12 km'));
+    expect(plate.width, lessThan(odo.width), reason: 'not the whole slot');
+    expect(plate.inflate(0.5).contains(text.topLeft) && plate.inflate(0.5).contains(text.bottomRight), isTrue,
+        reason: 'the text stays on its plate');
+    expect(find.byKey(const ValueKey('scrim-1')), findsNothing, reason: 'nothing to back');
+  });
+
   testWidgets('outside a scope (a preview tile) the glass still blurs', (tester) async {
     await tester.pumpWidget(_screen(const Stack(children: [_plate])));
     expect(find.byType(BackdropFilter), findsOneWidget);

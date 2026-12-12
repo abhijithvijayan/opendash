@@ -2582,6 +2582,60 @@ class _PictureGroundState extends State<_PictureGround> {
   GlassSink? _sink;
   int _made = 0;
 
+  /// Each region's plate fitted to the text it backs (null: no text there,
+  /// no plate); a region not measured yet keeps its whole rect.
+  Map<int, Rect?> _fitted = const {};
+  bool _fitQueued = false;
+  final _sinceFit = Stopwatch();
+  static const _fitEvery = Duration(milliseconds: 250);
+  static const _platePad = 10.0;
+
+  /// After a frame (never on its own: a still dash draws none), at most
+  /// every [_fitEvery]: readings change width as they change.
+  void _queueFit() {
+    if (_fitQueued || !mounted) return;
+    _fitQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _fitQueued = false;
+      if (!mounted) return;
+      if (_sinceFit.isRunning && _sinceFit.elapsed < _fitEvery) {
+        _queueFit();
+        return;
+      }
+      _sinceFit
+        ..reset()
+        ..start();
+      _fit();
+      _queueFit();
+    });
+  }
+
+  void _fit() {
+    final root = _sink?.box;
+    if (root == null || !root.attached || !root.hasSize) return;
+    final scrims = widget.image.scrims;
+    final next = <int, Rect?>{};
+    for (final (i, s) in scrims.indexed) {
+      if (s.id?.startsWith('keypad-') == true) continue;
+      final region = s.rect.inflate(8);
+      final text = unionOf([
+        for (final t in drawnText(root, root, within: region))
+          t.intersect(region.inflate(_platePad)),
+      ]);
+      next[i] = text == null
+          ? null
+          : snapPlate(
+              text.inflate(_platePad).intersect(region.inflate(_platePad)),
+            );
+    }
+    final changed =
+        next.length != _fitted.length ||
+        next.entries.any(
+          (e) => !_fitted.containsKey(e.key) || e.value != _fitted[e.key],
+        );
+    if (changed) setState(() => _fitted = next);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -2604,6 +2658,7 @@ class _PictureGroundState extends State<_PictureGround> {
         (o.path != n.path || !identical(o.bytes, n.bytes) || o.ink != n.ink)) {
       _make();
     }
+    if (!identical(o.scrims, n.scrims)) _fitted = const {};
   }
 
   /// The ground as it is drawn, blurred once at a quarter of its size, for
@@ -2676,6 +2731,7 @@ class _PictureGroundState extends State<_PictureGround> {
   @override
   Widget build(BuildContext context) {
     final image = widget.image;
+    if (_sink != null) _queueFit();
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -2695,10 +2751,11 @@ class _PictureGroundState extends State<_PictureGround> {
             errorBuilder: (_, _, _) => const SizedBox.shrink(),
           ),
         for (final (i, s) in image.scrims.indexed)
-          if (s.id?.startsWith('keypad-') != true)
+          if (s.id?.startsWith('keypad-') != true &&
+              (!_fitted.containsKey(i) || _fitted[i] != null))
             Positioned.fromRect(
               key: ValueKey('scrim-$i'),
-              rect: s.rect.inflate(8),
+              rect: _fitted[i] ?? s.rect.inflate(8),
               child: WallpaperGlass(
                 key: ValueKey('wallpaper-glass-$i'),
                 tint: image.ink,

@@ -108,6 +108,10 @@ class GlassScope extends StatefulWidget {
 abstract interface class GlassSink {
   /// [image] from [owner]; null takes back [owner]'s copy and nobody else's.
   void publish(ui.Image? image, Object owner);
+
+  /// The scope's box, which the ground covers: where its plates measure the
+  /// text they back.
+  RenderBox? get box;
 }
 
 class _GlassScopeState extends State<GlassScope> implements GlassSink {
@@ -131,7 +135,8 @@ class _GlassScopeState extends State<GlassScope> implements GlassSink {
     blurred.value = image;
   }
 
-  RenderBox? get box => context.findRenderObject() as RenderBox?;
+  @override
+  RenderBox? get box => mounted ? context.findRenderObject() as RenderBox? : null;
 
   @override
   void dispose() {
@@ -201,5 +206,139 @@ class _RenderGlassPiece extends RenderProxyBox {
       );
     }
     super.paint(context, offset);
+  }
+}
+
+/// Where text is drawn under [root], in [ref]'s coordinates: the glyphs'
+/// own boxes, not the boxes laid out for them, so a short reading in a slot
+/// sized for the longest gives a short rect. [within] keeps only text that
+/// lies in it.
+List<Rect> drawnText(RenderObject root, RenderBox ref, {Rect? within}) {
+  final out = <Rect>[];
+  void visit(RenderObject o) {
+    if (o is RenderParagraph && o.attached && o.hasSize) {
+      final text = o.text.toPlainText();
+      if (text.trim().isNotEmpty) {
+        final boxes = o.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: text.length),
+        );
+        if (boxes.isNotEmpty) {
+          var r = boxes.first.toRect();
+          for (final b in boxes.skip(1)) {
+            r = r.expandToInclude(b.toRect());
+          }
+          final at = MatrixUtils.transformRect(o.getTransformTo(ref), r);
+          if (within == null || within.overlaps(at)) out.add(at);
+        }
+      }
+      return;
+    }
+    o.visitChildren(visit);
+  }
+
+  visit(root);
+  return out;
+}
+
+/// [r] grown out to a 4 px grid: a plate never chases a reading by a pixel,
+/// so text that shimmers or settles does not rebuild the glass every time.
+Rect snapPlate(Rect r) => Rect.fromLTRB(
+  (r.left / 4).floorToDouble() * 4,
+  (r.top / 4).floorToDouble() * 4,
+  (r.right / 4).ceilToDouble() * 4,
+  (r.bottom / 4).ceilToDouble() * 4,
+);
+
+/// One rect around [rects], or null.
+Rect? unionOf(Iterable<Rect> rects) {
+  Rect? u;
+  for (final r in rects) {
+    u = u == null ? r : u.expandToInclude(r);
+  }
+  return u;
+}
+
+/// [child] on a [WallpaperGlass] plate around the text it draws, with
+/// [pad] to spare, not around the whole slot it was given; a child that
+/// draws no text (a gauge, a glyph) keeps the plate over its whole slot,
+/// [outset] beyond it. Measured after frames, at most every 250 ms.
+class FittedGlass extends StatefulWidget {
+  const FittedGlass({
+    super.key,
+    required this.tint,
+    required this.strength,
+    required this.child,
+    this.plateKey,
+    this.radius = 16,
+    this.pad = 10,
+    this.outset = 8,
+  });
+  final Color tint;
+  final double strength, radius, pad, outset;
+  final Key? plateKey;
+  final Widget child;
+
+  @override
+  State<FittedGlass> createState() => _FittedGlassState();
+}
+
+class _FittedGlassState extends State<FittedGlass> {
+  Rect? _plate;
+  bool _queued = false;
+  final _since = Stopwatch();
+
+  void _queue() {
+    if (_queued || !mounted) return;
+    _queued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _queued = false;
+      if (!mounted) return;
+      if (_since.isRunning &&
+          _since.elapsed < const Duration(milliseconds: 250)) {
+        _queue();
+        return;
+      }
+      _since
+        ..reset()
+        ..start();
+      _measure();
+      _queue();
+    });
+  }
+
+  void _measure() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return;
+    final slot = (Offset.zero & box.size).inflate(widget.outset);
+    final text = unionOf(drawnText(box, box));
+    final next = text == null
+        ? slot
+        : snapPlate(text.inflate(widget.pad).intersect(slot.inflate(widget.pad)));
+    if (next != _plate) setState(() => _plate = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _queue();
+    final o = widget.outset;
+    final plate = IgnorePointer(
+      child: WallpaperGlass(
+        key: widget.plateKey,
+        tint: widget.tint,
+        strength: widget.strength,
+        radius: widget.radius,
+        child: const SizedBox.expand(),
+      ),
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (_plate case final p?)
+          Positioned.fromRect(rect: p, child: plate)
+        else
+          Positioned(left: -o, top: -o, right: -o, bottom: -o, child: plate),
+        widget.child,
+      ],
+    );
   }
 }
