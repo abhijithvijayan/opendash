@@ -72,6 +72,7 @@ class CatalogApp {
     this.channel = 'stable',
     this.skipVersions = const [],
     this.maxVersion = '',
+    this.group = '',
   }) : usableWhileRiding = usableWhileRiding || projection;
 
   /// An entry of the catalogue file (`catalog/catalog.json`). A field left out
@@ -122,6 +123,7 @@ class CatalogApp {
         channel: j['channel'] as String? ?? 'stable',
         skipVersions: List<String>.unmodifiable(j['skipVersions'] as List? ?? const <String>[]),
         maxVersion: j['maxVersion'] as String? ?? '',
+        group: j['group'] as String? ?? '',
       );
 
   Map<String, Object?> toJson() => {
@@ -153,6 +155,7 @@ class CatalogApp {
         'channel': channel,
         'skipVersions': skipVersions,
         'maxVersion': maxVersion,
+        'group': group,
       };
 
   /// The one to pick where two tiles do the same thing (Brave over
@@ -207,6 +210,12 @@ class CatalogApp {
 
   /// Nothing newer than this is offered; empty for no limit.
   final String maxVersion;
+
+  /// The Apps sheet group this app goes in ("ride", "music", "tools"), when
+  /// Android's own category would put it elsewhere: a music player that does
+  /// not call itself one, or one that may stay up while riding. Empty: by
+  /// [usableWhileRiding] and Android's category.
+  final String group;
 
   /// Whether [version] is one riders are held off ([versionHeld]).
   bool holds(String version) => versionHeld({'skipVersions': skipVersions, 'maxVersion': maxVersion}, version);
