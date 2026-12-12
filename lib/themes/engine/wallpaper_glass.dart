@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui show Image;
 import 'dart:ui' show ImageFilter, TileMode;
 
@@ -240,6 +241,10 @@ List<Rect> drawnText(RenderObject root, RenderBox ref, {Rect? within, bool skipG
           for (final b in boxes.skip(1)) {
             r = r.expandToInclude(b.toRect());
           }
+          // One line: text on more lines keeps its boxes.
+          if (boxes.every((b) => (b.top - boxes.first.top).abs() < 1)) {
+            r = _inked(r);
+          }
           final at = MatrixUtils.transformRect(o.getTransformTo(ref), r);
           if (within == null || within.overlaps(at)) out.add(at);
         }
@@ -252,6 +257,18 @@ List<Rect> drawnText(RenderObject root, RenderBox ref, {Rect? within, bool skipG
   visit(root);
   return out;
 }
+
+/// [r], one line's box, narrowed towards where its letters are inked. The
+/// box keeps the face's whole ascent and descent, a quarter of a large
+/// figure's size above it and a fifth below, so a plate around it stood
+/// tall and empty over the speed and thin at its sides. What is trimmed
+/// stays under the faces' own capitals and descenders.
+Rect _inked(Rect r) => Rect.fromLTRB(
+  r.left,
+  r.top + 0.16 * r.height,
+  r.right,
+  r.bottom - 0.08 * r.height,
+);
 
 /// [r] grown out to a 4 px grid: a plate never chases a reading by a pixel,
 /// so text that shimmers or settles does not rebuild the glass every time.
@@ -274,7 +291,9 @@ Rect? unionOf(Iterable<Rect> rects) {
 /// [child] on a [WallpaperGlass] plate around the text it draws, with
 /// [pad] to spare, not around the whole slot it was given; a child that
 /// draws no text (a gauge, a glyph) keeps the plate over its whole slot,
-/// [outset] beyond it. Measured after frames, at most every 250 ms.
+/// [outset] beyond it. Measured after frames, at most every 250 ms, and
+/// once more after the last frame of a burst (a reading that changed and
+/// then held still keeps no plate sized for what it read before).
 class FittedGlass extends StatefulWidget {
   const FittedGlass({
     super.key,
@@ -297,26 +316,12 @@ class FittedGlass extends StatefulWidget {
 
 class _FittedGlassState extends State<FittedGlass> {
   Rect? _plate;
-  bool _queued = false;
-  final _since = Stopwatch();
+  late final _fit = PlateFit(() => mounted, _measure);
 
-  void _queue() {
-    if (_queued || !mounted) return;
-    _queued = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _queued = false;
-      if (!mounted) return;
-      if (_since.isRunning &&
-          _since.elapsed < const Duration(milliseconds: 250)) {
-        _queue();
-        return;
-      }
-      _since
-        ..reset()
-        ..start();
-      _measure();
-      _queue();
-    });
+  @override
+  void dispose() {
+    _fit.dispose();
+    super.dispose();
   }
 
   void _measure() {
@@ -332,7 +337,7 @@ class _FittedGlassState extends State<FittedGlass> {
 
   @override
   Widget build(BuildContext context) {
-    _queue();
+    _fit.queue();
     final o = widget.outset;
     final plate = IgnorePointer(
       child: WallpaperGlass(
@@ -356,12 +361,59 @@ class _FittedGlassState extends State<FittedGlass> {
   }
 }
 
+/// When to fit plates to the text they back: after a frame (a still dash
+/// draws none, and nothing changes width without one), at most every
+/// [every]. A frame inside that wait leaves a timer for its end, so the
+/// last change of a burst is fitted even when no frame follows it.
+class PlateFit {
+  PlateFit(this._alive, this._fit, {this.every = const Duration(milliseconds: 250)});
+  final bool Function() _alive;
+  final void Function() _fit;
+  final Duration every;
+  bool _queued = false;
+  Timer? _late;
+  final _since = Stopwatch();
+
+  void queue() {
+    if (_queued || _late != null || !_alive()) return;
+    _queued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _queued = false;
+      if (!_alive()) return;
+      final wait = every - _since.elapsed;
+      if (_since.isRunning && wait > Duration.zero) {
+        _late = Timer(wait, () {
+          _late = null;
+          if (_alive()) _run();
+        });
+        return;
+      }
+      _run();
+    });
+  }
+
+  void _run() {
+    _since
+      ..reset()
+      ..start();
+    _fit();
+    queue();
+  }
+
+  void dispose() {
+    _late?.cancel();
+    _late = null;
+  }
+}
+
 /// A scrim's id for a face whose regions no check measured (Classic's
 /// charging screen): every group of text in its rect gets a plate.
 const autoScrim = 'auto';
 
-/// One plate per group of [texts]: those within [pad] * 2 of each other
-/// share one, each grown by [pad] and snapped ([snapPlate]).
+/// One plate per group of [texts]: those within [pad] * 4 of each other
+/// share one (a column of figures and their captions is one card, not a
+/// stack of plates a few pixels apart), each grown by [pad] and snapped
+/// ([snapPlate]).
 List<Rect> groupPlates(Iterable<Rect> texts, {required double pad}) {
   final groups = <Rect>[];
   for (final t in texts) {
@@ -371,7 +423,7 @@ List<Rect> groupPlates(Iterable<Rect> texts, {required double pad}) {
     while (merged) {
       merged = false;
       for (var i = 0; i < groups.length; i++) {
-        if (groups[i].overlaps(g.inflate(pad))) {
+        if (groups[i].overlaps(g.inflate(pad * 2))) {
           g = g.expandToInclude(groups.removeAt(i));
           merged = true;
           break;
