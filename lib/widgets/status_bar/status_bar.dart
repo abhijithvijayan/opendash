@@ -117,6 +117,9 @@ class StatusBar extends ConsumerWidget {
     final errorMinimized = ref.watch(errorMinimizedProvider);
     final badge = ref.watch(bellProvider);
     final theme = ref.watch(uiThemeProvider);
+    // Words in a lamp's or a warning's colour keep the text floor only on
+    // the ink: where the strip is glass they carry their own.
+    final backing = ref.watch(stripOnGlassProvider) ? theme.ink : const Color(0x00000000);
     // The pack's own limits, as the pages read them: past the pre-derate
     // point in warning, past the scooter's error point in critical.
     final packHeat = ref.watch(vehicleProvider.select((v) => v.batteryTemp > v.thermalLimits.cellError
@@ -163,11 +166,14 @@ class StatusBar extends ConsumerWidget {
                 if (beamShown) BeamIcon(high: highBeam, on: true),
                 if (beamAuto) ...[
                   const SizedBox(width: 8),
-                  Text(
-                    'AUTO',
-                    key: const ValueKey('status-beam-auto'),
-                    style: DashText.caption(DashType.floor, color: highBeam ? SignalColors.highBeam : SignalColors.lowBeam)
-                        .copyWith(letterSpacing: 0.8),
+                  ColoredBox(
+                    color: backing,
+                    child: Text(
+                      'AUTO',
+                      key: const ValueKey('status-beam-auto'),
+                      style: DashText.caption(DashType.floor, color: highBeam ? SignalColors.highBeam : SignalColors.lowBeam)
+                          .copyWith(letterSpacing: 0.8),
+                    ),
                   ),
                 ],
                 if (positionLight) ...[
@@ -208,11 +214,11 @@ class StatusBar extends ConsumerWidget {
                 // scooter said when it cut is its own notice.
                 if (derated) ...[
                   const SizedBox(width: 22),
-                  KeyedSubtree(key: const ValueKey('status-derated'), child: _Chip('reduced power', icon: Icons.speed_rounded)),
+                  KeyedSubtree(key: const ValueKey('status-derated'), child: _Chip('reduced power', icon: Icons.speed_rounded, backing: backing)),
                 ],
                 if (sideStand) ...[
                   const SizedBox(width: 26),
-                  _Chip('side stand'),
+                  _Chip('side stand', backing: backing),
                 ],
                 if (trunkOpen) ...[
                   const SizedBox(width: 22),
@@ -220,7 +226,7 @@ class StatusBar extends ConsumerWidget {
                 ],
                 if (leftSwitchFailed) ...[
                   const SizedBox(width: 22),
-                  _Chip('left switch', icon: Icons.bolt_rounded),
+                  _Chip('left switch', icon: Icons.bolt_rounded, backing: backing),
                 ],
                 if (anchor == TelltaleAnchor.statusLeft) ...[
                   const SizedBox(width: 22),
@@ -232,7 +238,7 @@ class StatusBar extends ConsumerWidget {
                     key: const ValueKey('status-error'),
                     behavior: HitTestBehavior.opaque,
                     onTap: ref.read(errorMinimizedProvider.notifier).expand,
-                    child: _Chip('Error — tap to view', icon: Icons.error_outline_rounded),
+                    child: _Chip('Error — tap to view', icon: Icons.error_outline_rounded, backing: backing),
                   ),
                 ],
               ],
@@ -583,7 +589,10 @@ class _CellWarningButton extends ConsumerWidget {
             height: 28,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.14),
+              color: Color.alphaBlend(
+                color.withValues(alpha: 0.14),
+                ref.watch(stripOnGlassProvider) ? theme.ink : const Color(0x00000000),
+              ),
               borderRadius: BorderRadius.circular(DashRadius.chip),
               border: Border.all(color: color, width: 1.2),
             ),
@@ -603,15 +612,17 @@ class _CellWarningButton extends ConsumerWidget {
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip(this.label, {this.icon});
+  const _Chip(this.label, {this.icon, required this.backing});
   final String label;
   final IconData? icon;
+  final Color backing;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
+        color: backing,
         border: Border.all(color: DashColors.warning, width: 1.5),
         borderRadius: BorderRadius.circular(DashRadius.chip),
       ),
