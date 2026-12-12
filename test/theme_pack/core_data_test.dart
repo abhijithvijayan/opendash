@@ -129,7 +129,7 @@ void main() {
   );
 
   test('the fallback Trunk key uses the reserved left gutter', () {
-    expect(PackCore.trunkKeyRect, const Rect.fromLTWH(0, 488, 112, 80));
+    expect(PackCore.trunkKeyRect, const Rect.fromLTWH(16, 488, 96, 80));
     expect(
       PackCore.trunkKeyRect.bottom,
       lessThanOrEqualTo(568),

@@ -133,8 +133,9 @@ abstract final class PackCore {
 
   /// Core's fallback Trunk key for layout packs that do not provide one.
   /// The left gutter below the hero readout is reserved across dashboard
-  /// layouts; navigation arrows begin below it.
-  static const trunkKeyRect = Rect.fromLTWH(0, 488, 112, 80);
+  /// layouts; navigation arrows begin below it. Inset from the screen's edge,
+  /// not flush against it (owner, 2026-12-13); its right edge is the gutter's.
+  static const trunkKeyRect = Rect.fromLTWH(16, 488, 96, 80);
   static const trunkKeyGlassStrength = 0.68;
 
   /// `StripStyle.slotControls`, and the least room each takes a touch in
