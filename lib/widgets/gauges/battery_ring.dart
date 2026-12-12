@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 
 import '../../theme/dash_theme.dart';
@@ -51,12 +52,16 @@ class BatteryRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final soc = this.soc;
-    // Keep the full-charge `100%` inside the ring's inner edge. The painter's
-    // centre line is diameter / 2 - 2 * stroke; reserve half a stroke on each
-    // side and a little breathing room for the value.
-    final valueWidth = (diameter - 5 * stroke - 12)
-        .clamp(0.0, diameter)
-        .toDouble();
+    // Keep the figure inside the ring's inner edge at its full height, not
+    // only on its middle row: a wide "81.3%" touched the arc at its corners
+    // (owner, 2026-12-13). The painter's centre line is diameter / 2 -
+    // 2 * stroke; half a stroke inside that and 16 px to spare (the track's
+    // glow) is the inner radius, and the digits stand about 0.76 of the size.
+    final inner = diameter / 2 - 2.5 * stroke - 16;
+    final half = (valueStyle ?? DashText.soc).fontSize! * 0.38;
+    final valueWidth = inner <= half
+        ? 0.0
+        : 2 * math.sqrt(inner * inner - half * half);
     final fill = soc == null
         ? theme.slate
         : stale

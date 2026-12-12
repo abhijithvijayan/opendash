@@ -840,7 +840,7 @@ class _BandLockFace extends ConsumerWidget {
           style: DashText.value(48, color: socColor),
         ),
         if (v.tenth != null)
-          Text(v.tenth!, style: DashText.value(30, color: socColor)),
+          Text(v.tenth!, style: DashText.value(48, color: socColor)),
         Text('%', style: DashText.caption(24)),
         const SizedBox(width: 32),
         Text(
@@ -931,7 +931,7 @@ class _ClassicLockFace extends ConsumerWidget {
                 style: DashText.value(72, color: socColor),
               ),
               if (v.tenth != null)
-                Text(v.tenth!, style: DashText.value(42, color: socColor)),
+                Text(v.tenth!, style: DashText.value(72, color: socColor)),
               Text('%', style: DashText.caption(30)),
               const SizedBox(width: 40),
               Text(
