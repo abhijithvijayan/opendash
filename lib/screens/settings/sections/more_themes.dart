@@ -3,7 +3,11 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../state/bundled_themes.dart';
 import '../../../state/gallery_state.dart';
+import '../../../state/pack_inbox.dart' show packStoreProvider;
+import '../../../state/theme_state.dart' show themeProvider;
+import '../../../theme/dash_theme.dart';
 import '../../../state/settings_state.dart';
 import '../../../state/theme_states.dart';
 import '../../../state/theme_trial.dart';
@@ -12,6 +16,8 @@ import '../../../theme/tokens.dart';
 import '../../../theme/typography.dart';
 import '../../../theme_pack/gallery_index.dart';
 import '../widgets.dart' show PrimaryButton, SectionHeader;
+import 'theme_picker.dart' show ThemeList, previewFor;
+import 'theme_rating.dart';
 
 /// Themes → More themes: the gallery's packs, from its signed
 /// index. Hidden when the build names no gallery; with no network the list
@@ -37,7 +43,9 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
   @override
   Widget build(BuildContext context) {
     final gallery = ref.read(galleryProvider.notifier);
-    if (!gallery.configured) return const SizedBox.shrink();
+    if (!gallery.configured) {
+      return const _MoreColumn(children: [_Bundled(lead: null)]);
+    }
     final view = ref.watch(galleryProvider);
     final reachable = ref.watch(galleryReachableProvider);
     ref.watch(installedThemesProvider);
@@ -54,35 +62,165 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
         if (mounted) ref.read(galleryDotProvider.notifier).seen();
       });
     }
-    return Column(
-      key: const ValueKey('more-themes'),
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return _MoreColumn(
       children: [
-        const SizedBox(height: 24),
-        const SectionHeader('More themes'),
         if (!reachable)
-          Text(
-            'Not connected. Connect to Wi-Fi to see the gallery, or send themes from the OpenDash companion app on your phone.',
-            key: const ValueKey('more-themes-offline'),
-            style: DashText.caption(20, color: DashColors.ash),
+          const _Bundled(
+            key: ValueKey('more-themes-offline'),
+            lead: 'Not connected, so these come from OpenDash itself. Connect to Wi-Fi for the newest versions, or send themes from the OpenDash companion app.',
           )
         else if (entries.isEmpty)
-          Text(
-            view.looking
-                ? 'Looking at the gallery…'
-                : view.index == null
-                    ? 'The gallery did not answer. Try again later, or send themes from the OpenDash companion app.'
-                    : 'Nothing new in the gallery for this OpenDash.',
-            key: const ValueKey('more-themes-empty'),
-            style: DashText.caption(20, color: DashColors.ash),
-          )
+          view.looking
+              ? Text(
+                  'Looking at the gallery…',
+                  key: const ValueKey('more-themes-empty'),
+                  style: DashText.caption(20, color: DashColors.ash),
+                )
+              : view.index == null
+              ? const _Bundled(
+                  key: ValueKey('more-themes-empty'),
+                  lead: 'The gallery did not answer, so these come from OpenDash itself. Try again later for the newest versions.',
+                )
+              : Text(
+                  'You have every theme the gallery has for this OpenDash.',
+                  key: const ValueKey('more-themes-empty'),
+                  style: DashText.caption(20, color: DashColors.ash),
+                )
         else ...[
           Text('From the OpenDash gallery. Each is checked here before you try it for ${ThemeTrialNotifier.length} seconds.',
               style: DashText.caption(20, color: DashColors.ash)),
           const SizedBox(height: 12),
-          Wrap(spacing: 14, runSpacing: 16, children: [for (final e in entries) _GalleryCard(e)]),
+          Wrap(spacing: 24, runSpacing: 20, children: [for (final e in entries) _GalleryCard(e)]),
         ],
       ],
+    );
+  }
+}
+
+class _MoreColumn extends StatelessWidget {
+  const _MoreColumn({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    key: const ValueKey('more-themes'),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 32),
+      const SectionHeader('Get more themes'),
+      ...children,
+    ],
+  );
+}
+
+/// The gallery themes OpenDash carries, for when the gallery is out of
+/// reach; those already on the scooter are left out.
+class _Bundled extends ConsumerWidget {
+  const _Bundled({super.key, required this.lead});
+  final String? lead;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(installedThemesProvider);
+    final store = ref.read(packStoreProvider);
+    final all = ref.watch(bundledThemesProvider).value ?? const <BundledTheme>[];
+    final offered = [
+      for (final b in all)
+        if (!bundledInstalled(b.id, store)) b,
+    ];
+    if (offered.isEmpty) {
+      return Text(
+        lead == null
+            ? 'Send themes from the OpenDash companion app on your phone.'
+            : 'Connect to Wi-Fi to see the gallery, or send themes from the OpenDash companion app.',
+        style: DashText.caption(20, color: DashColors.ash),
+      );
+    }
+    final palette = ref.watch(themeProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (lead case final l?) ...[
+          Text(l, style: DashText.caption(20, color: DashColors.ash)),
+          const SizedBox(height: 12),
+        ],
+        Wrap(
+          spacing: 24,
+          runSpacing: 20,
+          children: [
+            for (final b in offered)
+              _BundledCard(b, palette),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _BundledCard extends ConsumerStatefulWidget {
+  const _BundledCard(this.b, this.palette);
+  final BundledTheme b;
+  final DashTheme palette;
+
+  @override
+  ConsumerState<_BundledCard> createState() => _BundledCardState();
+}
+
+class _BundledCardState extends ConsumerState<_BundledCard> {
+  bool _adding = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = widget.b;
+    final t = b.preview;
+    final shown = t == null
+        ? widget.palette
+        : (widget.palette.isLight
+                  ? t.defaultDay ?? t.defaultNight
+                  : t.defaultNight)
+              .palette;
+    const w = ThemeList.wideCard;
+    return SizedBox(
+      key: ValueKey('bundled-card-${b.id}'),
+      width: w,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: w,
+            height: w * 0.6,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: shown.ink,
+              borderRadius: BorderRadius.circular(DashRadius.card),
+              border: Border.all(color: DashColors.slate, width: 1.5),
+            ),
+            child: b.picture != null
+                ? Image.memory(b.picture!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink())
+                : t == null
+                ? null
+                : CustomPaint(painter: previewFor(t, shown)),
+          ),
+          const SizedBox(height: 8),
+          Text(b.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(22, color: DashColors.bone)),
+          if (b.author.isNotEmpty)
+            Text('by ${b.author}', maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(20, color: DashColors.ash)),
+          RatingLine(b.id),
+          const SizedBox(height: 8),
+          PrimaryButton(
+            _adding ? 'Adding…' : 'Add',
+            key: ValueKey('bundled-add-${b.id}'),
+            onTap: () async {
+              if (_adding) return;
+              setState(() => _adding = true);
+              await ref.read(addBundledProvider)(b);
+              if (!context.mounted) return;
+              setState(() => _adding = false);
+              if (ref.read(themeTrialProvider) != null) ref.read(settingsScreenOpenProvider.notifier).close();
+            },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -109,13 +247,13 @@ class _GalleryCard extends ConsumerWidget {
                 : 'Installed';
     return SizedBox(
       key: ValueKey('gallery-card-${e.id}'),
-      width: 300,
+      width: ThemeList.wideCard,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 300,
-            height: 180,
+            width: ThemeList.wideCard,
+            height: ThemeList.wideCard * 0.6,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: DashColors.inkLift,
@@ -152,6 +290,7 @@ class _GalleryCard extends ConsumerWidget {
             overflow: TextOverflow.ellipsis,
             style: DashText.caption(20, color: DashColors.ash),
           ),
+          RatingLine(e.id),
           if (update)
             Text('Version ${e.version} is out; you have $had', style: DashText.caption(20, color: DashColors.bone)),
           const SizedBox(height: 8),

@@ -160,19 +160,18 @@ void main() {
     expect(PackStore(files).index(), isEmpty);
   });
 
-  testWidgets('with no pack and no gallery, nothing stands between the themes and the styles but one gap', (tester) async {
+  testWidgets('with no pack and no gallery, the themes, then more themes, then the kept theme\'s styles', (tester) async {
     PackStore(files).remove(id);
     PackRegistry.clear();
     await open(tester, gallery: false);
     await show(tester, 'styles-day');
     final list = tester.getRect(k('theme-list'));
+    final more = tester.getRect(k('more-themes'));
+    final customise = tester.getRect(k('theme-customise'));
     final styles = tester.getRect(k('styles-day'));
-    // One 24 px gap, then the header over the styles: the 40 px the two
-    // empty sections used to keep are gone.
-    final header = tester.getRect(find.text('LIGHT STYLE'));
-    // The gap, and the header's own 12 above its words.
-    expect(header.top - list.bottom, closeTo(36, 1), reason: 'the empty sections keep no room of their own');
-    expect(styles.top, greaterThan(header.top));
+    expect(more.top, greaterThanOrEqualTo(list.bottom));
+    expect(customise.top, greaterThanOrEqualTo(more.bottom));
+    expect(styles.top, greaterThan(customise.top));
   });
 
   testWidgets('a kept pack with two backgrounds lets the rider pick one', (tester) async {

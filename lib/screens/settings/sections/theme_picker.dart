@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -19,7 +20,6 @@ import '../../../state/settings_state.dart';
 import '../../../state/theme_state.dart';
 import '../../../state/theme_states.dart';
 import '../../../state/theme_trial.dart';
-import '../../../state/theme_ratings.dart';
 import '../../../themes/engine/theme_api.dart' show DashSkin;
 import '../../../theme/colors.dart';
 import '../../../theme/dash_theme.dart';
@@ -27,6 +27,8 @@ import '../../../theme/typography.dart';
 import '../../../theme/tokens.dart';
 import '../settings_look.dart';
 import '../widgets.dart' show PrimaryButton, SectionHeader;
+import 'theme_rating.dart';
+import '../../../state/bundled_themes.dart' show bundledPictureProvider;
 
 /// The themes the rider may pick ([selectableThemesProvider]). The one kept
 /// is selected; tapping another tries it on the dash for a few seconds
@@ -36,6 +38,9 @@ import '../widgets.dart' show PrimaryButton, SectionHeader;
 /// one choice of art, not five unrelated designs.
 class ThemeList extends ConsumerWidget {
   const ThemeList({super.key, this.cardWidth = 190, this.heading = 'Theme'});
+
+  /// Four to a row on the Themes page (1136 px between its margins).
+  static const wideCard = 266.0;
 
   final double cardWidth;
   final String heading;
@@ -157,9 +162,11 @@ class ThemeList extends ConsumerWidget {
         selected: t.id == kept || t.id == trial?.to,
         ground: shown.ink,
         painter: previewFor(t, shown),
-        details: cardWidth >= 260 && t.id == kept && trial == null
-            ? _ThemeRating(t.id)
+        // A gallery theme looks as the gallery shows it, not as a sketch.
+        picture: PackRegistry.isGalleryThemeId(t.id)
+            ? ref.watch(bundledPictureProvider(t.id))
             : null,
+        details: RatingLine(t.id),
         onTap: () {
           HapticFeedback.selectionClick();
           if (t.id == kept) return;
@@ -381,7 +388,7 @@ class ThemeGroundRows extends ConsumerWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Saved from Classic. Restore it here to use it again.',
+                        'Saved from ${skin.name}. Restore it here to use it again.',
                         style: DashText.caption(14, color: DashColors.ash),
                       ),
                     ],
@@ -571,7 +578,11 @@ class _Card extends StatelessWidget {
     this.overlayAction,
     this.details,
     this.cardWidth = 190,
+    this.picture,
   });
+
+  /// Shown in place of [painter] when there is one.
+  final Uint8List? picture;
 
   /// Where an installed pack came from: "Yours", or a source's name.
   final String? origin;
@@ -616,7 +627,17 @@ class _Card extends StatelessWidget {
                     borderRadius: BorderRadius.circular(DashRadius.card),
                     child: Stack(
                       children: [
-                        Positioned.fill(child: CustomPaint(painter: painter)),
+                        Positioned.fill(
+                          child: picture != null
+                              ? Image.memory(
+                                  picture!,
+                                  fit: BoxFit.cover,
+                                  gaplessPlayback: true,
+                                  errorBuilder: (_, _, _) =>
+                                      CustomPaint(painter: painter),
+                                )
+                              : CustomPaint(painter: painter),
+                        ),
                         if (beta)
                           Positioned(
                             right: 8,
@@ -692,146 +713,6 @@ class _Card extends StatelessWidget {
       ),
     ],
   );
-}
-
-class _ThemeRating extends ConsumerStatefulWidget {
-  const _ThemeRating(this.themeId);
-  final String themeId;
-
-  @override
-  ConsumerState<_ThemeRating> createState() => _ThemeRatingState();
-}
-
-class _ThemeRatingState extends ConsumerState<_ThemeRating> {
-  int _draft = 0;
-  String? _status;
-  bool _statusIsError = false;
-
-  @override
-  void didUpdateWidget(covariant _ThemeRating oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.themeId != widget.themeId) {
-      _draft = 0;
-      _status = null;
-      _statusIsError = false;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!themeRatingsEnabled || !ratedThemeIds.contains(widget.themeId))
-      return const SizedBox.shrink();
-    final ratings = ref.watch(themeRatingsProvider);
-    final previous = ratings.votes[widget.themeId];
-    final selected = _draft == 0 ? previous ?? 0 : _draft;
-    final summary = ratings.summaries[widget.themeId];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(Icons.star_rounded, size: 19, color: DashColors.warning),
-            const SizedBox(width: 4),
-            Text(
-              summary == null
-                  ? ratings.loading
-                        ? 'Loading ratings…'
-                        : ratings.error != null
-                        ? 'Ratings unavailable'
-                        : 'No ratings yet'
-                  : '${summary.average.toStringAsFixed(1)} · ${summary.count} ratings',
-              style: DashText.caption(18, color: DashColors.ash),
-            ),
-            if (ratings.error != null)
-              IconButton(
-                tooltip: 'Retry ratings',
-                onPressed: ratings.loading
-                    ? null
-                    : ref.read(themeRatingsProvider.notifier).refresh,
-                icon: Icon(
-                  Icons.refresh_rounded,
-                  size: 19,
-                  color: DashColors.ash,
-                ),
-              ),
-          ],
-        ),
-        Text(
-          previous == null ? 'Rate this theme' : 'Your rating',
-          style: DashText.caption(17, color: DashColors.ash),
-        ),
-        const SizedBox(height: 4),
-        Wrap(
-          spacing: 4,
-          runSpacing: 4,
-          children: [
-            for (var star = 1; star <= 5; star++)
-              SizedBox(
-                width: DashTouch.control,
-                height: DashTouch.control,
-                child: IconButton(
-                  tooltip: '$star star${star == 1 ? '' : 's'}',
-                  onPressed: ratings.submitting
-                      ? null
-                      : () => setState(() {
-                          _draft = star;
-                          _status = null;
-                          _statusIsError = false;
-                        }),
-                  icon: Icon(
-                    star <= selected
-                        ? Icons.star_rounded
-                        : Icons.star_outline_rounded,
-                    size: 32,
-                    color: DashColors.warning,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        if (_draft > 0 && _draft != previous)
-          TextButton(
-            onPressed: ratings.submitting
-                ? null
-                : () async {
-                    final error = await ref
-                        .read(themeRatingsProvider.notifier)
-                        .rate(widget.themeId, _draft);
-                    if (!mounted) return;
-                    setState(() {
-                      _statusIsError = error != null;
-                      _status = error ?? 'Rating saved.';
-                      if (error == null) _draft = 0;
-                    });
-                  },
-            child: Text(
-              ratings.submitting
-                  ? 'Sending…'
-                  : previous == null
-                  ? 'Submit rating'
-                  : 'Update rating',
-            ),
-          ),
-        if (ratings.submitting)
-          Text(
-            'Sending your rating…',
-            style: DashText.caption(16, color: DashColors.ash),
-          ),
-        if (_status != null)
-          Text(
-            _status!,
-            style: DashText.caption(
-              16,
-              color: _statusIsError ? DashColors.warning : DashColors.eco,
-            ),
-          ),
-        Text(
-          'One editable vote, shared with Companion after pairing. No scooter details are sent.',
-          style: DashText.caption(16, color: DashColors.ash),
-        ),
-      ],
-    );
-  }
 }
 
 /// Core's generic dial, for a theme that draws no card of its own (Classic).

@@ -65,6 +65,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
+  testWidgets('the themes come first, more themes next, customising the kept theme last', (tester) async {
+    await open(tester);
+    final list = tester.getTopLeft(k('theme-list')).dy;
+    final more = tester.getTopLeft(k('more-themes')).dy;
+    final customise = tester.getTopLeft(k('theme-customise')).dy;
+    expect(list, lessThan(more));
+    expect(more, lessThan(customise));
+    expect(find.text('Customise Classic'), findsOneWidget);
+    // More themes starts within the first screen and a half, not after the styles.
+    expect(more, lessThan(768 * 1.5));
+  });
+
   testWidgets('Display opens Themes, and its back arrow returns to Settings', (tester) async {
     await open(tester, themeLibrary: false);
     expect(k('theme-library-link'), findsOneWidget);
