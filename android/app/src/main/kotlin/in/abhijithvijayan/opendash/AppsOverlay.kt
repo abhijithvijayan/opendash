@@ -56,6 +56,17 @@ object AppsOverlay {
     }
     private var wantsKeys = false
     private var openedAt = 0L
+    private var dashboardAskedAt = 0L
+
+    /// The dashboard coming forward this soon after the rider asked for it
+    /// (the helper's Dashboard, the island's) is that, not a page under the
+    /// sheet going away: Dart is told `dashboard`, and opens no sheet there.
+    private const val ASKED_WITHIN_MS = 3_000L
+
+    /// The rider asked for the dashboard: what brings it forward next is that.
+    fun dashboardAsked() {
+        dashboardAskedAt = SystemClock.uptimeMillis()
+    }
     private var releasedAt = 0L
 
     val isOpen get() = window != null
@@ -173,6 +184,7 @@ object AppsOverlay {
         })
         params.flags = params.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         wantsKeys = false
+        dashboardAskedAt = 0L
         openedAt = started
         window = holder
         // Dart first: the engine draws a fresh frame once the new surface
@@ -223,9 +235,12 @@ object AppsOverlay {
 
     /// The engine goes back to the activity's view before the window goes,
     /// and the window is removed, never kept hidden.
-    fun close(why: String): Boolean {
+    fun close(cause: String): Boolean {
         val holder = window ?: return false
         window = null
+        val asked = dashboardAskedAt > 0 && SystemClock.uptimeMillis() - dashboardAskedAt < ASKED_WITHIN_MS
+        val why = if (asked && cause.startsWith("activity_") && cause != "activity_gone" && cause != "activity_destroy") "dashboard" else cause
+        if (asked) dashboardAskedAt = 0L
         val shownMs = if (openedAt == 0L) null else SystemClock.uptimeMillis() - openedAt
         openedAt = 0L
         val host = activity?.get()

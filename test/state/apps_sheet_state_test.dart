@@ -120,6 +120,19 @@ void handOverTests() {
     });
   }
 
+  // The helper's Dashboard over the sheet reopened Apps on the dash three
+  // times in one ride (owner's Gen 1, 2026-12-12): Kotlin says `dashboard`
+  // when the rider asked for it.
+  test('the dashboard the rider asked for comes up with no sheet', () async {
+    await up();
+    c.read(overlaySheetProvider.notifier).closedByKotlin('dashboard');
+    await pumpEventQueue();
+    expect(c.read(overlaySheetProvider), isNull);
+    expect(c.read(appLauncherOpenProvider), isFalse);
+    expect(platform.broughtToFront, 0);
+    expect(AnalyticsLogger.instance.recent('apps', 'sheet_fallback'), isEmpty);
+  });
+
   test('a touch outside closes the sheet and opens nothing', () async {
     await up();
     c.read(overlaySheetProvider.notifier).closedByKotlin('outside');
