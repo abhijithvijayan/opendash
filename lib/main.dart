@@ -414,13 +414,14 @@ Future<void> _startAnalytics() async {
     // The HHMIS slot watchdog runs only while we are in front; paused, the
     // stock dashboard may own the slot.
     onResume: () {
-      _foreground = true;
-      _aidlVehicle()?.onLifecycleResume();
-      if (_systemThemeRecovery) return;
+      // Before anything that means "in front": the sheet's resume is not.
       if (overlaid()) {
         borrowed = true;
         return;
       }
+      _foreground = true;
+      _aidlVehicle()?.onLifecycleResume();
+      if (_systemThemeRecovery) return;
       if (useAidlVehicle)
         _currentContainer
             ?.read(batteryDiagnosticsProvider.notifier)
