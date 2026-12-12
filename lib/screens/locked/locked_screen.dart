@@ -12,9 +12,9 @@ import '../../state/apps_state.dart';
 import '../../state/ground.dart';
 import '../../theme_pack/core_data.dart' show PackCore;
 import '../../themes/engine/core_kit.dart'
-    show BackgroundLayer, classicGlass, lockEmergencyRegion;
+    show BackgroundLayer, classicGlass, lockEmergencyRegion, solidLockItem;
 import '../../themes/engine/wallpaper_glass.dart'
-    show GlassScope, WallpaperGlass, haloShadows;
+    show GlassScope, SolidPill, WallpaperGlass, haloShadows;
 import '../../state/backup_controls.dart';
 import '../../state/crash_recovery.dart';
 import '../../state/format_settings.dart';
@@ -161,6 +161,8 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
         ? ground.scrims.where((s) => s.id == 'pin-dots').firstOrNull
         : null;
     final dotsBacking = dots == null || dots.halo ? 0.0 : dots.opacity;
+    final dotsSolid = dots?.solid ?? false;
+    final ink = ground is ImageBackground ? ground.ink : DashColors.ink;
     return GlassScope(
       child: DefaultTextStyle.merge(
       style: ground is ImageBackground
@@ -213,7 +215,11 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
                       child: _EmergencyFace(
                         lockStyle,
                         glass: ground is ImageBackground
-                            ? (tint: ground.ink, strength: classicGlass(ground, lockEmergencyRegion))
+                            ? (
+                                tint: ground.ink,
+                                strength: classicGlass(ground, lockEmergencyRegion),
+                                solid: solidLockItem(ground, lockEmergencyRegion),
+                              )
                             : null,
                       ),
                     ),
@@ -266,9 +272,14 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
             child: pass.lockedOut
                 ? FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(
-                      'Too many attempts. Try again in ${formatLockoutCountdown(pass.lockoutRemaining(DateTime.now()))}.',
-                      style: DashText.value(22, color: DashColors.critical),
+                    child: SolidPill(
+                      key: const ValueKey('lockout-solid'),
+                      on: dotsSolid,
+                      color: ink,
+                      child: Text(
+                        'Too many attempts. Try again in ${formatLockoutCountdown(pass.lockoutRemaining(DateTime.now()))}.',
+                        style: DashText.value(22, color: DashColors.critical),
+                      ),
                     ),
                   )
                 : PinDots(
@@ -277,6 +288,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
                     color: dotColor,
                     slanted: lockStyle.slantedSlots,
                     backing: dotsBacking,
+                    solid: dotsSolid && pass.lastResult == PasscodeResult.failure,
                     halo: ground is ImageBackground ? ground.ink : null,
                   ),
           ),
@@ -318,6 +330,8 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
             failures: pass.failures,
             attemptsLeft: pass.attemptsRemaining,
             lockedOut: pass.lockedOut,
+            solid: solidLockItem(ground, 'pin-hint'),
+            ink: ink,
           ),
         ),
         Positioned(
@@ -414,10 +428,14 @@ class _WrongPinHint extends StatefulWidget {
     required this.failures,
     required this.attemptsLeft,
     required this.lockedOut,
+    this.solid = false,
+    this.ink = const Color(0xFF000000),
   });
   final int failures;
   final int attemptsLeft;
   final bool lockedOut;
+  final bool solid;
+  final Color ink;
 
   static const showFor = Duration(milliseconds: 1500);
 
@@ -459,11 +477,18 @@ class _WrongPinHintState extends State<_WrongPinHint> {
     return AnimatedOpacity(
       opacity: _visible && !widget.lockedOut ? 1 : 0,
       duration: DashMotion.fast,
-      child: Text(
-        text,
-        key: const ValueKey('wrong-pin-hint'),
-        style: DashText.caption(DashType.floor, color: DashColors.critical),
-        textAlign: TextAlign.center,
+      child: Center(
+        child: SolidPill(
+          key: const ValueKey('wrong-pin-hint-solid'),
+          on: widget.solid,
+          color: widget.ink,
+          child: Text(
+            text,
+            key: const ValueKey('wrong-pin-hint'),
+            style: DashText.caption(DashType.floor, color: DashColors.critical),
+            textAlign: TextAlign.center,
+          ),
+        ),
       ),
     );
   }
@@ -645,7 +670,7 @@ class _EmergencyFace extends StatelessWidget {
 
   /// Over a picture: the glass under the key, at least [minGlass], more
   /// where the check found the picture needs it.
-  final ({Color tint, double strength})? glass;
+  final ({Color tint, double strength, bool solid})? glass;
 
   /// A safety key keeps a body of its own over any picture.
   static const minGlass = 0.4;
@@ -655,6 +680,19 @@ class _EmergencyFace extends StatelessWidget {
     final face = _face();
     final g = glass;
     if (g == null) return face;
+    // Where no glass holds the red over this picture: the ink, solid.
+    if (g.solid) {
+      return DecoratedBox(
+        key: const ValueKey('lock-emergency-solid'),
+        decoration: BoxDecoration(
+          color: g.tint.withValues(alpha: 1),
+          borderRadius: BorderRadius.circular(
+            style.buttonRadius ?? DashRadius.button,
+          ),
+        ),
+        child: face,
+      );
+    }
     return WallpaperGlass(
       key: const ValueKey('lock-emergency-glass'),
       tint: g.tint,

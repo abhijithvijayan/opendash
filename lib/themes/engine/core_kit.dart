@@ -2663,6 +2663,12 @@ double classicGlass(BackgroundSpec? ground, String id) {
   return most;
 }
 
+/// Whether what core draws in the fault red in the lock's region [id] gets
+/// a solid pill over [ground] ([PackCore.solid]).
+bool solidLockItem(BackgroundSpec? ground, String id) =>
+    ground is ImageBackground &&
+    ground.scrims.any((s) => s.solid && s.id == id);
+
 /// Core's background layer, from the theme's description. Wallpaper stays on
 /// screen while moving; only its local frosted reading surfaces are painted
 /// above it.
@@ -2707,6 +2713,10 @@ class _PictureGroundState extends State<_PictureGround> {
 
   /// For a scrim with the id [autoScrim]: one plate per group of text in it.
   List<Rect> _auto = const [];
+
+  /// Solid pills in the ink under what is drawn in the fault red in a
+  /// region the check marked [ScrimRegion.solid].
+  List<Rect> _solid = const [];
   static const _platePad = 10.0, _pillPad = 6.0;
 
   /// Regions that are a card in the design: one panel, never pills.
@@ -2721,6 +2731,18 @@ class _PictureGroundState extends State<_PictureGround> {
     final scrims = widget.image.scrims;
     final next = <int, List<Rect>?>{};
     var auto = <Rect>[];
+    final solid = <Rect>[];
+    for (final s in scrims) {
+      if (!s.solid || _ownGlass(s)) continue;
+      final region = s.rect.inflate(8);
+      solid.addAll(groupPlates(
+        [
+          for (final t in drawnText(root, root, within: region, inColor: DashColors.critical))
+            if (region.contains(t.center)) t,
+        ],
+        pad: _pillPad,
+      ));
+    }
     for (final (i, s) in scrims.indexed) {
       if (_ownGlass(s) || s.halo) continue;
       if (s.id == autoScrim) {
@@ -2760,10 +2782,14 @@ class _PictureGroundState extends State<_PictureGround> {
     final autoChanged =
         auto.length != _auto.length ||
         [for (var i = 0; i < auto.length; i++) auto[i] != _auto[i]].any((x) => x);
-    if (changed || autoChanged) {
+    final solidChanged =
+        solid.length != _solid.length ||
+        [for (var i = 0; i < solid.length; i++) solid[i] != _solid[i]].any((x) => x);
+    if (changed || autoChanged || solidChanged) {
       setState(() {
         _fitted = next;
         _auto = auto;
+        _solid = solid;
       });
     }
   }
@@ -2790,7 +2816,10 @@ class _PictureGroundState extends State<_PictureGround> {
         (o.path != n.path || !identical(o.bytes, n.bytes) || o.ink != n.ink)) {
       _make();
     }
-    if (!identical(o.scrims, n.scrims)) _fitted = const {};
+    if (!identical(o.scrims, n.scrims)) {
+      _fitted = const {};
+      _solid = const [];
+    }
   }
 
   /// The ground as it is drawn, blurred once at a quarter of its size, for
@@ -2906,6 +2935,17 @@ class _PictureGroundState extends State<_PictureGround> {
               strength: g.strength,
               radius: g.card ? DashRadius.dialog : pillRadius,
               child: const SizedBox.expand(),
+            ),
+          ),
+        for (final (j, plate) in _solid.indexed)
+          Positioned.fromRect(
+            key: ValueKey('solid-pill-$j'),
+            rect: plate,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: image.ink.withValues(alpha: 1),
+                borderRadius: BorderRadius.circular(pillRadius),
+              ),
             ),
           ),
       ],

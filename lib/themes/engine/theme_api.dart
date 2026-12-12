@@ -283,6 +283,7 @@ class ScrimRegion {
     this.ring,
     this.marks = false,
     this.halo = false,
+    this.solid = false,
   });
 
   /// Over the region [shape] that [id] names: its ring, and its whole rect
@@ -293,6 +294,7 @@ class ScrimRegion {
     String id,
     ProtectedRegion? shape, {
     bool halo = false,
+    bool solid = false,
   }) => ScrimRegion(
     rect,
     opacity,
@@ -300,6 +302,7 @@ class ScrimRegion {
     ring: shape?.ring,
     marks: shape?.kind == RegionKind.gauge,
     halo: halo,
+    solid: solid,
   );
   final Rect rect;
   final double opacity;
@@ -317,6 +320,10 @@ class ScrimRegion {
   /// A halo on what is drawn there holds its floor over this picture: no
   /// pill is needed under it.
   final bool halo;
+
+  /// What core draws here in the fault red gets a solid pill in the ink
+  /// over this picture ([PackCore.solid]); the rest keeps [opacity].
+  final bool solid;
 }
 
 /// The guide's words for a theme ("Where things are on" it), beside

@@ -133,6 +133,30 @@ abstract final class PackCore {
   static const pillMark = '#pill';
   static String pill(String path) => '$path$pillMark';
 
+  /// Set to 1 beside a lock region's path ([solid]) when what core draws
+  /// there in the fault red holds its floor over that picture neither by
+  /// its halo nor through the most glass: core backs each such item (the
+  /// Emergency key, the dots and the line of a wrong passcode, a low
+  /// battery's figure) with a solid pill in the palette's ink, on which
+  /// the palette holds the red at 4.5:1. The region's other inks keep
+  /// their glass.
+  static const solidMark = '#solid';
+  static String solid(String path) => '$path$solidMark';
+
+  /// The ink a [solid] pill backs, and the lock regions core draws it in.
+  static const solidInk = 'critical';
+  static const solidBacked = {
+    'emergency',
+    'pin-dots',
+    'pin-hint',
+    'face-figures',
+  };
+
+  /// Whether core backs [ink] in the region at [path] with a solid pill.
+  static bool solidBacks(String path, String ink) =>
+      ink == solidInk &&
+      solidBacked.contains(path.substring(path.indexOf('.') + 1));
+
   /// Regions core draws no halo in (the page dots, the brightness key): a
   /// picture that needs anything there gets a pill.
   static const unhaloed = {'page-dots', 'brightness'};
