@@ -120,7 +120,7 @@ jobs:
 
       # The cards of the carried themes show the gallery's own pictures. The
       # gallery publishes them beside each pack; a version it has not
-      # published yet keeps no picture and its card falls back to a drawing.
+      # published yet has none, and the release stops below until it has.
       - name: Fetch the gallery's previews for the carried themes
         working-directory: opendash-themes
         run: |
@@ -143,6 +143,20 @@ jobs:
 
       - name: Prepare Classic and offline migration packs
         run: scripts/prepare-theme-migrations.sh "$GITHUB_WORKSPACE/opendash-themes"
+
+      # The carried themes' cards show these pictures offline; the tests
+      # cannot hold the release to them (CI's test run has none), so the
+      # release does.
+      - name: Every carried theme has its picture
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          themes = json.load(open('assets/theme-migrations/manifest.json'))['themes']
+          missing = [t for t in themes if not os.path.isfile(f'assets/theme-migrations/{t}.png')]
+          if missing:
+              print('::error::No gallery picture for the carried theme(s): ' + ', '.join(missing))
+              sys.exit(1)
+          PY
 
       - run: flutter pub get
 
