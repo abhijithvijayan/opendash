@@ -156,7 +156,7 @@ class ThemeList extends ConsumerWidget {
         tag: t.id == trial?.to
             ? 'Preview · not saved'
             : t.id == kept
-            ? 'Kept'
+            ? 'In use'
             : 'Try it',
         beta: states[t.id]?.beta ?? false,
         selected: t.id == kept || t.id == trial?.to,
@@ -488,10 +488,10 @@ class StyleCards extends ConsumerWidget {
         _Card(
           key: ValueKey('theme-${t.name.toLowerCase()}'),
           label: t.name,
-          tag: onScreen == t.name
-              ? 'On screen'
-              : selected == t.name
-              ? 'Selected · ${t.isLight ? 'day' : 'night'}'
+          tag: selected == t.name
+              ? '${t.isLight ? 'By day' : 'At night'}${onScreen == t.name ? ' · on now' : ''}'
+              : onScreen == t.name
+              ? 'On now'
               : null,
           selected: selected == t.name,
           ground: t.ink,
@@ -770,6 +770,15 @@ class AccentPicker extends ConsumerStatefulWidget {
 
 class _AccentPickerState extends ConsumerState<AccentPicker> {
   String? _editing;
+  final _popover = GlobalKey();
+
+  /// The grid opens under the circles, often below the fold: brought into
+  /// sight once it has grown and the page has measured it (a frame later).
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final shown = _popover.currentContext;
+        if (shown == null || !shown.mounted) return;
+        Scrollable.ensureVisible(shown, duration: DashMotion.fast, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -848,9 +857,11 @@ class _AccentPickerState extends ConsumerState<AccentPicker> {
           duration: DashMotion.fast,
           curve: DashMotion.valueCurve,
           alignment: Alignment.topLeft,
+          onEnd: _reveal,
           child: editing == null
               ? const SizedBox.shrink()
               : Padding(
+                  key: _popover,
                   padding: const EdgeInsets.only(top: 16),
                   child: Container(
                     key: const ValueKey('accent-popover'),

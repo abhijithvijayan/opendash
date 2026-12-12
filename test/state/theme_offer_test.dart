@@ -110,7 +110,7 @@ void main() {
       expect(c.read(promptTurnProvider), DashPrompt.welcomeTour);
       expect(find.text('Where things are on Classic'), findsOneWidget);
       final lines = welcomeGuide(classicTheme).lines;
-      expect(lines.last.text, 'Other looks: Settings → Display → Theme');
+      expect(lines.last.text, 'Other looks: Settings → Display → Themes');
       expect(lines.length, lessThanOrEqualTo(ThemeGuide.most));
       expect(
         tester

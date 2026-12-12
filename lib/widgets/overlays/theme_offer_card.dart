@@ -168,7 +168,7 @@ class GalleryOfferCard extends ConsumerWidget {
           children: [
             Text(title, key: const ValueKey('gallery-offer-title'), style: DashText.value(30, color: p.bone)),
             const SizedBox(height: 6),
-            Text('$list. See them in Settings → Display → More themes, and try any for ${ThemeTrialNotifier.length} seconds.',
+            Text('$list. See them in Settings → Display → Themes, and try any for ${ThemeTrialNotifier.length} seconds.',
                 maxLines: 3, overflow: TextOverflow.ellipsis, style: DashText.caption(20, color: p.ash)),
             const SizedBox(height: 20),
             CardActions(
