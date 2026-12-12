@@ -110,6 +110,16 @@ class WhatsNew extends Notifier<ReleaseNotes?> {
   }
 }
 
+/// The upgrade guide's heading, named for the release the rider last saw:
+/// a 0.4 rider was told "since 0.5" (upgrade from 0.4.0 on api29_test,
+/// 2026-12-12). Read while the guide is up, before it is closed and stored.
+String upgradeGuideHeading() {
+  final seen = PrefsService.getString(PrefsKeys.whatsNewSeen, '');
+  final m = RegExp(r'^0\.(\d+)\.').firstMatch(seen);
+  final minor = m == null ? null : int.tryParse(m.group(1)!);
+  return minor != null && minor >= 3 && minor <= 5 ? "What's changed since 0.$minor" : "What's new in 0.6";
+}
+
 /// The lines to show for [notes]: a theme on offer that the notes do not
 /// mention gets a line of its own at the top, and a line for something
 /// [scooter] lacks is left out.
