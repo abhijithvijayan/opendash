@@ -2163,7 +2163,23 @@ class OutsideApp extends Notifier<CatalogApp?> {
   @override
   CatalogApp? build() => null;
 
-  void set(CatalogApp? app) => state = app;
+  /// When an app was last named (monotonic), and what Android said was in
+  /// front just then: its word on what is in front lags a launch by a
+  /// second or two, and names the page that was there before.
+  int setAtMicros = 0;
+  String? frontAtSet;
+
+  void set(CatalogApp? app) {
+    if (app != null) {
+      setAtMicros = AnalyticsLogger.instance.monoMicros;
+      try {
+        frontAtSet = ref.read(platformServiceProvider).foregroundPackage();
+      } catch (_) {
+        frontAtSet = null;
+      }
+    }
+    state = app;
+  }
 }
 
 final projectionResumeProvider =

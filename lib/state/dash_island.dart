@@ -158,6 +158,11 @@ final dashIslandProvider = NotifierProvider<DashIsland, IslandModel?>(DashIsland
 /// Decides what the island over another app shows. Every rule is the
 /// dashboard's own: this only picks from the providers that already hold
 /// them, and every tap calls the method the dashboard's control calls.
+/// What the Apps sheet opens over ([DashIsland]): the app, Android Settings
+/// where its pages may hide the sheet, or a page that always hides it (the
+/// dash brings the sheet instead).
+enum AppsOver { app, settings, dash }
+
 class DashIsland extends Notifier<IslandModel?> {
   static const tuckAfter = Duration(seconds: 5);
   static const panelAutoClose = Duration(seconds: 8);
@@ -265,42 +270,57 @@ class DashIsland extends Notifier<IslandModel?> {
   /// would draw its island over the sheet).
   bool get sheetOverApps => kOverlaySheet && _pullsUnderstood;
 
-  /// Android's own page is in front: Android Settings, a page OpenDash sent
-  /// the rider to, or one reached from there. Settings hides other apps'
-  /// overlays from Android 12 on, and some of its pages and dialogs on 10
-  /// (the installer, permissions, "Display over other apps"), and says
-  /// nothing to the app: a Gen 3 rider's Apps sheet opened there and was
-  /// never seen (log 2026-12-07), and on the owner's Gen 1 the island went
-  /// with no sheet to show for it (2026-12-12). The island is drawn by the
-  /// helper and stays. Over such a page Apps brings the dash forward with
-  /// the sheet instead, on every Android.
+  /// Where Apps opens for what is in front, read at the tap: the app OpenDash
+  /// opened can be long gone (a Wi-Fi page left for an app opened another
+  /// way), and then every Apps tap brought the dash forward.
   ///
-  /// What Android says is in front decides when it has said, read at the
-  /// tap: the app last opened from Apps can be long gone (a Wi-Fi page left
-  /// for an app opened another way), and then every Apps tap brought the
-  /// dash forward. Only without usage access does the app opened last stand
-  /// in for it.
-  bool get _overAndroidPage {
-    final front = _frontNow();
-    if (front != null) return androidPagePackages.contains(front);
+  /// Android hides other apps' overlays over the installer and the
+  /// permission screens on every version, over all of Settings from Android
+  /// 12 on, and on 10 over some Settings pages only (the "Display over other
+  /// apps" and "Install unknown apps" switches, device admin): Android names
+  /// only the package in front, and those pages are Settings' own sub-pages,
+  /// so which one cannot be told. A Gen 3 rider's sheet opened over Settings
+  /// and was never seen (2026-12-07); on the owner's Gen 1 the sheet opened
+  /// over Settings as it always had (2026-12-12). So: the dash over the
+  /// pages that always hide it, the sheet over the app, and over a Settings
+  /// page before Android 12 the sheet too, handed to the dash if no finger
+  /// lands on it soon ([OverlaySheet.unseenOverAndroidAfter]).
+  AppsOver _appsOver(String? front) {
+    if (front != null) {
+      if (androidDialogPackages.contains(front)) return AppsOver.dash;
+      if (front == androidSettingsPackage) return _settingsHidesOverlays ? AppsOver.dash : AppsOver.settings;
+      return AppsOver.app;
+    }
+    // Without usage access the app opened last stands in for Android.
     final app = ref.read(outsideAppProvider);
-    return app != null && (app.id == CatalogApp.androidSettingsId || app.id.startsWith('system-'));
+    if (app == null) return AppsOver.app;
+    if (androidDialogFlows.contains(app.id)) return AppsOver.dash;
+    if (app.id == CatalogApp.androidSettingsId || app.id.startsWith('system-')) {
+      return _settingsHidesOverlays ? AppsOver.dash : AppsOver.settings;
+    }
+    return AppsOver.app;
   }
+
+  /// Settings hides other apps' overlays on all its pages from Android 12.
+  bool get _settingsHidesOverlays => (ref.read(androidSdkProvider) ?? 0) >= 31;
 
   static const androidSettingsPackage = 'com.android.settings';
 
-  /// Android's own pages that hide other apps' overlays: Settings, and the
-  /// installer and permission screens OpenDash sends the rider to.
-  static const androidPagePackages = {androidSettingsPackage, ...androidDialogPackages};
-
-  /// The installer's and the permission screens' dialogs: small, over the
-  /// app, the island's way back the only one there.
+  /// Android's pages that hide other apps' overlays wherever they appear:
+  /// the installer's and the permission screens' dialogs (AOSP's and
+  /// Google's), small, over the app, the island's way back the only one there.
   static const androidDialogPackages = {
     'com.android.packageinstaller',
     'com.google.android.packageinstaller',
     'com.android.permissioncontroller',
     'com.google.android.permissioncontroller',
   };
+
+  /// Settings and those dialogs: Android's own pages.
+  static const androidPagePackages = {androidSettingsPackage, ...androidDialogPackages};
+
+  /// The flows OpenDash opens in those dialogs, for a rider without usage access.
+  static const androidDialogFlows = {'system-installer', 'system-uninstall'};
 
   /// One of those dialogs is in front: the way back does not tuck under it.
   bool get _overDialog => _front != null && androidDialogPackages.contains(_front);
@@ -315,13 +335,36 @@ class DashIsland extends Notifier<IslandModel?> {
     return _front;
   }
 
-  /// The sheet is about to open over a page the island cannot name as the
-  /// app it opened (unknown, or another app's over it): Android may hide it
-  /// there, so an untouched sheet hands over sooner.
-  Duration get _unseenAfter {
-    final front = _front;
+  /// Android's word on what is in front lags a launch: NewPipe opened from
+  /// Apps just after its install was still "the installer" two seconds
+  /// later, and Apps went to the dash, out of NewPipe (owner's Gen 1,
+  /// 2026-12-12). For [frontSettles] after OpenDash opened an app, the
+  /// Android page Android named as the app was opened is the page before
+  /// it, not one over it: the app OpenDash opened is believed. A page the
+  /// app itself opens is a new name, and is.
+  String? _frontForApps() {
+    final front = _frontNow();
     final app = ref.read(outsideAppProvider);
-    final known = front != null && app != null && (front == app.package || front == ownPackage);
+    if (front == null || app == null || app.package.isEmpty || front == app.package || !androidPagePackages.contains(front)) {
+      return front;
+    }
+    final outside = ref.read(outsideAppProvider.notifier);
+    final sinceMs = (AnalyticsLogger.instance.monoMicros - outside.setAtMicros) ~/ 1000;
+    if (sinceMs >= frontSettles.inMilliseconds || outside.frontAtSet != front) return front;
+    logEvent('island', 'front_unsettled', {'app': app.id, 'package': front, 'since_ms': sinceMs});
+    return app.package;
+  }
+
+  /// How long after a launch Android's word on what is in front may still
+  /// name the page before it.
+  static const frontSettles = Duration(seconds: 5);
+
+  /// How long an untouched sheet stays before the dash takes it: soon over a
+  /// Settings page or a page the island cannot name, as Android may have
+  /// hidden it there and nothing else is on screen.
+  Duration _unseenFor(AppsOver over, String? front) {
+    final app = ref.read(outsideAppProvider);
+    final known = over == AppsOver.app && front != null && app != null && (front == app.package || front == ownPackage);
     return known ? OverlaySheet.unseenAfter : OverlaySheet.unseenOverAndroidAfter;
   }
 
@@ -1452,11 +1495,13 @@ class DashIsland extends Notifier<IslandModel?> {
       case 'more' || 'apps' when !ref.read(ridingLockoutProvider) && sheetOverApps:
         // The row's step 1 is a tap on Apps.
         if (model.content['guide'] != null) ref.read(islandGuideProvider.notifier).heard('tap');
-        if (_overAndroidPage) {
-          _openAllApps('helper_$id');
+        final front = _frontForApps();
+        final over = _appsOver(front);
+        if (over == AppsOver.dash) {
+          _openAllApps('helper_$id', over: over);
         } else {
-          uiTap('island-all-apps', {'from': 'helper_$id'});
-          _openSheet(SheetOrigin.nav, refused: () => _setPanelOpen(true, 'sheet_refused'));
+          uiTap('island-all-apps', {'from': 'helper_$id', ...?_overLog(over)});
+          _openSheet(SheetOrigin.nav, unseen: _unseenFor(over, front), refused: () => _setPanelOpen(true, 'sheet_refused'));
         }
       // A helper from before the sheet: its key reads More, and opens the panel.
       case 'more' when !ref.read(ridingLockoutProvider):
@@ -1583,11 +1628,13 @@ class DashIsland extends Notifier<IslandModel?> {
       case ('pull_down', 'panel'):
         _openAllApps('pull');
       case ('pull_down', 'controls'):
-        if (sheetOverApps && !_overAndroidPage) {
-          uiTap('island-all-apps', {'from': 'pull'});
-          _openSheet(SheetOrigin.nav, refused: () => _setPanelOpen(true, 'sheet_refused'));
+        final front = _frontForApps();
+        final over = _appsOver(front);
+        if (sheetOverApps && over != AppsOver.dash) {
+          uiTap('island-all-apps', {'from': 'pull', ...?_overLog(over)});
+          _openSheet(SheetOrigin.nav, unseen: _unseenFor(over, front), refused: () => _setPanelOpen(true, 'sheet_refused'));
         } else {
-          _openAllApps('pull');
+          _openAllApps('pull', over: over);
         }
       case ('pull_up', 'panel'):
         _setPanelOpen(false, 'pull');
@@ -1605,11 +1652,13 @@ class DashIsland extends Notifier<IslandModel?> {
   /// All apps from the panel: the Apps sheet over the app where it can
   /// be ([sheetOverApps]), else the dash comes forward with the sheet on
   /// it. Refused (a page that hides app overlays), the panel stays.
-  void _openAllApps(String from) {
+  void _openAllApps(String from, {AppsOver? over}) {
     if (ref.read(ridingLockoutProvider) || ref.read(vehicleProvider).locked || _held) return;
-    uiTap('island-all-apps', {'from': from, if (_overAndroidPage) 'over': 'android_page'});
-    if (sheetOverApps && !_overAndroidPage) {
-      _openSheet(SheetOrigin.island, refused: () {});
+    final front = over == null ? _frontForApps() : _front;
+    over ??= _appsOver(front);
+    uiTap('island-all-apps', {'from': from, ...?_overLog(over)});
+    if (sheetOverApps && over != AppsOver.dash) {
+      _openSheet(SheetOrigin.island, unseen: _unseenFor(over, front), refused: () {});
       return;
     }
     final model = state;
@@ -1632,7 +1681,14 @@ class DashIsland extends Notifier<IslandModel?> {
     };
   }
 
-  void _openSheet(SheetOrigin from, {required void Function() refused}) {
+  /// For the tap's log: over what the sheet was asked for, when not the app.
+  static Map<String, Object?>? _overLog(AppsOver over) => switch (over) {
+    AppsOver.app => null,
+    AppsOver.settings => {'over': 'settings'},
+    AppsOver.dash => {'over': 'android_page'},
+  };
+
+  void _openSheet(SheetOrigin from, {required Duration unseen, required void Function() refused}) {
     if (_held) return;
     _panelTimer?.cancel();
     final panel = _panelOpen;
@@ -1643,7 +1699,7 @@ class DashIsland extends Notifier<IslandModel?> {
     _sheetOpening = true;
     _sync('sheet');
     final sheet = ref.read(overlaySheetProvider.notifier);
-    sheet.open(from, unseen: _unseenAfter).then((ok) {
+    sheet.open(from, unseen: unseen).then((ok) {
       _sheetOpening = false;
       if (ok || !ref.mounted) return;
       // The window could not go up over this app: the rider asked for
