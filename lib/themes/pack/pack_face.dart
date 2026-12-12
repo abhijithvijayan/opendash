@@ -169,11 +169,12 @@ class _Interpreter {
         ),
       );
     }
-    if (mode && badge == null)
+    if (mode && badge == null) {
       return k.look(
         (context, p, accent) =>
             k.mode((context, m) => build(_Look(theme, p, accent, m))),
       );
+    }
     return k.look(
       (context, p, accent) => build(_Look(theme, p, accent, badge)),
     );
@@ -464,16 +465,19 @@ class _Interpreter {
     final view = dot < 0 ? binding : binding.substring(0, dot);
     final field = dot < 0 ? '' : binding.substring(dot + 1);
     final k = kit;
-    if (view == 'lock')
+    if (view == 'lock') {
       return lock!.view((context, v) => build(lockReading(v, field)));
-    if (view == 'trip')
+    }
+    if (view == 'trip') {
       return s.trip == null
           ? const SizedBox.shrink()
           : build(tripReading(s.trip!, field));
-    if (view == 'temps')
+    }
+    if (view == 'temps') {
       return s.temps == null
           ? const SizedBox.shrink()
           : build(tempsReading(s.temps!, field));
+    }
     if (k == null) return const SizedBox.shrink();
     return switch (view) {
       'hero' => k.hero((context, v) => build(heroReading(v, field))),
@@ -502,10 +506,11 @@ class _Interpreter {
     final dot = binding.indexOf('.');
     final view = binding.substring(0, dot), field = binding.substring(dot + 1);
     final k = kit;
-    if (view == 'lock')
+    if (view == 'lock') {
       return lock!.view(
         (context, v) => build(gaugeReading(lock: v, field: field)),
       );
+    }
     if (k == null) return const SizedBox.shrink();
     return switch (view) {
       'hero' => k.hero(
@@ -667,7 +672,7 @@ class _Interpreter {
                 ? ValueKey(x.tag!)
                 : null;
             final lead = x.space ? ' ' : '';
-            if (x.text case final t?)
+            if (x.text case final t?) {
               return Text(
                 '$lead$t',
                 key: key,
@@ -675,7 +680,8 @@ class _Interpreter {
                 softWrap: false,
                 style: style(plain),
               );
-            if (!packBindings[x.bind]!.figure)
+            }
+            if (!packBindings[x.bind]!.figure) {
               return reading(
                 x.bind!,
                 s,
@@ -691,6 +697,7 @@ class _Interpreter {
                   ),
                 ),
               );
+            }
             final binding = packBindings[x.bind]!;
             return reading(
               x.bind!,
@@ -997,13 +1004,14 @@ class _Interpreter {
       }),
     );
     Widget paint(double reveal) => paintFlowing(reveal, 0);
-    if (e.flow && k != null)
+    if (e.flow && k != null) {
       return k.charging(
         (context, c) => _Flow(
           running: c.charging,
           builder: (flow) => paintFlowing(1, flow),
         ),
       );
+    }
     return sweep
         ? k.entrance((context, t) => paint(t.clamp(0.0, 1.0)))
         : paint(1);
@@ -1605,9 +1613,10 @@ class _GaugePainter extends CustomPainter {
           ..strokeWidth = thickness
           ..strokeCap = StrokeCap.round;
         final a0 = start * math.pi / 180, full = sweep * math.pi / 180 * reveal;
-        if (track case final t?)
+        if (track case final t?) {
           canvas.drawArc(oval, a0, full, false, paint..color = t);
-        if (v > 0)
+        }
+        if (v > 0) {
           _zoned(
             0,
             v,
@@ -1619,6 +1628,7 @@ class _GaugePainter extends CustomPainter {
               paint..color = c,
             ),
           );
+        }
         if (ticks case final k?) {
           // Major ticks from 0 to the scale's top, minor ones between, and
           // the numerals core reads from the scale itself.
@@ -1667,16 +1677,18 @@ class _GaugePainter extends CustomPainter {
                 along * f,
               )
             : Rect.fromLTWH(0, (size.height - cross) / 2, along * f, cross);
-        if (track case final t?)
+        if (track case final t?) {
           canvas.drawRRect(
             RRect.fromRectAndRadius(part(1), radius),
             Paint()..color = t,
           );
-        if (v > 0 && zones.isEmpty)
+        }
+        if (v > 0 && zones.isEmpty) {
           canvas.drawRRect(
             RRect.fromRectAndRadius(part(v), radius),
             Paint()..color = fill,
           );
+        }
         if (v > 0 && zones.isNotEmpty) {
           canvas.save();
           canvas.clipRRect(RRect.fromRectAndRadius(part(v), radius));
@@ -1773,12 +1785,13 @@ class _GaugePainter extends CustomPainter {
     final total = lengths.fold(0.0, (a, b) => a + b);
     var left = t.clamp(0.0, 1.0) * total;
     for (var i = 0; i < lengths.length; i++) {
-      if (left <= lengths[i] || i == lengths.length - 1)
+      if (left <= lengths[i] || i == lengths.length - 1) {
         return Offset.lerp(
           line[i],
           line[i + 1],
           lengths[i] == 0 ? 0 : (left / lengths[i]).clamp(0.0, 1.0),
         )!;
+      }
       left -= lengths[i];
     }
     return line.last;
@@ -2062,8 +2075,9 @@ class _ShapePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final path = _path(size);
-    if (fill case final f? when shape != 'line')
+    if (fill case final f? when shape != 'line') {
       canvas.drawPath(path, _paint(f, size));
+    }
     if (edge case final c?) {
       // The left 4 px, inside the shape's own corners.
       canvas.save();

@@ -31,8 +31,9 @@ abstract final class PackRegistry {
     for (final id in PackCore.galleryThemeIds) {
       unregisterGalleryTheme(id);
     }
-    if (!registerSystemClassic(systemClassic ?? _systemClassicBytes))
+    if (!registerSystemClassic(systemClassic ?? _systemClassicBytes)) {
       return false;
+    }
     try {
       store ??= PackStore.atBoot();
       if (store == null) return true;
@@ -130,8 +131,9 @@ abstract final class PackRegistry {
     final pack = parsePack(files.pack, fromGallery: e.gallery).pack;
     if (pack == null) return null;
     final galleryTheme = isGalleryThemeId(e.storedId);
-    if (galleryTheme && (pack.id != e.storedId || !pack.galleryCopy))
+    if (galleryTheme && (pack.id != e.storedId || !pack.galleryCopy)) {
       return null;
+    }
     return fromPack(
       e.storedId,
       pack,

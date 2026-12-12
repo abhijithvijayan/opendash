@@ -188,13 +188,15 @@ Map<String, double> regionContrast(
           final o = (y * 1280 + x) * 4;
           if (frame[o] == ground[o] &&
               frame[o + 1] == ground[o + 1] &&
-              frame[o + 2] == ground[o + 2])
+              frame[o + 2] == ground[o + 2]) {
             continue;
+          }
           if (surface != null &&
               frame[o] == sr &&
               frame[o + 1] == sg &&
-              frame[o + 2] == sb)
+              frame[o + 2] == sb) {
             continue;
+          }
           final a = luminance8(frame[o], frame[o + 1], frame[o + 2]),
               b = luminance8(ground[o], ground[o + 1], ground[o + 2]);
           c.add((math.max(a, b) + 0.05) / (math.min(a, b) + 0.05));

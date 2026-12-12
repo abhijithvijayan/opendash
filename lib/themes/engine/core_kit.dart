@@ -346,7 +346,7 @@ class CoreKit implements ClusterKit {
     placed.add('shortcut');
     return Consumer(
       builder: (context, ref, _) {
-        if (ref.watch(shortcutIsLockProvider))
+        if (ref.watch(shortcutIsLockProvider)) {
           return place(
             context,
             !ref.watch(lockKeyUsableProvider)
@@ -356,6 +356,7 @@ class CoreKit implements ClusterKit {
               style: style ?? const ControlStyle(),
             ),
           );
+        }
         final app = ref.watch(shortcutAppProvider);
         return place(
           context,
@@ -593,7 +594,7 @@ HeroView heroViewFor(VehicleData v, {required bool useMiles, int? peakKmh}) {
   );
   // A number or letter that stopped arriving must not look live, as
   // Classic's dial: a P, R or H from stale data is no more true than a speed.
-  if (stale)
+  if (stale) {
     return hero(
       kind: HeroKind.speed,
       text: '—',
@@ -601,14 +602,16 @@ HeroView heroViewFor(VehicleData v, {required bool useMiles, int? peakKmh}) {
       word: StateWord.noData,
       wordText: 'NO DATA',
     );
+  }
   // Reverse is a safety state and wins over everything else.
-  if (v.reverse)
+  if (v.reverse) {
     return hero(
       kind: HeroKind.reverse,
       text: 'R',
       word: StateWord.reverse,
       wordText: 'REVERSE',
     );
+  }
   if (v.speed == 0 && v.vehicleState == VehicleState.parked) {
     return hero(
       kind: HeroKind.park,
@@ -617,13 +620,14 @@ HeroView heroViewFor(VehicleData v, {required bool useMiles, int? peakKmh}) {
       wordText: 'PARKED',
     );
   }
-  if (v.speed == 0 && v.hillHoldActive)
+  if (v.speed == 0 && v.hillHoldActive) {
     return hero(
       kind: HeroKind.hold,
       text: 'H',
       word: StateWord.hillHold,
       wordText: 'HILL HOLD',
     );
+  }
   final (StateWord? word, String? text) = switch (cruise) {
     _ when v.parkAssist => (StateWord.parkAssist, 'PARK ASSIST'),
     final int set => (
@@ -683,30 +687,34 @@ final modeViewProvider = Provider<ModeView>((ref) {
     ),
   );
   final changeable = v.motorOn && !v.reverse && !v.charging && !riding;
-  if (v.charging)
+  if (v.charging) {
     return const ModeView(
       kind: ModeKind.charging,
       label: chargingModeLabel,
       changeable: false,
     );
-  if (v.reverse)
+  }
+  if (v.reverse) {
     return const ModeView(
       kind: ModeKind.reverse,
       label: 'REVERSE',
       changeable: false,
     );
-  if (!v.motorOn)
+  }
+  if (!v.motorOn) {
     return const ModeView(
       kind: ModeKind.parked,
       label: 'PARK',
       changeable: false,
     );
-  if (v.custom)
+  }
+  if (v.custom) {
     return ModeView(
       kind: ModeKind.custom,
       label: v.label.toUpperCase(),
       changeable: changeable,
     );
+  }
   return ModeView(
     kind: ModeKind.drive,
     label: v.mode.label,
@@ -990,8 +998,9 @@ final shownSocProvider = Provider<int?>((ref) {
       raw <= 0 ||
       raw >= 100 ||
       v.batterySoc >= 100 ||
-      (raw - v.batterySoc).abs() >= 1.5)
+      (raw - v.batterySoc).abs() >= 1.5) {
     return null;
+  }
   final tenths = (raw * 10).floor();
   return (tenths ~/ 10, '.${tenths % 10}');
 }
@@ -1240,8 +1249,9 @@ class _PagesState extends ConsumerState<_Pages> {
     if (!read.reaches(
       width * WidgetPanel.turnFraction,
       direction: forward ? -1 : 1,
-    ))
+    )) {
       return;
+    }
     final target = _fromIndex + (forward ? 1 : -1);
     // After the page view's own end of the drag, which would settle back.
     scheduleMicrotask(() {
@@ -1418,10 +1428,11 @@ class _ModeBadge extends ConsumerWidget {
         // row could only say so, one toast as Classic's ladder gives.
         if (!ref.read(vehicleProvider.notifier).selectsDriveMode) {
           uiTap('mode-badge', {'allowed': false, 'reason': 'handlebar'});
-          if (m.kind != ModeKind.charging)
+          if (m.kind != ModeKind.charging) {
             ref
                 .read(toastProvider.notifier)
                 .show('Mode is on the handlebar switch');
+          }
           return;
         }
         if (!m.changeable) {
@@ -1875,11 +1886,12 @@ class _Dimmed extends StatelessWidget {
           )
         : (enabled: true, refusal: null);
   }
-  if (riding && !app.usableWhileRiding)
+  if (riding && !app.usableWhileRiding) {
     return (
       enabled: false,
       refusal: '${app.name} opens when the scooter is stopped',
     );
+  }
   return (enabled: true, refusal: null);
 }
 
@@ -1932,12 +1944,13 @@ class _ShortcutKey extends ConsumerWidget {
           'installed': installed,
         });
         if (!enabled) {
-          if (installed)
+          if (installed) {
             logEvent('apps', 'launch_refused', {
               'id': app.id,
               'reason': locked ? 'locked' : 'riding',
               'from': 'shortcut_key',
             });
+          }
           if (refusal != null) ref.read(toastProvider.notifier).show(refusal);
           return;
         }
@@ -2521,7 +2534,7 @@ class _ClassicParts implements ClassicParts {
   @override
   Widget shortcutKey() => Consumer(
     builder: (context, ref, _) {
-      if (ref.watch(shortcutIsLockProvider))
+      if (ref.watch(shortcutIsLockProvider)) {
         return !ref.watch(lockKeyUsableProvider)
             ? const SizedBox.shrink()
             : RepaintBoundary(
@@ -2531,6 +2544,7 @@ class _ClassicParts implements ClassicParts {
             wallpaper: wallpaper,
           ),
         );
+      }
       final app = ref.watch(shortcutAppProvider);
       return app == null
           ? const SizedBox.shrink()
@@ -2823,8 +2837,9 @@ class ClusterEntrance extends Notifier<int> {
   @override
   int build() {
     ref.listen(vehicleProvider.select((v) => v.locked), (was, locked) {
-      if (was == true && !locked && ref.read(vehicleProvider).provenStopped)
+      if (was == true && !locked && ref.read(vehicleProvider).provenStopped) {
         state++;
+      }
     });
     final v = ref.read(vehicleProvider);
     return !v.locked && v.provenStopped ? 1 : 0;

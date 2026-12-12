@@ -6,7 +6,6 @@ import 'package:opendash/state/riding_lockout.dart';
 import 'package:opendash/state/theme_choice.dart';
 import 'package:opendash/themes/engine/core_kit.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
-import 'package:opendash/themes/engine/wallpaper_glass.dart';
 import 'package:opendash/themes/registry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:opendash/services/prefs_service.dart';

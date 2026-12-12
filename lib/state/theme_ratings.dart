@@ -123,8 +123,9 @@ Uri? _ratingsEndpoint(String endpoint) {
     'rating',
     'my-ratings',
     'rating/pair',
-  }.contains(endpoint))
+  }.contains(endpoint)) {
     return null;
+  }
   final ping = Uri.tryParse(usagePingUrl);
   const suffix = '/v1/ping';
   if (ping == null ||

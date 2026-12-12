@@ -228,8 +228,9 @@ class MockPlatformService implements PlatformService {
   readStockConfig(List<String> paths) async {
     for (final p in paths) {
       final text = stockConfigs[p];
-      if (text != null)
+      if (text != null) {
         return (path: p, text: text, denied: false, missing: false);
+      }
     }
     return (path: null, text: null, denied: false, missing: true);
   }
@@ -761,8 +762,9 @@ class MockPlatformService implements PlatformService {
     fetchedCerts.add(cert);
     final a = fetchAnswers[url];
     if (a == null) return (status: 0, etag: null, body: null);
-    if (a.status == 200 && etag != null && etag == a.etag)
+    if (a.status == 200 && etag != null && etag == a.etag) {
       return (status: 304, etag: etag, body: null);
+    }
     return a;
   }
 
@@ -861,8 +863,9 @@ class MockPlatformService implements PlatformService {
   @override
   Future<({bool ok, int? level})> setChimeStream(int level) async {
     chimeStreamSets.add(level);
-    if (!chimeStreamRefused && streams.containsKey('chime'))
+    if (!chimeStreamRefused && streams.containsKey('chime')) {
       streams = {...streams, 'chime': level};
+    }
     return (ok: !chimeStreamRefused, level: streams['chime']);
   }
 

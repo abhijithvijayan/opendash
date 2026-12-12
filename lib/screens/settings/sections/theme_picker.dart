@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -137,8 +136,9 @@ class ThemeList extends ConsumerWidget {
                 if (action == 'update' && update != null) {
                   await ref.read(galleryProvider.notifier).get(update);
                   if (!context.mounted) return;
-                  if (ref.read(themeTrialProvider) != null)
+                  if (ref.read(themeTrialProvider) != null) {
                     ref.read(settingsScreenOpenProvider.notifier).close();
+                  }
                 } else {
                   ref.read(packInboxProvider.notifier).remove(t.id);
                 }

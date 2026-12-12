@@ -37,20 +37,22 @@ class PackPreview extends CustomPainter {
           :final points,
         ):
           final paint = Paint()..color = _c(fill ?? stroke);
-          if (fill == null)
+          if (fill == null) {
             paint
               ..style = PaintingStyle.stroke
               ..strokeWidth = 4;
+          }
           canvas.drawPath(
             Path()..addPolygon([for (final o in points) o + r.topLeft], true),
             paint,
           );
         case PackShape(:final shape, :final fill, :final stroke, :final radius):
           final paint = Paint()..color = _c(fill ?? stroke);
-          if (fill == null)
+          if (fill == null) {
             paint
               ..style = PaintingStyle.stroke
               ..strokeWidth = 4;
+          }
           switch (shape) {
             case 'circle':
               canvas.drawOval(r, paint);

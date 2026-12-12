@@ -83,8 +83,9 @@ List<UpdateSource> gallerySources(
     final base = s.url.replaceFirst(RegExp(r'/+$'), '');
     if (!base.endsWith('/gh')) continue;
     final at = '${base.substring(0, base.length - 3)}/themes/v1/index.json';
-    if (out.every((o) => o.url != at))
+    if (out.every((o) => o.url != at)) {
       out.add(UpdateSource(at, certSha256: s.certSha256));
+    }
   }
   return out;
 }
@@ -181,8 +182,9 @@ class GalleryNotifier extends Notifier<GalleryView> {
       _,
       now,
     ) {
-      if (now.$1 && !now.$2 && !ref.read(ridingLockoutProvider))
+      if (now.$1 && !now.$2 && !ref.read(ridingLockoutProvider)) {
         _restoreSelectedFromCurrentIndex();
+      }
     });
     ref.listen(ridingLockoutProvider, (_, moving) {
       if (!moving &&
@@ -222,15 +224,17 @@ class GalleryNotifier extends Notifier<GalleryView> {
           s = File('${dir.path}/index.json.sig');
       if (!f.existsSync() || !s.existsSync()) return null;
       if (f.lengthSync() > galleryIndexMaxBytes ||
-          s.lengthSync() > gallerySigMaxBytes)
+          s.lengthSync() > gallerySigMaxBytes) {
         return null;
+      }
       final bytes = f.readAsBytesSync();
       if (!await verifyCatalog(
         bytes,
         s.readAsStringSync(),
         ref.read(galleryConfigProvider).key,
-      ))
+      )) {
         return null;
+      }
       final index = parseGalleryIndex(bytes);
       // The folder is one adb can write: an older index put back there is not taken.
       return index == null || index.issued < _floor ? null : index;
@@ -245,8 +249,9 @@ class GalleryNotifier extends Notifier<GalleryView> {
     try {
       final f = File('${dir.path}/index.json');
       // Written once per change: a look that brings the same bytes writes nothing.
-      if (f.existsSync() && sha256Hex(f.readAsBytesSync()) == sha256Hex(bytes))
+      if (f.existsSync() && sha256Hex(f.readAsBytesSync()) == sha256Hex(bytes)) {
         return;
+      }
       dir.createSync(recursive: true);
       File('${dir.path}/index.json.tmp').writeAsBytesSync(bytes);
       File('${dir.path}/index.json.sig').writeAsStringSync(sig);
@@ -314,8 +319,9 @@ class GalleryNotifier extends Notifier<GalleryView> {
   /// Asks again when the last look is older than [lookOnOpenAfter].
   void opened() {
     if (!configured) return;
-    if (!_sinceLook.isRunning || _sinceLook.elapsed > lookOnOpenAfter)
+    if (!_sinceLook.isRunning || _sinceLook.elapsed > lookOnOpenAfter) {
       refresh();
+    }
   }
 
   Future<void> refresh() => _look(retry: false);
@@ -411,8 +417,9 @@ class GalleryNotifier extends Notifier<GalleryView> {
           .read(platformServiceProvider)
           .fetchText(url, cert: cert);
       final body = r.body;
-      if (body != null && body.length > galleryIndexMaxBytes)
+      if (body != null && body.length > galleryIndexMaxBytes) {
         return (status: 0, body: null);
+      }
       return (status: r.status, body: body);
     } catch (_) {
       return (status: 0, body: null);
@@ -420,8 +427,9 @@ class GalleryNotifier extends Notifier<GalleryView> {
   }
 
   void _use(GalleryIndex index, {required bool announce}) {
-    if (index.issued > _floor)
+    if (index.issued > _floor) {
       PrefsService.setInt(PrefsKeys.galleryIssued, index.issued);
+    }
     state = state.copyWith(index: index);
     if (announce) ref.read(galleryOfferProvider.notifier).told(index);
     unawaited(_restoreSelectedTheme(index));
@@ -449,8 +457,9 @@ class GalleryNotifier extends Notifier<GalleryView> {
         _tooNew(entry) ||
         !ref.read(vehicleProvider).provenStopped ||
         ref.read(vehicleProvider).locked ||
-        ref.read(ridingLockoutProvider))
+        ref.read(ridingLockoutProvider)) {
       return;
+    }
     _restoring = true;
     try {
       Uint8List? bytes;
@@ -543,8 +552,9 @@ class GalleryNotifier extends Notifier<GalleryView> {
         }
       }
     }
-    if (_previews.length >= _previewsKept)
+    if (_previews.length >= _previewsKept) {
       _previews.remove(_previews.keys.first);
+    }
     _previews[key] = got;
     return got;
   }
@@ -646,8 +656,9 @@ class GalleryNotifier extends Notifier<GalleryView> {
         ref.read(themeTrialProvider.notifier).start(got.id, source: 'gallery');
       }
     } finally {
-      if (ref.mounted)
+      if (ref.mounted) {
         state = state.copyWith(getting: {...state.getting}..remove(e.id));
+      }
     }
   }
 }
@@ -787,8 +798,9 @@ final galleryOfferWantedProvider = Provider<List<String>?>((ref) {
   final batch = ref.watch(galleryOfferBatchProvider);
   if (batch.isEmpty ||
       !GalleryOffer.due() ||
-      !ref.watch(galleryReachableProvider))
+      !ref.watch(galleryReachableProvider)) {
     return null;
+  }
   if (ref.watch(whatsNewPendingProvider) != null) return null;
   return ref.watch(homeCalmProvider) ? batch : null;
 });

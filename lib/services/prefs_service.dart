@@ -531,13 +531,15 @@ class PrefsService {
       for (final ns in {to, ..._known}) {
         await _copy(prefs, plain.map((k) => (k, RiderPrefs.storedAs(ns, k))));
       }
-      if (owner != null)
+      if (owner != null) {
         await prefs.setString(
           PrefsKeys.ridersKnown,
           {..._known, owner}.join(','),
         );
-      if (!_valid(prefs, _stringIn(prefs, PrefsKeys.riderLast)))
+      }
+      if (!_valid(prefs, _stringIn(prefs, PrefsKeys.riderLast))) {
         await prefs.setString(PrefsKeys.riderLast, to);
+      }
       await prefs.setString(PrefsKeys.riderMigrating, to);
       logEvent('rider', 'migrate', {
         'moved': plain.length,
@@ -671,8 +673,9 @@ class PrefsService {
     if (prefs == null) return;
     final p = RiderPrefs.prefix(_rider);
     for (final k in _keysOf(prefs, _rider).toList()) {
-      if (RiderPrefs.seedOf(k) case RiderSeed.scooter || RiderSeed.learned)
+      if (RiderPrefs.seedOf(k) case RiderSeed.scooter || RiderSeed.learned) {
         continue;
+      }
       await prefs.remove('$p$k');
     }
     await _writeFresh(prefs, _rider);
@@ -715,11 +718,12 @@ class PrefsService {
   static T? _typed<T>(String key) {
     final v = _prefs?.get(_k(key));
     if (v == null || v is T) return v as T?;
-    if (_wrongType.add(key))
+    if (_wrongType.add(key)) {
       logEvent('prefs', 'wrong_type', {
         'key': key,
         'found': v.runtimeType.toString(),
       });
+    }
     return null;
   }
 

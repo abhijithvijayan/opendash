@@ -348,13 +348,15 @@ class ThemeWithdrawal extends Notifier<WithdrawnNotice?> {
     }
     final states = ref.read(themeStatesProvider);
     final trial = ref.read(themeTrialProvider);
-    if (trial != null && (states[trial.to]?.takenOff ?? false))
+    if (trial != null && (states[trial.to]?.takenOff ?? false)) {
       ref.read(themeTrialProvider.notifier).revert('withdrawn');
+    }
     final id = ref.read(storedThemeIdProvider);
     final taken = states[id];
     if (taken == null || !taken.takenOff || id == classicTheme.id) return;
-    if (ref.read(themeGuideProvider)?.theme == id)
+    if (ref.read(themeGuideProvider)?.theme == id) {
       ref.read(themeGuideProvider.notifier).close();
+    }
     final notice = _withdraw(
       id,
       taken.message,
@@ -371,13 +373,15 @@ class ThemeWithdrawal extends Notifier<WithdrawnNotice?> {
   /// its rider goes to Classic and is told once, as for a theme taken off.
   /// A withdrawn gallery theme has no local fallback and returns to Classic.
   void setAsideNow(String id, String name, String message) {
-    if (ref.read(themeTrialProvider)?.to == id)
+    if (ref.read(themeTrialProvider)?.to == id) {
       ref.read(themeTrialProvider.notifier).revert('set_aside');
+    }
     if (ref.read(storedThemeIdProvider) != id) return;
     if (PackRegistry.isGalleryThemeId(id)) {
       if (_backToClassic(id, name, message, at: 'recheck')
-          case final notice?)
+          case final notice?) {
         state = notice;
+      }
       ref.read(storedThemeIdProvider.notifier).set(classicTheme.id);
       ref.read(themeProvider.notifier).show(ThemeChoice.load().shownPalette);
       ref.invalidate(dayNightStylesProvider);

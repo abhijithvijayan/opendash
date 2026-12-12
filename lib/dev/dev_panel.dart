@@ -453,8 +453,9 @@ class _PanelBodyState extends ConsumerState<_PanelBody> {
                           state != ScreenState.booting) {
                         n.setLocked(false);
                       }
-                      if (state != ScreenState.charging && v.isCharging)
+                      if (state != ScreenState.charging && v.isCharging) {
                         n.setCharging(false);
+                      }
                       go();
                     },
                   ),
@@ -1537,8 +1538,9 @@ class _PanelBodyState extends ConsumerState<_PanelBody> {
                 final ota = ref.watch(otaProvider);
                 final o = ref.read(otaProvider.notifier);
                 final platform = ref.read(platformServiceProvider);
-                if (platform is! MockPlatformService)
+                if (platform is! MockPlatformService) {
                   return const SizedBox.shrink();
+                }
                 void source({
                   int status = 200,
                   int? build,

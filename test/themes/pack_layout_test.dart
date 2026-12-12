@@ -5,7 +5,6 @@ import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/state/ground.dart';
 import 'package:opendash/themes/engine/art/motion_art.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
-import 'package:opendash/themes/engine/wallpaper_glass.dart';
 import 'package:opendash/themes/pack/pack_theme.dart';
 
 import '../conformance/support.dart';

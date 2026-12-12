@@ -119,8 +119,9 @@ class WhatsNewOverlay extends ConsumerWidget {
   Widget _shown(WidgetRef ref, ReleaseNotes? open) {
     if (open != null) return open.guide ? _Guide(open) : _List(open);
     if (!ref.watch(whatsNewTurnProvider)) return const SizedBox.shrink();
-    if (ref.watch(whatsNewReturnProvider) case final visit?)
+    if (ref.watch(whatsNewReturnProvider) case final visit?) {
       return _Return(visit.notes);
+    }
     final card = ref.watch(whatsNewCardProvider);
     if (card == null) return const SizedBox.shrink();
     return _Card(card);

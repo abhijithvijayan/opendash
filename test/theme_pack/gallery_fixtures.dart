@@ -40,10 +40,11 @@ abstract final class GalleryFixtures {
             .where((f) => version == null || _version(f) == version)
             .toList()
           ..sort((a, b) => _version(b).compareTo(_version(a)));
-    if (files.isEmpty)
+    if (files.isEmpty) {
       throw StateError(
         'Theme $id${version == null ? '' : ' v$version'} is missing from ${directory.path}.',
       );
+    }
     return files.first.readAsBytesSync();
   }
 
@@ -52,10 +53,11 @@ abstract final class GalleryFixtures {
 
   static PackTheme theme(String id, {String? asId}) {
     final parsed = parsePack(bytes(id), fromGallery: true);
-    if (parsed.pack == null)
+    if (parsed.pack == null) {
       throw StateError(
         'Gallery theme $id failed to parse: ${parsed.refusals.join('; ')}',
       );
+    }
     final t = PackRegistry.fromPack(
       asId ?? id,
       parsed.pack!,

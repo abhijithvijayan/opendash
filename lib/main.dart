@@ -270,8 +270,9 @@ Future<void> main() async {
   ]);
   // A dash that froze and never came back, as the Android watchdog saw it.
   _hungAtBoot = await defaultPlatformService().uiHangTake();
-  if (_hungAtBoot != null)
+  if (_hungAtBoot != null) {
     logEvent('app', 'ui_hang_last_run', {'theme': _hungAtBoot});
+  }
   var themeHandoffPending = false;
   try {
     themeHandoffPending =
@@ -342,8 +343,9 @@ Future<void> _startAnalytics() async {
           }
         : null,
   );
-  if (dir == null)
+  if (dir == null) {
     debugPrint('[analytics] no external dir; events stay in memory');
+  }
   installAnalyticsBridge();
   logger.log('app', 'start', {
     'version': appVersion,
@@ -414,16 +416,18 @@ Future<void> _startAnalytics() async {
       _foreground = true;
       _aidlVehicle()?.onLifecycleResume();
       if (_systemThemeRecovery) return;
-      if (useAidlVehicle)
+      if (useAidlVehicle) {
         _currentContainer
             ?.read(batteryDiagnosticsProvider.notifier)
             .onLifecycleResume();
+      }
       // The mock has no HHMIS link to say it: without this the island never
       // came up in a mock build on an emulator.
-      if (!useAidlVehicle)
+      if (!useAidlVehicle) {
         _currentContainer
             ?.read(promptSurfaceVisibleProvider.notifier)
             .screenShown(true);
+      }
       // Back from the system installer or the "Install unknown apps" screen.
       _currentContainer?.read(appManagerProvider.notifier).onResume();
     },
@@ -436,14 +440,16 @@ Future<void> _startAnalytics() async {
       _foreground = false;
       _aidlVehicle()?.onLifecyclePause();
       if (_systemThemeRecovery) return;
-      if (useAidlVehicle)
+      if (useAidlVehicle) {
         _currentContainer
             ?.read(batteryDiagnosticsProvider.notifier)
             .onLifecyclePause();
-      if (!useAidlVehicle)
+      }
+      if (!useAidlVehicle) {
         _currentContainer
             ?.read(promptSurfaceVisibleProvider.notifier)
             .screenShown(false);
+      }
     },
     onDetach: () {
       _heartbeat?.stop();
@@ -493,8 +499,9 @@ void _start({bool themeHandoffPending = false}) {
   container.read(stockMissingProvider);
   // The bus log is on by default; it keeps running unless turned off.
   if (useAidlVehicle) container.read(busLogProvider);
-  if (useAidlVehicle)
+  if (useAidlVehicle) {
     unawaited(container.read(memoryGuardProvider.notifier).reportLastRestart());
+  }
   _heartbeat?.stop();
   _heartbeat = AnalyticsHeartbeat(container)..start();
   _rides?.stop();
@@ -755,8 +762,9 @@ final _rideTouches = <int, Stroke>{};
 void _rideTouchDown(WidgetRef ref, PointerDownEvent e) {
   if (!ref.read(ridingLockoutProvider) ||
       ref.read(vehicleProvider).locked ||
-      ref.read(passcodeGateProvider).open)
+      ref.read(passcodeGateProvider).open) {
     return;
+  }
   _rideTouches[e.pointer] = Stroke(
     e.localPosition,
     AnalyticsLogger.instance.monoMicros,
@@ -778,8 +786,9 @@ void _rideTouchUp(PointerEvent e, {bool cancelled = false}) {
 
 void _logBlockedTouch() {
   final now = AnalyticsLogger.instance.monoMicros;
-  if (_lastBlockedTouchMicros >= 0 && now - _lastBlockedTouchMicros < 1000000)
+  if (_lastBlockedTouchMicros >= 0 && now - _lastBlockedTouchMicros < 1000000) {
     return;
+  }
   _lastBlockedTouchMicros = now;
   logEvent('ui', 'touch_blocked', {'reason': 'head_unit_power'});
 }
@@ -841,8 +850,9 @@ class DesignCanvas extends ConsumerWidget {
             behavior: HitTestBehavior.translucent,
             onPointerDown: (e) {
               watch.canvasPointer(e);
-              if (useAidlVehicle)
+              if (useAidlVehicle) {
                 ref.read(memoryGuardProvider.notifier).touched();
+              }
               if (touchDisabled) _logBlockedTouch();
             },
             onPointerMove: watch.canvasPointer,
@@ -956,8 +966,9 @@ class _ChromeState extends ConsumerState<_Chrome> {
           top: overlay ? 0 : -OverlayToolbar.backHit,
           height: OverlayToolbar.backHit,
           onEnd: () {
-            if (!ref.read(overlayToolbarVisibleProvider) && mounted)
+            if (!ref.read(overlayToolbarVisibleProvider) && mounted) {
               setState(() => _toolbarMounted = false);
+            }
           },
           child: _toolbarMounted
               ? const RepaintBoundary(child: OverlayToolbar())

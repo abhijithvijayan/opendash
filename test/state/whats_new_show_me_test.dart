@@ -362,11 +362,12 @@ void main() {
             WhatsNew.decideSeen();
             ThemeOffer.decideSeen();
             final c = await boot(tester);
-            if (version == '0.5.0')
+            if (version == '0.5.0') {
               c.read(helperStatusProvider.notifier).report({
                 'bundled': 10,
                 'installed': -1,
               });
+            }
             final v = c.read(vehicleProvider.notifier);
             v.software.value = stockIdentity(stock);
             v.setCustomRideSetUp(true);
@@ -418,16 +419,18 @@ void main() {
 
               // Back to the dash for the next line.
               c.read(otaScreenOpenProvider.notifier).close();
-              if (c.read(themeGuideProvider) != null)
+              if (c.read(themeGuideProvider) != null) {
                 await tester.tap(
                   find.byKey(const ValueKey('theme-guide-done')),
                 );
+              }
               c.read(settingsScreenOpenProvider.notifier).close();
               c.read(diagnosticsOpenProvider.notifier).close();
               c.read(controlPanelOpenProvider.notifier).close();
               c.read(appLauncherOpenProvider.notifier).close();
-              if (c.read(themeTrialProvider) != null)
+              if (c.read(themeTrialProvider) != null) {
                 c.read(themeTrialProvider.notifier).revert('go_back');
+              }
               await tester.pump(const Duration(milliseconds: 600));
             }
           },

@@ -67,13 +67,15 @@ class StoredPack {
         j['sha256'] is! String ||
         j['name'] is! String ||
         j['version'] is! int ||
-        j['origin'] is! String)
+        j['origin'] is! String) {
       return null;
+    }
     if (j['bytes'] is! int ||
         j['checkedBuild'] is! int ||
         pictures is! Map ||
-        j['scrimsSha'] is! String)
+        j['scrimsSha'] is! String) {
       return null;
+    }
     if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(j['sha256'] as String)) return null;
     return StoredPack(
       storedId: j['storedId'] as String,
@@ -228,8 +230,9 @@ class PackStore {
     required int build,
     bool gallery = false,
   }) {
-    if (!index().any((p) => p.storedId == storedId && !p.setAside))
+    if (!index().any((p) => p.storedId == storedId && !p.setAside)) {
       return 'It is not installed.';
+    }
     discard();
     final entry = _files(
       storedId,
@@ -285,8 +288,9 @@ class PackStore {
     if (next == null) return;
     if (!index().any(
       (p) => p.sha256 == next.sha256 && p.storedId == next.storedId,
-    ))
+    )) {
       _drop(next);
+    }
     unawaited(PrefsService.remove(nextKey));
   }
 
@@ -313,8 +317,9 @@ class PackStore {
     required bool gallery,
     bool replacing = false,
   }) {
-    if (!installedId(storedId, gallery: gallery))
+    if (!installedId(storedId, gallery: gallery)) {
       return 'This theme is not from a source OpenDash knows.';
+    }
     final now = index();
     final others = replacing
         ? now

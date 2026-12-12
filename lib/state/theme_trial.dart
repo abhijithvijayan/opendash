@@ -203,8 +203,9 @@ void keepTheme(Ref ref, String themeId) {
     PrefsKeys.themeWithdrawnShown,
     '',
   ).split(',').where((s) => s.isNotEmpty).toList();
-  if (told.remove(themeId))
+  if (told.remove(themeId)) {
     PrefsService.setString(PrefsKeys.themeWithdrawnShown, told.join(','));
+  }
   ref.read(storedThemeIdProvider.notifier).set(themeId);
   ref.read(themeProvider.notifier).show(next.shownPalette);
   // Under Auto the side is the sun's, not the last theme's: a theme kept

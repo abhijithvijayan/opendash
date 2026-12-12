@@ -212,11 +212,12 @@ void main() {
       }
       for (final key in const ['np-prev', 'np-play', 'np-next']) {
         for (final taps in tapsFor.values) {
-          if (taps[key] case final s?)
+          if (taps[key] case final s?) {
             expect(
               (PackCore.controlFloors['mediaTransport']!.width - 16) / 3,
               lessThanOrEqualTo(s.$1 + 0.01),
             );
+          }
         }
       }
     },
@@ -312,12 +313,13 @@ void main() {
         expect(d.rect('lock-version')!.overlaps(style.faceRect), isFalse);
         for (final a in PackCore.lockRegionsCentre) {
           for (final b in PackCore.lockRegionsCentre) {
-            if (a.id.compareTo(b.id) < 0)
+            if (a.id.compareTo(b.id) < 0) {
               expect(
                 a.rect.deflate(0.5).overlaps(b.rect.deflate(0.5)),
                 isFalse,
                 reason: '${a.id} ${b.id}',
               );
+            }
           }
         }
       },
@@ -449,8 +451,9 @@ void main() {
           ]) {
             for (final r in d.drawnUnder(find.byType(type))) {
               final shown = r.intersect(Offset.zero & PackCore.canvas);
-              if (shown.isEmpty || shown.width <= 0 || shown.height <= 0)
+              if (shown.isEmpty || shown.width <= 0 || shown.height <= 0) {
                 continue;
+              }
               if (!inside(shown)) misses.add('${scene.name} $type $shown');
             }
           }
