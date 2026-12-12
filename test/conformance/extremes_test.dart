@@ -155,6 +155,10 @@ final dashboard = <String, Extreme>{
 };
 
 final lock = <String, Extreme>{
+  'locked, battery tenths at their widest, the longest range': (d) {
+    d.container.read(chargingPercentDecimalProvider.notifier).set(true);
+    edit(d, (v) => v.copyWith(batterySoc: 99, rawBatterySoc: 99.9, range: 999));
+  },
   'locked, empty and stale': (d) {
     d.vehicle.setBattery(0);
     edit(d, (v) => v.copyWith(range: 0, hhmisStale: true));
@@ -168,6 +172,10 @@ final lock = <String, Extreme>{
 };
 
 final charging = <String, Extreme>{
+  'charging, battery tenths at their widest': (d) {
+    d.container.read(chargingPercentDecimalProvider.notifier).set(true);
+    edit(d, (v) => v.copyWith(batterySoc: 98, rawBatterySoc: 98.8, range: 999));
+  },
   'charging from empty': (d) {
     d.vehicle.setBattery(0);
     edit(d, (v) => v.copyWith(range: 0));
