@@ -216,6 +216,13 @@ List<String>? target(
   'shortcut-display' ||
   'pin-hold-clear' ||
   'apps-over-settings' => null,
+  // 0.6.0-beta.23: none has a Show me.
+  'settings-search' ||
+  'diag-overview' ||
+  'diag-cells' ||
+  'diag-switch-test' ||
+  'diag-faults' ||
+  'diag-system' => null,
   // 0.6.0, for beta riders.
   'v060-quick' => ['quick-shade'],
   'v060-themes' => ['theme-library-body', 'theme-family-classic'],
@@ -300,6 +307,7 @@ void main() {
     '0.6.0-beta.20',
     '0.6.0-beta.21',
     '0.6.0-beta.22',
+    '0.6.0-beta.23',
     '0.6.0',
   ];
 
@@ -320,7 +328,8 @@ void main() {
     '0.6.0-beta.20' => '0.6.0-beta.19',
     '0.6.0-beta.21' => '0.6.0-beta.20',
     '0.6.0-beta.22' => '0.6.0-beta.21',
-    '0.6.0' => '0.6.0-beta.22',
+    '0.6.0-beta.23' => '0.6.0-beta.22',
+    '0.6.0' => '0.6.0-beta.23',
     _ => '0',
   };
 
