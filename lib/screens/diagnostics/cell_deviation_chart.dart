@@ -29,6 +29,11 @@ class CellDeviationChart extends StatelessWidget {
 
   static const height = 392.0;
 
+  /// How far below the average the chart reaches: 90 mV holds a healthy
+  /// or uneven pack at a readable size, 190 a weak cell and its fall.
+  static double depthFor(List<CellReading> cells, {double? ridingDevMv}) =>
+      cells.any((c) => c.state != CellState.missing && c.deviationMv < -80) || (ridingDevMv ?? 0) < -80 ? 190 : 90;
+
   /// The color a cell is drawn in: in the ±20 mV band, out of it, or red
   /// when it is over-voltage or the cell the verdict names as weak.
   static Color colorFor(CellReading c, {int? named}) {
@@ -48,6 +53,7 @@ class CellDeviationChart extends StatelessWidget {
             ridingCell: ridingCell,
             ridingDevMv: ridingDevMv,
             named: named,
+            down: depthFor(cells, ridingDevMv: ridingCell == null ? null : ridingDevMv),
             bone: DashColors.bone,
             ash: DashColors.ash,
             slate: DashColors.slate,
@@ -66,6 +72,7 @@ class _Painter extends CustomPainter {
     required this.ridingCell,
     required this.ridingDevMv,
     required this.named,
+    required this.down,
     required this.bone,
     required this.ash,
     required this.slate,
@@ -79,9 +86,10 @@ class _Painter extends CustomPainter {
   final int? ridingCell;
   final double? ridingDevMv;
   final int? named;
+  final double down;
   final Color bone, ash, slate, eco, critical, normal;
 
-  static const up = 90.0, down = 190.0;
+  static const up = 90.0;
   static const top = 34.0, axis = 64.0, labels = 30.0;
 
   @override
@@ -96,11 +104,11 @@ class _Painter extends CustomPainter {
     canvas.drawRect(band, Paint()..color = eco.withValues(alpha: 0.08));
     _dashed(canvas, Offset(0, band.top), Offset(w, band.top), eco.withValues(alpha: 0.45));
     _dashed(canvas, Offset(0, band.bottom), Offset(w, band.bottom), eco.withValues(alpha: 0.45));
-    for (final mv in const [60.0, -60.0, -120.0, -180.0]) {
+    for (final mv in [60.0, -60.0, if (down > 120) -120.0, if (down > 180) -180.0]) {
       _dashed(canvas, Offset(0, y(mv)), Offset(w, y(mv)), slate);
     }
     canvas.drawRect(Rect.fromLTWH(0, mid - 1, w, 2), Paint()..color = bone);
-    for (final mv in const [60, 20, -20, -60, -120, -180]) {
+    for (final mv in [60, 20, -20, -60, if (down > 120) -120, if (down > 180) -180]) {
       _text(canvas, '${mv > 0 ? '+' : ''}$mv', Offset(w + 10, y(mv.toDouble()) - 12), ash, align: TextAlign.left);
     }
 

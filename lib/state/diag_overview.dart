@@ -170,7 +170,7 @@ DiagOverview diagOverview(OverviewInputs i) {
             : DiagHealth.good,
     state: low ? 'Short of memory' : (worn ? 'Storage worn' : (i.availableMb == null && w == null ? 'Not read yet' : 'Fine')),
     value: i.availableMb == null ? '–' : '${(i.availableMb! / 1000).toStringAsFixed(1)} GB free',
-    detail: w == null ? 'Memory free now' : 'Storage ${StorageWear.lifeText(w.life).toLowerCase()}',
+    detail: w == null || w.life == null || w.life == 0 ? 'Memory free now' : 'Storage ${StorageWear.lifeText(w.life).toLowerCase()}',
   );
 
   return DiagOverview([battery, motor, faults, switches, links, headUnit]);

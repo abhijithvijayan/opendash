@@ -140,6 +140,13 @@ void main() {
     expect(CellDeviationChart.colorFor(d.cells[0]), CellDeviationChart.colorFor(d.cells[0], named: 7));
   });
 
+  test('the chart reaches down to -190 mV only when a cell or its riding fall needs it', () {
+    expect(CellDeviationChart.depthFor(pack(List.filled(14, 3.9)).cells), 90);
+    expect(CellDeviationChart.depthFor(pack(_weak).cells), 90);
+    expect(CellDeviationChart.depthFor(pack(_weak).cells, ridingDevMv: -162), 190);
+    expect(CellDeviationChart.depthFor(pack([...List.filled(13, 3.9), 3.75]).cells), 190);
+  });
+
   test('the report fits a code a phone can read', () {
     final d = pack(_weak);
     final r = cellReport(d, cellVerdict(d, busReadable: true), DateTime(2026, 12, 14, 9, 30));

@@ -143,13 +143,21 @@ class ServiceModeEntry extends ConsumerWidget {
       },
       child: SizedBox(
         height: DashTouch.min,
+        child: Center(
+          child: Container(
+        height: DashTouch.control,
+        constraints: const BoxConstraints(minWidth: DashTouch.min),
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        decoration: BoxDecoration(color: DashColors.slate, borderRadius: BorderRadius.circular(DashTouch.control / 2)),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.build_rounded, size: 22, color: DashColors.ash),
-            const SizedBox(width: 12),
+            Icon(Icons.build_rounded, size: 22, color: DashColors.bone),
+            const SizedBox(width: 10),
             Text('Open', style: DashText.value(20)),
           ],
+        ),
+          ),
         ),
       ),
     );

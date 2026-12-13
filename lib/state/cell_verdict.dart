@@ -121,3 +121,16 @@ CellVerdict cellVerdict(
   final top = counts.entries.reduce((a, b) => b.value > a.value ? b : a);
   return (cell: top.key, count: top.value, of: recent.length);
 }
+
+/// What the run says, and whether its cell stands out: always lowest and
+/// outside the ±20 mV band is a cell to test; always lowest inside it is a
+/// pack that is simply even.
+({String text, bool standsOut}) lowestRunNote(({int cell, int count, int of}) run, {double? cellDevMv}) {
+  final most = run.count * 2 > run.of;
+  if (!most) return (text: 'No cell stands out: the lowest moves from cell to cell, as it should.', standsOut: false);
+  final times = run.count == run.of ? 'all of the last ${run.of} readings' : '${run.count} of the last ${run.of} readings';
+  final out = cellDevMv != null && cellDevMv < -BatteryDiagnostics.balanceThresholdMv;
+  return out
+      ? (text: 'Cell ${run.cell}, in $times, and outside the band. A cell that keeps sitting lowest is the one to test first.', standsOut: true)
+      : (text: 'Cell ${run.cell}, in $times, but within 20 mV of the others: nothing to test.', standsOut: false);
+}

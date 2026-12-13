@@ -182,7 +182,7 @@ class _SwitchPanel extends StatelessWidget {
           Text(
             inputs == null
                 ? 'Nothing has come from the handlebar switches since OpenDash started. With the scooter awake, every key here answers to its switch.'
-                : 'No signal on a key: that switch has sent nothing. A switch that never lights when pressed is the one to check.',
+                : 'A switch that never lights when pressed is the one to check: its wiring or the switch itself.',
             style: DashText.caption(DashType.floor),
           ),
         ],

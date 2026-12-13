@@ -120,4 +120,25 @@ void main() {
       expect(lowestCellRun(distinct), (cell: 7, count: 4, of: 4));
     });
   });
+
+  group('what the lowest-cell run says', () {
+    test('always lowest but inside the band: nothing to test, nothing amber', () {
+      final n = lowestRunNote((cell: 7, count: 10, of: 10), cellDevMv: -8);
+      expect(n.standsOut, isFalse);
+      expect(n.text, contains('within 20 mV'));
+      expect(n.text, isNot(contains('test first')));
+    });
+
+    test('always lowest and out of the band: the one to test first', () {
+      final n = lowestRunNote((cell: 7, count: 10, of: 10), cellDevMv: -74);
+      expect(n.standsOut, isTrue);
+      expect(n.text, contains('test first'));
+    });
+
+    test('the lowest moving around is said plainly', () {
+      final n = lowestRunNote((cell: 7, count: 4, of: 10), cellDevMv: -30);
+      expect(n.standsOut, isFalse);
+      expect(n.text, contains('moves from cell to cell'));
+    });
+  });
 }

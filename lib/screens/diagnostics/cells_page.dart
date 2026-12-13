@@ -47,6 +47,9 @@ class CellsPage extends ConsumerWidget {
         return a.deviationMv.compareTo(b.deviationMv);
       });
     final run = lowestCellRun(health.snapshots);
+    final note = run == null
+        ? null
+        : lowestRunNote(run, cellDevMv: [for (final c in d.cells) if (c.index == run.cell) c.deviationMv].firstOrNull);
     final redCell = verdict.kind == CellVerdictKind.weak || verdict.kind == CellVerdictKind.over ? verdict.cell : null;
 
     return SingleChildScrollView(
@@ -168,19 +171,12 @@ class CellsPage extends ConsumerWidget {
                             Text('No riding readings yet. Ride a few minutes and this names the cell that keeps sitting lowest.',
                                 style: DashText.caption(DashType.floor))
                           else ...[
-                            Text(
-                              run.count == run.of
-                                  ? 'Cell ${run.cell}, in all of the last ${run.of} readings. A cell that is always lowest is the one to test first.'
-                                  : run.count * 2 > run.of
-                                      ? 'Cell ${run.cell}, in ${run.count} of the last ${run.of} readings.'
-                                      : 'No cell stands out: the lowest moves from cell to cell, as it should.',
-                              style: DashText.caption(DashType.floor, color: DashColors.bone),
-                            ),
+                            Text(note!.text, style: DashText.caption(DashType.floor, color: DashColors.bone)),
                             const SizedBox(height: 10),
                             _LowestRow(cells: [
                               for (final s in health.snapshots)
                                 if (s.lowestCell != null) s.lowestCell!,
-                            ], weak: run.count * 2 > run.of ? run.cell : null),
+                            ], weak: note.standsOut ? run.cell : null),
                             const SizedBox(height: 6),
                             Text('Readings while riding, newest on the right', style: DashText.caption(DashType.floor)),
                           ],
@@ -444,6 +440,7 @@ class _SpreadMeter extends StatelessWidget {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(7),
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Expanded(flex: 20, child: ColoredBox(color: DashColors.eco)),
                           Expanded(flex: 40, child: ColoredBox(color: DashColors.warning.withValues(alpha: 0.6))),

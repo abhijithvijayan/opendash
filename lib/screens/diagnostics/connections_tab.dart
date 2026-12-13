@@ -224,7 +224,17 @@ class _ConnectionsTabState extends ConsumerState<ConnectionsTab> {
               ],
             ),
           ),
-          const _OtherAppsLines(),
+          const SizedBox(height: BatteryTab.gap),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(DashSpace.cardPad, 4, DashSpace.cardPad, DashSpace.cardPad),
+            decoration: BoxDecoration(
+              color: DashColors.inkLift,
+              borderRadius: BorderRadius.circular(SettingsLook.of(context).radius ?? DashRadius.card),
+              border: Border.all(color: DashColors.slate, width: 1.5),
+            ),
+            child: const _OtherAppsLines(),
+          ),
           const SizedBox(height: 16),
         ],
       ),
