@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/gallery_state.dart' show galleryDotProvider;
@@ -26,7 +29,10 @@ import 'sections/display_section.dart';
 import 'sections/riding_section.dart';
 import 'sections/sound_section.dart';
 import 'sections/vehicle_info_section.dart';
+import 'settings_index.dart';
+import 'settings_look.dart';
 import 'widgets.dart';
+import '../../theme/typography.dart';
 import '../../services/analytics_logger.dart';
 
 /// Full-screen settings overlay: sidebar on the left, scrolling content on
@@ -54,11 +60,113 @@ class SettingsScreen extends ConsumerWidget {
   }
 }
 
-class _Body extends ConsumerWidget {
+class _Body extends ConsumerStatefulWidget {
   const _Body();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_Body> createState() => _BodyState();
+}
+
+class _BodyState extends ConsumerState<_Body> {
+  final _query = TextEditingController();
+  final _searchFocus = FocusNode();
+  final _pane = GlobalKey();
+  Rect? _flash;
+  Timer? _flashOff;
+
+  @override
+  void dispose() {
+    _flashOff?.cancel();
+    _query.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _clearSearch() {
+    if (_flash != null) setState(() => _flash = null);
+    if (_query.text.isEmpty) return;
+    _query.clear();
+    _searchFocus.unfocus();
+    setState(() {});
+  }
+
+  void _open(SettingsEntry e, int rank) {
+    uiTap('settings-search', {'item': e.title, 'section': e.section.name, 'rank': rank, 'typed': _query.text.trim().length});
+    _query.clear();
+    _searchFocus.unfocus();
+    ref.read(changePasscodeOpenProvider.notifier).close();
+    ref.read(settingsSectionProvider.notifier).set(e.section);
+    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) => _jumpTo(e));
+  }
+
+  /// Scrolls the page to the row whose label is [e]'s title, and lights it
+  /// for a moment so the eye lands on it.
+  Future<void> _jumpTo(SettingsEntry e) async {
+    final pane = _pane.currentContext;
+    if (pane == null) return;
+    Element? page;
+    void findPage(Element el) {
+      if (page != null) return;
+      if (el.widget is SingleChildScrollView && el.widget.key == ValueKey(e.section)) {
+        page = el;
+        return;
+      }
+      el.visitChildElements(findPage);
+    }
+    (pane as Element).visitChildElements(findPage);
+    if (page == null) return;
+    final want = e.title.toLowerCase();
+    Element? label;
+    void findLabel(Element el) {
+      if (label != null) return;
+      final w = el.widget;
+      if (w is Text && (w.data ?? w.textSpan?.toPlainText())?.toLowerCase() == want) {
+        label = el;
+        return;
+      }
+      el.visitChildElements(findLabel);
+    }
+    page!.visitChildElements(findLabel);
+    if (label == null) return;
+    // The row is the label's first ancestor that spans the page and is no
+    // taller than a card: a toggle row, a card, a header, not the section.
+    final pageWidth = (page!.renderObject as RenderBox).size.width - 120;
+    Element? known;
+    label!.visitAncestorElements((a) {
+      if (identical(a, page)) return false;
+      if (a.widget is ToggleRow || a.widget is SliderRow || a.widget is FoldRow || a.widget is SectionHeader) known = a;
+      return known == null;
+    });
+    var row = known ?? label!;
+    if (known == null) {
+      label!.visitAncestorElements((a) {
+        if (identical(a, page)) return false;
+        final box = a.renderObject;
+        if (box is RenderBox && box.hasSize && box.size.height > 160) return false;
+        if (box is RenderBox && box.hasSize && box.size.width >= pageWidth * 0.85) {
+          row = a;
+          return false;
+        }
+        return true;
+      });
+    }
+    await Scrollable.ensureVisible(row, alignment: 0.25, duration: DashMotion.normal, curve: Curves.easeOutCubic);
+    if (!mounted || !row.mounted) return;
+    final box = row.renderObject as RenderBox?;
+    final paneBox = _pane.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || paneBox == null || !box.attached) return;
+    final topLeft = box.localToGlobal(Offset.zero, ancestor: paneBox);
+    setState(() => _flash = (topLeft & box.size).inflate(10));
+    _flashOff?.cancel();
+    _flashOff = Timer(const Duration(milliseconds: 1600), () {
+      if (mounted) setState(() => _flash = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final searching = _query.text.trim().isNotEmpty;
     final section = ref.watch(settingsSectionProvider);
     final prompt = ref.watch(ridingSettingsProvider.select((s) => s.hillHoldPrompt));
     final standPrompt = ref.watch(ridingSettingsProvider.select((s) => s.standBypassPrompt));
@@ -81,12 +189,13 @@ class _Body extends ConsumerWidget {
     Widget item(SettingsSection s) => SettingsRailItem(
           key: ValueKey('section-${s.name}'),
           label: s.label,
-          active: s == section,
+          active: s == section && !searching,
           // A theme offered and put off: here until it is looked at.
           badge: (s == SettingsSection.display && (themeDot || galleryDot)) || (s == SettingsSection.help && (updateAvailable || firmwareNews || shieldAlert)),
           badgeKey: s == SettingsSection.display ? 'display-badge' : 'updates-badge',
           onTap: () {
             uiTap('settings-nav', {'section': s.name});
+            _clearSearch();
             ref.read(changePasscodeOpenProvider.notifier).close();
             ref.read(settingsSectionProvider.notifier).set(s);
           },
@@ -109,6 +218,12 @@ class _Body extends ConsumerWidget {
               physics: const ClampingScrollPhysics(),
               child: Column(
                 children: [
+                  _SearchField(
+                    controller: _query,
+                    focusNode: _searchFocus,
+                    onChanged: () => setState(() {}),
+                    onClear: _clearSearch,
+                  ),
                   for (final s in SettingsSection.values)
                     if (s != SettingsSection.developer) item(s),
                   Padding(
@@ -123,6 +238,7 @@ class _Body extends ConsumerWidget {
                     active: false,
                     onTap: () {
                       uiTap('settings-nav', {'section': 'diagnostics'});
+                      _clearSearch();
                       ref.read(diagnosticsOpenProvider.notifier).open();
                     },
                   ),
@@ -146,7 +262,11 @@ class _Body extends ConsumerWidget {
             child: ClipRect(
               key: const PageStorageKey('settings-section'),
               child: Stack(
+                key: _pane,
                 children: [
+                  if (searching)
+                    _SearchResults(query: _query.text, onOpen: _open)
+                  else
                   AnimatedSwitcher(
                     duration: DashMotion.fast,
                     switchInCurve: Curves.linear,
@@ -169,6 +289,20 @@ class _Body extends ConsumerWidget {
                       },
                     ),
                   ),
+                  if (_flash case final r? when !searching)
+                    Positioned.fromRect(
+                      rect: r,
+                      child: IgnorePointer(
+                        child: Container(
+                          key: const ValueKey('settings-search-flash'),
+                          decoration: BoxDecoration(
+                            color: SettingsLook.of(context).accentColor.withValues(alpha: 0.12),
+                            border: Border.all(color: SettingsLook.of(context).accentColor, width: 2),
+                            borderRadius: BorderRadius.circular(DashRadius.card),
+                          ),
+                        ),
+                      ),
+                    ),
                   const ChangePasscodeScreen(),
                 ],
               ),
@@ -285,6 +419,134 @@ class _Body extends ConsumerWidget {
                 onSecondary: riding.dismissVacationPrompt,
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SearchField extends StatelessWidget {
+  const _SearchField({required this.controller, required this.focusNode, required this.onChanged, required this.onClear});
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final VoidCallback onChanged;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = SettingsLook.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(40, 0, 20, 8),
+      child: ListenableBuilder(
+        listenable: focusNode,
+        builder: (context, _) => Container(
+        key: const ValueKey('settings-search'),
+        height: DashTouch.control,
+        padding: const EdgeInsets.only(left: 16),
+        decoration: BoxDecoration(
+          color: DashColors.inkLift,
+          borderRadius: BorderRadius.circular(s.radius ?? DashRadius.button),
+          border: Border.all(color: focusNode.hasFocus ? s.accentColor : DashColors.slate, width: 1.5),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.search_rounded, size: 26, color: DashColors.ash),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                key: const ValueKey('settings-search-field'),
+                controller: controller,
+                focusNode: focusNode,
+                // On touch Flutter keeps the field focused when the finger
+                // lands elsewhere, and the keyboard stays over the page.
+                onTapOutside: (_) => focusNode.unfocus(),
+                onChanged: (_) => onChanged(),
+                textInputAction: TextInputAction.search,
+                style: DashText.value(22, color: DashColors.bone),
+                cursorColor: DashColors.bone,
+                decoration: InputDecoration(
+                  border: InputBorder.none,
+                  isCollapsed: true,
+                  hintText: 'Search settings',
+                  hintStyle: DashText.caption(22, color: DashColors.ash),
+                ),
+              ),
+            ),
+            if (controller.text.isNotEmpty)
+              GestureDetector(
+                key: const ValueKey('settings-search-clear'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onClear,
+                child: SizedBox(
+                  width: 56,
+                  height: DashTouch.control,
+                  child: Icon(Icons.close_rounded, size: 26, color: DashColors.ash),
+                ),
+              )
+            else
+              const SizedBox(width: 16),
+          ],
+        ),
+      ),
+      ),
+    );
+  }
+}
+
+class _SearchResults extends StatelessWidget {
+  const _SearchResults({required this.query, required this.onOpen});
+  final String query;
+  final void Function(SettingsEntry e, int rank) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final results = searchSettings(query);
+    return SingleChildScrollView(
+      key: const ValueKey('settings-search-results'),
+      // The keyboard covers the lower results: a drag puts it away.
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(48, 16, 72, 48),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(results.isEmpty ? 'Search' : '${results.length} found'),
+          if (results.isEmpty)
+            Text('Nothing in Settings matches "${query.trim()}".', style: DashText.caption(22))
+          else
+            for (final (i, e) in results.indexed)
+              GestureDetector(
+                key: ValueKey('settings-result-${e.title}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onOpen(e, i);
+                },
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: DashTouch.control),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(e.title.replaceAll(' ›', ''), style: DashText.caption(22, color: DashColors.bone)),
+                              const SizedBox(height: 4),
+                              Text(
+                                {e.title.replaceAll(' ›', ''), e.section.label}.contains(e.heading) ? e.section.label : '${e.section.label} · ${e.heading}',
+                                style: DashText.caption(20),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded, size: 28, color: DashColors.ash),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
         ],
       ),
     );
