@@ -95,12 +95,15 @@ List<(String, Rect)> _inkedText(Dash d, Finder of) {
 /// plate is fitted, the region its middle is in, and lying within it.
 List<String> _loose(List<(String, Rect)> texts, List<CoreRegion> regions) => [
   for (final (text, ink) in texts)
-    if (regions
-            .where(
-              (r) =>
-                  r.rect.inflate(8).contains(ink.center) &&
-                  (r.ring?.contains(ink.center) ?? true),
-            )
+    // The region the word lies most in: where two regions meet (the side
+    // lock's clock over its date), a word a pixel higher on another
+    // rasteriser must not be judged by its neighbour (Linux CI, 2026-12-13).
+    if (([
+              for (final r in regions)
+                if (r.rect.inflate(8).contains(ink.center) &&
+                    (r.ring?.contains(ink.center) ?? true))
+                  r,
+            ]..sort((a, b) => _overlap(b.rect, ink).compareTo(_overlap(a.rect, ink))))
             .firstOrNull
         case final home
         when home == null ||
@@ -108,6 +111,11 @@ List<String> _loose(List<(String, Rect)> texts, List<CoreRegion> regions) => [
             !home.rect.inflate(10).contains(ink.bottomRight))
       '"$text" $ink in ${home?.id}',
 ];
+
+double _overlap(Rect a, Rect b) {
+  final i = a.intersect(b);
+  return i.width <= 0 || i.height <= 0 ? 0 : i.width * i.height;
+}
 
 bool _near(Rect? a, Rect b) =>
     a != null &&
