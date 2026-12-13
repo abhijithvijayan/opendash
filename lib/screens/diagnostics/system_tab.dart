@@ -9,6 +9,8 @@ import '../../state/riding_lockout.dart';
 import '../../theme/colors.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
+import '../settings/settings_look.dart';
+import 'battery_tab.dart';
 import 'connections_tab.dart';
 import 'memory_tab.dart';
 import 'storage_tab.dart';
@@ -68,13 +70,57 @@ class _SystemTabState extends ConsumerState<SystemTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const ConnectionsTab(),
-          KeyedSubtree(key: _memory, child: const MemoryTab()),
-          KeyedSubtree(key: _storage, child: const StorageTab()),
-          const ServiceModeEntry(),
+          const SizedBox(height: BatteryTab.gap),
+          KeyedSubtree(key: _memory, child: const _Card(key: ValueKey('diag-system-memory'), child: MemoryTab())),
+          const SizedBox(height: BatteryTab.gap),
+          KeyedSubtree(key: _storage, child: const _Card(key: ValueKey('diag-system-storage'), child: StorageTab())),
+          const SizedBox(height: BatteryTab.gap),
+          const _Card(
+            key: ValueKey('diag-system-service'),
+            child: Row(
+              children: [
+                Expanded(child: _ServiceText()),
+                ServiceModeEntry(),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
         ],
       ),
     );
   }
+}
+
+class _Card extends StatelessWidget {
+  const _Card({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(DashSpace.cardPad, 4, DashSpace.cardPad, DashSpace.cardPad),
+        decoration: BoxDecoration(
+          color: DashColors.inkLift,
+          borderRadius: BorderRadius.circular(SettingsLook.of(context).radius ?? DashRadius.card),
+          border: Border.all(color: DashColors.slate, width: 1.5),
+        ),
+        child: child,
+      );
+}
+
+class _ServiceText extends StatelessWidget {
+  const _ServiceText();
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 12),
+          Text('Service mode', style: DashText.value(22)),
+          const SizedBox(height: 4),
+          Text('For a workshop. Asks for the passcode; not while riding.', style: DashText.caption(DashType.floor)),
+        ],
+      );
 }
 
 /// Service mode behind the passcode. Not while riding, as before.
@@ -102,7 +148,7 @@ class ServiceModeEntry extends ConsumerWidget {
           children: [
             Icon(Icons.build_rounded, size: 22, color: DashColors.ash),
             const SizedBox(width: 12),
-            Text('Service mode', style: DashText.value(DashType.floor)),
+            Text('Open', style: DashText.value(20)),
           ],
         ),
       ),

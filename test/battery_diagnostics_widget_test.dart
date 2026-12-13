@@ -70,7 +70,7 @@ void main() {
       expect(k('diag-Speed'), findsOneWidget);
       await tester.tap(k('diag-tab-faultCodes'));
       await settle(tester);
-      expect(find.text('No active faults'), findsOneWidget);
+      expect(find.text('No fault active now'), findsOneWidget);
       await tester.tap(k('diag-tab-system'));
       await settle(tester);
       expect(k('diag-system'), findsOneWidget);
@@ -85,10 +85,12 @@ void main() {
       await tester.tap(k('diag-tab-system'));
       await settle(tester);
       expect(k('diag-connections'), findsOneWidget);
+      await tester.tap(k('fold-diag-links-details'));
+      await settle(tester);
       for (final h in ['VEHICLE DATA (HHMIS)', 'CAN BUS (GRPC)', 'APP']) {
         expect(find.text(h, skipOffstage: false), findsOneWidget, reason: h);
       }
-      expect(find.text('Mock data'), findsNWidgets(2), reason: 'tests run on the mock providers');
+      expect(find.text('Mock data'), findsNWidgets(4), reason: 'tests run on the mock providers: two cards and their details');
       await tester.pump(const Duration(seconds: 2));
       expect(tester.takeException(), isNull);
       await tester.tap(k('diag-tab-battery'));

@@ -2,11 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../providers/mock_provider.dart';
 import '../../state/crash_recovery.dart';
-import '../../state/fault_history_state.dart';
 import '../../state/overlay_state.dart';
-import '../../state/riding_lockout.dart';
 import '../../state/view_keep.dart';
 import '../../theme/colors.dart';
 import '../../theme/typography.dart';
@@ -19,16 +16,11 @@ import '../settings/widgets.dart';
 import '../../theme/tokens.dart';
 import 'battery_tab.dart';
 import 'cells_page.dart';
+import 'faults_tab.dart';
 import 'live_tab.dart';
 import 'overview_tab.dart';
 import 'system_tab.dart';
-import '../../services/diagnostics_methods.dart';
-import '../../state/scooter_capabilities.dart';
 import '../../services/analytics_logger.dart';
-import '../../services/fault_catalog.dart';
-import '../../services/uds_dtc.dart';
-import '../../state/active_faults.dart';
-import '../../state/dtc_state.dart';
 
 enum DiagTab {
   overview('Overview'),
@@ -158,7 +150,7 @@ class _Body extends ConsumerWidget {
                   DiagTab.overview => const OverviewTab(key: ValueKey('overview')),
                   DiagTab.battery => cellsOpen ? const CellsPage(key: ValueKey('cells')) : const BatteryTab(key: ValueKey('battery')),
                   DiagTab.liveData => const LiveTab(key: ValueKey('live')),
-                  DiagTab.faultCodes => const _FaultCodes(key: ValueKey('faults')),
+                  DiagTab.faultCodes => const FaultsTab(key: ValueKey('faults')),
                   DiagTab.system => const SystemTab(key: ValueKey('system')),
                 },
               ),
@@ -218,196 +210,4 @@ class _Tab extends StatelessWidget {
         ),
       );
   }
-}
-
-Color faultColor(FaultSeverity s) => switch (s) {
-      FaultSeverity.critical || FaultSeverity.error => DashColors.critical,
-      FaultSeverity.warning => DashColors.warning,
-      FaultSeverity.info => DashColors.ash,
-    };
-
-String faultSeverityLabel(FaultSeverity s) => switch (s) {
-      FaultSeverity.critical => 'Critical',
-      FaultSeverity.error => 'Error',
-      FaultSeverity.warning => 'Warning',
-      FaultSeverity.info => 'Info',
-    };
-
-class _FaultCodes extends ConsumerWidget {
-  const _FaultCodes({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final active = ref.watch(vehicleProvider.select((v) => v.faultActive));
-    final code = ref.watch(vehicleProvider.select((v) => v.faultCode));
-    final history = ref.watch(faultHistoryProvider);
-    final faults = ref.watch(activeFaultsProvider);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(top: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            height: 72,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            decoration: BoxDecoration(color: DashColors.inkLift, borderRadius: BorderRadius.circular(DashRadius.card)),
-            child: Row(
-              children: active
-                  ? [
-                      Icon(Icons.error_rounded, size: 26, color: DashColors.critical),
-                      const SizedBox(width: 14),
-                      // No invented code when the vehicle gave none.
-                      Text(code.isEmpty ? 'Fault' : code, key: const ValueKey('diag-active-fault'), style: DashText.value(20)),
-                      const SizedBox(width: 12),
-                      Text(code.isEmpty ? 'Active' : FaultHistoryNotifier.titleFor(code), style: DashText.caption(DashType.floor)),
-                      const Spacer(),
-                      _Badge('Active', DashColors.critical),
-                    ]
-                  : [
-                      Icon(Icons.check_circle_rounded, size: 26, color: DashColors.eco),
-                      const SizedBox(width: 14),
-                      Text('No active faults', style: DashText.value(18)),
-                    ],
-            ),
-          ),
-          const SizedBox(height: BatteryTab.gap),
-          _EcuFaultRead(),
-          if (faults.isNotEmpty) ...[
-            const SizedBox(height: BatteryTab.gap),
-            SectionHeader('Live status bits · CAN (${faults.length})'),
-            for (final f in faults)
-              SizedBox(
-                key: ValueKey('diag-canfault-${f.def.frame}-${f.def.bit}'),
-                height: 46,
-                child: Row(
-                  children: [
-                    Container(width: 4, height: 26, color: faultColor(f.severity)),
-                    const SizedBox(width: 12),
-                    SizedBox(width: 72, child: Text(f.component, style: DashText.caption(DashType.floor, color: DashColors.ash))),
-                    Expanded(child: Text(f.title, style: DashText.caption(DashType.floor, color: DashColors.bone))),
-                    _Badge(faultSeverityLabel(f.severity), faultColor(f.severity)),
-                  ],
-                ),
-              ),
-          ],
-          // A paragraph of its own: the gap and a header's 12.
-          const SizedBox(height: BatteryTab.gap * 2),
-          Text(
-            'Read only. The list is what this dashboard has seen, not the vehicle\'s own fault memory.',
-            style: DashText.caption(DashType.floor, color: DashColors.ash),
-          ),
-          const SizedBox(height: BatteryTab.gap),
-          const SectionHeader('History'),
-          if (history.isEmpty)
-            Text(
-              'No faults seen since OpenDash was installed.',
-              key: const ValueKey('diag-fault-history-empty'),
-              style: DashText.caption(DashType.floor),
-            ),
-          for (final r in history)
-            SizedBox(
-              key: ValueKey('diag-fault-${r.raisedAt}'),
-              height: 64,
-              child: Row(
-                children: [
-                  SizedBox(width: 72, child: Text(r.code.isEmpty ? '—' : r.code, style: DashText.value(18))),
-                  Expanded(child: Text(r.title, style: DashText.caption(DashType.floor, color: DashColors.bone))),
-                  Text(_faultDate(r.raisedAt), style: DashText.caption(DashType.floor)),
-                  const SizedBox(width: 20),
-                  r.cleared ? _Badge('Cleared', DashColors.eco) : _Badge('Active', DashColors.critical),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-String _faultDate(int ms) {
-  final d = DateTime.fromMillisecondsSinceEpoch(ms);
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${d.year}-${two(d.month)}-${two(d.day)}';
-}
-
-/// The authoritative fault read — queries each ECU over UDS on demand and
-/// lists its real trouble codes (active vs stored), like Ola's own app.
-class _EcuFaultRead extends ConsumerWidget {
-  const _EcuFaultRead();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final dtc = ref.watch(dtcReadProvider);
-    final riding = ref.watch(ridingLockoutProvider);
-    final canRead = ref.watch(scooterCapabilitiesProvider.select((c) => c.diagnostics(DiagMethod.execute)));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const SectionHeader('ECU faults'),
-            const Spacer(),
-            if (!canRead)
-              Text("Not on this scooter's software", key: const ValueKey('diag-read-faults-absent'), style: DashText.caption(20, color: DashColors.ash))
-            else
-            GestureDetector(
-              key: const ValueKey('diag-read-faults'),
-              // Still tappable while riding: the notifier refuses and says why.
-              onTap: dtc.loading ? null : () => ref.read(dtcReadProvider.notifier).read(),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(color: DashColors.inkLift, borderRadius: BorderRadius.circular(DashRadius.card)),
-                child: Text(
-                  dtc.loading ? 'Reading…' : riding ? 'Stop to read' : 'Read live',
-                  style: DashText.value(18, color: riding ? DashColors.ash : DashColors.bone),
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (dtc.error != null)
-          Text('Read failed: ${dtc.error}', style: DashText.caption(DashType.floor, color: DashColors.critical)),
-        for (final ecu in DtcEcu.values)
-          if (dtc.results[ecu] case final r?) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: 10, bottom: 2),
-              child: Row(
-                children: [
-                  Text(ecu.name.toUpperCase(), style: DashText.caption(DashType.floor, color: DashColors.ash)),
-                  const SizedBox(width: 10),
-                  if (!r.responded)
-                    Text('no response — power on to read', style: DashText.caption(DashType.floor, color: DashColors.ash))
-                  else if (r.dtcs.isEmpty)
-                    Text('clean', style: DashText.caption(DashType.floor, color: DashColors.eco)),
-                ],
-              ),
-            ),
-            for (final d in r.dtcs)
-              SizedBox(
-                height: 40,
-                child: Row(
-                  children: [
-                    SizedBox(width: 76, child: Text(d.code, style: DashText.value(18))),
-                    Expanded(child: Text(d.description, style: DashText.caption(DashType.floor, color: DashColors.bone))),
-                    _Badge(d.active ? 'Active' : 'Stored', d.active ? DashColors.critical : DashColors.ash),
-                  ],
-                ),
-              ),
-          ],
-      ],
-    );
-  }
-}
-
-class _Badge extends StatelessWidget {
-  const _Badge(this.text, this.color);
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-        decoration: BoxDecoration(border: Border.all(color: color, width: 1.5), borderRadius: BorderRadius.circular(DashRadius.chip)),
-        child: Text(text, style: DashText.caption(DashType.floor, color: color)),
-      );
 }
