@@ -20,6 +20,7 @@ import '../settings/settings_look.dart';
 import '../settings/widgets.dart';
 import '../../theme/tokens.dart';
 import 'battery_tab.dart';
+import 'cells_page.dart';
 import 'overview_tab.dart';
 import 'system_tab.dart';
 import '../../services/diagnostics_methods.dart';
@@ -98,6 +99,7 @@ class _Body extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tab = ref.watch(diagTabProvider);
+    final cellsOpen = ref.watch(diagCellsOpenProvider);
     // While riding the full status bar is back, so the body drops under it
     // and carries its own back arrow: the toolbar is not there to close it.
     final toolbar = ref.watch(overlayToolbarVisibleProvider);
@@ -152,10 +154,10 @@ class _Body extends ConsumerWidget {
                 children: [...previous, ?current],
               ),
               child: KeyedSubtree(
-                key: PageStorageKey('diag-${tab.name}'),
+                key: PageStorageKey('diag-${tab.name}${cellsOpen ? '-cells' : ''}'),
                 child: switch (tab) {
                   DiagTab.overview => const OverviewTab(key: ValueKey('overview')),
-                  DiagTab.battery => const BatteryTab(key: ValueKey('battery')),
+                  DiagTab.battery => cellsOpen ? const CellsPage(key: ValueKey('cells')) : const BatteryTab(key: ValueKey('battery')),
                   DiagTab.liveData => const _LiveData(key: ValueKey('live')),
                   DiagTab.faultCodes => const _FaultCodes(key: ValueKey('faults')),
                   DiagTab.system => const SystemTab(key: ValueKey('system')),
