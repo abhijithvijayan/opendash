@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/dev/dev_panel.dart';
 import 'package:opendash/main.dart';
+import 'package:opendash/state/battery_health_state.dart';
 import 'package:opendash/models/battery_diagnostics.dart';
 import 'package:opendash/providers/battery_diagnostics_provider.dart';
 import 'package:opendash/providers/mock_provider.dart';
@@ -141,6 +142,17 @@ void main() {
   });
 
   group('battery tab', () {
+    testWidgets('each ride carries a bar for its distance per percent, longest for the best', (tester) async {
+      await openBattery(tester);
+      final rows = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('ride-bar-'));
+      expect(rows, findsWidgets);
+      final widths = [for (final e in rows.evaluate()) tester.getSize(find.byWidget(e.widget)).width];
+      final segs = container.read(batteryHealthProvider).segments;
+      final recent = segs.length > 10 ? segs.sublist(segs.length - 10) : segs;
+      final best = recent.reduce((a, b) => b.kmPerPercent > a.kmPerPercent ? b : a);
+      expect(tester.getSize(k('ride-bar-${best.timestamp}')).width, widths.reduce((a, b) => a > b ? a : b));
+    });
+
     testWidgets('stat tiles show health, spread, average and balance', (tester) async {
       await openBattery(tester);
       final d = container.read(batteryDiagnosticsProvider);
