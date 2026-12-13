@@ -84,17 +84,40 @@ void main() {
 
   group('which cell is lowest', () {
     test('the same cell ten times running', () {
-      expect(lowestCellRun([for (var i = 0; i < 12; i++) snap(lowest: 7)]), (cell: 7, count: 10, of: 10));
+      expect(lowestCellRun([for (var i = 0; i < 12; i++) snap(lowest: 7, spread: 10.0 + i)]), (cell: 7, count: 10, of: 10));
     });
 
     test('the most often lowest of the last ten', () {
-      final s = [for (final c in [3, 7, 7, 1, 7, 3, 7, 7, 2, 7]) snap(lowest: c)];
+      final s = [for (final (i, c) in [3, 7, 7, 1, 7, 3, 7, 7, 2, 7].indexed) snap(lowest: c, spread: 10.0 + i)];
       expect(lowestCellRun(s), (cell: 7, count: 6, of: 10));
     });
 
     test('fewer than three readings, or none that name a cell, say nothing', () {
-      expect(lowestCellRun([snap(lowest: 7), snap(lowest: 7)]), isNull);
+      expect(lowestCellRun([snap(lowest: 7, spread: 1), snap(lowest: 7, spread: 2)]), isNull);
       expect(lowestCellRun([for (var i = 0; i < 5; i++) snap()]), isNull);
+    });
+  });
+
+  group('review fixes', () {
+    test('a missing cell does not hide an over-voltage one', () {
+      final mv = even({2: 4300})..[5] = 0;
+      final v = cellVerdict(pack(mv, chargeEndCellMv: 4150), busReadable: true);
+      expect(v.kind, CellVerdictKind.over);
+      expect(v.cell, 2);
+    });
+
+    test('uneven names the cell farthest out, high or low', () {
+      final v = cellVerdict(pack(even({4: 3970})), busReadable: true);
+      expect(v.kind, CellVerdictKind.uneven);
+      expect(v.cell, 4);
+      expect(v.detail, contains('sits high'));
+      expect(cellVerdict(pack(even({7: 3820})), busReadable: true).detail, contains('sits low'));
+    });
+
+    test('the same cell frame read on several ticks counts once', () {
+      expect(lowestCellRun([for (var i = 0; i < 10; i++) snap(lowest: 7)]), isNull, reason: 'ten ticks, one frame');
+      final distinct = [for (var i = 0; i < 4; i++) snap(lowest: 7, spread: 20.0 + i)];
+      expect(lowestCellRun(distinct), (cell: 7, count: 4, of: 4));
     });
   });
 }

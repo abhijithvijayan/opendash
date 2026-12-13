@@ -274,7 +274,7 @@ class BatteryTab extends ConsumerWidget {
                                 ),
                               ],
                             ),
-                            if (packSummary(d) case final s?) ...[
+                            if (packSummary(d) case final s? when verdict.known) ...[
                               const SizedBox(height: 6),
                               Text(s.text, key: const ValueKey('diag-cells-summary'), style: DashText.caption(DashType.floor, color: s.color)),
                             ],

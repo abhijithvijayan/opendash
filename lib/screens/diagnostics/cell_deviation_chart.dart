@@ -14,9 +14,13 @@ class CellDeviationChart extends StatelessWidget {
     this.balancing = const [],
     this.ridingCell,
     this.ridingDevMv,
+    this.named,
   });
 
   final List<CellReading> cells;
+
+  /// The cell the verdict names as weak or over-voltage.
+  final int? named;
   final List<int> balancing;
 
   /// The cell that falls away under load, and how far it fell.
@@ -25,11 +29,11 @@ class CellDeviationChart extends StatelessWidget {
 
   static const height = 392.0;
 
-  /// The color a cell is drawn in: in the band, beside it, or far out.
-  static Color colorFor(CellReading c) {
-    if (c.state == CellState.over) return DashColors.critical;
-    final d = c.deviationMv.abs();
-    return d <= BatteryDiagnostics.balanceThresholdMv ? DashColors.eco : (d <= 60 ? DashColors.warning : DashColors.critical);
+  /// The color a cell is drawn in: in the ±20 mV band, out of it, or red
+  /// when it is over-voltage or the cell the verdict names as weak.
+  static Color colorFor(CellReading c, {int? named}) {
+    if (c.state == CellState.over || c.index == named) return DashColors.critical;
+    return c.deviationMv.abs() <= BatteryDiagnostics.balanceThresholdMv ? DashColors.eco : DashColors.warning;
   }
 
   @override
@@ -43,6 +47,7 @@ class CellDeviationChart extends StatelessWidget {
             balancing: balancing,
             ridingCell: ridingCell,
             ridingDevMv: ridingDevMv,
+            named: named,
             bone: DashColors.bone,
             ash: DashColors.ash,
             slate: DashColors.slate,
@@ -60,6 +65,7 @@ class _Painter extends CustomPainter {
     required this.balancing,
     required this.ridingCell,
     required this.ridingDevMv,
+    required this.named,
     required this.bone,
     required this.ash,
     required this.slate,
@@ -72,6 +78,7 @@ class _Painter extends CustomPainter {
   final List<int> balancing;
   final int? ridingCell;
   final double? ridingDevMv;
+  final int? named;
   final Color bone, ash, slate, eco, critical, normal;
 
   static const up = 90.0, down = 190.0;
@@ -112,7 +119,7 @@ class _Painter extends CustomPainter {
         _text(canvas, '–', Offset(cx, mid - 12), ash);
         continue;
       }
-      final color = CellDeviationChart.colorFor(c);
+      final color = CellDeviationChart.colorFor(c, named: named);
       final dev = c.deviationMv;
       final end = y(dev);
       final bar = Rect.fromLTRB(cx - barW / 2, dev >= 0 ? end : mid, cx + barW / 2, dev >= 0 ? mid : end);

@@ -24,6 +24,7 @@ import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/themes/registry.dart';
 import 'package:opendash/services/trusted_clock.dart';
 import 'package:opendash/services/memory_stats.dart';
+import 'package:opendash/screens/diagnostics/system_tab.dart' show diagSystemFocusProvider, SystemFocus;
 import 'package:opendash/screens/diagnostics/diagnostics_screen.dart';
 
 /// Draws the app's screens on both panels in the install reports, as PNGs at
@@ -167,7 +168,8 @@ void main() {
         });
       }
       MemoryStats.instance.setMap(0, {'anon_mb': 640, 'malloc_mb': 160, 'java_mb': 6, 'gpu_mb': 40, 'file_mb': 140});
-      c.read(diagTabProvider.notifier).set(DiagTab.memory);
+      c.read(diagSystemFocusProvider.notifier).set(SystemFocus.memory);
+      c.read(diagTabProvider.notifier).set(DiagTab.system);
       await settle();
       await shot('11b-diagnostics-memory');
       MemoryStats.instance.resetForTest();

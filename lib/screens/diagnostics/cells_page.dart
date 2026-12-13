@@ -47,6 +47,7 @@ class CellsPage extends ConsumerWidget {
         return a.deviationMv.compareTo(b.deviationMv);
       });
     final run = lowestCellRun(health.snapshots);
+    final redCell = verdict.kind == CellVerdictKind.weak || verdict.kind == CellVerdictKind.over ? verdict.cell : null;
 
     return SingleChildScrollView(
       key: const ValueKey('diag-cells'),
@@ -117,6 +118,7 @@ class CellsPage extends ConsumerWidget {
                   balancing: d.balancingCells,
                   ridingCell: verdict.kind == CellVerdictKind.weak ? verdict.cell : null,
                   ridingDevMv: verdict.ridingCellDevMv,
+                  named: redCell,
                 ),
                 Wrap(
                   spacing: 28,
@@ -146,7 +148,7 @@ class CellsPage extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      for (final c in sorted) _CellRow(key: ValueKey('diag-cell-row-${c.index}'), cell: c, balancing: d.balancingCells.contains(c.index)),
+                      for (final c in sorted) _CellRow(key: ValueKey('diag-cell-row-${c.index}'), cell: c, balancing: d.balancingCells.contains(c.index), named: redCell),
                     ],
                   ),
                 ),
@@ -357,21 +359,22 @@ class _Line extends StatelessWidget {
 }
 
 class _CellRow extends StatelessWidget {
-  const _CellRow({super.key, required this.cell, required this.balancing});
+  const _CellRow({super.key, required this.cell, required this.balancing, this.named});
   final CellReading cell;
   final bool balancing;
+  final int? named;
 
   @override
   Widget build(BuildContext context) {
     final c = cell;
     final missing = c.state == CellState.missing;
-    final color = missing ? DashColors.ash : CellDeviationChart.colorFor(c);
+    final color = missing ? DashColors.ash : CellDeviationChart.colorFor(c, named: named);
     final strays = !missing && (c.deviationMv.abs() > BatteryDiagnostics.balanceThresholdMv || c.state == CellState.over);
     final word = switch (c.state) {
       CellState.missing => 'No reading',
       CellState.over => 'Over-voltage',
       CellState.high => 'High',
-      CellState.low => c.deviationMv < -60 ? 'Low, far out' : 'Low',
+      CellState.low => c.index == named ? 'Low, weak' : 'Low',
       CellState.ok => 'Even',
     };
     return Container(
@@ -493,7 +496,7 @@ class _LowestRow extends StatelessWidget {
               decoration: BoxDecoration(
                 color: c == weak ? DashColors.warning.withValues(alpha: 0.2) : DashColors.slate,
                 border: Border.all(color: c == weak ? DashColors.warning : DashColors.slate, width: 1.5),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(DashRadius.chip),
               ),
               child: Text('$c', style: DashText.value(20)),
             ),

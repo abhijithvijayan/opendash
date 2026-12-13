@@ -34,15 +34,19 @@ class DiagOverview {
           ? DiagHealth.attention
           : DiagHealth.good;
 
+  List<DiagCard> get unread => [for (final c in cards) if (c.health == DiagHealth.unknown) c];
+
   String get headline => switch (needLook.length) {
-        0 => 'All good',
+        0 => unread.isEmpty ? 'All good' : 'Nothing wrong seen',
         1 => '1 thing to look at',
         final n => '$n things to look at',
       };
 
-  String get subline => needLook.isEmpty
-      ? 'Nothing needs a look.'
-      : [for (final c in needLook) '${c.title}: ${c.state.toLowerCase()}'].join(' · ');
+  String get subline => needLook.isNotEmpty
+      ? [for (final c in needLook) '${c.title}: ${c.state.toLowerCase()}'].join(' · ')
+      : unread.isEmpty
+          ? 'Nothing needs a look.'
+          : '${unread.length} not read yet: ${[for (final c in unread) c.title].join(', ')}.';
 }
 
 class OverviewInputs {

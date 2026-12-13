@@ -172,5 +172,11 @@ void main() {
       expect(k('diag-open-cells'), findsNothing);
       expect(k('diag-cells-verdict'), findsNothing);
     });
+  
+    testWidgets('cells still coming in: waiting, with no green summary under it', (tester) async {
+      await pumpTab(tester, cells([...List.filled(13, 3.9), 0]));
+      expect(tester.widget<Text>(k('diag-cells-verdict')).data, 'Waiting for the battery');
+      expect(k('diag-cells-summary'), findsNothing);
+    });
   });
 }

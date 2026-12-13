@@ -5,6 +5,7 @@ import 'package:opendash/main.dart';
 import 'package:opendash/models/battery_diagnostics.dart';
 import 'package:opendash/providers/battery_diagnostics_provider.dart';
 import 'package:opendash/providers/mock_provider.dart';
+import 'package:opendash/screens/diagnostics/cell_deviation_chart.dart';
 import 'package:opendash/screens/diagnostics/cells_page.dart';
 import 'package:opendash/screens/diagnostics/diagnostics_screen.dart';
 import 'package:opendash/services/analytics_logger.dart';
@@ -122,6 +123,21 @@ void main() {
     expect(container.read(qrCardProvider), isNull);
     container.read(vehicleProvider.notifier).setSpeed(0);
     await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('the Battery tab, tapped on Cells, goes back to Battery', (tester) async {
+    await openCells(tester, pack(_weak));
+    await tester.tap(k('diag-tab-battery'));
+    await settle(tester);
+    expect(k('diag-battery'), findsOneWidget);
+    expect(container.read(diagCellsOpenProvider), isFalse);
+  });
+
+  test('a cell is red only when it is the one the verdict names, or over-voltage', () {
+    final d = pack(_weak);
+    final seven = d.cells[6];
+    expect(CellDeviationChart.colorFor(seven), isNot(CellDeviationChart.colorFor(seven, named: 7)));
+    expect(CellDeviationChart.colorFor(d.cells[0]), CellDeviationChart.colorFor(d.cells[0], named: 7));
   });
 
   test('the report fits a code a phone can read', () {

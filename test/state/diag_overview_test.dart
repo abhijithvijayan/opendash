@@ -87,4 +87,12 @@ void main() {
     expect(o.worst, DiagHealth.problem);
     expect(diagOverview(inputs(cells: CellVerdictKind.uneven)).headline, '1 thing to look at');
   });
+
+  test('nothing wrong but parts unread is not All good', () {
+    final o = diagOverview(inputs(cells: CellVerdictKind.waiting, availableMb: null));
+    expect(o.headline, 'Nothing wrong seen');
+    expect(o.subline, contains('not read yet'));
+    expect(o.subline, contains('Battery'));
+    expect(o.worst, DiagHealth.good);
+  });
 }

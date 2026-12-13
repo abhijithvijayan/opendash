@@ -12,11 +12,12 @@ enum CellVerdictKind { waiting, notShared, balanced, slightlyUneven, uneven, wea
 /// judges by: 20 mV from the average, a 60 mV spread at rest, a cell
 /// falling away under load, and over-voltage.
 class CellVerdict {
-  const CellVerdict(this.kind, {this.cell, this.spreadMv, this.ridingSpreadMv, this.ridingCellDevMv});
+  const CellVerdict(this.kind, {this.cell, this.cellDevMv, this.spreadMv, this.ridingSpreadMv, this.ridingCellDevMv});
   final CellVerdictKind kind;
 
-  /// The cell it is about, 1-14.
+  /// The cell it is about, 1-14, and how far it sits from the average.
   final int? cell;
+  final double? cellDevMv;
   final double? spreadMv;
 
   /// The widest spread of this session's riding readings.
@@ -45,7 +46,7 @@ class CellVerdict {
         CellVerdictKind.slightlyUneven =>
           'Cell $cell is more than 20 mV from the average. Common on a pack that is charging or working; the battery evens it out while it charges.',
         CellVerdictKind.uneven =>
-          'Cell $cell sits low: the cells are ${spreadMv?.round()} mV apart. Worth watching. If the same cell stays lowest, it is the one to test.',
+          'Cell $cell sits ${(cellDevMv ?? -1) < 0 ? 'low' : 'high'}: the cells are ${spreadMv?.round()} mV apart. Worth watching. If the same cell keeps standing out, it is the one to test.',
         CellVerdictKind.weak =>
           'Cell $cell falls away from the others when the motor draws${ridingCellDevMv == null ? '' : ', to ${(-ridingCellDevMv!).round()} mV under the average'}. Often a worn cell group: worth showing a battery workshop.',
         CellVerdictKind.over =>
@@ -67,15 +68,18 @@ CellVerdict cellVerdict(
   List<BatteryHealthSnapshot> snapshots = const [],
 }) {
   if (!busReadable) return const CellVerdict(CellVerdictKind.notShared);
-  if (d.cells.isEmpty || d.cells.any((c) => c.state == CellState.missing)) return const CellVerdict(CellVerdictKind.waiting);
+  if (d.cells.isEmpty) return const CellVerdict(CellVerdictKind.waiting);
   final spread = d.cellSpreadMv;
+  // Before the missing check: a broken sense lead must not hide a cell
+  // being overcharged.
+  final over = d.overCell;
+  if (over != null) return CellVerdict(CellVerdictKind.over, cell: over.index, spreadMv: spread);
+  if (d.cells.any((c) => c.state == CellState.missing)) return const CellVerdict(CellVerdictKind.waiting);
   double? riding;
   for (final s in snapshots) {
     if (riding == null || s.cellSpreadMv > riding) riding = s.cellSpreadMv;
   }
-  final lowest = d.cells.reduce((a, b) => b.voltage < a.voltage ? b : a).index;
-  final over = d.overCell;
-  if (over != null) return CellVerdict(CellVerdictKind.over, cell: over.index, spreadMv: spread, ridingSpreadMv: riding);
+  final far = d.cells.reduce((a, b) => b.deviationMv.abs() > a.deviationMv.abs() ? b : a);
   if (warning?.severity == CellWarningSeverity.warning) {
     final avg = d.cellAvgV;
     return CellVerdict(
@@ -87,19 +91,27 @@ CellVerdict cellVerdict(
     );
   }
   if (spread != null && spread >= BatteryHealthNotifier.driftSpreadMv) {
-    return CellVerdict(CellVerdictKind.uneven, cell: lowest, spreadMv: spread, ridingSpreadMv: riding);
+    return CellVerdict(CellVerdictKind.uneven, cell: far.index, cellDevMv: far.deviationMv, spreadMv: spread, ridingSpreadMv: riding);
   }
   if (d.balancingNeeded) {
-    final far = d.cells.reduce((a, b) => b.deviationMv.abs() > a.deviationMv.abs() ? b : a).index;
-    return CellVerdict(CellVerdictKind.slightlyUneven, cell: far, spreadMv: spread, ridingSpreadMv: riding);
+    return CellVerdict(CellVerdictKind.slightlyUneven, cell: far.index, cellDevMv: far.deviationMv, spreadMv: spread, ridingSpreadMv: riding);
   }
   return CellVerdict(CellVerdictKind.balanced, spreadMv: spread, ridingSpreadMv: riding);
 }
 
 /// The cell lowest most often in the last [last] readings that name one,
 /// or null under three: a cell that is always lowest is the one to test.
+/// Snapshots come every 5 s and cell frames about every 15 s, so a run of
+/// snapshots with the same cell figures is one reading, counted once.
 ({int cell, int count, int of})? lowestCellRun(List<BatteryHealthSnapshot> snapshots, {int last = 10}) {
-  final named = [for (final s in snapshots) if (s.lowestCell != null) s.lowestCell!];
+  final named = <int>[];
+  BatteryHealthSnapshot? prev;
+  for (final s in snapshots) {
+    if (s.lowestCell == null) continue;
+    final same = prev != null && prev.cellMin == s.cellMin && prev.cellMax == s.cellMax && prev.cellSpreadMv == s.cellSpreadMv;
+    if (!same) named.add(s.lowestCell!);
+    prev = s;
+  }
   if (named.length < 3) return null;
   final recent = named.sublist(named.length > last ? named.length - last : 0);
   final counts = <int, int>{};

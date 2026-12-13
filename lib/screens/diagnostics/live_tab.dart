@@ -210,7 +210,7 @@ class _SwitchKey extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(DashRadius.card),
         border: Border.all(color: border, width: 2),
       ),
       child: Column(

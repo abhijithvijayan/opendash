@@ -108,10 +108,11 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
       wear: ref.watch(storageWearProvider),
     ));
     final worst = o.worst;
+    final partial = worst == DiagHealth.good && o.unread.isNotEmpty;
     final bandColor = switch (worst) {
       DiagHealth.problem => DashColors.critical,
       DiagHealth.attention => DashColors.warning,
-      _ => DashColors.eco,
+      _ => partial ? DashColors.ash : DashColors.eco,
     };
     final radius = SettingsLook.of(context).radius ?? DashRadius.card;
     return SingleChildScrollView(
@@ -130,7 +131,7 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
             ),
             child: Row(
               children: [
-                Icon(worst == DiagHealth.good ? Icons.check_circle_outline_rounded : Icons.warning_amber_rounded, size: 44, color: bandColor),
+                Icon(worst != DiagHealth.good ? Icons.warning_amber_rounded : partial ? Icons.info_outline_rounded : Icons.check_circle_outline_rounded, size: 44, color: bandColor),
                 const SizedBox(width: 20),
                 Expanded(
                   child: Column(

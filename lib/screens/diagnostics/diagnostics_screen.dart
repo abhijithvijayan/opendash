@@ -117,6 +117,8 @@ class _Body extends ConsumerWidget {
                     onTap: () {
                       uiTap('diag-tab', {'tab': t.name});
                       ref.read(diagTabProvider.notifier).set(t);
+                      // The Battery tab on Cells: back to Battery.
+                      ref.read(diagCellsOpenProvider.notifier).close();
                     },
                   ),
               ],
