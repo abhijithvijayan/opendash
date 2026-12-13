@@ -129,9 +129,9 @@ class _BodyState extends ConsumerState<_Body> {
     }
     page!.visitChildElements(findLabel);
     if (label == null) return;
-    // The row is the label's first ancestor that spans the page and is no
-    // taller than a card: a toggle row, a card, a header, not the section.
-    final pageWidth = (page!.renderObject as RenderBox).size.width - 120;
+    // The row is a known row around the label, or else the largest box
+    // around it no taller than a card: the card, a button with its
+    // description, not the section.
     Element? known;
     label!.visitAncestorElements((a) {
       if (identical(a, page)) return false;
@@ -144,10 +144,7 @@ class _BodyState extends ConsumerState<_Body> {
         if (identical(a, page)) return false;
         final box = a.renderObject;
         if (box is RenderBox && box.hasSize && box.size.height > 160) return false;
-        if (box is RenderBox && box.hasSize && box.size.width >= pageWidth * 0.85) {
-          row = a;
-          return false;
-        }
+        if (box is RenderBox && box.hasSize) row = a;
         return true;
       });
     }
@@ -157,7 +154,10 @@ class _BodyState extends ConsumerState<_Body> {
     final paneBox = _pane.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || paneBox == null || !box.attached) return;
     final topLeft = box.localToGlobal(Offset.zero, ancestor: paneBox);
-    setState(() => _flash = (topLeft & box.size).inflate(10));
+    // Across the page, whatever the row's own width: a heading is as wide
+    // as its word, and the light must not reach into the row below it.
+    final r = topLeft & box.size;
+    setState(() => _flash = Rect.fromLTRB(48 - 12, r.top - 4, paneBox.size.width - 72 + 12, r.bottom + 4));
     _flashOff?.cancel();
     _flashOff = Timer(const Duration(milliseconds: 1600), () {
       if (mounted) setState(() => _flash = null);
