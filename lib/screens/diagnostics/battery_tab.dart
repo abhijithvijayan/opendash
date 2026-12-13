@@ -14,10 +14,12 @@ import '../../state/riding_settings.dart';
 import '../../theme/colors.dart';
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
+import '../../state/cell_verdict.dart';
+import '../settings/widgets.dart' show PrimaryButton;
 import 'cell_bar_chart.dart';
+import 'diagnostics_screen.dart' show diagCellsOpenProvider;
 import 'diag_info.dart';
 import 'temp_heatmap.dart';
-import 'connections_tab.dart' show DiagLine;
 
 /// The motor and its controller read exactly 0 while the controller sleeps
 /// (`VehicleData.motorTempKnown`); that is no reading, so it shows as none.
@@ -135,6 +137,7 @@ class BatteryTab extends ConsumerWidget {
     // the rider's, and below 80 % its time to 80 % is the one stock shows.
     final fast = ref.watch(vehicleProvider.select((v) => v.hyperCharging));
     final below80 = ref.watch(vehicleProvider.select((v) => v.batterySoc < 80));
+    final verdict = cellVerdict(d, busReadable: busReadable, warning: health.cellWarning, snapshots: health.snapshots);
     final to80 = charging && below80 ? etaLabel(fast ? d.etaFastTo80Min : d.etaSlowTo80Min) : '—';
     final toFull = charging ? etaLabel(fast ? d.etaFastToFullMin : d.etaSlowToFullMin) : '—';
     return SingleChildScrollView(
@@ -145,11 +148,6 @@ class BatteryTab extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (!busReadable) ...[
-            const DiagLine('Cell data', "Not on this scooter's software: it does not share the battery bus", ok: null,
-                key: ValueKey('diag-battery-no-bus')),
-            const SizedBox(height: BatteryTab.gap),
-          ],
           _tileGrid([
             DiagStatTile(
               key: const ValueKey('diag-capacity'), infoId: capacityInfo,
@@ -251,19 +249,40 @@ class BatteryTab extends ConsumerWidget {
               Expanded(
                 child: Column(
                   children: [
-                    _Card(
-                      title: 'Cell voltages',
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (packSummary(d) case final s?) ...[
-                            Text(s.text, key: const ValueKey('diag-cells-summary'), style: DashText.caption(DashType.floor, color: s.color)),
+                    if (!busReadable)
+                      const _NoBusCard()
+                    else
+                      _Card(
+                        title: 'Cell voltages',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    verdict.title,
+                                    key: const ValueKey('diag-cells-verdict'),
+                                    style: DashText.value(24, color: verdict.color()),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                PrimaryButton(
+                                  'Every cell ›',
+                                  key: const ValueKey('diag-open-cells'),
+                                  onTap: ref.read(diagCellsOpenProvider.notifier).open,
+                                ),
+                              ],
+                            ),
+                            if (packSummary(d) case final s? when verdict.known) ...[
+                              const SizedBox(height: 6),
+                              Text(s.text, key: const ValueKey('diag-cells-summary'), style: DashText.caption(DashType.floor, color: s.color)),
+                            ],
                             const SizedBox(height: 8),
+                            CellBarChart(cells: d.cells, avgVoltage: d.cellAvgV, balancingCells: d.balancingCells),
                           ],
-                          CellBarChart(cells: d.cells, avgVoltage: d.cellAvgV, balancingCells: d.balancingCells),
-                        ],
+                        ),
                       ),
-                    ),
                     const SizedBox(height: gap),
                     _Card(title: 'Pack electrical', child: _PackElectrical(d)),
                   ],
@@ -465,6 +484,35 @@ class _Card extends StatelessWidget {
   }
 }
 
+/// In place of the cells on a scooter whose software keeps the battery
+/// bus to itself: what is missing, and that the battery is not at fault.
+class _NoBusCard extends StatelessWidget {
+  const _NoBusCard();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey('diag-battery-no-bus'),
+        width: double.infinity,
+        padding: const EdgeInsets.all(DashSpace.cardPad),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(DashRadius.card),
+          border: Border.all(color: DashColors.slate, width: 1.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text("This scooter doesn't share its cells", style: DashText.value(24)),
+            const SizedBox(height: 8),
+            Text(
+              "Cell voltages and pack temperatures come from a service this scooter's software leaves out. "
+              'Nothing is wrong with the battery: charge, range and charges still come from the scooter.',
+              style: DashText.caption(DashType.floor),
+            ),
+          ],
+        ),
+      );
+}
+
 class _PackElectrical extends StatelessWidget {
   const _PackElectrical(this.d);
   final BatteryDiagnostics d;
@@ -504,12 +552,16 @@ class _RideHistoryTable extends StatelessWidget {
     // Columns share the card's width. They were fixed widths sized for a
     // smaller type: at 18 px "Distance" and the mode names broke mid-word
     // into the row below, in a third of the card.
-    Widget row(List<String> cells, TextStyle style) => Row(
+    Widget row(List<String> cells, TextStyle style, {Widget? bar}) => Row(
           children: [
             for (final c in cells)
               Expanded(child: Text(c, style: style, maxLines: 1, softWrap: false, overflow: TextOverflow.fade)),
+            // The distance a percent went, drawn: the eye finds the good
+            // and the bad rides without reading a column of decimals.
+            Expanded(flex: 2, child: bar ?? const SizedBox.shrink()),
           ],
         );
+    final best = reversed.fold<double>(0, (m, s) => s.kmPerPercent > m ? s.kmPerPercent : m);
     return Column(
       children: [
         row(['Date', 'Mode', 'Distance', 'SOC used', '${distanceUnit(useMiles)}/%', 'Temp'], hStyle),
@@ -517,15 +569,32 @@ class _RideHistoryTable extends StatelessWidget {
         for (final seg in reversed)
           SizedBox(
             key: ValueKey('ride-${seg.timestamp}'),
-            height: 30,
-            child: row([
-              _formatDate(seg.timestamp),
-              seg.driveMode == null ? '—' : driveModeFromIndex(seg.driveMode!).label,
-              '${_segmentDistance(seg, useMiles)} ${distanceUnit(useMiles)}',
-              '${seg.socUsed.toStringAsFixed(1)}%',
-              toDisplayDistanceD(seg.kmPerPercent, useMiles).toStringAsFixed(2),
-              '${toDisplayTemp(seg.avgTempC.round(), useFahrenheit)}${tempUnit(useFahrenheit)}',
-            ], vStyle),
+            height: 32,
+            child: row(
+              [
+                _formatDate(seg.timestamp),
+                seg.driveMode == null ? '—' : driveModeFromIndex(seg.driveMode!).label,
+                '${_segmentDistance(seg, useMiles)} ${distanceUnit(useMiles)}',
+                '${seg.socUsed.toStringAsFixed(1)}%',
+                toDisplayDistanceD(seg.kmPerPercent, useMiles).toStringAsFixed(2),
+                '${toDisplayTemp(seg.avgTempC.round(), useFahrenheit)}${tempUnit(useFahrenheit)}',
+              ],
+              vStyle,
+              bar: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: best <= 0 ? 0 : (seg.kmPerPercent / best).clamp(0.0, 1.0),
+                  child: Container(
+                    key: ValueKey('ride-bar-${seg.timestamp}'),
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: seg.driveMode == null ? DashColors.ash : DashColors.forMode(driveModeFromIndex(seg.driveMode!)),
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
       ],
     );

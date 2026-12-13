@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../screens/diagnostics/system_tab.dart' show diagSystemFocusProvider, SystemFocus;
 import '../../screens/diagnostics/diagnostics_screen.dart';
 import 'card_actions.dart';
 import '../../state/crash_recovery.dart';
@@ -54,7 +55,8 @@ class StorageWarningCard extends ConsumerWidget {
                   label: 'Details',
                   onTap: () {
                     warning.gotIt();
-                    ref.read(diagTabProvider.notifier).set(DiagTab.storage);
+                    ref.read(diagSystemFocusProvider.notifier).set(SystemFocus.storage);
+                    ref.read(diagTabProvider.notifier).set(DiagTab.system);
                     ref.read(diagnosticsOpenProvider.notifier).open();
                   },
                 ),

@@ -258,6 +258,7 @@ class BatteryHealthNotifier extends Notifier<BatteryHealthState> {
         currentA: d.batteryCurrent ?? 0,
         tempC: v.batteryTemp.toDouble(),
         driveMode: _rideModeIndex,
+        lowestCell: _findWeakCell(d),
       );
       final snaps = [...state.snapshots, snap];
       if (snaps.length > 100) snaps.removeRange(0, snaps.length - 100);

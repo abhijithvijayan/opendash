@@ -87,7 +87,7 @@ void main() {
       await openSettings(tester);
       container.read(diagnosticsOpenProvider.notifier).open();
       await settle(tester);
-      final diag = find.ancestor(of: k('diag-battery'), matching: find.byType(AnimatedSwitcher));
+      final diag = find.ancestor(of: k('diag-overview'), matching: find.byType(AnimatedSwitcher));
       expect(tester.widget<AnimatedSwitcher>(diag.first).transitionBuilder, DashMotion.fadeThrough);
       container.read(diagnosticsOpenProvider.notifier).close();
       container.read(otaScreenOpenProvider.notifier).open();

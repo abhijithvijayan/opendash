@@ -278,10 +278,10 @@ void main() {
     container.read(appLauncherOpenProvider.notifier).close();
     platform.scooterModeValue = 'serv';
     container.read(helperStatusProvider.notifier).report({'connected': true, 'a11y': false, 'installed': 13, 'bundled': 13});
-    container.read(diagTabProvider.notifier).set(DiagTab.connections);
+    container.read(diagTabProvider.notifier).set(DiagTab.system);
     container.read(diagnosticsOpenProvider.notifier).open();
     await settle(tester);
-    await tester.scrollUntilVisible(k('diag-helper-off'), 200, scrollable: find.descendant(of: k('diag-connections'), matching: find.byType(Scrollable)).first);
+    await tester.scrollUntilVisible(k('diag-helper-off'), 200, scrollable: find.descendant(of: k('diag-system'), matching: find.byType(Scrollable)).first);
     expect(find.text('Service mode is on'), findsOneWidget);
     expect(k('diag-scooter-mode-help'), findsOneWidget);
     expect(find.text('Another app switched OpenDash Helper off'), findsOneWidget);

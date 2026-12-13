@@ -4,6 +4,7 @@ import '../constants.dart';
 import '../models/release_notes.dart';
 import '../providers/mock_provider.dart';
 import '../screens/diagnostics/diagnostics_screen.dart' show diagTabProvider, DiagTab;
+import '../screens/diagnostics/system_tab.dart' show diagSystemFocusProvider, SystemFocus;
 import '../services/analytics_logger.dart';
 import '../services/prefs_service.dart';
 import '../themes/engine/theme_api.dart';
@@ -421,10 +422,12 @@ void runShowMe(Ref ref, ShowMe? showMe, {String? theme}) {
     case ShowMe.appearance:
       settings(SettingsSection.display);
     case ShowMe.memory:
-      ref.read(diagTabProvider.notifier).set(DiagTab.memory);
+      ref.read(diagSystemFocusProvider.notifier).set(SystemFocus.memory);
+      ref.read(diagTabProvider.notifier).set(DiagTab.system);
       ref.read(diagnosticsOpenProvider.notifier).open();
     case ShowMe.storage:
-      ref.read(diagTabProvider.notifier).set(DiagTab.storage);
+      ref.read(diagSystemFocusProvider.notifier).set(SystemFocus.storage);
+      ref.read(diagTabProvider.notifier).set(DiagTab.system);
       ref.read(diagnosticsOpenProvider.notifier).open();
     case ShowMe.apps:
       home();

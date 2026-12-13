@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/dev/dev_panel.dart';
 import 'package:opendash/main.dart';
+import 'package:opendash/models/vehicle_data.dart';
+import 'package:opendash/state/battery_health_state.dart';
 import 'package:opendash/models/battery_diagnostics.dart';
 import 'package:opendash/providers/battery_diagnostics_provider.dart';
 import 'package:opendash/providers/mock_provider.dart';
@@ -48,11 +50,18 @@ void main() {
     await settle(tester);
   }
 
+  Future<void> openBattery(WidgetTester tester) async {
+    await openDiagnostics(tester);
+    container.read(diagTabProvider.notifier).set(DiagTab.battery);
+    await settle(tester);
+  }
+
   group('diagnostics tabs', () {
-    testWidgets('battery is the default tab and all three are reachable and tall enough', (tester) async {
+    testWidgets('overview is the default page, and every page is reachable and tall enough', (tester) async {
       await openDiagnostics(tester);
-      expect(container.read(diagTabProvider), DiagTab.battery);
-      expect(k('diag-battery'), findsOneWidget);
+      expect(container.read(diagTabProvider), DiagTab.overview);
+      expect(DiagTab.values.map((t) => t.label), ['Overview', 'Battery', 'Live data', 'Faults', 'System']);
+      expect(k('diag-overview'), findsOneWidget);
       for (final t in DiagTab.values) {
         expect(tester.getSize(k('diag-tab-${t.name}')).height, greaterThanOrEqualTo(DashTouch.control), reason: t.name);
       }
@@ -61,7 +70,10 @@ void main() {
       expect(k('diag-Speed'), findsOneWidget);
       await tester.tap(k('diag-tab-faultCodes'));
       await settle(tester);
-      expect(find.text('No active faults'), findsOneWidget);
+      expect(find.text('No fault active now'), findsOneWidget);
+      await tester.tap(k('diag-tab-system'));
+      await settle(tester);
+      expect(k('diag-system'), findsOneWidget);
       await tester.tap(k('diag-tab-battery'));
       await settle(tester);
       expect(k('diag-battery'), findsOneWidget);
@@ -70,13 +82,15 @@ void main() {
 
     testWidgets('connections tab shows the data sources and refreshes', (tester) async {
       await openDiagnostics(tester);
-      await tester.tap(k('diag-tab-connections'));
+      await tester.tap(k('diag-tab-system'));
       await settle(tester);
       expect(k('diag-connections'), findsOneWidget);
+      await tester.tap(k('fold-diag-links-details'));
+      await settle(tester);
       for (final h in ['VEHICLE DATA (HHMIS)', 'CAN BUS (GRPC)', 'APP']) {
         expect(find.text(h, skipOffstage: false), findsOneWidget, reason: h);
       }
-      expect(find.text('Mock data'), findsNWidgets(2), reason: 'tests run on the mock providers');
+      expect(find.text('Mock data'), findsNWidgets(4), reason: 'tests run on the mock providers: two cards and their details');
       await tester.pump(const Duration(seconds: 2));
       expect(tester.takeException(), isNull);
       await tester.tap(k('diag-tab-battery'));
@@ -99,6 +113,32 @@ void main() {
           'Drive Mode', 'Vehicle State', 'Lock State', 'Turn Left', 'Turn Right', 'High Beam', 'Side Stand', 'Trunk Open']) {
         expect(find.byKey(ValueKey('diag-$id'), skipOffstage: false), findsOneWidget, reason: id);
       }
+    });
+  });
+
+  group('live data switch test', () {
+    testWidgets('eight handlebar switches, each to press and see light up', (tester) async {
+      await openDiagnostics(tester);
+      await tester.tap(k('diag-tab-liveData'));
+      await settle(tester);
+      for (final n in ['horn', 'frontBrake', 'rearBrake', 'leftIndicator', 'rightIndicator', 'beam', 'driveModeBtn', 'cruise']) {
+        expect(find.descendant(of: k('diag-switch-$n'), matching: find.text('Press it')), findsOneWidget, reason: n);
+        expect(tester.getSize(k('diag-switch-$n')).height, greaterThanOrEqualTo(72), reason: n);
+      }
+      expect(tester.widget<Text>(k('diag-switch-tried')).data, '0 of 8 tried');
+      final v0 = container.read(vehicleProvider);
+      container.read(vehicleProvider.notifier).state = v0.copyWith(liveInputs: const LiveInputs(horn: true));
+      await settle(tester);
+      expect(find.descendant(of: k('diag-switch-horn'), matching: find.text('Pressed')), findsOneWidget);
+      container.read(vehicleProvider.notifier).state = v0;
+      await settle(tester);
+      expect(find.descendant(of: k('diag-switch-horn'), matching: find.text('Worked')), findsOneWidget);
+      expect(tester.widget<Text>(k('diag-switch-tried')).data, '1 of 8 tried');
+      await tester.tap(k('diag-tab-battery'));
+      await settle(tester);
+      await tester.tap(k('diag-tab-liveData'));
+      await settle(tester);
+      expect(find.descendant(of: k('diag-switch-horn'), matching: find.text('Press it')), findsOneWidget, reason: 'a fresh test each visit');
     });
   });
 
@@ -131,8 +171,19 @@ void main() {
   });
 
   group('battery tab', () {
+    testWidgets('each ride carries a bar for its distance per percent, longest for the best', (tester) async {
+      await openBattery(tester);
+      final rows = find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('ride-bar-'));
+      expect(rows, findsWidgets);
+      final widths = [for (final e in rows.evaluate()) tester.getSize(find.byWidget(e.widget)).width];
+      final segs = container.read(batteryHealthProvider).segments;
+      final recent = segs.length > 10 ? segs.sublist(segs.length - 10) : segs;
+      final best = recent.reduce((a, b) => b.kmPerPercent > a.kmPerPercent ? b : a);
+      expect(tester.getSize(k('ride-bar-${best.timestamp}')).width, widths.reduce((a, b) => a > b ? a : b));
+    });
+
     testWidgets('stat tiles show health, spread, average and balance', (tester) async {
-      await openDiagnostics(tester);
+      await openBattery(tester);
       final d = container.read(batteryDiagnosticsProvider);
       // The headline tile is measured capacity (from charge history), not
       // the SoH that reads 100 on a worn pack.
@@ -159,7 +210,7 @@ void main() {
     });
 
     testWidgets('a tile explanation closes when the ride starts and does not open on the move', (tester) async {
-      await openDiagnostics(tester);
+      await openBattery(tester);
       await tester.tap(k('diag-spread'));
       await settle(tester);
       expect(find.textContaining('weak or ageing cell'), findsOneWidget);
@@ -178,7 +229,7 @@ void main() {
     });
 
     testWidgets('cell chart paints fourteen bars, green unless a cell strays', (tester) async {
-      await openDiagnostics(tester);
+      await openBattery(tester);
       CellBarChartPainter painter() => tester.widget<CustomPaint>(k('cell-chart')).painter as CellBarChartPainter;
       expect(painter().cells.length, 14);
       final rects = painter().barRects(const Size(560, 200));
@@ -198,7 +249,7 @@ void main() {
     });
 
     testWidgets('heatmap shows the sensors plus the balancing resistor, a legend, and warms with the pack', (tester) async {
-      await openDiagnostics(tester);
+      await openBattery(tester);
       // Six pack sensors, controller, motor, and the balancing resistor.
       expect(find.byType(TempTile), findsNWidgets(9));
       expect(k('temp-legend'), findsOneWidget);
@@ -265,7 +316,7 @@ void main() {
     });
 
     testWidgets('pack electrical lists voltage, current, power, limits and balancing', (tester) async {
-      await openDiagnostics(tester);
+      await openBattery(tester);
       final d = container.read(batteryDiagnosticsProvider);
       final body = tester.getRect(k('diag-body'));
       expect(tester.getRect(find.text('Inactive')).left, lessThan(body.center.dx), reason: 'pack electrical sits under the chart');
@@ -293,7 +344,7 @@ void main() {
 
   group('dev panel', () {
     testWidgets('battery toggles drive the mock', (tester) async {
-      await openDiagnostics(tester);
+      await openBattery(tester);
       container.read(devPanelOpenProvider.notifier).toggle();
       await settle(tester);
       final list = find.descendant(of: find.byType(DevPanel), matching: find.byType(ListView));
@@ -337,7 +388,7 @@ void main() {
 
   group('true range toggle gating', () {
     testWidgets('diagnostics hides true range tiles when predictedRange is off', (tester) async {
-      await openDiagnostics(tester);
+      await openBattery(tester);
       expect(k('diag-true-range'), findsOneWidget);
       expect(k('diag-confidence'), findsOneWidget);
       container.read(ridingSettingsProvider.notifier).forceFeature(RidingFeature.predictedRange, false);

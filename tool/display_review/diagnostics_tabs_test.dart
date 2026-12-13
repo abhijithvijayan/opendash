@@ -109,7 +109,8 @@ void main() {
           for (final tab in DiagTab.values) {
             c.read(diagTabProvider.notifier).set(tab);
             await settle();
-            if (tab == DiagTab.storage) {
+            if (tab == DiagTab.system) {
+              await tester.ensureVisible(find.byKey(const ValueKey('diag-storage-read')));
               await tester.tap(find.byKey(const ValueKey('diag-storage-read')), warnIfMissed: false);
               await settle();
             }

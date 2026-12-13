@@ -66,11 +66,11 @@ void main() {
     // Live rider inputs (0x113/0x15B/0x6AC): the mock rests with throttle
     // released and nothing pressed.
     expect(find.descendant(of: k('diag-Throttle'), matching: find.text('0.82')), findsOneWidget);
-    expect(find.descendant(of: k('diag-Front Brake'), matching: find.text('OFF')), findsOneWidget);
-    expect(find.descendant(of: k('diag-Horn'), matching: find.text('OFF')), findsOneWidget);
+    expect(find.descendant(of: k('diag-switch-frontBrake'), matching: find.text('Press it')), findsOneWidget);
+    expect(find.descendant(of: k('diag-switch-horn'), matching: find.text('Press it')), findsOneWidget);
     await tester.tap(k('diag-tab-faultCodes'));
     await settle(tester);
-    expect(find.text('No active faults'), findsOneWidget);
+    expect(find.text('No fault active now'), findsOneWidget);
     expect(find.text('Motor controller fault'), findsOneWidget);
     v().setFaultCode('E042');
     v().setFault(true);
@@ -79,7 +79,7 @@ void main() {
     expect(find.descendant(of: k('diag-active-fault'), matching: find.text('E042'), matchRoot: true), findsOneWidget);
     expect(k('diag-clear'), findsNothing, reason: 'DTC clearing is a workshop operation, not a dashboard button');
     expect(find.text('Clear All'), findsNothing);
-    expect(find.textContaining('Read only.'), findsOneWidget);
+    expect(find.textContaining('Reading only: nothing here clears a code'), findsOneWidget);
     // The CAN fault catalog: inject a demo set and they list with severity.
     container.read(activeFaultsProvider.notifier).set(demoActiveFaults());
     await settle(tester);
@@ -87,7 +87,7 @@ void main() {
     expect(find.text('Over-voltage charge Permanent Fault'), findsOneWidget);
     expect(find.text('Motor over-temperature'), findsOneWidget);
     expect(find.text('Motor controller fault'), findsOneWidget, reason: 'history still renders');
-    expect(find.text('Fault codes'), findsOneWidget);
+    expect(find.text('Faults'), findsOneWidget);
     await tester.tap(k('toolbar-back'));
     await settle(tester);
     expect(container.read(diagnosticsOpenProvider), isFalse);
@@ -112,10 +112,10 @@ void main() {
     await openSection(tester, 'diagnostics');
     await tester.tap(k('diag-tab-faultCodes'));
     await settle(tester);
-    expect(find.descendant(of: k('diag-read-faults'), matching: find.text('Read live')), findsOneWidget);
+    expect(find.descendant(of: k('diag-read-faults'), matching: find.text('Check every module')), findsOneWidget);
     v().setSpeed(22);
     await settle(tester);
-    expect(find.descendant(of: k('diag-read-faults'), matching: find.text('Stop to read')), findsOneWidget);
+    expect(find.descendant(of: k('diag-read-faults'), matching: find.text('Stop to check')), findsOneWidget);
     await tester.ensureVisible(k('diag-read-faults'));
     await tester.tap(k('diag-read-faults'));
     await settle(tester);

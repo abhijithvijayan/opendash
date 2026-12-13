@@ -7,6 +7,7 @@ import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/screens/dashboard/dashboard_screen.dart';
+import 'package:opendash/screens/diagnostics/diagnostics_screen.dart';
 import 'package:opendash/screens/safe_mode/safe_mode_screen.dart';
 import 'package:opendash/screens/settings/widgets.dart';
 import 'package:opendash/state/control_panel.dart';
@@ -324,16 +325,20 @@ void main() {
   });
 
   group('diagnostics service mode', () {
-    testWidgets('a footer link opens the passcode gate and then service mode', (tester) async {
+    testWidgets('System carries service mode: the passcode gate, then service mode', (tester) async {
       await pumpApp(tester);
       container.read(settingsScreenOpenProvider.notifier).open();
       container.read(diagnosticsOpenProvider.notifier).open();
       await settle(tester);
-      for (final tab in ['liveData', 'faultCodes', 'battery']) {
+      for (final tab in ['overview', 'liveData', 'faultCodes', 'battery']) {
         await tester.tap(k('diag-tab-$tab'));
         await settle(tester);
-        expect(k('diag-service-mode'), findsOneWidget, reason: tab);
+        expect(k('diag-service-mode'), findsNothing, reason: '$tab: not on the tab row any more');
       }
+      await tester.tap(k('diag-tab-system'));
+      await settle(tester);
+      await tester.ensureVisible(k('diag-service-mode'));
+      await settle(tester);
       expect(tester.getSize(k('diag-service-mode')).height, greaterThanOrEqualTo(DashTouch.min * scale(tester) - 0.5));
       await tester.tap(k('diag-service-mode'));
       await settle(tester);
@@ -350,6 +355,8 @@ void main() {
       await pumpApp(tester);
       container.read(settingsScreenOpenProvider.notifier).open();
       container.read(diagnosticsOpenProvider.notifier).open();
+      await settle(tester);
+      container.read(diagTabProvider.notifier).set(DiagTab.system);
       await settle(tester);
       expect(k('diag-service-mode'), findsOneWidget);
       // Diagnostics rides, so close it before moving to prove it will not
