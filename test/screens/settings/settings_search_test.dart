@@ -53,6 +53,27 @@ void main() {
       expect(titles('firmware'), contains('Software versions'));
     });
 
+    test('a description, a choice or part of a word finds its row', () {
+      expect(titles('rollback'), contains('Hill hold assist'));
+      expect(titles('throttle'), contains('Motor cut-off'));
+      expect(titles('screensaver'), contains('Wake display'));
+      expect(titles('bolt'), ['Motor sound']);
+      expect(titles('12-hour'), ['Time format']);
+      expect(titles('fahrenheit'), ['Temperature']);
+      expect(titles('highway'), ['Regenerative braking']);
+      expect(titles('light'), containsAll(['Smart headlight', 'Auto headlight']), reason: 'light is inside headlight');
+    });
+
+    test('a slip of a key is forgiven, only when nothing matches as typed', () {
+      expect(titles('brigtness').first, 'Brightness');
+      expect(titles('bluetoth'), contains('Bluetooth'));
+      expect(titles('vacaton'), ['Vacation mode']);
+      expect(titles('regenerativ brakng').first, 'Regenerative braking');
+      expect(titles('dark'), isNot(contains('Smart park')), reason: 'dark matches as typed');
+      expect(titles('with'), isNot(anyOf(contains('Side stand sensor'), contains('Tyre pressure'))), reason: 'the filler of a description finds nothing');
+      expect(titles('the'), containsAll(['Themes', 'Tow/tamper detection']), reason: 'but a word it starts still does');
+    });
+
     test('every word must match; blank finds nothing', () {
       expect(titles('motor volume'), ['Motor sound volume']);
       expect(titles('xyzzy'), isEmpty);
@@ -70,6 +91,14 @@ void main() {
       final entries = settingsIndex.where((e) => e.section == s);
       for (final e in entries.where((e) => !e.sometimes)) {
         expect(shown, contains(e.title.toLowerCase()), reason: '"${e.title}" is indexed under ${s.label} but not on it');
+      }
+      for (final e in entries.where((e) => !e.sometimes)) {
+        if (e.about.isNotEmpty) {
+          expect(shown.any((t) => t.contains(e.about.toLowerCase())), isTrue, reason: 'the description of "${e.title}" is not on ${s.label}');
+        }
+        for (final o in e.options) {
+          expect(shown, contains(o.toLowerCase()), reason: 'the choice "$o" of "${e.title}" is not on ${s.label}');
+        }
       }
       final known = {for (final e in entries) ...[e.title.toLowerCase(), e.heading.toLowerCase()]};
       final rows = <String>[
@@ -111,6 +140,33 @@ void main() {
 
     await tester.pump(const Duration(seconds: 2));
     expect(k('settings-search-flash'), findsNothing);
+  });
+
+  testWidgets('every row found by its name opens at that row, lit', (tester) async {
+    await pumpSettings(tester);
+    final missed = <String>[];
+    for (final e in settingsIndex.where((e) => !e.sometimes)) {
+      await tester.enterText(k('settings-search-field'), e.title.replaceAll(' ›', ''));
+      await settle(tester);
+      expect(searchSettings(e.title).first.title, e.title, reason: 'the first answer to its own name');
+      await tester.tap(k('settings-result-${e.title}'));
+      await settle(tester);
+      await settle(tester);
+      expect(container.read(settingsSectionProvider), e.section, reason: e.title);
+      final page = find.byKey(ValueKey(e.section));
+      final label = find.descendant(of: page, matching: find.byWidgetPredicate((w) => w is Text && (w.data ?? w.textSpan?.toPlainText())?.toLowerCase() == e.title.toLowerCase()));
+      final flash = k('settings-search-flash');
+      if (flash.evaluate().isEmpty || label.evaluate().isEmpty) {
+        missed.add('${e.title}: no light');
+        continue;
+      }
+      final r = tester.getRect(flash);
+      final l = tester.getRect(label.first);
+      if (!r.contains(l.center)) missed.add('${e.title}: light at $r, row at $l');
+      if (l.top < 72 || l.bottom > 768) missed.add('${e.title}: row off screen at $l');
+      await tester.pump(const Duration(seconds: 2));
+    }
+    expect(missed, isEmpty);
   });
 
   testWidgets('nothing found says so; the cross and a rail page clear the search', (tester) async {
