@@ -13,6 +13,7 @@ class BatteryHealthSnapshot {
     required this.currentA,
     required this.tempC,
     required this.driveMode,
+    this.lowestCell,
   });
 
   final int timestamp;
@@ -26,6 +27,9 @@ class BatteryHealthSnapshot {
   final double currentA;
   final double tempC;
   final int driveMode;
+
+  /// The cell that was lowest in this reading, 1-14.
+  final int? lowestCell;
 }
 
 class RideSegment {
