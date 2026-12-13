@@ -86,8 +86,10 @@ class _MemoryTabState extends ConsumerState<MemoryTab> {
     final swap = l['swap_mb'] as int?;
     final notice = ref.watch(memoryGuardProvider);
 
-    return SingleChildScrollView(
+    // Opaque: the whole section is one target, gaps between its rows too.
+    return ColoredBox(
       key: const ValueKey('diag-memory'),
+      color: const Color(0x00000000),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

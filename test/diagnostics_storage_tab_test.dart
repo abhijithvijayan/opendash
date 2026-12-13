@@ -54,7 +54,7 @@ void main() {
     await settle(tester);
     await tester.tap(k('section-diagnostics'));
     await settle(tester);
-    container.read(diagTabProvider.notifier).set(DiagTab.storage);
+    container.read(diagTabProvider.notifier).set(DiagTab.system);
     await settle(tester);
   }
 
@@ -75,30 +75,25 @@ void main() {
           ProcessWrites('in.abhijithvijayan.opendash', 20000000),
         ];
     await openStorage(tester);
+    await tester.ensureVisible(k('diag-storage-read'));
+    await tester.pump();
     await tester.tap(k('diag-storage-read'));
     await settle(tester);
     expect(find.text('Apps that ended'), findsOneWidget);
     expect(find.text('3.0 GB'), findsOneWidget);
     expect(find.text('com.olaelectric.dataaggregator'), findsOneWidget);
-    expect(find.text('OpenDash'), findsOneWidget);
+    expect(find.descendant(of: k('diag-storage'), matching: find.text('OpenDash')), findsOneWidget);
     expect(find.text('20 MB'), findsOneWidget);
   });
 
   testWidgets('a service that does not answer says so', (tester) async {
     StorageTab.readWriters = () async => null;
     await openStorage(tester);
+    await tester.ensureVisible(k('diag-storage-read'));
+    await tester.pump();
     await tester.tap(k('diag-storage-read'));
     await settle(tester);
     expect(find.text('Could not read'), findsOneWidget);
-  });
-
-  testWidgets('with the real typeface the sixth tab ends clear of Service Mode', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1280, 768));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await openStorage(tester);
-    final tab = tester.getRect(k('diag-tab-storage'));
-    final service = tester.getRect(k('diag-service-mode'));
-    expect(tab.right, lessThan(service.left - 48));
   });
 
   testWidgets('with the real typeface every label is shown whole and the values stand in one column', (tester) async {
@@ -109,6 +104,8 @@ void main() {
           ProcessWrites('/vendor/bin/hw/android.hardware.health@2.1-service', 40000000),
         ];
     await openStorage(tester);
+    await tester.ensureVisible(k('diag-storage-read'));
+    await tester.pump();
     await tester.tap(k('diag-storage-read'));
     await settle(tester);
     const labels = [

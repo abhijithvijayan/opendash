@@ -8,7 +8,6 @@ import '../../state/crash_recovery.dart';
 import '../../state/fault_history_state.dart';
 import '../../state/format_settings.dart';
 import '../../state/overlay_state.dart';
-import '../../state/passcode_gate.dart';
 import '../../state/riding_lockout.dart';
 import '../../state/view_keep.dart';
 import '../../theme/colors.dart';
@@ -21,9 +20,8 @@ import '../settings/settings_look.dart';
 import '../settings/widgets.dart';
 import '../../theme/tokens.dart';
 import 'battery_tab.dart';
-import 'connections_tab.dart';
-import 'memory_tab.dart';
-import 'storage_tab.dart';
+import 'overview_tab.dart';
+import 'system_tab.dart';
 import '../../services/diagnostics_methods.dart';
 import '../../state/scooter_capabilities.dart';
 import '../../services/analytics_logger.dart';
@@ -33,12 +31,11 @@ import '../../state/active_faults.dart';
 import '../../state/dtc_state.dart';
 
 enum DiagTab {
+  overview('Overview'),
   battery('Battery'),
-  liveData('Live Data'),
-  faultCodes('Fault codes'),
-  connections('Connections'),
-  memory('Memory'),
-  storage('Storage');
+  liveData('Live data'),
+  faultCodes('Faults'),
+  system('System');
 
   const DiagTab(this.label);
   final String label;
@@ -48,8 +45,29 @@ final diagTabProvider = NotifierProvider<DiagTabNotifier, DiagTab>(DiagTabNotifi
 
 class DiagTabNotifier extends Notifier<DiagTab> {
   @override
-  DiagTab build() => DiagTab.battery;
+  DiagTab build() => DiagTab.overview;
   void set(DiagTab t) => state = t;
+}
+
+/// The Cells page over the Battery page. Back to Battery whenever the page
+/// changes or Diagnostics closes, so it never greets a rider who did not
+/// ask for it.
+final diagCellsOpenProvider = NotifierProvider<DiagCellsNotifier, bool>(DiagCellsNotifier.new);
+
+class DiagCellsNotifier extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.listen(diagTabProvider, (_, _) => close());
+    ref.listen(diagnosticsOpenProvider, (_, _) => close());
+    return false;
+  }
+
+  void open() {
+    uiTap('diag-open-cells');
+    state = true;
+  }
+
+  void close() => state = false;
 }
 
 /// Battery deep-dive, live readouts and fault codes. Closes on the riding
@@ -111,38 +129,8 @@ class _Body extends ConsumerWidget {
               ],
             ),
           ),
-          // Technicians look here, not for the About easter egg. The tab
-          // row's right end is free; the bottom band is the battery tab's.
-          if (toolbar)
-            Positioned(
-            right: DashSpace.gutter,
-            top: DashSpace.overlayTop + inset,
-            child: GestureDetector(
-              key: const ValueKey('diag-service-mode'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                uiTap('diag-service-mode');
-                ref.read(passcodeGateProvider.notifier).request(
-                  purpose: 'Enter passcode for service mode',
-                  onSuccess: ref.read(serviceModeOpenProvider.notifier).open,
-                );
-              },
-              child: SizedBox(
-                height: DashTouch.control,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.build_rounded, size: 18, color: DashColors.ash),
-                    const SizedBox(width: 10),
-                    Text('Service Mode', style: DashText.caption(DashType.floor, color: DashColors.ash)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          // Keyed: the Service Mode entry above leaves this list when a ride
-          // starts, and without a key the page was built again in its place,
-          // back at the top of its scroll.
+          // Keyed: the back arrow joins the tab row when a ride starts, and
+          // without a key the page was built again, back at the top.
           Positioned(
             key: const ValueKey('diag-page'),
             left: DashSpace.gutter,
@@ -166,12 +154,11 @@ class _Body extends ConsumerWidget {
               child: KeyedSubtree(
                 key: PageStorageKey('diag-${tab.name}'),
                 child: switch (tab) {
+                  DiagTab.overview => const OverviewTab(key: ValueKey('overview')),
                   DiagTab.battery => const BatteryTab(key: ValueKey('battery')),
                   DiagTab.liveData => const _LiveData(key: ValueKey('live')),
                   DiagTab.faultCodes => const _FaultCodes(key: ValueKey('faults')),
-                  DiagTab.connections => const ConnectionsTab(key: ValueKey('connections')),
-                  DiagTab.memory => const MemoryTab(key: ValueKey('memory')),
-                  DiagTab.storage => const StorageTab(key: ValueKey('storage')),
+                  DiagTab.system => const SystemTab(key: ValueKey('system')),
                 },
               ),
             ),

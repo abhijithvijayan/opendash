@@ -60,8 +60,10 @@ class _StorageTabState extends ConsumerState<StorageTab> {
     final w = _wear;
     final riding = ref.watch(ridingLockoutProvider);
     final rate = w?.dataGbPerDay;
-    return SingleChildScrollView(
+    // Opaque: the whole section is one target, gaps between its rows too.
+    return ColoredBox(
       key: const ValueKey('diag-storage'),
+      color: const Color(0x00000000),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -232,6 +232,7 @@ void main() {
     await pumpApp(tester);
     container.read(settingsScreenOpenProvider.notifier).open();
     container.read(diagnosticsOpenProvider.notifier).open();
+    container.read(diagTabProvider.notifier).set(DiagTab.battery);
     await settle(tester);
     Text valueOf(String id) => tester.widget<Text>(find.descendant(of: k(id), matching: find.byType(Text, skipOffstage: false)).last);
     expect(valueOf('diag-pack-min').data, '—');

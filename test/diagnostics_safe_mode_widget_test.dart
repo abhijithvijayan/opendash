@@ -87,7 +87,7 @@ void main() {
     expect(find.text('Over-voltage charge Permanent Fault'), findsOneWidget);
     expect(find.text('Motor over-temperature'), findsOneWidget);
     expect(find.text('Motor controller fault'), findsOneWidget, reason: 'history still renders');
-    expect(find.text('Fault codes'), findsOneWidget);
+    expect(find.text('Faults'), findsOneWidget);
     await tester.tap(k('toolbar-back'));
     await settle(tester);
     expect(container.read(diagnosticsOpenProvider), isFalse);

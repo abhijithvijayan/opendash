@@ -69,8 +69,10 @@ class _ConnectionsTabState extends ConsumerState<ConnectionsTab> {
     _prevGrpc = grpc;
     final riding = ref.watch(ridingLockoutProvider);
 
-    return SingleChildScrollView(
+    // Opaque: the whole section is one target, gaps between its rows too.
+    return ColoredBox(
       key: const ValueKey('diag-connections'),
+      color: const Color(0x00000000),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
