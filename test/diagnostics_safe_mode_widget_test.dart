@@ -66,8 +66,8 @@ void main() {
     // Live rider inputs (0x113/0x15B/0x6AC): the mock rests with throttle
     // released and nothing pressed.
     expect(find.descendant(of: k('diag-Throttle'), matching: find.text('0.82')), findsOneWidget);
-    expect(find.descendant(of: k('diag-Front Brake'), matching: find.text('OFF')), findsOneWidget);
-    expect(find.descendant(of: k('diag-Horn'), matching: find.text('OFF')), findsOneWidget);
+    expect(find.descendant(of: k('diag-switch-frontBrake'), matching: find.text('Press it')), findsOneWidget);
+    expect(find.descendant(of: k('diag-switch-horn'), matching: find.text('Press it')), findsOneWidget);
     await tester.tap(k('diag-tab-faultCodes'));
     await settle(tester);
     expect(find.text('No active faults'), findsOneWidget);

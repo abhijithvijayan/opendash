@@ -2,11 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../models/vehicle_data.dart';
 import '../../providers/mock_provider.dart';
 import '../../state/crash_recovery.dart';
 import '../../state/fault_history_state.dart';
-import '../../state/format_settings.dart';
 import '../../state/overlay_state.dart';
 import '../../state/riding_lockout.dart';
 import '../../state/view_keep.dart';
@@ -21,6 +19,7 @@ import '../settings/widgets.dart';
 import '../../theme/tokens.dart';
 import 'battery_tab.dart';
 import 'cells_page.dart';
+import 'live_tab.dart';
 import 'overview_tab.dart';
 import 'system_tab.dart';
 import '../../services/diagnostics_methods.dart';
@@ -158,7 +157,7 @@ class _Body extends ConsumerWidget {
                 child: switch (tab) {
                   DiagTab.overview => const OverviewTab(key: ValueKey('overview')),
                   DiagTab.battery => cellsOpen ? const CellsPage(key: ValueKey('cells')) : const BatteryTab(key: ValueKey('battery')),
-                  DiagTab.liveData => const _LiveData(key: ValueKey('live')),
+                  DiagTab.liveData => const LiveTab(key: ValueKey('live')),
                   DiagTab.faultCodes => const _FaultCodes(key: ValueKey('faults')),
                   DiagTab.system => const SystemTab(key: ValueKey('system')),
                 },
@@ -218,186 +217,6 @@ class _Tab extends StatelessWidget {
           ),
         ),
       );
-  }
-}
-
-/// A readout the unit settings convert: its value is stored in km, km/h
-/// or degC.
-enum _Measure { speed, distance, temperature }
-
-class _Readout {
-  const _Readout(this.label, this.unit, this.read, {this.boolean = false, this.decimals = 0, this.shown, this.measure});
-  final String label;
-  final String unit;
-  final Object Function(VehicleData v) read;
-  final bool boolean;
-  final int decimals;
-  final _Measure? measure;
-
-  /// Null: always on the page.
-  final bool Function(VehicleData v)? shown;
-}
-
-/// Readouts in scannable groups; the flat grid of seventeen was not.
-final readoutGroups = <(String, List<_Readout>)>[
-  ('Powertrain', [
-    _Readout('Speed', 'km/h', (v) => v.speed, measure: _Measure.speed),
-    _Readout('RPM', 'rpm', (v) => v.rpm * VehicleData.rpmUnit),
-    _Readout('Power', 'kW', (v) => v.power, decimals: 1),
-    _Readout('Torque', 'Nm', (v) => v.torque),
-  ]),
-  ('Battery', [
-    _Readout('Battery SoC', '%', (v) => v.socKnown ? v.batterySoc : '—'),
-    _Readout('Battery Temp', '°C', (v) => v.batteryTempKnown ? v.batteryTemp : '—', measure: _Measure.temperature),
-    _Readout('Regen Range', 'km', (v) => v.regenRangeKm, decimals: 1, measure: _Measure.distance),
-    _Readout('Range', 'km', (v) => v.rangeKnown ? v.range : '—', measure: _Measure.distance),
-  ]),
-  ('Vehicle', [
-    _Readout('Drive Mode', '', (v) => v.driveMode.label),
-    _Readout('Vehicle State', '', (v) => v.vehicleState.name),
-    _Readout('Lock State', '', (v) => lockStateLabel(v.lockState)),
-    _Readout('Motor Temp', '°C', (v) => v.motorTempKnown ? v.motorTemp : '—', measure: _Measure.temperature),
-    _Readout('Incline', '°', (v) => v.inclinationDegrees ?? '—'),
-  ]),
-  ('Indicators', [
-    _Readout('Turn Left', '', (v) => v.turnLeft, boolean: true),
-    _Readout('Turn Right', '', (v) => v.turnRight, boolean: true),
-    _Readout('High Beam', '', (v) => v.highBeam, boolean: true),
-    _Readout('Side Stand', '', (v) => v.sideStand, boolean: true),
-    _Readout('Trunk Open', '', (v) => v.trunkOpen, boolean: true),
-  ]),
-  // Live rider inputs off CAN (0x113/0x15B): a stuck throttle or a brake that
-  // never registers shows here. '—' until the frames arrive.
-  ('Rider inputs', [
-    _Readout('Throttle', 'V', (v) => v.liveInputs?.throttleV ?? '—', decimals: 2),
-    _Readout('MCU Voltage', 'V', (v) => v.liveInputs?.mcuVoltage ?? '—', decimals: 1),
-    _Readout('Front Brake', '', (v) => v.liveInputs?.frontBrake ?? '—', boolean: true),
-    _Readout('Rear Brake', '', (v) => v.liveInputs?.rearBrake ?? '—', boolean: true),
-  ]),
-  // Motor-electrical telemetry (0x223/0x224).
-  ('Motor electrical', [
-    _Readout('Motor Current', 'A', (v) => v.liveInputs?.motorCurrent ?? '—'),
-    _Readout('MCU DC Current', 'A', (v) => v.liveInputs?.mcuDcCurrent ?? '—', decimals: 1),
-    // Null until it has once read other than 0: on Gen 1 it never does.
-    _Readout('Motor Freq.', 'Hz', (v) => v.liveInputs?.motorFrequency ?? '—',
-        shown: (v) => v.liveInputs?.motorFrequency != null),
-  ]),
-  // Handlebar switch clusters (0x6AC left / 0x6AD right): press a button and
-  // watch it register — the way to spot a dead switch cluster.
-  ('Handlebar switches', [
-    _Readout('Beam', '', (v) => v.liveInputs?.beam ?? '—', boolean: true),
-    _Readout('Left Ind.', '', (v) => v.liveInputs?.leftIndicator ?? '—', boolean: true),
-    _Readout('Right Ind.', '', (v) => v.liveInputs?.rightIndicator ?? '—', boolean: true),
-    _Readout('Horn', '', (v) => v.liveInputs?.horn ?? '—', boolean: true),
-    _Readout('Cruise', '', (v) => v.liveInputs?.cruise ?? '—', boolean: true),
-    _Readout('Mode Btn', '', (v) => v.liveInputs?.driveModeBtn ?? '—', boolean: true),
-  ]),
-];
-
-/// HHMIS's lock state as the model keeps it: 4 locked, 0 not.
-String lockStateLabel(int s) => switch (s) {
-      4 => 'Locked',
-      0 => 'Unlocked',
-      _ => 'State $s',
-    };
-
-class _LiveData extends ConsumerWidget {
-  const _LiveData({super.key});
-
-  static const columns = 4;
-  static const spacing = BatteryTab.gap;
-
-  /// The Battery tab's tile height, so a readout is one size on every tab.
-  static const cardHeight = 72.0;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final v = ref.watch(vehicleProvider);
-    final useMiles = ref.watch(useMilesProvider);
-    final useF = ref.watch(useFahrenheitProvider);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final w = (constraints.maxWidth - spacing * (columns - 1)) / columns;
-        return SingleChildScrollView(
-          physics: const ClampingScrollPhysics(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (title, items) in readoutGroups) ...[
-                SectionHeader(title),
-                Wrap(
-                  spacing: spacing,
-                  runSpacing: spacing,
-                  children: [
-                    for (final r in items)
-                      if (r.shown?.call(v) ?? true)
-                      SizedBox(
-                        width: w,
-                        height: cardHeight,
-                        child: _ReadoutCard(key: ValueKey('diag-${r.label}'), readout: r, data: v, useMiles: useMiles, useFahrenheit: useF),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: BatteryTab.gap),
-              ],
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _ReadoutCard extends StatelessWidget {
-  const _ReadoutCard({
-    super.key,
-    required this.readout,
-    required this.data,
-    required this.useMiles,
-    required this.useFahrenheit,
-  });
-  final _Readout readout;
-  final VehicleData data;
-  final bool useMiles;
-  final bool useFahrenheit;
-
-  @override
-  Widget build(BuildContext context) {
-    final read = readout.read(data);
-    final raw = read is num
-        ? switch (readout.measure) {
-            _Measure.speed || _Measure.distance => toDisplayDistanceD(read.toDouble(), useMiles),
-            _Measure.temperature => toDisplayTemp(read.round(), useFahrenheit),
-            null => read,
-          }
-        : read;
-    final unit = switch (readout.measure) {
-      _Measure.speed => speedUnit(useMiles),
-      _Measure.distance => distanceUnit(useMiles),
-      _Measure.temperature => tempUnit(useFahrenheit),
-      null => readout.unit,
-    };
-    Widget value;
-    if (readout.boolean && raw is bool) {
-      value = Text(raw ? 'ON' : 'OFF', style: DashText.value(28, color: raw ? DashColors.eco : DashColors.ash));
-    } else if (raw is num) {
-      // The value as it is, not eased toward it: this page is for reading
-      // what the scooter says now.
-      value = Text(raw.toStringAsFixed(readout.decimals), style: DashText.value(28));
-    } else {
-      value = Text('$raw', style: DashText.value(22));
-    }
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-      decoration: BoxDecoration(color: DashColors.inkLift, borderRadius: BorderRadius.circular(DashRadius.card)),
-      child: Stack(
-        children: [
-          Positioned(left: 0, top: 0, child: Text(readout.label, style: DashText.caption(DashType.floor))),
-          Positioned(right: 0, top: 0, child: Text(unit, style: DashText.caption(DashType.floor))),
-          Align(alignment: Alignment.bottomCenter, child: value),
-        ],
-      ),
-    );
   }
 }
 

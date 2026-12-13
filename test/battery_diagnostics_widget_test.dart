@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/dev/dev_panel.dart';
 import 'package:opendash/main.dart';
+import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/state/battery_health_state.dart';
 import 'package:opendash/models/battery_diagnostics.dart';
 import 'package:opendash/providers/battery_diagnostics_provider.dart';
@@ -110,6 +111,32 @@ void main() {
           'Drive Mode', 'Vehicle State', 'Lock State', 'Turn Left', 'Turn Right', 'High Beam', 'Side Stand', 'Trunk Open']) {
         expect(find.byKey(ValueKey('diag-$id'), skipOffstage: false), findsOneWidget, reason: id);
       }
+    });
+  });
+
+  group('live data switch test', () {
+    testWidgets('eight handlebar switches, each to press and see light up', (tester) async {
+      await openDiagnostics(tester);
+      await tester.tap(k('diag-tab-liveData'));
+      await settle(tester);
+      for (final n in ['horn', 'frontBrake', 'rearBrake', 'leftIndicator', 'rightIndicator', 'beam', 'driveModeBtn', 'cruise']) {
+        expect(find.descendant(of: k('diag-switch-$n'), matching: find.text('Press it')), findsOneWidget, reason: n);
+        expect(tester.getSize(k('diag-switch-$n')).height, greaterThanOrEqualTo(72), reason: n);
+      }
+      expect(tester.widget<Text>(k('diag-switch-tried')).data, '0 of 8 tried');
+      final v0 = container.read(vehicleProvider);
+      container.read(vehicleProvider.notifier).state = v0.copyWith(liveInputs: const LiveInputs(horn: true));
+      await settle(tester);
+      expect(find.descendant(of: k('diag-switch-horn'), matching: find.text('Pressed')), findsOneWidget);
+      container.read(vehicleProvider.notifier).state = v0;
+      await settle(tester);
+      expect(find.descendant(of: k('diag-switch-horn'), matching: find.text('Worked')), findsOneWidget);
+      expect(tester.widget<Text>(k('diag-switch-tried')).data, '1 of 8 tried');
+      await tester.tap(k('diag-tab-battery'));
+      await settle(tester);
+      await tester.tap(k('diag-tab-liveData'));
+      await settle(tester);
+      expect(find.descendant(of: k('diag-switch-horn'), matching: find.text('Press it')), findsOneWidget, reason: 'a fresh test each visit');
     });
   });
 
