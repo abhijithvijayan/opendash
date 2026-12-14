@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/app_catalog.dart';
 import '../../state/apps_state.dart';
-import '../../state/ota_shield_state.dart';
 import '../../state/theme_state.dart';
 import '../../theme/colors.dart';
 import '../../theme/tokens.dart';
@@ -241,7 +240,6 @@ class _AppCardState extends ConsumerState<AppCard> {
                               comingSoon: app.comingSoon,
                               unverified: app.downloadable && !app.pinned && !status.present,
                               newerVersion: widget.newerVersion,
-                              shield: app.id == CatalogApp.otaShieldId && status == AppStatus.installed ? ref.watch(otaShieldProvider)?.running : null,
                             ),
                           ),
                           for (final (i, t) in tags.indexed) ...[if (i > 0 || !quiet) const SizedBox(width: 8), Flexible(child: t)],
@@ -292,7 +290,7 @@ class _Tag extends StatelessWidget {
 
 class _StatusLine extends StatelessWidget {
   const _StatusLine(
-      {required this.status, required this.comingSoon, required this.unverified, this.newerVersion, this.shield, this.progress});
+      {required this.status, required this.comingSoon, required this.unverified, this.newerVersion, this.progress});
   final AppStatus status;
 
   /// How far the download has got, 0 to 1, when its size is known.
@@ -301,9 +299,6 @@ class _StatusLine extends StatelessWidget {
   final bool comingSoon;
   final String? newerVersion;
 
-  /// OTA Shield's block, running or not, once its daemon has been asked.
-  final bool? shield;
-
   /// No signing key on record: `AppManagerNotifier.install` refuses it.
   final bool unverified;
 
@@ -311,10 +306,6 @@ class _StatusLine extends StatelessWidget {
   Widget build(BuildContext context) {
     if (comingSoon) return Text('Coming soon', style: DashText.caption(DashType.floor, color: DashColors.ash));
     if (unverified) return Text('Unverified', style: DashText.caption(DashType.floor, color: DashColors.warning));
-    if (shield case final running?) {
-      return Text(running ? 'Blocking updates' : 'Not blocking',
-          key: const ValueKey('shield-tile-status'), style: DashText.caption(DashType.floor, color: running ? DashColors.eco : DashColors.warning));
-    }
     final (label, color) = switch (status) {
       AppStatus.notInstalled => ('Not installed', DashColors.ash),
       AppStatus.queued => ('Queued', DashColors.ash),

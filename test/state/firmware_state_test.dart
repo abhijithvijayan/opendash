@@ -8,7 +8,6 @@ import 'package:opendash/providers/hhmis_mapping.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/providers/vehicle_provider.dart';
 import 'package:opendash/services/analytics_logger.dart';
-import 'package:opendash/models/ota_shield.dart';
 import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/prefs_service.dart';
@@ -317,38 +316,6 @@ void main() {
         expect(reasons.last, 'not_parked');
         expect(_log('handover').every((e) => e['step'] == 'refused'), isTrue);
         async.elapse(const Duration(seconds: 10));
-      });
-    });
-
-    test('with OTA Shield blocking, the stock dashboard is not opened and OTA Shield is named', () {
-      fakeAsync((async) {
-        final platform = MockPlatformService()
-          ..setInstalled('com.hxmst.otablocker')
-          ..otaShield = const OtaShieldReport(running: true, blocked: 0, offerCount: 0);
-        final c = ProviderContainer(overrides: [platformServiceProvider.overrideWithValue(platform)]);
-        addTearDown(c.dispose);
-        c.read(vehicleProvider.notifier).setLocked(false);
-        c.listen(firmwareProvider, (_, _) {});
-        async.elapse(const Duration(seconds: 1));
-        final f = c.read(firmwareProvider.notifier);
-        f.setMode(FirmwareMode.ask);
-        f.onNotice(available);
-        f.readBeforeUpdating();
-        passcode(c, async);
-        f.openStock();
-        async.elapse(const Duration(seconds: 2));
-        final s = c.read(firmwareProvider);
-        expect(s.ackOpen, isTrue);
-        expect(s.ackBlocked, isTrue);
-        expect(_log('handover').last, {'step': 'refused', 'reason': 'ota_shield_on'});
-        expect([for (final e in _log('handover')) e['step']], isNot(contains('opened')));
-        expect(FirmwareAck.blockOn, contains('OTA Shield'));
-
-        // Its block off: the hand-over goes ahead.
-        platform.otaShield = OtaShieldReport.notRunning;
-        f.openStock();
-        async.elapse(const Duration(seconds: 2));
-        expect(_log('handover').last, {'step': 'opened'});
       });
     });
 

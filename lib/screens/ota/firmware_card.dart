@@ -79,7 +79,7 @@ class _FirmwareCardState extends ConsumerState<FirmwareCard> {
           const SizedBox(height: 16),
           if (fw.restored) ...[
             Text(
-              'Stock update settings are restored. OpenDash is no longer keeping firmware updates off. If OTA Shield is blocking them, turn its block off in OTA Shield too.',
+              'Stock update settings are restored. OpenDash is no longer keeping firmware updates off.',
               key: const ValueKey('fw-restored'),
               style: DashText.caption(DashType.floor, color: DashColors.bone),
             ),
@@ -155,7 +155,7 @@ class _FirmwareCardState extends ConsumerState<FirmwareCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'The stock dashboard\'s auto-download goes back to how OpenDash found it, and OpenDash stops keeping firmware updates off. OTA Shield\'s block, if it is on, stays until you turn it off in OTA Shield.',
+                      'The stock dashboard\'s auto-download goes back to how OpenDash found it, and OpenDash stops keeping firmware updates off.',
                       style: DashText.caption(DashType.floor, color: DashColors.bone),
                     ),
                     const SizedBox(height: 12),
@@ -301,14 +301,6 @@ class FirmwareAckPage extends ConsumerWidget {
               ],
             ),
           ),
-        if (fw.ackBlocked) ...[
-          const SizedBox(height: 6),
-          _panel(
-            key: const ValueKey('fw-ack-blocked'),
-            edge: DashColors.warning,
-            child: Text(FirmwareAck.blockOn, style: body),
-          ),
-        ],
         if (stockMissing != null) ...[
           const SizedBox(height: 6),
           Text(StockMissing.text(stockMissing), key: const ValueKey('fw-ack-stock-missing'), style: body),
@@ -325,7 +317,7 @@ class FirmwareAckPage extends ConsumerWidget {
               },
             ),
             const SizedBox(width: 12),
-            if (!fw.ackBlocked && stockMissing == null)
+            if (stockMissing == null)
               PrimaryButton(
                 FirmwareAck.open,
                 key: const ValueKey('fw-ack-open'),

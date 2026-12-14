@@ -6,12 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/vehicle_data.dart';
 import '../providers/mock_provider.dart';
 import '../services/analytics_logger.dart';
-import '../services/platform_provider.dart';
 import '../services/prefs_service.dart';
 import '../services/trusted_clock.dart';
 import 'crash_recovery.dart';
-import '../models/app_catalog.dart';
-import 'ota_shield_state.dart';
 import 'ota_state.dart';
 import 'passcode_gate.dart';
 import 'prompt_surface.dart';
@@ -59,9 +56,6 @@ abstract final class FirmwareAck {
 
   static const notNow = 'Not now';
   static const open = 'Open stock dashboard';
-
-  static const blockOn =
-      'OTA Shield is blocking firmware updates, so the stock dashboard can\'t download this. Turn its block off in OTA Shield, then come back.';
 }
 
 /// What an update callback said. Release notes are held in memory for the
@@ -196,7 +190,6 @@ class FirmwareState {
     this.installProgress = 0,
     this.change,
     this.ackOpen = false,
-    this.ackBlocked = false,
     this.subscribed,
   });
 
@@ -221,9 +214,6 @@ class FirmwareState {
 
   /// The acknowledgement is on screen (after the passcode).
   final bool ackOpen;
-
-  /// "Open the stock dashboard" was refused because OTA Shield is blocking.
-  final bool ackBlocked;
   final bool? subscribed;
 
   bool get noticeWaiting => notice?.waiting ?? false;
@@ -245,7 +235,6 @@ class FirmwareState {
     int? installProgress,
     FirmwareChange? Function()? change,
     bool? ackOpen,
-    bool? ackBlocked,
     bool? Function()? subscribed,
   }) =>
       FirmwareState(
@@ -258,27 +247,23 @@ class FirmwareState {
         installProgress: installProgress ?? this.installProgress,
         change: change != null ? change() : this.change,
         ackOpen: ackOpen ?? this.ackOpen,
-        ackBlocked: ackBlocked ?? this.ackBlocked,
         subscribed: subscribed != null ? subscribed() : this.subscribed,
       );
 }
 
 final firmwareProvider = NotifierProvider<FirmwareNotifier, FirmwareState>(FirmwareNotifier.new);
 
-/// The status-bar bell: firmware news, an OTA Shield block the rider
-/// switched on that is not up, or (mock build only) the simulated
+/// The status-bar bell: firmware news, or (mock build only) the simulated
 /// OpenDash update. On the scooter the vehicle notifier ignores
 /// `setNotification`, so nothing simulated can light it.
 final bellProvider = Provider<bool>((ref) {
   final firmware = ref.watch(firmwareProvider.select((f) => f.bell));
   final own = ref.watch(otaProvider.select((o) => o.bell));
-  final shield = ref.watch(otaShieldAlertProvider.select((a) => a.bell));
-  return firmware || own || shield || ref.watch(vehicleProvider.select((v) => v.hasNotification));
+  return firmware || own || ref.watch(vehicleProvider.select((v) => v.hasNotification));
 });
 
 /// Scooter firmware control: the soft layer (the stock auto-download
-/// setting). The hard block is OTA Shield's, a separate app
-/// (`ota_shield_state.dart`).
+/// setting).
 ///
 /// OpenDash never consents to a firmware download or install: there is no
 /// call here, in the vehicle notifier or in the Kotlin client that does
@@ -375,7 +360,7 @@ class FirmwareNotifier extends Notifier<FirmwareState> {
 
   void setMode(FirmwareMode mode) {
     if (mode == state.mode) return;
-    state = state.copyWith(mode: mode, ackOpen: false, ackBlocked: false);
+    state = state.copyWith(mode: mode, ackOpen: false);
     PrefsService.setString(PrefsKeys.fwMode, mode.name);
     logEvent('fw', 'mode', {'mode': mode.name, 'source': 'rider'});
     // A notice that was already waiting is on the screen the rider is
@@ -410,12 +395,11 @@ class FirmwareNotifier extends Notifier<FirmwareState> {
 
   /// The undo of the soft layer: the stock auto-download setting goes back
   /// to what was first found (on, when nothing was), and from the next
-  /// start OpenDash does not watch the update callbacks. OTA Shield's block
-  /// is OTA Shield's to turn off.
+  /// start OpenDash does not watch the update callbacks.
   Future<void> restoreStock() async {
     final value = state.autoDownloadFirst ?? 1;
     _autoDownloadSent = true;
-    state = state.copyWith(restored: true, ackOpen: false, ackBlocked: false);
+    state = state.copyWith(restored: true, ackOpen: false);
     PrefsService.setBool(PrefsKeys.fwRestored, true);
     final ok = await ref.read(vehicleProvider.notifier).sendStockAutoDownload(value);
     logEvent('fw', 'autodl', {'value': value, 'source': 'sent', 'first_seen': state.autoDownloadFirst, 'ok': ok, 'restore': true});
@@ -549,7 +533,7 @@ class FirmwareNotifier extends Notifier<FirmwareState> {
 
   /// The screen closed: the acknowledgement does not wait behind a closed
   /// screen.
-  void screenClosed() => state = state.copyWith(ackOpen: false, ackBlocked: false);
+  void screenClosed() => state = state.copyWith(ackOpen: false);
 
   /// The bell goes out for this version, and stays out.
   void markSeen() {
@@ -596,7 +580,7 @@ class FirmwareNotifier extends Notifier<FirmwareState> {
     ref.read(passcodeGateProvider.notifier).request(
           purpose: 'Enter passcode to read about this update',
           onSuccess: () {
-            state = state.copyWith(ackOpen: true, ackBlocked: false);
+            state = state.copyWith(ackOpen: true);
             logEvent('fw', 'handover', {'step': 'shown'});
           },
         );
@@ -604,7 +588,7 @@ class FirmwareNotifier extends Notifier<FirmwareState> {
 
   void notNow() {
     if (!state.ackOpen) return;
-    state = state.copyWith(ackOpen: false, ackBlocked: false);
+    state = state.copyWith(ackOpen: false);
     logEvent('fw', 'handover', {'step': 'dismissed'});
   }
 
@@ -619,14 +603,6 @@ class FirmwareNotifier extends Notifier<FirmwareState> {
       logEvent('fw', 'handover', {'step': 'refused', 'reason': refusal});
       state = state.copyWith(ackOpen: false);
       _toast(refusalText(refusal));
-      return;
-    }
-    // Asked fresh: the block may have gone on or off since the screen opened.
-    final platform = ref.read(platformServiceProvider);
-    if (platform.isInstalled(otaShieldPackage) && (await otaShieldReport(platform, otaShieldEntry(ref))).keepsUpdatesOut) {
-      if (!ref.mounted) return;
-      logEvent('fw', 'handover', {'step': 'refused', 'reason': 'ota_shield_on'});
-      state = state.copyWith(ackBlocked: true);
       return;
     }
     state = state.copyWith(ackOpen: false);

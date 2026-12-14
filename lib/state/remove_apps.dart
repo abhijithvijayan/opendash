@@ -17,7 +17,7 @@ import 'riding_lockout.dart';
 import 'toast_state.dart';
 
 /// Whether Apps may offer to remove [app]: never OpenDash or its helper,
-/// the scooter's software, OTA Shield, Android's own (system or preinstalled)
+/// the scooter's software, Android's own (system or preinstalled)
 /// apps, the keyboard [ime] or the HOME [launcher], nor a catalogue entry
 /// [entry] that is part of the system.
 bool removable(InstalledApp app, {CatalogApp? entry, String? ime, String? launcher}) {

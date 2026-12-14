@@ -220,8 +220,7 @@ class CatalogApp {
   /// Whether [version] is one riders are held off ([versionHeld]).
   bool holds(String version) => versionHeld({'skipVersions': skipVersions, 'maxVersion': maxVersion}, version);
 
-  /// Not offered: left off Apps (and, for OTA Shield, Settings → Updates)
-  /// unless it is already on the head unit or on its way, so a rider who
+  /// Not offered: left off Apps unless it is already on the head unit or on its way, so a rider who
   /// has it keeps it.
   final bool hidden;
 
@@ -259,7 +258,6 @@ class CatalogApp {
 
   static const stockDashboardId = 'stock-dashboard';
   static const androidSettingsId = 'android-settings';
-  static const otaShieldId = 'ota-shield';
 
   final String id;
   final String name;
@@ -362,8 +360,6 @@ class Release {
   /// That APK's size in bytes, where GitHub says.
   final int? size;
 }
-
-const otaShieldPackage = 'com.hxmst.otablocker';
 
 /// The apps OpenDash offers, in display order, with the two system apps
 /// last. Which ones, from where and signed by whom is `catalog/catalog.json`.

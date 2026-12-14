@@ -1,12 +1,11 @@
 /// Packages nothing in OpenDash ever closes or force-stops: OpenDash and
 /// anything under its name (the helper, any later one), Ola's services and
-/// the scooter's, OTA Shield (it blocks firmware updates), and Android's
+/// the scooter's, and Android's
 /// core. Close, Close all and the low-memory Close all ask this first.
 const _own = 'in.abhijithvijayan.opendash';
 const _exact = {
   'android',
   'com.android.hmiserverapp',
-  'com.hxmst.otablocker',
   'com.android.systemui',
   'com.android.phone',
   'com.android.bluetooth',

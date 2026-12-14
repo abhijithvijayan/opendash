@@ -291,11 +291,11 @@ void main() {
   });
 
   test('required ids can be hidden, not deleted', () {
-    run(before: (p) => serve(p, 'no_shield'), (async, c, p) {
-      final shield = appCatalog.singleWhere((a) => a.id == 'ota-shield');
-      expect(shield.hidden, isTrue);
-      expect(appCatalog.where((a) => a.id != 'ota-shield').every((a) => !a.hidden), isTrue);
-    });
+    CatalogDoc without(String id) => CatalogDoc(schema: 1, issued: 2, apps: [for (final e in bundled.apps) if (e['id'] != id) e]);
+    final maps = mergeCatalog(without('maps'), bundled).singleWhere((a) => a.id == 'maps');
+    expect(maps.hidden, isTrue);
+    // No longer read by id since OTA Shield's retirement (2026-12-15).
+    expect(mergeCatalog(without('ota-shield'), bundled).map((a) => a.id), isNot(contains('ota-shield')));
   });
 
   test('an app a rider has stays when the catalogue drops it, hidden; the catalogue wins where it has the app', () {

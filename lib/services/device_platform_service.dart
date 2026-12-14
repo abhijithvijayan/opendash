@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'analytics_logger.dart';
 import 'platform_reads.g.dart';
 import '../models/app_catalog.dart';
-import '../models/ota_shield.dart';
 import 'platform_service.dart';
 import 'recovery_service.dart';
 import '../state/app_surface.dart' as app_surface;
@@ -351,21 +350,6 @@ class DevicePlatformService implements PlatformService {
   @override
   String? internalFilesDir() =>
       _read('internalFilesDir', (r) => r.internalFilesDir(), null);
-
-  @override
-  Future<OtaShieldReport> otaShieldStatus({
-    bool serviceWhenRunning = true,
-  }) async => OtaShieldReport.fromMap(
-    await _invoke<Map<Object?, Object?>>('otaShieldStatus', serviceWhenRunning),
-  );
-
-  @override
-  Future<bool> otaShieldActivate() async =>
-      await _invoke<bool>('otaShieldActivate') ?? false;
-
-  @override
-  Future<bool> otaShieldDisableFailsafe() async =>
-      await _invoke<bool>('otaShieldDisableFailsafe') ?? false;
 
   @override
   Future<List<Map<String, Object?>>> networkCheck() async {

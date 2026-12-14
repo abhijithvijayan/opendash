@@ -23,7 +23,7 @@ class AppIcon extends StatelessWidget {
     'localsend',
     'file-manager',
     'terminal',
-    CatalogApp.otaShieldId,
+    'ota-shield',
     CatalogApp.stockDashboardId,
   };
 
@@ -203,7 +203,7 @@ class _AppIconPainter extends CustomPainter {
           ..lineTo(w * 0.24, h * 0.62);
         canvas.drawPath(prompt, stroke);
         canvas.drawLine(Offset(w * 0.46, h * 0.62), Offset(w * 0.66, h * 0.62), stroke);
-      case CatalogApp.otaShieldId:
+      case 'ota-shield':
         final shield = Path()
           ..moveTo(w * 0.5, h * 0.1)
           ..lineTo(w * 0.84, h * 0.24)

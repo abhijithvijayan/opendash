@@ -9,7 +9,6 @@ import '../../state/theme_offer.dart';
 
 import '../../state/crash_recovery.dart';
 import '../../state/firmware_state.dart';
-import '../../state/ota_shield_state.dart';
 import '../../state/ota_state.dart';
 import '../../state/recovery_panel.dart';
 import '../../state/rider_state.dart';
@@ -175,7 +174,6 @@ class _BodyState extends ConsumerState<_Body> {
     final riding = ref.read(ridingSettingsProvider.notifier);
     final updateAvailable = ref.watch(otaProvider.select((o) => o.bell));
     final firmwareNews = ref.watch(firmwareProvider.select((f) => f.bell));
-    final shieldAlert = ref.watch(otaShieldAlertProvider.select((a) => a.bell));
     final themeDot = ref.watch(themeDotProvider);
     // New gallery themes: until More themes has been looked at.
     final galleryDot = ref.watch(galleryDotProvider);
@@ -191,7 +189,7 @@ class _BodyState extends ConsumerState<_Body> {
           label: s.label,
           active: s == section && !searching,
           // A theme offered and put off: here until it is looked at.
-          badge: (s == SettingsSection.display && (themeDot || galleryDot)) || (s == SettingsSection.help && (updateAvailable || firmwareNews || shieldAlert)),
+          badge: (s == SettingsSection.display && (themeDot || galleryDot)) || (s == SettingsSection.help && (updateAvailable || firmwareNews)),
           badgeKey: s == SettingsSection.display ? 'display-badge' : 'updates-badge',
           onTap: () {
             uiTap('settings-nav', {'section': s.name});

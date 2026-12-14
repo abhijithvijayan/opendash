@@ -39,7 +39,7 @@ import 'package:opendash/screens/safety/safety_overlay.dart';
 void main() {
   late ProviderContainer container;
   late MockPlatformService platform;
-  final shield = appCatalog.firstWhere((a) => a.id == CatalogApp.otaShieldId);
+  final terminal = appCatalog.firstWhere((a) => a.id == 'terminal');
   VehicleNotifier v() => container.read(vehicleProvider.notifier);
   Finder k(String key) => find.byKey(ValueKey(key));
   Finder lockKey(int digit) => find.descendant(of: find.byType(LockedScreen), matching: find.text('$digit'));
@@ -51,7 +51,7 @@ void main() {
 
   Future<void> pumpUnlocked(WidgetTester tester) async {
     AnalyticsLogger.instance.resetForTest();
-    platform = MockPlatformService()..setInstalled(shield.package);
+    platform = MockPlatformService()..setInstalled(terminal.package);
     await tester.pumpWidget(ProviderScope(
       overrides: [platformServiceProvider.overrideWithValue(platform)],
       child: const OpenDashApp(),
@@ -64,20 +64,18 @@ void main() {
     await settle(tester);
   }
 
-  // 2026-11-28, the owner's scooter: Apps, the OTA Shield tile, its passcode
+  // 2026-11-28, the owner's scooter: Apps, a passcode app's tile (OTA Shield then), its passcode
   // prompt left unanswered; the idle lock came 63 s later. Apps closed, the
   // prompt did not, and the next key press on the lock screen went to it.
   testWidgets('a passcode prompt left up at an idle lock is gone, and the lock screen has the keys', (tester) async {
     await pumpUnlocked(tester);
     container.read(appLauncherOpenProvider.notifier).open();
     await settle(tester);
-    await tester.tap(k('apps-group-store'));
-    await settle(tester);
-    await tester.ensureVisible(k('app-${shield.id}'));
-    await tester.tap(k('app-${shield.id}'));
+    await tester.ensureVisible(k('apps-tile-${terminal.id}'));
+    await tester.tap(k('apps-tile-${terminal.id}'));
     await settle(tester);
     expect(k('passcode-gate'), findsOneWidget);
-    expect(find.text('Enter passcode to open ${shield.name}'), findsOneWidget);
+    expect(find.text('Enter passcode to open ${terminal.name}'), findsOneWidget);
 
     v().setLocked(true);
     await settle(tester);
