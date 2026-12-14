@@ -865,6 +865,15 @@ class PlatformPlugin private constructor(
     private val found = java.util.concurrent.ConcurrentHashMap<Triple<String, String, String>, String>()
 
     private fun resolveApkUrl(url: String, version: String, asset: String): String {
+        MozillaArchive.product(url)?.let { product ->
+            found[Triple(url, version, asset)]?.let { return it }
+            val v = version.ifEmpty {
+                MozillaArchive.versions(githubJson(MozillaArchive.listingUrl(product)) ?: "", product).firstOrNull()
+                    ?: throw NoDownloadException("no releases")
+            }
+            val name = MozillaArchive.asset(product, v, asset) ?: throw NoDownloadException("no APK in release $v")
+            return MozillaArchive.url(product, v, name)
+        }
         val api = releasesApi(url) ?: return url
         if (version.isNotEmpty()) {
             found[Triple(url, version, asset)]?.let { return it }
@@ -1094,7 +1103,10 @@ class PlatformPlugin private constructor(
             var failure: String? = null
             val listed: List<Map<String, Any?>>? = try {
                 val api = releasesApi(url)
-                if (api == null) {
+                val product = MozillaArchive.product(url)
+                if (product != null) {
+                    archiveReleases(url, product, asset, count)
+                } else if (api == null) {
                     emptyList()
                 } else {
                     val all = JSONArray(githubJson(page(api, count)) ?: "[]")
@@ -1117,6 +1129,33 @@ class PlatformPlugin private constructor(
             }
             activity.runOnUiThread { if (listed == null) result.error(failure ?: "other", null, null) else result.success(listed) }
         }.start()
+    }
+
+    /// [appReleases] for Mozilla's archive: the newest [count] versions in
+    /// its listing, each with the APK [asset] names. Its size is asked of the
+    /// newest alone (one HEAD), for the install dialog.
+    private fun archiveReleases(url: String, product: String, asset: String, count: Int): List<Map<String, Any?>> {
+        val versions = MozillaArchive.versions(githubJson(MozillaArchive.listingUrl(product)) ?: "", product).take(count)
+        return versions.mapIndexed { i, version ->
+            val name = MozillaArchive.asset(product, version, asset)
+            name?.let { found[Triple(url, version, asset)] = MozillaArchive.url(product, version, it) }
+            mapOf(
+                "version" to version,
+                "title" to version,
+                "prerelease" to false,
+                "asset" to name,
+                "size" to if (i == 0 && name != null) contentLength(MozillaArchive.url(product, version, name)) else null,
+            )
+        }
+    }
+
+    /// The size a HEAD says, or null.
+    private fun contentLength(url: String): Long? = try {
+        Net.quick.newCall(request(url).head().build()).execute().use { r ->
+            if (r.code == HttpURLConnection.HTTP_OK) r.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 } else null
+        }
+    } catch (_: Exception) {
+        null
     }
 
     /// What each network the head unit is on can reach of GitHub, a stage at
