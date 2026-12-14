@@ -270,6 +270,16 @@ How: the scooter's own updater only downloads and installs by itself when the ba
 
 OTA Shield, a separate app some riders used for this, is no longer maintained; OpenDash asks riders who have it to remove it.
 
+## Optional eSIM ingress protection
+
+On the inspected Android 10 Gen 1 profile, **Settings → Developer → Block incoming cellular connections** enables a local firewall. It is **off by default** and makes no firewall changes until you opt in. The setting is hidden on other profiles.
+
+When enabled, OpenDash blocks unsolicited IPv4/IPv6 connections arriving through cellular `rmnet+` interfaces (including the IPv4 CLAT interface), and blocks cellular ADB/gRPC on ports 5555 and 50005 even for existing sessions. Replies to outgoing connections, essential IPv6 control traffic, and Wi-Fi access remain allowed. It uses the firmware's existing root diagnostic service over IPv6 loopback; it does not install `su`, restore root ADB, or flash firmware.
+
+OpenDash's own Android foreground service restores the rules after boot and app replacement and reapplies them every minute while running. Neither OpenDash Helper nor Ola Root Helper is required. There can be an exposure window before startup restoration or after Android resets its firewall. Force-stopping or uninstalling OpenDash stops restoration; existing runtime rules can remain until reboot or a firewall reset. Turn the setting off while OpenDash is installed to remove its rules explicitly. Other tools' firewall rules are left alone.
+
+The shell-rule lifecycle has been exercised on one Gen 1 scooter. The integrated app's installation, startup without Wi-Fi, reboot restoration and sleep behavior still need hardware validation; this is not an early-boot firewall guarantee.
+
 ## Going Back to the Stock Dashboard
 
 In OpenDash Companion, tap **Uninstall OpenDash**. It gives the home screen back to the stock dashboard and resets the display density.
