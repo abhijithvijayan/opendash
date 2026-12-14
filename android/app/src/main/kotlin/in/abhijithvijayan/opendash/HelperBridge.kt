@@ -69,6 +69,8 @@ object HelperBridge {
         when (msg.what) {
             HelperContract.MSG_WELCOME -> {
                 val was = connected to accessibilityOn
+                main.removeCallbacks(stalled)
+                stalls = 0
                 connected = true
                 version = d.getInt(HelperContract.K_VERSION)
                 accessibilityOn = d.getBoolean(HelperContract.K_ACCESSIBILITY)
@@ -171,9 +173,44 @@ object HelperBridge {
     }
 
     /// Called when OpenDash comes to the front, to pick up a helper that
-    /// was not there before.
+    /// was not there before, and one Android switched on or off meanwhile
+    /// (the rider on Android's own page). A link asked for that never came
+    /// is asked for again.
     fun ensure() {
-        if (!bound) bind()
+        if (!bound) {
+            bind()
+        } else if (!connected && SystemClock.elapsedRealtime() - boundAt >= LINK_WAIT_MS) {
+            unbind()
+            bind()
+        }
+        tell()
+    }
+
+    /// The link asked for and not answered: on a Gen 3 after a memory
+    /// crash it never came, for six hours, and nothing said so; OpenDash
+    /// only asked again when it thought it was not already asking
+    /// (2026-12-14). Asked again after [LINK_WAIT_MS], then less often.
+    private var boundAt = 0L
+    private var stalls = 0
+    private const val LINK_WAIT_MS = 5_000L
+    private const val LINK_WAIT_MAX_MS = 120_000L
+    private val stalled = Runnable {
+        if (bound && !connected) {
+            stalls++
+            Analytics.log("helper", "link", mapOf("state" to "stalled", "attempt" to stalls, "running" to running(app)))
+            unbind()
+            bind()
+        }
+    }
+
+    /// Android itself lists the helper's accessibility service as running:
+    /// what Android's own page shows, whatever the link says.
+    fun running(context: Context?): Boolean = try {
+        val am = context?.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
+        am?.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            ?.any { it.resolveInfo?.serviceInfo?.packageName == HelperContract.HELPER } == true
+    } catch (_: RuntimeException) {
+        false
     }
 
     private fun bind() {
@@ -186,6 +223,13 @@ object HelperBridge {
             // Signed with another key: not ours to talk to.
             Analytics.log("helper", "link", mapOf("state" to "refused"))
             false
+        }
+        if (bound) {
+            boundAt = SystemClock.elapsedRealtime()
+            main.removeCallbacks(stalled)
+            main.postDelayed(stalled, minOf(LINK_WAIT_MS shl minOf(stalls, 5), LINK_WAIT_MAX_MS))
+        } else {
+            Analytics.log("helper", "link", mapOf("state" to "bind_failed", "running" to running(context)))
         }
         if (!bound) {
             try {
@@ -581,6 +625,7 @@ object HelperBridge {
             "connected" to connected,
             "version" to version,
             "a11y" to accessibilityOn,
+            "running" to running(context),
             "drawsIsland" to drawsIsland,
             "installed" to installedVersion(context),
             "bundled" to bundledVersion(context),
