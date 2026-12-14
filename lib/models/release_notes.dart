@@ -173,6 +173,12 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-tenths', 'Battery tenths while charging are in Settings, General, and match the %.',
         kind: NoteKind.improved),
   ]),
+  '0.6.0-beta.27': ReleaseNotes('0.6.0-beta.27', [
+    ReleaseNote('helper-shown-on', 'Dashboard and Back over apps no longer show as off while Android has them on.',
+        kind: NoteKind.fixed),
+    ReleaseNote('helper-turn-on', 'Turn on for Dashboard and Back over apps opens Android\'s page if it cannot do it itself.',
+        kind: NoteKind.fixed),
+  ]),
   '0.6.0-beta.26': ReleaseNotes('0.6.0-beta.26', [
     ReleaseNote('memory-low', 'Low on memory, the island and Apps name the apps using it, with one Close.',
         kind: NoteKind.added),
