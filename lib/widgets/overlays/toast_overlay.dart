@@ -70,7 +70,7 @@ final shownMessageProvider = Provider<ToastData?>((ref) {
   if (left != null) {
     return ToastData(
       id: ToastOverlay.idleLockId,
-      message: left > 0 ? 'Locking in $left s' : 'Locking',
+      message: left > 0 ? 'Locking in $left s' : 'Locking now',
       detail: ToastOverlay.idleLockDetail,
       type: ToastType.warning,
       duration: Duration.zero,
