@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/vehicle_data.dart';
@@ -129,6 +131,9 @@ class AccessNotifier extends Notifier<AccessView> {
   bool _homeAsked = false;
   bool _backAsked = false;
   bool _helperAsked = false;
+  final Set<Access> _repaired = {};
+  Timer? _repairCheck;
+  static const repairSettles = Duration(seconds: 5);
   bool? _backWanted;
   static const backOffScope = 'back-off';
 
@@ -145,6 +150,7 @@ class AccessNotifier extends Notifier<AccessView> {
 
   @override
   AccessView build() {
+    ref.onDispose(() => _repairCheck?.cancel());
     ref.listen(vehicleProvider.select((v) => (v.locked, v.vehicleState)), (_, _) => _afterUnlock());
     ref.listen(ridingLockoutProvider, (_, moving) {
       if (moving) {
@@ -352,6 +358,13 @@ class AccessNotifier extends Notifier<AccessView> {
     } else if (!_homeAsked && state.granted[Access.home] == false) {
       _homeAsked = true;
       ask(title: 'OpenDash is not the home app', accesses: const [Access.home], all: true);
+    } else if (backWanted && state.granted[Access.back] == false && _repairQuietly(Access.back)) {
+      return;
+    } else if (PrefsService.getBool(PrefsKeys.helperWanted, false) &&
+        state.granted[Access.helper] == false &&
+        !ref.read(helperStatusProvider).needsInstall &&
+        _repairQuietly(Access.helper)) {
+      return;
     } else if (!_backAsked && backWanted && state.granted[Access.back] == false) {
       // Android dropped it, most likely at a force-stop: one tap puts it
       // back. "Not now" holds until the next start, as for the home app.
@@ -360,6 +373,34 @@ class AccessNotifier extends Notifier<AccessView> {
     } else if (!_helperAsked && _helperHeld() == null) {
       _offerHelper();
     }
+  }
+
+  /// A service the rider had on that is off now is put back once a start
+  /// without a question: Android keeps one that crashed listed as "Not
+  /// working" until it is switched off and on (a Gen 3 after a memory
+  /// crash, 2026-12-14). True when a repair started; its prompt comes next
+  /// time round if Android still says off.
+  bool _repairQuietly(Access a) {
+    if (!_repaired.add(a)) return false;
+    final p = _platform;
+    if (p is! MockPlatformService && recoveryService.executeAbsent) return false;
+    () async {
+      final sent = p is MockPlatformService ? p.grant(a.name) : await recoveryService.grantAccess(a.name);
+      if (!ref.mounted) return;
+      await refresh();
+      if (!ref.mounted) return;
+      logEvent('access', 'repair', {'access': a.name, 'sent': sent, 'on': state.has(a)});
+      // A service Android binds again says so a moment later (the helper
+      // through its own report): asking at once would ask about one that
+      // is coming back.
+      _repairCheck?.cancel();
+      if (sent) {
+        _repairCheck = Timer(repairSettles, _afterUnlock);
+      } else {
+        _afterUnlock();
+      }
+    }();
+    return true;
   }
 
   static const helperScope = 'helper';

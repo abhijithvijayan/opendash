@@ -81,7 +81,7 @@ class RecoveryService {
   /// The commands that switch on OpenDash's own Android accesses, by
   /// `Access` name. Like everything this service sends, a fixed list: each
   /// one changes a setting for OpenDash's package only.
-  static const accessGrants = {
+  static final accessGrants = {
     'overlay': 'appops set $_package SYSTEM_ALERT_WINDOW allow',
     'install': 'appops set $_package REQUEST_INSTALL_PACKAGES allow',
     'music': 'cmd notification allow_listener $_package/$_package.ProjectionMediaListener',
@@ -89,25 +89,44 @@ class RecoveryService {
     // "Modify system settings", for the hotspot switch (Hotspot.kt).
     'hotspot': 'appops set $_package WRITE_SETTINGS allow',
     'home': 'cmd package set-home-activity $_package/.MainActivity',
-    // Adds OpenDash's service to the list, never replaces it: another app's
-    // accessibility service may be on it. ${IFS} for spaces, as in
-    // dtcReadCommand. Not yet run on a scooter; Android's page is the
-    // fallback when it does not take.
-    'back': 'sh -c c=$_package/$_package.IslandBackService;'
-        's=\$(settings\${IFS}get\${IFS}secure\${IFS}enabled_accessibility_services);'
-        'n=\$c;[\${IFS}x\$s\${IFS}!=\${IFS}x\${IFS}-a\${IFS}x\$s\${IFS}!=\${IFS}xnull\${IFS}]&&n=\$s:\$c;'
-        'echo\${IFS}\$s|grep\${IFS}-q\${IFS}IslandBackService||'
-        'settings\${IFS}put\${IFS}secure\${IFS}enabled_accessibility_services\${IFS}\$n;'
-        'settings\${IFS}put\${IFS}secure\${IFS}accessibility_enabled\${IFS}1',
-    // OpenDash Helper's service, added the same way (never replacing the
-    // list). Its package is OpenDash's own name plus ".helper".
-    'helper': 'sh -c c=$_package.helper/$_package.helper.HelperService;'
-        's=\$(settings\${IFS}get\${IFS}secure\${IFS}enabled_accessibility_services);'
-        'n=\$c;[\${IFS}x\$s\${IFS}!=\${IFS}x\${IFS}-a\${IFS}x\$s\${IFS}!=\${IFS}xnull\${IFS}]&&n=\$s:\$c;'
-        'echo\${IFS}\$s|grep\${IFS}-q\${IFS}HelperService||'
-        'settings\${IFS}put\${IFS}secure\${IFS}enabled_accessibility_services\${IFS}\$n;'
-        'settings\${IFS}put\${IFS}secure\${IFS}accessibility_enabled\${IFS}1',
+    // OpenDash's own accessibility service and OpenDash Helper's: see
+    // [a11yOn].
+    'back': a11yOn('$_package/$_package.IslandBackService', 'IslandBackService'),
+    'helper': a11yOn('$_package.helper/$_package.helper.HelperService', 'HelperService'),
   };
+
+  /// Puts an accessibility service on Android's list, beside what is there
+  /// (another app's service may be on it), never replacing it. One already
+  /// on the list is taken off first and put back a second later: Android
+  /// keeps a service that crashed on the list and shows it "Not working"
+  /// until it is switched off and on, as Settings does (a Gen 3 after a
+  /// memory crash, 2026-12-14: adding it again changed nothing).
+  ///
+  /// The diagnostics service splits a command at spaces and runs it without
+  /// a shell, so the script reaches `sh -c` whole with \${IFS} for spaces.
+  static String a11yOn(String component, String name) {
+    const key = 'secure enabled_accessibility_services';
+    // No keyword (if, then, {), no space before an assignment and no
+    // quoted empty argument: with \${IFS} glued on, the first two are not
+    // recognised and the last is dropped. Entries hold no spaces.
+    final script = [
+      'c=$component',
+      's=\$(settings get $key)',
+      '[ x\$s = xnull ]&&s=',
+      "t=\$(echo \$s|tr : '\\n'|grep -v $name|tr '\\n' :)",
+      't=\${t%:}',
+      'w=',
+      'echo \$s|grep -q $name&&w=1',
+      '[ x\$w = x1 ]&&[ x\$t = x ]&&settings delete $key',
+      '[ x\$w = x1 ]&&[ x\$t != x ]&&settings put $key \$t',
+      '[ x\$w = x1 ]&&sleep 1',
+      'n=\$c',
+      '[ x\$t != x ]&&n=\$t:\$c',
+      'settings put $key \$n',
+      'settings put secure accessibility_enabled 1',
+    ].join(';');
+    return 'sh -c ${script.replaceAll(' ', r'${IFS}')}';
+  }
 
   /// Switches on one of OpenDash's Android accesses, so the rider need not
   /// find Android's page for it. True when the service ran the command;

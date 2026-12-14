@@ -311,9 +311,26 @@ void main() {
 
     tearDown(PrefsService.resetForTest);
 
-    test('once it was on, it is asked about again when it is found off, and Continue puts it back', () async {
+    // 2026-12-14, a Gen 3 after a memory crash: Android kept both services
+    // listed as "Not working". The rider had them on; putting them back
+    // needs no question.
+    test('once it was on and is found off, it is put back without a question', () async {
       await prefs({PrefsKeys.islandBackWanted: true});
       access(before: (p) => p.islandBackOn = false, (async, c, platform, n) {
+        async.flushMicrotasks();
+        expect(platform.islandBackOn, isTrue);
+        expect(view(c).request, isNull);
+        expect(_data(AnalyticsLogger.instance.recent('access', 'repair').single), {'access': 'back', 'sent': true, 'on': true});
+      });
+    });
+
+    test('where the quiet repair cannot put it back, it is asked about, and Continue puts it back', () async {
+      await prefs({PrefsKeys.islandBackWanted: true});
+      access(before: (p) => p
+        ..islandBackOn = false
+        ..grantsRefused = true, (async, c, platform, n) {
+        async.flushMicrotasks();
+        platform.grantsRefused = false;
         final request = view(c).request!;
         expect(request.title, "The island's Back button went off");
         expect(request.accesses, [Access.back]);
@@ -341,7 +358,11 @@ void main() {
 
     test('switched off in that prompt, it is not asked about again', () async {
       await prefs({PrefsKeys.islandBackWanted: true});
-      access(before: (p) => p.islandBackOn = false, (async, c, platform, n) {
+      access(before: (p) => p
+        ..islandBackOn = false
+        ..grantsRefused = true, (async, c, platform, n) {
+        async.flushMicrotasks();
+        platform.grantsRefused = false;
         n.allow(skip: {Access.back});
         async.flushMicrotasks();
         expect(platform.islandBackOn, isFalse);
@@ -426,6 +447,36 @@ void main() {
           async.flushMicrotasks();
           expect(platform.helperInstalls, 1);
           expect([for (final e in AnalyticsLogger.instance.recent('access', 'grant')) (e['data']! as Map)['access']], contains('helper'));
+        });
+      });
+    });
+
+    // 2026-12-14, a Gen 3 after a memory crash: the helper was listed as
+    // "Not working". The rider had it on: put back without a question.
+    test('on before and found off: put back quietly, and nothing is asked while it comes back', () async {
+      await prefs({PrefsKeys.helperWanted: true});
+      fakeAsync((async) {
+        start(installed: 2, async, (c, platform, n) {
+          async.flushMicrotasks();
+          expect(_data(AnalyticsLogger.instance.recent('access', 'repair').single), containsPair('access', 'helper'));
+          expect(view(c).request, isNull);
+          async.elapse(const Duration(seconds: 2));
+          report(c, installed: 2, on: true);
+          async.elapse(AccessNotifier.repairSettles);
+          expect(view(c).request, isNull);
+        });
+      });
+    });
+
+    test('put back quietly but still off: asked about, once', () async {
+      await prefs({PrefsKeys.helperWanted: true});
+      fakeAsync((async) {
+        start(installed: 2, async, (c, platform, n) {
+          async.flushMicrotasks();
+          expect(view(c).request, isNull);
+          async.elapse(AccessNotifier.repairSettles);
+          expect(view(c).request!.title, 'Dashboard and Back over apps went off');
+          expect(AnalyticsLogger.instance.recent('access', 'repair'), hasLength(1));
         });
       });
     });
@@ -678,3 +729,5 @@ void main() {
     });
   });
 }
+
+Map<String, Object?> _data(Map<String, Object?> e) => (e['data'] as Map).cast<String, Object?>();
