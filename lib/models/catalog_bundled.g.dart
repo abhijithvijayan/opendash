@@ -2,7 +2,7 @@
 
 const kBundledCatalogJson = r'''{
   "schema": 1,
-  "issued": 12,
+  "issued": 13,
   "apps": [
     {
       "id": "android-auto",
@@ -32,11 +32,30 @@ const kBundledCatalogJson = r'''{
       "projection": true
     },
     {
+      "id": "firefox-focus",
+      "name": "Browser",
+      "appName": "Firefox Focus",
+      "package": "org.mozilla.focus",
+      "icon": "browser",
+      "description": "Browse websites. Light, and forgets everything when closed",
+      "releaseUrl": "https://archive.mozilla.org/pub/focus/releases",
+      "signer": "6203a473be36d64ee37f87fa500edbc79eab930610ab9b9fa4ca7d5c1f1b4ffc",
+      "license": "MPL-2.0",
+      "asset": "focus-.*\\.multi\\.android-armeabi-v7a\\.apk",
+      "abiAssets": {
+        "arm64-v8a": "focus-.*\\.multi\\.android-arm64-v8a\\.apk"
+      },
+      "releasesToSearch": 5,
+      "recommended": true,
+      "minOpenDash": 59977,
+      "note": "The browser, from 2026-12-15 (DuckDuckGo and Brave retired). Mozilla's own Firefox Focus: its engine is Firefox's (no reliance on the head unit's WebView, which nothing updates), one page at a time, and it forgets everything when closed. Mozilla stopped publishing it on GitHub in 2024; OpenDash reads its archive (MozillaArchive.kt), first in 0.6.0-beta.27 (59977). 32- and 64-bit APKs, 107 and 111 MB at 162.0, minSdk 26. Signer read with apksigner from 162.0, both chips: CN=Release Engineering, O=Mozilla Corporation."
+    },
+    {
       "id": "brave",
       "name": "Browser",
       "appName": "Brave",
       "package": "com.brave.browser",
-      "description": "Browse websites. Works on every scooter",
+      "description": "Being retired: Firefox Focus is lighter. Use it instead",
       "releaseUrl": "https://github.com/brave/brave-browser/releases",
       "signer": "9c2db70513515fdbfbbc585b3edf3d7123d4dc67c94ffd306361c1d79bbf18ac",
       "license": "MPL-2.0",
@@ -46,8 +65,8 @@ const kBundledCatalogJson = r'''{
       },
       "releaseTitle": "^Release v",
       "releasesToSearch": 100,
-      "recommended": true,
-      "note": "None of the nine from here on is phone projection. Moving off returns to the dashboard as it does from Android Settings, from all but Maps. Brave draws pages with its own engine. DuckDuckGo (hidden since 2026-12-15) drew them with Android's WebView, which on a head unit nothing updates, and it has been reported crashing (2026-11-30). Brave's arm64 \"Universal\" APK is the smaller of its two 64-bit builds (213 MB against 367 MB for \"Mono\"); `BraveMonoarm` is its only 32-bit one. Both need Android 10 (minSdk 29). Every Brave channel is signed with the same key and published in the same list, so the title is what picks the release. Signer read on 2026-11-30 from 1.100.59 (Release, com.brave.browser) and the 1.102.48 nightly: the same certificate."
+      "hidden": true,
+      "note": "Retired 2026-12-15 in favour of Firefox Focus, which is about half its size and lighter on the head unit's memory; hidden, so a rider who has it keeps its tile and its updates. None of the nine from here on is phone projection. Moving off returns to the dashboard as it does from Android Settings, from all but Maps. Brave draws pages with its own engine. DuckDuckGo (hidden since 2026-12-15) drew them with Android's WebView, which on a head unit nothing updates, and it has been reported crashing (2026-11-30). Brave's arm64 \"Universal\" APK is the smaller of its two 64-bit builds (213 MB against 367 MB for \"Mono\"); `BraveMonoarm` is its only 32-bit one. Both need Android 10 (minSdk 29). Every Brave channel is signed with the same key and published in the same list, so the title is what picks the release. Signer read on 2026-11-30 from 1.100.59 (Release, com.brave.browser) and the 1.102.48 nightly: the same certificate."
     },
     {
       "id": "browser",

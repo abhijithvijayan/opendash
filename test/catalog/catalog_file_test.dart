@@ -57,7 +57,12 @@ void main() {
       // An outside app is listed, not installed: nothing to fetch.
       if (app.outside) continue;
       // The two release hosts Kotlin knows the API of (`releasesApi`).
-      expect(app.releaseUrl, matches(RegExp(r'^https://(github\.com|codeberg\.org)/[^/]+/[^/]+/releases$')), reason: app.id);
+      // GitHub, Codeberg, or Mozilla's archive (MozillaArchive.kt), which
+      // only a build that reads it may be offered.
+      expect(app.releaseUrl, matches(RegExp(r'^https://((github\.com|codeberg\.org)/[^/]+/[^/]+|archive\.mozilla\.org/pub/[a-z-]+)/releases$')), reason: app.id);
+      if (app.releaseUrl.startsWith('https://archive.mozilla.org/')) {
+        expect(app.minOpenDash, greaterThanOrEqualTo(59977), reason: '${app.id}: older builds cannot read the archive');
+      }
       expect(app.license, isNotEmpty, reason: app.id);
     }
   });

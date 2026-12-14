@@ -327,7 +327,11 @@ class CatalogApp {
 
   /// Where its releases are published, as the rider is told before an
   /// install.
-  String get source => releaseUrl.startsWith('https://codeberg.org/') ? 'Codeberg' : 'GitHub';
+  String get source => releaseUrl.startsWith('https://codeberg.org/')
+      ? 'Codeberg'
+      : releaseUrl.startsWith('https://archive.mozilla.org/')
+          ? 'Mozilla'
+          : 'GitHub';
 
   /// Fetched and installed by OpenDash, as opposed to part of the image or
   /// [outside].
