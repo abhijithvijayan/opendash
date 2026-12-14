@@ -324,6 +324,19 @@ void main() {
       });
     });
 
+    // On the emulator after a crash dialog: Android also dropped the home
+    // app, and its prompt held the repair back.
+    test('repaired under the home prompt too', () async {
+      await prefs({PrefsKeys.islandBackWanted: true});
+      access(before: (p) => p
+        ..islandBackOn = false
+        ..defaultHome = false, (async, c, platform, n) {
+        async.flushMicrotasks();
+        expect(platform.islandBackOn, isTrue);
+        expect(view(c).request!.title, 'OpenDash is not the home app');
+      });
+    });
+
     test('where the quiet repair cannot put it back, it is asked about, and Continue puts it back', () async {
       await prefs({PrefsKeys.islandBackWanted: true});
       access(before: (p) => p

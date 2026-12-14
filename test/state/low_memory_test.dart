@@ -24,6 +24,8 @@ void main() {
     available = 900;
     processes = null;
     reads = 0;
+    LowMemoryNotifier.watching = true;
+    addTearDown(() => LowMemoryNotifier.watching = false);
     LowMemoryNotifier.readAvailable = () => available;
     LowMemoryNotifier.readProcesses = () async {
       reads++;

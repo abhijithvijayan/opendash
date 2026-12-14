@@ -505,9 +505,10 @@ void _start({bool themeHandoffPending = false}) {
   if (useAidlVehicle) container.read(busLogProvider);
   if (useAidlVehicle) {
     unawaited(container.read(memoryGuardProvider.notifier).reportLastRestart());
-    // Off the start: a filtered read of the system log, once.
-    Timer(const Duration(seconds: 20), () => unawaited(ExitSeen.logNew()));
   }
+  // Off the start: a filtered read of the system log, once.
+  if (!kIsWeb && Platform.isAndroid) Timer(const Duration(seconds: 20), () => unawaited(ExitSeen.logNew()));
+  LowMemoryNotifier.watching = true;
   container.read(lowMemoryProvider);
   _heartbeat?.stop();
   _heartbeat = AnalyticsHeartbeat(container)..start();

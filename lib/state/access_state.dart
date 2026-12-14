@@ -132,7 +132,7 @@ class AccessNotifier extends Notifier<AccessView> {
   bool _backAsked = false;
   bool _helperAsked = false;
   final Set<Access> _repaired = {};
-  Timer? _repairCheck;
+  final Set<Access> _repairing = {};
   static const repairSettles = Duration(seconds: 5);
   bool? _backWanted;
   static const backOffScope = 'back-off';
@@ -150,7 +150,6 @@ class AccessNotifier extends Notifier<AccessView> {
 
   @override
   AccessView build() {
-    ref.onDispose(() => _repairCheck?.cancel());
     ref.listen(vehicleProvider.select((v) => (v.locked, v.vehicleState)), (_, _) => _afterUnlock());
     ref.listen(ridingLockoutProvider, (_, moving) {
       if (moving) {
@@ -345,9 +344,18 @@ class AccessNotifier extends Notifier<AccessView> {
     if (!ref.mounted) return;
     final v = ref.read(vehicleProvider);
     if (!debugAskAfterUnlock) return;
-    if (v.locked || state.request != null || state.granted.isEmpty) return;
+    if (v.locked || state.granted.isEmpty) return;
     if (v.vehicleState != VehicleState.parked && v.vehicleState != VehicleState.charging) return;
-    if (ref.read(ridingLockoutProvider) || !ref.read(ownScreenVisibleProvider)) return;
+    if (ref.read(ridingLockoutProvider)) return;
+    // Before any prompt, and under one: it asks nothing. After a crash
+    // Android may also have dropped the home app, and that prompt came first.
+    if (backWanted && state.granted[Access.back] == false) _repairQuietly(Access.back);
+    if (PrefsService.getBool(PrefsKeys.helperWanted, false) &&
+        state.granted[Access.helper] == false &&
+        !ref.read(helperStatusProvider).needsInstall) {
+      _repairQuietly(Access.helper);
+    }
+    if (state.request != null || !ref.read(ownScreenVisibleProvider)) return;
     // Waits for the terms; asked when they are answered (see build).
     if (ref.read(promptHeldProvider(DashPrompt.access))) return;
     if (!_welcomeAsked && !PrefsService.getBool(PrefsKeys.accessWelcomed, false)) {
@@ -358,19 +366,12 @@ class AccessNotifier extends Notifier<AccessView> {
     } else if (!_homeAsked && state.granted[Access.home] == false) {
       _homeAsked = true;
       ask(title: 'OpenDash is not the home app', accesses: const [Access.home], all: true);
-    } else if (backWanted && state.granted[Access.back] == false && _repairQuietly(Access.back)) {
-      return;
-    } else if (PrefsService.getBool(PrefsKeys.helperWanted, false) &&
-        state.granted[Access.helper] == false &&
-        !ref.read(helperStatusProvider).needsInstall &&
-        _repairQuietly(Access.helper)) {
-      return;
-    } else if (!_backAsked && backWanted && state.granted[Access.back] == false) {
+    } else if (!_backAsked && backWanted && state.granted[Access.back] == false && !_repairing.contains(Access.back)) {
       // Android dropped it, most likely at a force-stop: one tap puts it
       // back. "Not now" holds until the next start, as for the home app.
       _backAsked = true;
       ask(title: "The island's Back button went off", accesses: const [Access.back], all: true, scope: backOffScope);
-    } else if (!_helperAsked && _helperHeld() == null) {
+    } else if (!_helperAsked && _helperHeld() == null && !_repairing.contains(Access.helper)) {
       _offerHelper();
     }
   }
@@ -378,12 +379,13 @@ class AccessNotifier extends Notifier<AccessView> {
   /// A service the rider had on that is off now is put back once a start
   /// without a question: Android keeps one that crashed listed as "Not
   /// working" until it is switched off and on (a Gen 3 after a memory
-  /// crash, 2026-12-14). True when a repair started; its prompt comes next
+  /// crash, 2026-12-14). Its own prompt waits while it runs and comes next
   /// time round if Android still says off.
-  bool _repairQuietly(Access a) {
-    if (!_repaired.add(a)) return false;
+  void _repairQuietly(Access a) {
+    if (!_repaired.add(a)) return;
     final p = _platform;
-    if (p is! MockPlatformService && recoveryService.executeAbsent) return false;
+    if (p is! MockPlatformService && recoveryService.executeAbsent) return;
+    _repairing.add(a);
     () async {
       final sent = p is MockPlatformService ? p.grant(a.name) : await recoveryService.grantAccess(a.name);
       if (!ref.mounted) return;
@@ -393,14 +395,19 @@ class AccessNotifier extends Notifier<AccessView> {
       // A service Android binds again says so a moment later (the helper
       // through its own report): asking at once would ask about one that
       // is coming back.
-      _repairCheck?.cancel();
-      if (sent) {
-        _repairCheck = Timer(repairSettles, _afterUnlock);
-      } else {
+      void done() {
+        _repairing.remove(a);
         _afterUnlock();
       }
+
+      if (sent && !state.has(a)) {
+        Timer(repairSettles, () {
+          if (ref.mounted) done();
+        });
+      } else {
+        done();
+      }
     }();
-    return true;
   }
 
   static const helperScope = 'helper';

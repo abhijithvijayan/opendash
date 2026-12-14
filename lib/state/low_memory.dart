@@ -74,6 +74,10 @@ class LowMemoryNotifier extends Notifier<LowMemory?> {
   static Future<HeadUnitMemory?> Function() readProcesses = () async =>
       recoveryService.executeAbsent ? null : recoveryService.readHeadUnitMemory();
 
+  /// Set where the head unit's memory is sampled (`main.dart`); a test of
+  /// this notifier sets it too.
+  static bool watching = false;
+
   Timer? _timer;
   int _lowSamples = 0;
   int? _culpritReadAt;
@@ -84,7 +88,7 @@ class LowMemoryNotifier extends Notifier<LowMemory?> {
 
   @override
   LowMemory? build() {
-    _timer = Timer.periodic(checkEvery, (_) => unawaited(check()));
+    if (watching) _timer = Timer.periodic(checkEvery, (_) => unawaited(check()));
     ref.onDispose(() => _timer?.cancel());
     return null;
   }
