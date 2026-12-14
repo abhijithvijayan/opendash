@@ -1232,15 +1232,14 @@ class DashIsland extends Notifier<IslandModel?> {
     // the move when Android is about to kill the dashboard itself). Not
     // shown when nothing can be done about it.
     final low = ref.read(lowMemoryProvider);
-    if (low != null && (low.culprit != null || low.critical)) {
-      final label = low.culpritLabel ?? '';
+    if (low != null && (low.apps.isNotEmpty || low.critical)) {
       return {
         'kind': memoryLowKind,
         'priority': low.critical ? 'warning' : 'info',
         'badge': '!',
         'title': 'Memory low',
-        'body': low.culprit != null ? low.culpritUses : low.freeText,
-        if (ref.read(lowMemoryProvider.notifier).canClose) 'action': 'Close ${label.length > 14 ? '${label.substring(0, 13)}…' : label}',
+        'body': low.appsLine,
+        if (ref.read(lowMemoryProvider.notifier).canClose) 'action': low.closeLabel,
       };
     }
     if (_transient != null) return _alert(_transient!);
@@ -1594,7 +1593,7 @@ class DashIsland extends Notifier<IslandModel?> {
         vehicle.ackLowBattery();
       case 'action' when kind == memoryLowKind:
         uiTap('island-memory-close');
-        unawaited(ref.read(lowMemoryProvider.notifier).closeCulprit(from: 'island'));
+        unawaited(ref.read(lowMemoryProvider.notifier).closeApps(from: 'island'));
       case 'action' when kind == 'call':
         uiTap('island-call-accept');
         vehicle.acceptCall();

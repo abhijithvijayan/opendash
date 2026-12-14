@@ -2901,7 +2901,7 @@ void main() {
         open(async, c, auto);
         b.confirm();
         c.read(lowMemoryProvider.notifier).simulate(
-            const LowMemory(availableMb: 190, critical: false, culprit: 'app.intra', culpritLabel: 'Intra', culpritMb: 1200));
+            const LowMemory(availableMb: 190, critical: false, apps: [MemoryHog('app.intra', 'Intra', 1200)]));
         async.flushMicrotasks();
         final att = b.sets.last['att']! as Map;
         expect(att['kind'], DashIsland.memoryLowKind);
@@ -2920,7 +2920,7 @@ void main() {
         ride(v);
         open(async, c, auto);
         c.read(lowMemoryProvider.notifier).simulate(
-            const LowMemory(availableMb: 190, critical: false, culprit: 'app.intra', culpritLabel: 'Intra', culpritMb: 1200));
+            const LowMemory(availableMb: 190, critical: false, apps: [MemoryHog('app.intra', 'Intra', 1200)]));
         async.flushMicrotasks();
         final att = b.sets.last['att']! as Map;
         expect(att['kind'], DashIsland.memoryLowKind);

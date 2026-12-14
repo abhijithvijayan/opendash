@@ -234,6 +234,8 @@ List<String>? target(
   'update-newest' => null,
   // 0.6.0-beta.26: no Show me.
   'memory-low' => null,
+  'firefox-focus' => null,
+  'two-part-messages' => null,
   'close-all' => null,
   'helper-repair' => null,
   'unlock-minute' => null,

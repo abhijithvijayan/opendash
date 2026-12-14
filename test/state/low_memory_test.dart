@@ -78,9 +78,9 @@ void main() {
       final low = c.read(lowMemoryProvider)!;
       expect(low.availableMb, 200);
       expect(low.critical, isFalse);
-      expect(low.culprit, 'app.intra');
-      expect(low.culpritLabel, 'Intra');
-      expect(low.culpritMb, 1200);
+      expect(low.apps.map((a) => (a.package, a.label, a.mb)), [('app.intra', 'Intra', 1200)], reason: 'VLC at 90 MB is too small to name');
+      expect(low.appsLine, 'Intra is using 1.2 GB');
+      expect(low.closeLabel, 'Close Intra');
       final e = AnalyticsLogger.instance.recent('app', 'memory_low').single['data']! as Map;
       expect(e['culprit'], 'app', reason: "a rider's app is not named in the log");
       expect(e['culprit_mb'], 1200);
@@ -92,8 +92,43 @@ void main() {
       processes = HeadUnitMemory(processes: [ProcessMemory('in.abhijithvijayan.opendash', 900 * 1024), ProcessMemory('org.videolan.vlc', 90 * 1024)]);
       available = 200;
       async.elapse(LowMemoryNotifier.checkEvery * 2);
-      expect(c.read(lowMemoryProvider)!.culprit, isNull);
+      expect(c.read(lowMemoryProvider)!.apps, isEmpty);
     });
+  });
+
+  // The owner, 2026-12-15: two apps each holding a lot, and only one named.
+  test('every app worth closing is named, most first', () {
+    run((async, c, p) {
+      p.addLaunchable(const InstalledApp(package: 'org.chromium.chrome', label: 'Chrome'));
+      p.addLaunchable(const InstalledApp(package: 'com.spotify.music', label: 'Spotify'));
+      processes = HeadUnitMemory(processes: [
+        ProcessMemory('app.intra', 1100 * 1024),
+        ProcessMemory('org.chromium.chrome', 600 * 1024),
+        ProcessMemory('org.chromium.chrome:sandboxed_process0', 100 * 1024),
+        ProcessMemory('com.spotify.music', 160 * 1024),
+        ProcessMemory('org.videolan.vlc', 149 * 1024),
+        ProcessMemory('in.abhijithvijayan.opendash', 900 * 1024),
+      ]);
+      available = 200;
+      async.elapse(LowMemoryNotifier.checkEvery * 2);
+      final low = c.read(lowMemoryProvider)!;
+      expect(low.apps.map((a) => a.package), ['app.intra', 'org.chromium.chrome', 'com.spotify.music']);
+      expect(low.appsLine, 'Intra, Chrome and 1 more');
+      expect(low.closeLabel, 'Close 3 apps');
+      final e = AnalyticsLogger.instance.recent('app', 'memory_low').single['data']! as Map;
+      expect(e['apps'], 3);
+      expect(e.toString(), isNot(contains('Chrome')));
+    });
+  });
+
+  test('two apps: both named with their sizes, and Close both', () {
+    const two = LowMemory(availableMb: 200, critical: false, apps: [MemoryHog('a.b', 'Calendar', 1200), MemoryHog('c.d', 'Chrome', 600)]);
+    expect(two.appsLine, 'Calendar 1.2 GB, Chrome 600 MB');
+    expect(two.closeLabel, 'Close both');
+    expect(two.dashDetail, 'Calendar 1.2 GB, Chrome 600 MB. Close them in Apps');
+    const one = LowMemory(availableMb: 200, critical: false, apps: [MemoryHog('a.b', 'Breezy Weather Pro', 1200)]);
+    expect(one.dashDetail, 'Breezy Weather Pro is using 1.2 GB. Close it in Apps');
+    expect(one.closeLabel, 'Close Breezy Weathe…');
   });
 
   test('without the diagnostics shell (Gen 2) it still warns, naming nothing', () {
@@ -102,7 +137,7 @@ void main() {
       available = 140;
       async.elapse(LowMemoryNotifier.checkEvery * 2);
       final low = c.read(lowMemoryProvider)!;
-      expect(low.culprit, isNull);
+      expect(low.apps, isEmpty);
       expect(low.critical, isTrue);
     });
   });
@@ -113,7 +148,7 @@ void main() {
       available = 200;
       async.elapse(LowMemoryNotifier.checkEvery * 6);
       expect(reads, 1);
-      async.elapse(LowMemoryNotifier.culpritEvery);
+      async.elapse(LowMemoryNotifier.appsEvery);
       expect(reads, 2);
     });
   });
@@ -133,23 +168,42 @@ void main() {
   });
 
   group('Close', () {
-    test('stopped: allowed, closes that app and reads again', () {
+    test('stopped: allowed, closes every named app in one tap and reads memory at once', () {
       run((async, c, p) {
-        processes = hog();
+        p.addLaunchable(const InstalledApp(package: 'org.chromium.chrome', label: 'Chrome'));
+        processes = HeadUnitMemory(processes: [...hog().processes, ProcessMemory('org.chromium.chrome', 600 * 1024)]);
         available = 200;
         async.elapse(LowMemoryNotifier.checkEvery * 2);
         final n = c.read(lowMemoryProvider.notifier);
         expect(n.canClose, isTrue);
-        n.closeCulprit(from: 'island');
-        async.flushMicrotasks();
-        expect(p.closed, ['app.intra']);
         processes = HeadUnitMemory(processes: [ProcessMemory('org.videolan.vlc', 90 * 1024)]);
         available = 1400;
+        n.closeApps(from: 'island');
+        async.flushMicrotasks();
+        expect(p.closed, ['app.intra', 'org.chromium.chrome']);
+        expect(c.read(lowMemoryProvider), isNull, reason: 'read at once, not at the next 15 s sample');
+        expect(c.read(freeMemoryProvider), 1400);
+        final e = AnalyticsLogger.instance.recent('apps', 'memory_close').single['data']! as Map;
+        expect(e, containsPair('count', 2));
+        expect(e, containsPair('closed', 2));
+        expect(e, containsPair('from', 'island'));
+        expect(e.toString(), isNot(contains('intra')));
+      });
+    });
+
+    test('Android takes the memory back a moment later: read again after it', () {
+      run((async, c, p) {
+        processes = hog();
+        available = 200;
+        async.elapse(LowMemoryNotifier.checkEvery * 2);
+        c.read(lowMemoryProvider.notifier).closeApps(from: 'apps');
+        async.flushMicrotasks();
+        expect(c.read(lowMemoryProvider), isNotNull, reason: 'still low at the close itself');
+        available = 1300;
+        processes = HeadUnitMemory(processes: const []);
         async.elapse(LowMemoryNotifier.afterClose);
         expect(c.read(lowMemoryProvider), isNull);
-        final e = AnalyticsLogger.instance.recent('apps', 'memory_close').single['data']! as Map;
-        expect(e, containsPair('who', 'app'));
-        expect(e, containsPair('from', 'island'));
+        expect(c.read(freeMemoryProvider), 1300);
       });
     });
 
@@ -159,9 +213,9 @@ void main() {
         available = 200;
         async.elapse(LowMemoryNotifier.checkEvery * 2);
         final n = c.read(lowMemoryProvider.notifier);
-        expect(c.read(lowMemoryProvider)!.culprit, 'app.intra');
+        expect(c.read(lowMemoryProvider)!.apps.single.package, 'app.intra');
         expect(n.canClose, isFalse);
-        n.closeCulprit(from: 'island');
+        n.closeApps(from: 'island');
         async.flushMicrotasks();
         expect(p.closed, isEmpty);
       });

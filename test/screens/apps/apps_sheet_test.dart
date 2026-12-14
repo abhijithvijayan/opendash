@@ -460,19 +460,27 @@ void main() {
   });
 
   testWidgets('free memory shows quietly; low, it names the app and Close closes it', (t) async {
+    var free = 1400;
+    final was = LowMemoryNotifier.readAvailable;
+    LowMemoryNotifier.readAvailable = () => free;
+    addTearDown(() => LowMemoryNotifier.readAvailable = was);
     final (c, platform) = await pumpSheet(t);
-    AnalyticsLogger.instance.context['free_ram_mb'] = 1400;
-    await reopenSheet(t, platform);
     expect(find.text('1.4 GB free'), findsOneWidget);
+    // Close all reads it again at once, not at the next sample.
+    free = 1700;
+    await t.tap(k('apps-recent-close-all'));
+    await t.pump();
+    expect(find.text('1.7 GB free'), findsOneWidget);
+    await t.pump(LowMemoryNotifier.afterClose);
     expect(k('apps-sheet-memory-close'), findsNothing);
     c.read(lowMemoryProvider.notifier).simulate(
-        const LowMemory(availableMb: 190, critical: false, culprit: 'org.videolan.vlc', culpritLabel: 'VLC', culpritMb: 900));
+        const LowMemory(availableMb: 190, critical: false, apps: [MemoryHog('org.videolan.vlc', 'VLC', 900)]));
     await t.pump();
     expect(find.text('190 MB free'), findsOneWidget);
     expect(t.takeException(), isNull);
     await t.tap(k('apps-sheet-memory-close'));
     await t.pump();
-    expect(platform.closed, ['org.videolan.vlc']);
+    expect(platform.closed, ['org.videolan.vlc', 'org.videolan.vlc'], reason: 'by Close all, then by the warning Close');
     await t.pump(LowMemoryNotifier.afterClose);
   });
 

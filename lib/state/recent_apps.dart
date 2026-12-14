@@ -6,6 +6,7 @@ import '../services/platform_provider.dart';
 import '../services/platform_service.dart';
 import '../services/prefs_service.dart';
 import '../services/protected_packages.dart';
+import 'low_memory.dart';
 
 /// Whether Close must leave [pkg] alone: the list above, the keyboard, the
 /// launcher, the app in front, and every app for the ride (projection,
@@ -127,6 +128,8 @@ class RecentAppsNotifier extends Notifier<List<RecentApp>?> {
     if (n > 0) _saveClosed();
     _publish();
     if (n > 0) logEvent('apps', 'clear', {'count': n});
+    // The free memory in Apps' header, now and once Android has it back.
+    if (n > 0) ref.read(freeMemoryProvider.notifier).refresh();
   }
 
   Future<void> closeAll() async {
@@ -138,5 +141,6 @@ class RecentAppsNotifier extends Notifier<List<RecentApp>?> {
     if (n > 0) _saveClosed();
     _publish();
     logEvent('apps', 'clear', {'count': n});
+    if (n > 0) ref.read(freeMemoryProvider.notifier).refresh();
   }
 }

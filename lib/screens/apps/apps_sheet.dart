@@ -512,10 +512,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
   /// app using most and its Close when that may be done now.
   List<Widget> _memory(DashTheme theme) {
     final low = ref.watch(lowMemoryProvider);
-    final free = low?.availableMb ?? switch (AnalyticsLogger.instance.context['free_ram_mb']) {
-      final int mb => mb,
-      _ => null,
-    };
+    final free = low?.availableMb ?? ref.watch(freeMemoryProvider);
     if (free == null) return const [];
     final notifier = ref.read(lowMemoryProvider.notifier);
     return [
@@ -525,15 +522,15 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
         key: const ValueKey('apps-sheet-memory'),
         style: low == null ? DashText.caption(20, color: theme.ash) : DashText.value(20, color: theme.warning),
       ),
-      if (low?.culprit != null && notifier.canClose) ...[
+      if (low != null && low.apps.isNotEmpty && notifier.canClose) ...[
         const SizedBox(width: 12),
         _Button(
           key: const ValueKey('apps-sheet-memory-close'),
-          label: 'Close ${low!.culpritLabel!.length > 12 ? '${low.culpritLabel!.substring(0, 11)}…' : low.culpritLabel}',
+          label: low.closeLabel,
           icon: Icons.memory_rounded,
           onTap: () {
             uiTap('apps-memory-close');
-            unawaited(notifier.closeCulprit(from: 'apps'));
+            unawaited(notifier.closeApps(from: 'apps'));
           },
         ),
       ],

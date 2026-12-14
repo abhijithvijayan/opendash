@@ -81,11 +81,11 @@ final shownMessageProvider = Provider<ToastData?>((ref) {
   if (toast != null && (toast.type == ToastType.warning || toast.type == ToastType.error)) return toast;
   // Memory running out: which app has it, and where to close it.
   final low = ref.watch(lowMemoryProvider);
-  if (low != null && (low.culprit != null || low.critical)) {
+  if (low != null && (low.apps.isNotEmpty || low.critical)) {
     return ToastData(
       id: ToastOverlay.memoryLowId,
       message: 'Memory low',
-      detail: low.culprit != null ? '${low.culpritUses}. Close it in Apps' : low.freeText,
+      detail: low.dashDetail,
       type: ToastType.warning,
       duration: Duration.zero,
     );

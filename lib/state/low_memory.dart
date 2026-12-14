@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,38 +13,87 @@ import '../services/recovery_service.dart';
 import 'memory_guard.dart';
 import 'recent_apps.dart';
 
-/// The head unit is running out of memory, and which app has it.
+/// An app the rider may close that holds a lot of memory.
+@immutable
+class MemoryHog {
+  const MemoryHog(this.package, this.label, this.mb);
+  final String package;
+  final String label;
+  final int mb;
+}
+
+/// The head unit is running out of memory, and which apps have it.
 @immutable
 class LowMemory {
-  const LowMemory({required this.availableMb, required this.critical, this.culprit, this.culpritLabel, this.culpritMb});
+  const LowMemory({required this.availableMb, required this.critical, this.apps = const []});
   final int availableMb;
 
   /// Low enough that Android is about to kill what it can, OpenDash and the
   /// scooter's own services included.
   final bool critical;
 
-  /// The biggest app the rider may close, when one is big enough to name.
-  final String? culprit;
-  final String? culpritLabel;
-  final int? culpritMb;
+  /// Every app the rider may close holding [LowMemoryNotifier.nameFromMb]
+  /// or more, most first.
+  final List<MemoryHog> apps;
 
-  String get culpritUses => '$culpritLabel is using ${sizeText(culpritMb!)}';
+  /// "Calendar is using 1.2 GB"; "Calendar 1.2 GB, Chrome 600 MB";
+  /// "Calendar, Chrome and 1 more".
+  String get appsLine => switch (apps.length) {
+        0 => freeText,
+        1 => '${apps[0].label} is using ${sizeText(apps[0].mb)}',
+        2 => '${apps[0].label} ${sizeText(apps[0].mb)}, ${apps[1].label} ${sizeText(apps[1].mb)}',
+        _ => '${apps[0].label}, ${apps[1].label} and ${apps.length - 2} more',
+      };
+
+  /// The one button that closes them all.
+  String get closeLabel => switch (apps.length) {
+        1 => 'Close ${short(apps[0].label)}',
+        2 => 'Close both',
+        _ => 'Close ${apps.length} apps',
+      };
+
+  /// What the dashboard says under "Memory low".
+  String get dashDetail => apps.isEmpty ? freeText : '$appsLine. Close ${apps.length == 1 ? 'it' : 'them'} in Apps';
+
   String get freeText => '${sizeText(availableMb)} free';
 
   static String sizeText(int mb) => mb >= 1000 ? '${(mb / 1024).toStringAsFixed(1)} GB' : '$mb MB';
 
-  LowMemory withAvailable(int mb, {required bool critical}) =>
-      LowMemory(availableMb: mb, critical: critical, culprit: culprit, culpritLabel: culpritLabel, culpritMb: culpritMb);
+  static String short(String label) => label.length > 14 ? '${label.substring(0, 13)}…' : label;
+
+  LowMemory withAvailable(int mb, {required bool critical}) => LowMemory(availableMb: mb, critical: critical, apps: apps);
+}
+
+/// The head unit's free memory in MB as last read, for the Apps sheet;
+/// read again at once after any Close (`recent_apps.dart`, [LowMemoryNotifier]).
+final freeMemoryProvider = NotifierProvider<FreeMemory, int?>(FreeMemory.new);
+
+class FreeMemory extends Notifier<int?> {
+  Timer? _again;
+
+  @override
+  int? build() {
+    ref.onDispose(() => _again?.cancel());
+    return LowMemoryNotifier.readAvailable();
+  }
+
+  /// Read now, and again once Android has taken a closed app's memory back.
+  void refresh() {
+    state = LowMemoryNotifier.readAvailable() ?? state;
+    _again?.cancel();
+    _again = Timer(LowMemoryNotifier.afterClose, () => state = LowMemoryNotifier.readAvailable() ?? state);
+  }
+
+  void set(int mb) => state = mb;
 }
 
 final lowMemoryProvider = NotifierProvider<LowMemoryNotifier, LowMemory?>(LowMemoryNotifier.new);
 
-/// Watches the head unit's free memory (sampled every 15 s for the log,
-/// `analytics_health.dart`) and, while it is low, names the app using
-/// most, so the island, the dashboard and the Apps sheet can offer to close
-/// it. A Gen 3 rider's own app took the head unit to 188 MB free and
-/// Android killed OpenDash, its helper and the Bluetooth service, leaving a
-/// blank screen until a reinstall (2026-12-13/14).
+/// Watches the head unit's free memory and, while it is low, names the apps
+/// using most, so the island, the dashboard and the Apps sheet can offer to
+/// close them in one tap. A Gen 3 rider's own app took the head unit to
+/// 188 MB free and Android killed OpenDash, its helper and the Bluetooth
+/// service, leaving a blank screen until a reinstall (2026-12-13/14).
 ///
 /// Close is the rider's, never automatic: at a stop, or on the move only
 /// when memory is critical (Android is about to kill the dashboard itself).
@@ -58,17 +108,33 @@ class LowMemoryNotifier extends Notifier<LowMemory?> {
 
   /// The per-process read walks every process (a few seconds of root
   /// `dumpsys meminfo`): not more often than this while low.
-  static const culpritEvery = Duration(minutes: 2);
+  static const appsEvery = Duration(minutes: 2);
 
   /// An app is named only when it holds this much.
   static const nameFromMb = 150;
-  static const afterClose = Duration(seconds: 3);
 
+  /// After a close, when memory is read again: Android has taken the app's
+  /// memory back by then.
+  static const afterClose = Duration(seconds: 2);
+
+  /// The kernel's own figure, read when asked (a few hundred bytes): after
+  /// a close the 15 s sample would be stale.
   @visibleForTesting
-  static int? Function() readAvailable = () => switch (AnalyticsLogger.instance.context['free_ram_mb']) {
-        final int mb => mb,
-        _ => null,
-      };
+  static int? Function() readAvailable = () {
+    try {
+      final f = File('/proc/meminfo');
+      if (!f.existsSync()) return null;
+      for (final line in f.readAsLinesSync()) {
+        if (!line.startsWith('MemAvailable:')) continue;
+        final kb = int.tryParse(line.split(RegExp(r'\s+'))[1]);
+        if (kb == null) return null;
+        final mb = kb ~/ 1024;
+        AnalyticsLogger.instance.context['free_ram_mb'] = mb;
+        return mb;
+      }
+    } catch (_) {}
+    return null;
+  };
 
   @visibleForTesting
   static Future<HeadUnitMemory?> Function() readProcesses = () async =>
@@ -79,8 +145,9 @@ class LowMemoryNotifier extends Notifier<LowMemory?> {
   static bool watching = false;
 
   Timer? _timer;
+  Timer? _again;
   int _lowSamples = 0;
-  int? _culpritReadAt;
+  int? _appsReadAt;
   bool _reading = false;
   bool _closing = false;
 
@@ -89,7 +156,10 @@ class LowMemoryNotifier extends Notifier<LowMemory?> {
   @override
   LowMemory? build() {
     if (watching) _timer = Timer.periodic(checkEvery, (_) => unawaited(check()));
-    ref.onDispose(() => _timer?.cancel());
+    ref.onDispose(() {
+      _timer?.cancel();
+      _again?.cancel();
+    });
     return null;
   }
 
@@ -103,21 +173,22 @@ class LowMemoryNotifier extends Notifier<LowMemory?> {
   /// memory critical.
   bool get canClose {
     final s = state;
-    if (s?.culprit == null || _closing) return false;
-    return s!.critical || ref.read(vehicleProvider).provenStopped;
+    if (s == null || s.apps.isEmpty || _closing) return false;
+    return s.critical || ref.read(vehicleProvider).provenStopped;
   }
 
   @visibleForTesting
   Future<void> check() async {
     final available = readAvailable();
     if (available == null) return;
+    ref.read(freeMemoryProvider.notifier).set(available);
     final s = state;
     if (available > lowMb) {
       _lowSamples = 0;
       if (s == null) return;
       if (available >= clearMb) {
         logEvent('app', 'memory_low', {'on': false, 'available_mb': available});
-        _culpritReadAt = null;
+        _appsReadAt = null;
         state = null;
       } else {
         state = s.withAvailable(available, critical: false);
@@ -128,14 +199,14 @@ class LowMemoryNotifier extends Notifier<LowMemory?> {
     if (s == null && _lowSamples < 2) return;
     final critical = available <= criticalMb;
     state = (s ?? LowMemory(availableMb: available, critical: critical)).withAvailable(available, critical: critical);
-    final at = _culpritReadAt;
-    if (at == null || _now - at >= culpritEvery.inMicroseconds) await _findCulprit(first: s == null);
+    final at = _appsReadAt;
+    if (at == null || _now - at >= appsEvery.inMicroseconds) await _findApps(first: s == null);
   }
 
-  Future<void> _findCulprit({required bool first}) async {
+  Future<void> _findApps({required bool first}) async {
     if (_reading) return;
     _reading = true;
-    _culpritReadAt = _now;
+    _appsReadAt = _now;
     try {
       final read = await readProcesses();
       if (!ref.mounted || state == null) return;
@@ -144,9 +215,9 @@ class LowMemoryNotifier extends Notifier<LowMemory?> {
         final pkg = p.name.split(':').first;
         byPackage[pkg] = (byPackage[pkg] ?? 0) + p.kb;
       }
-      final apps = byPackage.isEmpty ? null : await ref.read(platformServiceProvider).launchableApps();
+      final launchable = byPackage.isEmpty ? null : await ref.read(platformServiceProvider).launchableApps();
       if (!ref.mounted || state == null) return;
-      final labels = {for (final a in apps ?? const []) a.package: a.label};
+      final labels = {for (final a in launchable ?? const []) a.package: a.label};
       final recent = ref.read(recentAppsProvider.notifier).lastRead;
       bool closable(String pkg) =>
           labels.containsKey(pkg) &&
@@ -154,24 +225,22 @@ class LowMemoryNotifier extends Notifier<LowMemory?> {
           !alwaysProtected(pkg) &&
           pkg != recent?.ime &&
           !(recent?.homes.contains(pkg) ?? false);
-      final ranked = byPackage.entries.where((e) => closable(e.key)).toList()..sort((a, b) => b.value.compareTo(a.value));
-      final top = ranked.firstOrNull;
-      final named = top != null && top.value ~/ 1024 >= nameFromMb ? top : null;
+      final apps = [
+        for (final e in byPackage.entries)
+          if (closable(e.key) && e.value ~/ 1024 >= nameFromMb) MemoryHog(e.key, labels[e.key]!, e.value ~/ 1024),
+      ]..sort((a, b) => b.mb.compareTo(a.mb));
       final was = state!;
-      state = LowMemory(
-        availableMb: was.availableMb,
-        critical: was.critical,
-        culprit: named?.key,
-        culpritLabel: named == null ? null : labels[named.key],
-        culpritMb: named == null ? null : named.value ~/ 1024,
-      );
-      if (first || named?.key != was.culprit) {
+      state = LowMemory(availableMb: was.availableMb, critical: was.critical, apps: apps);
+      final changed = apps.map((a) => a.package).join(',') != was.apps.map((a) => a.package).join(',');
+      if (first || changed) {
         logEvent('app', 'memory_low', {
           'on': true,
           'available_mb': was.availableMb,
           'critical': was.critical,
-          'culprit': named == null ? null : HeadUnitMemory.loggable(named.key),
-          'culprit_mb': named == null ? null : named.value ~/ 1024,
+          'apps': apps.length,
+          'culprit': apps.isEmpty ? null : HeadUnitMemory.loggable(apps.first.package),
+          'culprit_mb': apps.isEmpty ? null : apps.first.mb,
+          'mb': [for (final a in apps) a.mb],
           'read': read != null,
         });
       }
@@ -180,29 +249,37 @@ class LowMemoryNotifier extends Notifier<LowMemory?> {
     }
   }
 
-  /// The rider's Close on the warning, wherever it is shown ([from]).
-  Future<void> closeCulprit({required String from}) async {
-    final pkg = state?.culprit;
-    if (pkg == null || !canClose) return;
+  /// The rider's Close on the warning, wherever it is shown ([from]): every
+  /// app it names, in one tap.
+  Future<void> closeApps({required String from}) async {
+    final apps = state?.apps ?? const <MemoryHog>[];
+    if (apps.isEmpty || !canClose) return;
     _closing = true;
-    final mb = state!.culpritMb;
     final before = state!.availableMb;
-    bool ok;
+    var closed = 0;
     try {
-      ok = await ref.read(platformServiceProvider).closeApp(pkg);
-    } catch (_) {
-      ok = false;
+      for (final a in apps) {
+        try {
+          if (await ref.read(platformServiceProvider).closeApp(a.package)) closed++;
+        } catch (_) {}
+      }
     } finally {
       _closing = false;
     }
     if (!ref.mounted) return;
-    logEvent('apps', 'memory_close', {'who': HeadUnitMemory.loggable(pkg), 'mb': mb, 'from': from, 'ok': ok, 'available_mb': before});
-    // Read again soon: what is free once Android has taken the app's
-    // memory back, and who is biggest now.
-    _culpritReadAt = null;
-    if (state case final s? when s.culprit == pkg) state = LowMemory(availableMb: s.availableMb, critical: s.critical);
-    Timer(afterClose, () {
-      if (ref.mounted) unawaited(check());
+    logEvent('apps', 'memory_close', {
+      'count': apps.length,
+      'closed': closed,
+      'mb': [for (final a in apps) a.mb],
+      'from': from,
+      'available_mb': before,
     });
+    // What it said is done; who is biggest now is read with the memory.
+    _appsReadAt = null;
+    if (state case final s?) state = LowMemory(availableMb: s.availableMb, critical: s.critical);
+    await check();
+    if (!ref.mounted) return;
+    _again?.cancel();
+    _again = Timer(afterClose, () => unawaited(check()));
   }
 }

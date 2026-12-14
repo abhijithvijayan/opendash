@@ -1385,9 +1385,7 @@ class _PanelBodyState extends ConsumerState<_PanelBody> {
                     n.simulate(LowMemory(
                       availableMb: 190,
                       critical: false,
-                      culprit: app?.package,
-                      culpritLabel: app?.label,
-                      culpritMb: app == null ? null : 1200,
+                      apps: [if (app != null) MemoryHog(app.package, app.label, 1200)],
                     ));
                   },
                 ),
