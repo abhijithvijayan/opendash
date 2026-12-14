@@ -20,7 +20,6 @@ import '../../state/apps_state.dart';
 import '../../state/catalog_state.dart';
 import '../../state/new_apps_state.dart';
 import '../../state/ota_state.dart';
-import '../../state/ota_shield_state.dart';
 import '../../state/outside_apps.dart';
 import '../../state/low_memory.dart';
 import '../../state/recent_apps.dart';
@@ -747,16 +746,16 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     final fresh = ref.watch(newAppsProvider);
     final failures = ref.watch(appFailuresProvider);
     final manager = ref.read(appManagerProvider.notifier);
+    final warned = {for (final w in ref.watch(outsideAppsProvider).warned) w.app.package};
     final shown = catalog
         .where((a) =>
             a.id != CatalogApp.stockDashboardId &&
+            !warned.contains(a.package) &&
             (a.shownWith(statuses[a.id], build: BuildInfo.number ?? 0, beta: beta) || manager.rollbackPending(a.id)))
         .toList();
     _noteNew(shown.where((a) => fresh.contains(a.id)).map((a) => a.id));
     final theme = ref.watch(uiThemeProvider);
     AppStatus status(CatalogApp a) => statuses[a.id] ?? AppStatus.notInstalled;
-    // OTA Shield installed but not blocking is a warning, not "up to date".
-    final shieldOff = ref.watch(otaShieldProvider)?.running == false;
     bool needsRider(CatalogApp a) {
       final s = status(a);
       return s == AppStatus.updateAvailable ||
@@ -766,8 +765,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
           s == AppStatus.ready ||
           failures.containsKey(a.id) ||
           (s.present && (a.revoked || manager.heldVersion(a.id) != null)) ||
-          manager.rollbackPending(a.id) ||
-          (a.id == CatalogApp.otaShieldId && s == AppStatus.installed && shieldOff);
+          manager.rollbackPending(a.id);
     }
 
     final todo = [for (final a in shown) if (needsRider(a)) a];

@@ -387,9 +387,6 @@ class PlatformPlugin private constructor(
                 },
             )
             "networkCheck" -> networkCheck(result)
-            "otaShieldStatus" -> OtaShield.status(activity, result, call.arguments as? Boolean ?: true)
-            "otaShieldActivate" -> OtaShield.activate(activity, result)
-            "otaShieldDisableFailsafe" -> OtaShield.disableFailsafe(activity, result)
             "appReleases" -> appReleases(
                 call.argument<String>("url")!!,
                 call.argument<String>("asset").orEmpty(),

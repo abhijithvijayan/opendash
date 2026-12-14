@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import '../constants.dart';
 import '../models/app_catalog.dart';
-import '../models/ota_shield.dart';
 import 'platform_service.dart';
 
 class MockPlatformService implements PlatformService {
@@ -626,35 +625,6 @@ class MockPlatformService implements PlatformService {
 
   @override
   Future<List<Map<String, Object?>>> networkCheck() async => networks;
-
-  /// What OTA Shield's daemon answers; the dev panel and tests set it.
-  OtaShieldReport otaShield = OtaShieldReport.notRunning;
-
-  @override
-  Future<OtaShieldReport> otaShieldStatus({
-    bool serviceWhenRunning = true,
-  }) async {
-    otaShieldStatusCalls.add(serviceWhenRunning);
-    return otaShield;
-  }
-
-  /// Each status read, by whether the service was asked while running.
-  final List<bool> otaShieldStatusCalls = [];
-
-  /// Calls OpenDash made to OTA Shield's service, in order.
-  final List<String> otaShieldCalls = [];
-
-  @override
-  Future<bool> otaShieldActivate() async {
-    otaShieldCalls.add('activate');
-    return otaShield.service != null;
-  }
-
-  @override
-  Future<bool> otaShieldDisableFailsafe() async {
-    otaShieldCalls.add('disableFailsafe');
-    return otaShield.service != null;
-  }
 
   @override
   Map<String, String> deviceInfo() => {

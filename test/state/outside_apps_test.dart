@@ -5,11 +5,13 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/app_catalog.dart';
+import 'package:opendash/models/catalog_format.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/platform_service.dart';
+import 'package:opendash/state/apps_sheet_state.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/outside_apps.dart';
@@ -97,6 +99,22 @@ void main() {
         flagged: flagged,
       );
       expect(sorted.other.map((a) => a.label), ['Alpha', 'beta']);
+    });
+
+    // Retired 2026-12-15: OpenDash keeps firmware updates off by itself.
+    test('OTA Shield is asked to be removed, with its reason, as one tile', () {
+      final doc = parseCatalog(File('catalog/catalog.json').readAsStringSync())!;
+      final entry = CatalogApp.fromJson(doc.apps.firstWhere((e) => e['id'] == 'ota-shield'));
+      final shield = InstalledApp(package: entry.package, label: 'OTA Shield', signers: [entry.signer]);
+      final sorted = sortOutside([shield], catalog: appCatalog, flagged: doc.flagged);
+      final w = sorted.warned.single;
+      expect(w.id, 'ota-shield');
+      expect(w.severity, 'remove');
+      expect(w.reason, contains('no longer maintained'));
+      expect(removable(shield, entry: entry), isTrue);
+      expect(entry.revoked, isTrue);
+      final tiles = sheetApps(catalog: [entry], present: (a) => a.id == 'ota-shield', outside: sorted, launchable: [shield], stock: false);
+      expect(tiles.where((t) => t.package == entry.package).single.warned, same(w));
     });
   });
 

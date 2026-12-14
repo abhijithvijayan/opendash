@@ -234,7 +234,6 @@ void main() {
       'in.abhijithvijayan.opendash',
       'in.abhijithvijayan.opendash.helper',
       'in.abhijithvijayan.opendash.next',
-      'com.hxmst.otablocker',
       'com.olaelectric.hmiclient',
       'com.ola.anything',
       'com.android.hmiserverapp',

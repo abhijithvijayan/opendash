@@ -5,7 +5,7 @@ import '../services/prefs_service.dart';
 import 'passcode_gate.dart';
 
 /// Whether opening a protected app (one the catalogue marks with a
-/// passcode: Files, Terminal, OTA Shield) or one of Android's own pages
+/// passcode: Files, Terminal) or one of Android's own pages
 /// asks for the passcode first. On by default; a rider who switches
 /// between apps often (an app developer) may turn it off. Turning it
 /// either way asks for the passcode itself.

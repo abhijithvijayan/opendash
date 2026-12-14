@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/catalog_format.dart';
-import 'package:opendash/models/ota_shield.dart';
 import 'package:opendash/services/analytics_health.dart';
 import 'package:opendash/services/head_unit_memory.dart';
 import 'package:opendash/services/storage_wear.dart';
@@ -113,40 +112,12 @@ void main() {
   survives('ps + /proc/*/io', HeadUnitWrites.parse);
   survives('dumpsys meminfo', HeadUnitMemory.parse);
 
-  // OTA Shield's port and service, as the platform hands them over.
-  survives('OTA Shield report', (t) {
-    final v = decoded(t);
-    return OtaShieldReport.fromMap(v is Map ? v : {'running': true, 'offers': v, 'service': v});
-  });
-
   // The catalogue is signed, but its parser still must not throw.
   survives('catalog', parseCatalog);
   for (final key in ['themeSources', 'flaggedThemeSources', 'withdrawnPacks']) {
     survives('catalog $key', (t) => parseCatalog('{"schema": 1, "issued": 1, "apps": [], "$key": $t}'));
     survives('catalog $key, one entry', (t) => parseCatalog('{"schema": 1, "issued": 1, "apps": [], "$key": [$t, {"sha256": $t, "space": $t, "id": $t, "url": $t, "key": $t, "name": $t, "reason": $t}]}'));
   }
-
-  test('an OTA Shield report with every field of the wrong type', () {
-    final r = OtaShieldReport.fromMap({
-      'running': true,
-      'blocked': 'x',
-      'inBytes': double.infinity,
-      'offerCount': [1],
-      'offers': [
-        {'at': 'x', 'upgrades': 'y'},
-        {'upgrades': [{'size': 'big', 'component': 1}, 'z']},
-        7,
-      ],
-      'service': {'step': 1, 'activated': 'yes', 'activation': {'phase': 2, 'error': {}}},
-    });
-    expect(r.running, isTrue);
-    expect(r.blocked, isNull);
-    expect(r.inBytes, isNull);
-    expect(r.offers, hasLength(2));
-    expect(r.offers.last.upgrades.single.bytes, 0);
-    expect(r.service?.step, isNull);
-    expect(r.service?.activated, isFalse);
-  });
 
   group('the inbox readers take nothing from a damaged file', () {
     for (final MapEntry(key: label, value: text) in corpus.entries) {

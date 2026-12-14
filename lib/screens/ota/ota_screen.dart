@@ -7,7 +7,6 @@ import '../../services/build_info.dart';
 import '../../providers/mock_provider.dart';
 import '../../state/firmware_state.dart';
 import '../../state/helper_status.dart';
-import '../../state/ota_shield_state.dart';
 import '../../state/ota_state.dart';
 import '../../state/qr_card.dart';
 import '../../state/usage_ping.dart';
@@ -21,12 +20,10 @@ import '../../widgets/overlays/call_overlay.dart';
 import '../settings/widgets.dart';
 import 'firmware_card.dart';
 import 'helper_card.dart';
-import 'ota_shield_card.dart';
 import '../../theme/tokens.dart';
 
-/// Settings → Updates. OpenDash itself, OpenDash Helper (`HelperCard`), the
-/// firmware block (OTA Shield, `OtaShieldCard`) and scooter firmware (real values from the
-/// scooter, `FirmwareCard`). Calm, precise, always
+/// Settings → Updates. OpenDash itself, OpenDash Helper (`HelperCard`) and
+/// scooter firmware (real values from the scooter, `FirmwareCard`). Calm, precise, always
 /// recoverable.
 class OtaScreen extends ConsumerWidget {
   const OtaScreen({super.key});
@@ -53,7 +50,6 @@ class _Body extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ackOpen = ref.watch(firmwareProvider.select((f) => f.ackOpen));
-    final shield = ref.watch(otaShieldShownProvider);
     final helper = ref.watch(helperStatusProvider.select((h) => h.carried));
     final helperFirst = helper && ref.read(otaScreenOpenProvider.notifier).helperFirst;
     return ColoredBox(
@@ -78,7 +74,6 @@ class _Body extends ConsumerWidget {
                         const _OpenDashCard(),
                         const SizedBox(height: 16),
                         if (helper && !helperFirst) ...const [HelperCard(), SizedBox(height: 16)],
-                        if (shield) ...const [OtaShieldCard(), SizedBox(height: 16)],
                         const FirmwareCard(),
                       ],
                     ),
