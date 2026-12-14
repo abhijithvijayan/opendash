@@ -100,11 +100,25 @@ class PlatformPlugin private constructor(
             Analytics.attach(channel)
             clearApks(activity)
             Net.watch(activity)
+            CellFirewall.startIfEnabled(activity)
         }
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "cellFirewallStatus" -> result.success(CellFirewall.status(activity))
+            "cellFirewallSetEnabled" -> {
+                try {
+                    result.success(CellFirewall.setEnabled(activity, call.arguments as Boolean))
+                } catch (e: RuntimeException) {
+                    result.error("cell_firewall", "Could not change the setting", null)
+                }
+            }
+            // Dart's DiagnosticsAbsent already knows: nothing is sent.
+            "cellFirewallAbsent" -> {
+                CellFirewall.markAbsent(activity)
+                result.success(CellFirewall.status(activity))
+            }
             "isInstalled" -> result.success(isInstalled(call.arguments as String))
             "launchApp" -> launchApp(call.arguments as String, result)
             "appState" -> result.success(appState(call.arguments as String))

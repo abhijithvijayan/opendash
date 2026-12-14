@@ -107,6 +107,8 @@ const settingsIndex = <SettingsEntry>[
   SettingsEntry('Wi-Fi', SettingsSection.connectivity, 'Wi-Fi', about: 'Choose a Wi-Fi network', words: 'wifi wireless internet'),
   SettingsEntry('Hotspot', SettingsSection.connectivity, 'Wi-Fi',
       about: "The scooter's own hotspot: switch it on or off and set its password.", words: 'tethering share internet'),
+  SettingsEntry('Block incoming connections over mobile data', SettingsSection.connectivity, 'Mobile data',
+      options: ['On', 'Off'], words: 'firewall esim cellular sim adb remote access security network'),
   SettingsEntry('Bluetooth', SettingsSection.connectivity, 'Bluetooth', words: 'phone pair headset devices calls'),
   SettingsEntry('Manage devices ›', SettingsSection.connectivity, 'Bluetooth', words: 'phone pair forget bluetooth'),
   // General
