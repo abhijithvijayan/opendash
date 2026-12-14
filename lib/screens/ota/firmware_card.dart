@@ -5,7 +5,9 @@ import '../../models/version_text.dart';
 import '../../providers/mock_provider.dart';
 import '../../services/analytics_logger.dart';
 import '../../state/apps_state.dart';
+import '../../state/firmware_block_state.dart';
 import '../../state/firmware_state.dart';
+import '../../state/passcode_gate.dart';
 import '../../theme/colors.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
@@ -76,6 +78,8 @@ class _FirmwareCardState extends ConsumerState<FirmwareCard> {
             'From Ola. OpenDash never downloads or installs it.',
             style: DashText.caption(DashType.floor),
           ),
+          const SizedBox(height: 16),
+          const _Block(),
           const SizedBox(height: 16),
           if (fw.restored) ...[
             Text(
@@ -329,6 +333,52 @@ class FirmwareAckPage extends ConsumerWidget {
               ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// The block at the scooter (`firmware_block_state.dart`): on by default,
+/// changed only behind the passcode.
+class _Block extends ConsumerWidget {
+  const _Block();
+
+  static String line(FirmwareBlockView b) => switch (b.status) {
+        FirmwareBlockStatus.blocked => 'Ola cannot install updates on this scooter, from the cloud or the phone app.',
+        FirmwareBlockStatus.off => 'Off. Ola can install updates by itself, and an update can remove OpenDash.',
+        FirmwareBlockStatus.waiting => b.on ? 'Turns on once Ola\'s update stops and the scooter is parked.' : 'Turns off once the scooter is parked.',
+        FirmwareBlockStatus.unreadable => 'The scooter\'s update settings are not ones OpenDash can read, so they are left as they are.',
+        FirmwareBlockStatus.unavailable => 'This scooter\'s diagnostics service cannot do this.',
+        FirmwareBlockStatus.failed => 'That did not take. OpenDash tries again within the hour.',
+        FirmwareBlockStatus.unknown => 'Checking…',
+      };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final b = ref.watch(firmwareBlockProvider);
+    final n = ref.read(firmwareBlockProvider.notifier);
+    return Column(
+      key: const ValueKey('fw-block'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Block firmware updates', style: DashText.value(DashType.floor + 2)),
+        const SizedBox(height: 8),
+        ChipRow<bool>(
+          key: const ValueKey('fw-block-switch'),
+          options: const [true, false],
+          value: b.on,
+          label: (on) => on ? 'On' : 'Off',
+          onSelected: (on) {
+            if (on == b.on) return;
+            uiTap('fw-block-switch', {'on': on});
+            ref.read(passcodeGateProvider.notifier).request(
+                  purpose: on ? 'Enter passcode to block firmware updates' : 'Enter passcode to stop blocking firmware updates',
+                  onSuccess: () => n.setOn(on, from: 'settings'),
+                );
+          },
+        ),
+        const SizedBox(height: 8),
+        Text(line(b), key: const ValueKey('fw-block-line'), style: DashText.caption(DashType.floor)),
       ],
     );
   }

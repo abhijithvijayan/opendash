@@ -24,6 +24,7 @@ void main() {
     SharedPreferences.setMockInitialValues({...acceptedTerms});
     await PrefsService.init();
     fs = FakeHeadUnitFs();
+    FirmwareBlockNotifier.watching = true;
     FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async {
       final out = <String?>[];
       var failed = false;
@@ -41,6 +42,7 @@ void main() {
   });
   tearDown(() {
     FirmwareBlockNotifier.runner = FirmwareBlockNotifier.recoveryRunner;
+    FirmwareBlockNotifier.watching = false;
     PrefsService.resetForTest();
   });
 

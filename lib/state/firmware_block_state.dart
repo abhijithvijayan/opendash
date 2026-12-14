@@ -75,11 +75,17 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     return f.installing || f.notice?.kind == 'download_status';
   }
 
+  /// Set on the head unit (`main.dart`); a test of this notifier sets it.
+  /// Elsewhere it never reaches for a diagnostics service by itself.
+  static bool watching = false;
+
   Timer? _timer;
   bool _busy = false;
 
   @override
   FirmwareBlockView build() {
+    final initial = FirmwareBlockView(on: !PrefsService.getBool(PrefsKeys.firmwareBlockOff, false), status: FirmwareBlockStatus.unknown);
+    if (!watching) return initial;
     _timer = Timer.periodic(checkEvery, (_) => unawaited(check(from: 'hourly')));
     ref.onDispose(() => _timer?.cancel());
     // Once the software is known: its paths come from it.
@@ -91,7 +97,7 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     software.addListener(known);
     ref.onDispose(() => software.removeListener(known));
     if (software.value != null) Future.microtask(() => check(from: 'start'));
-    return FirmwareBlockView(on: !PrefsService.getBool(PrefsKeys.firmwareBlockOff, false), status: FirmwareBlockStatus.unknown);
+    return initial;
   }
 
   /// The rider's switch, after the passcode (the screen asks it).
