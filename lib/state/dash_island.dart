@@ -481,6 +481,10 @@ class DashIsland extends Notifier<IslandModel?> {
       _bridge.ping();
       if (t.tick.isEven) _readFront();
     });
+    HelperStatusNotifier.ask = askHelper;
+    ref.onDispose(() {
+      if (HelperStatusNotifier.ask == askHelper) HelperStatusNotifier.ask = null;
+    });
     _sendHelper(); // Request helper status even when the first frame is already parked and quiet.
     final first = _derive();
     if (first != null) _bridge.set(first.toMap());
@@ -505,6 +509,14 @@ class DashIsland extends Notifier<IslandModel?> {
       );
 
   ToastData? _heldToast;
+  String? _helperLogged;
+  int _helperAsk = 0;
+
+  /// [HelperStatusNotifier.ask].
+  void askHelper() {
+    _helperAsk++;
+    _sendHelper();
+  }
 
   /// The sheet is being closed for a safety reason: it does not shrink back
   /// to the panel, the island holds what closed it.
@@ -690,6 +702,7 @@ class DashIsland extends Notifier<IslandModel?> {
       'light': theme.isLight,
       'bone': theme.bone.toARGB32(),
       'ash': theme.ash.toARGB32(),
+      'ask': _helperAsk,
     };
     final key = jsonEncode(state);
     if (key == _helperSent) return;
@@ -1358,12 +1371,19 @@ class DashIsland extends Notifier<IslandModel?> {
       case 'helper':
         final draws = args['drawsIsland'] == true;
         final version = args['version'] is int ? args['version'] as int : 0;
-        logEvent('helper', 'state', {
+        final logged = {
           'connected': args['connected'] == true,
           'a11y': args['a11y'] == true,
+          'running': args['running'] == true,
           'version': args['version'],
           'installed': args['installed'],
-        });
+        };
+        // Told again on every retry of a link that does not come: a line
+        // only when something changed.
+        if ('$logged' != _helperLogged) {
+          _helperLogged = '$logged';
+          logEvent('helper', 'state', logged);
+        }
         _helperSent = null;
         ref.read(helperStatusProvider.notifier).report(args);
         if (draws != _helperDraws || version != _helperVersion) {

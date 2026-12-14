@@ -35,6 +35,11 @@ class HelperStatus {
 final helperStatusProvider = NotifierProvider<HelperStatusNotifier, HelperStatus>(HelperStatusNotifier.new);
 
 class HelperStatusNotifier extends Notifier<HelperStatus> {
+  /// Asks Kotlin to read again and report (`HelperBridge.ensure`): after a
+  /// switch-on, Android's word that it runs is wanted now, not at the next
+  /// retry of the link. Set by the island, which carries the channel.
+  static void Function()? ask;
+
   @override
   HelperStatus build() => const HelperStatus();
 

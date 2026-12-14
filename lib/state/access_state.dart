@@ -395,18 +395,20 @@ class AccessNotifier extends Notifier<AccessView> {
       // A service Android binds again says so a moment later (the helper
       // through its own report): asking at once would ask about one that
       // is coming back.
-      void done() {
-        _repairing.remove(a);
-        _afterUnlock();
+      if (sent && !state.has(a) && a == Access.helper) {
+        await _awaitHelper();
+        if (!ref.mounted) return;
+        await refresh();
+        if (!ref.mounted) return;
+        logEvent('access', 'repair_settled', {'access': a.name, 'on': state.has(a)});
+      } else if (sent && !state.has(a)) {
+        await Future<void>.delayed(repairSettles);
+        if (!ref.mounted) return;
+        await refresh();
+        if (!ref.mounted) return;
       }
-
-      if (sent && !state.has(a)) {
-        Timer(repairSettles, () {
-          if (ref.mounted) done();
-        });
-      } else {
-        done();
-      }
+      _repairing.remove(a);
+      _afterUnlock();
     }();
   }
 
@@ -534,8 +536,11 @@ class AccessNotifier extends Notifier<AccessView> {
     final timer = Timer(repairSettles, () {
       if (!done.isCompleted) done.complete();
     });
+    // Android's word comes as soon as it binds the service; asked for.
+    final asking = Timer.periodic(const Duration(seconds: 1), (_) => HelperStatusNotifier.ask?.call());
     await done.future;
     timer.cancel();
+    asking.cancel();
     sub.close();
   }
 

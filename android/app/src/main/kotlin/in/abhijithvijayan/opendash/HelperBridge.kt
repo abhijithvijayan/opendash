@@ -71,6 +71,7 @@ object HelperBridge {
                 val was = connected to accessibilityOn
                 main.removeCallbacks(stalled)
                 stalls = 0
+                linkLogged = null
                 connected = true
                 version = d.getInt(HelperContract.K_VERSION)
                 accessibilityOn = d.getBoolean(HelperContract.K_ACCESSIBILITY)
@@ -195,12 +196,26 @@ object HelperBridge {
     private const val LINK_WAIT_MS = 5_000L
     private const val LINK_WAIT_MAX_MS = 120_000L
     private val stalled = Runnable {
-        if (bound && !connected) {
+        if (!connected) {
             stalls++
-            Analytics.log("helper", "link", mapOf("state" to "stalled", "attempt" to stalls, "running" to running(app)))
+            linkLog(if (bound) "stalled" else "bind_failed")
             unbind()
             bind()
+            // Android may have the helper running again by now (it restarts
+            // a killed accessibility service by itself): Dart hears it.
+            tell()
         }
+    }
+
+    /// The last link state logged: a retry that fails the same way again is
+    /// not a new line.
+    private var linkLogged: String? = null
+
+    private fun linkLog(state: String) {
+        val running = running(app)
+        if (linkLogged == "$state $running") return
+        linkLogged = "$state $running"
+        Analytics.log("helper", "link", mapOf("state" to state, "attempt" to stalls, "running" to running))
     }
 
     /// Android itself lists the helper's accessibility service as running:
@@ -224,13 +239,10 @@ object HelperBridge {
             Analytics.log("helper", "link", mapOf("state" to "refused"))
             false
         }
-        if (bound) {
-            boundAt = SystemClock.elapsedRealtime()
-            main.removeCallbacks(stalled)
-            main.postDelayed(stalled, minOf(LINK_WAIT_MS shl minOf(stalls, 5), LINK_WAIT_MAX_MS))
-        } else {
-            Analytics.log("helper", "link", mapOf("state" to "bind_failed", "running" to running(context)))
-        }
+        if (bound) boundAt = SystemClock.elapsedRealtime() else linkLog("bind_failed")
+        // Asked again if it does not come, refused or not answered alike.
+        main.removeCallbacks(stalled)
+        main.postDelayed(stalled, minOf(LINK_WAIT_MS shl minOf(stalls, 5), LINK_WAIT_MAX_MS))
         if (!bound) {
             try {
                 context.unbindService(connection)
@@ -509,6 +521,13 @@ object HelperBridge {
             toldDart = true
             tell()
         }
+        // Dart asks for a fresh reading (after switching the helper on).
+        (state["ask"] as? Number)?.toInt()?.let { n ->
+            if (n != lastAsk) {
+                lastAsk = n
+                if (n > 0) main.post { ensure() }
+            }
+        }
         val moving = state[HelperContract.K_MOVING] == true
         if (moving || dart.getBoolean(HelperContract.K_MOVING, false)) lastMoving = SystemClock.elapsedRealtime()
         for ((k, v) in state) {
@@ -522,6 +541,7 @@ object HelperBridge {
         sendState()
     }
 
+    private var lastAsk = 0
     private var islandMoving = false
 
     /// The rider picked the island up (true) or it has landed (false).
