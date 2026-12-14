@@ -7,6 +7,7 @@ import 'platform_reads.g.dart';
 import '../models/app_catalog.dart';
 import '../models/ota_shield.dart';
 import 'platform_service.dart';
+import 'recovery_service.dart';
 import '../state/app_surface.dart' as app_surface;
 
 class DevicePlatformService implements PlatformService {
@@ -189,8 +190,10 @@ class DevicePlatformService implements PlatformService {
       app_surface.appsOverlayFocusable(on);
 
   @override
-  Future<bool> closeApp(String package) async =>
-      await _invoke<bool>('closeApp', package) ?? false;
+  Future<bool> closeApp(String package) async {
+    if (await recoveryService.forceStopApp(package)) return true;
+    return await _invoke<bool>('closeApp', package) ?? false;
+  }
 
   @override
   Future<String> scooterMode() async =>

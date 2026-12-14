@@ -61,7 +61,8 @@ object RecentApps {
     }
 
     /// Android's polite close: a background app's processes go, as they
-    /// would under memory pressure. Never a force stop.
+    /// would under memory pressure. Dart force-stops through the
+    /// diagnostics service first; this is for a service without a shell.
     fun close(context: Context, pkg: String): Boolean = try {
         context.getSystemService(ActivityManager::class.java).killBackgroundProcesses(pkg)
         true

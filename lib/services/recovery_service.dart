@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:grpc/grpc.dart';
 
 import 'analytics_logger.dart';
+import 'protected_packages.dart';
 import 'diagnostics_methods.dart';
 import 'head_unit_memory.dart';
 import 'storage_wear.dart';
@@ -126,6 +127,17 @@ class RecoveryService {
       'settings put secure accessibility_enabled 1',
     ].join(';');
     return 'sh -c ${script.replaceAll(' ', r'${IFS}')}';
+  }
+
+  /// Force-stops an app the rider asked to close (Close, Close all, the
+  /// low-memory warning's Close): Android's polite close leaves an app with
+  /// a service running, and the memory with it. Only a plain package name,
+  /// never one of [alwaysProtected]; which apps may be closed at all is
+  /// decided by the caller. The name is not logged (what a rider installed
+  /// is theirs).
+  Future<bool> forceStopApp(String pkg) async {
+    if (!isPackageName(pkg) || alwaysProtected(pkg) || executeAbsent) return false;
+    return _run(['am force-stop $pkg'], name: 'force_stop_app');
   }
 
   /// Switches on one of OpenDash's Android accesses, so the rider need not
