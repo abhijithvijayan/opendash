@@ -19,7 +19,6 @@ import '../../../theme/typography.dart';
 import '../../../widgets/debug/bookmark_gesture.dart';
 import '../widgets.dart';
 import 'help_section.dart';
-import 'cell_firewall_panel.dart';
 
 /// Owner-facing switch for the on-device analytics log plus the capture
 /// control for bug reports: enable logging, start a new capture, reproduce,
@@ -35,7 +34,6 @@ class DeveloperSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const CellFirewallPanel(),
         const SectionHeader('Analytics'),
         ToggleRow(
           key: const ValueKey('analytics-toggle'),

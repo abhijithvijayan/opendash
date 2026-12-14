@@ -120,6 +120,7 @@ import 'widgets/overlays/bt_pairing_overlay.dart';
 import 'widgets/overlays/call_overlay.dart';
 import 'widgets/overlays/connection_badge.dart';
 import 'widgets/overlays/error_overlay.dart';
+import 'state/cell_firewall_state.dart';
 import 'state/firmware_block_state.dart';
 import 'state/low_memory.dart';
 import 'state/memory_guard.dart';
@@ -515,6 +516,10 @@ void _start({bool themeHandoffPending = false}) {
   if (!kIsWeb && Platform.isAndroid) {
     FirmwareBlockNotifier.watching = true;
     container.read(firmwareBlockProvider);
+    // Incoming connections over mobile data blocked, on by default; Kotlin
+    // applies it, this reads it and keeps DiagnosticsAbsent in step.
+    CellFirewallNotifier.watching = true;
+    container.read(cellFirewallProvider);
   }
   _heartbeat?.stop();
   _heartbeat = AnalyticsHeartbeat(container)..start();

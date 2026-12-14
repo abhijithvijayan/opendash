@@ -48,6 +48,7 @@
 - [Installing](#installing)
 - [Updating](#updating)
 - [Scooter Firmware Updates](#scooter-firmware-updates)
+- [Incoming Connections over Mobile Data](#incoming-connections-over-mobile-data)
 - [Going Back to the Stock Dashboard](#going-back-to-the-stock-dashboard)
 - [Pulling Logs for a Bug Report](#pulling-logs-for-a-bug-report)
 - [Privacy](#privacy)
@@ -270,15 +271,15 @@ How: the scooter's own updater only downloads and installs by itself when the ba
 
 OTA Shield, a separate app some riders used for this, is no longer maintained; OpenDash asks riders who have it to remove it.
 
-## Optional eSIM ingress protection
+## Incoming Connections over Mobile Data
 
-On the inspected Android 10 Gen 1 profile, **Settings → Developer → Block incoming cellular connections** enables a local firewall. It is **off by default** and makes no firewall changes until you opt in. The setting is hidden on other profiles.
+The scooter's mobile data (its eSIM) gives it an address on the mobile network, and the head unit answers some connections there, among them its debugging port (adb, 5555) and its diagnostics service (50005). By default **OpenDash blocks every incoming connection over mobile data**.
 
-When enabled, OpenDash blocks unsolicited IPv4/IPv6 connections arriving through cellular `rmnet+` interfaces (including the IPv4 CLAT interface), and blocks cellular ADB/gRPC on ports 5555 and 50005 even for existing sessions. Replies to outgoing connections, essential IPv6 control traffic, and Wi-Fi access remain allowed. It uses the firmware's existing root diagnostic service over IPv6 loopback; it does not install `su`, restore root ADB, or flash firmware.
-
-OpenDash's own Android foreground service restores the rules after boot and app replacement and reapplies them every minute while running. Neither OpenDash Helper nor Ola Root Helper is required. There can be an exposure window before startup restoration or after Android resets its firewall. Force-stopping or uninstalling OpenDash stops restoration; existing runtime rules can remain until reboot or a firewall reset. Turn the setting off while OpenDash is installed to remove its rules explicitly. Other tools' firewall rules are left alone.
-
-The shell-rule lifecycle has been exercised on one Gen 1 scooter. The integrated app's installation, startup without Wi-Fi, reboot restoration and sleep behavior still need hardware validation; this is not an early-boot firewall guarantee.
+- **What still works**: everything the scooter starts itself (the manufacturer's cloud, the phone app, downloads), Wi-Fi, the scooter's own hotspot and USB. Only connections that arrive unasked over mobile data are refused.
+- **To turn it off**, for example to reach the scooter over the mobile network for a project: **Settings → Connections → Mobile data**, **Off** (it asks for the passcode). Turn it on again afterwards.
+- It needs the scooter's diagnostics service to run commands; where it cannot, that page says so and nothing is changed.
+- How: OpenDash adds a firewall chain of its own for the mobile data interfaces (Qualcomm `rmnet` and MediaTek `ccmni`, their IPv4 translation links, and any other name Android gives a mobile data network; never Wi-Fi, hotspot, USB or Ethernet), through the scooter's own diagnostics service. Turning it off removes only that chain and its rules; Android's rules and other tools' rules are left alone.
+- OpenDash puts it back when the scooter starts, after OpenDash is updated, and checks it every minute. Until it has started after a power-on there is a short gap. If OpenDash is force-stopped or removed, the rules stay until the scooter restarts and are then gone; turn it off first to remove them at once.
 
 ## Going Back to the Stock Dashboard
 
@@ -395,6 +396,7 @@ A new Classic palette gets its shot in `build/screenshots/themes/` without a cha
 ## Credits
 
 - The **Carbon GT**, **Neon Pulse**, **Emerald Stealth**, **Crimson Track** and **Glacier Light** themes were adapted from a community theme patch by [@jbadboy007](https://github.com/jbadboy007).
+- Blocking incoming connections over mobile data was written by [@abhinavm24](https://github.com/abhinavm24).
 
 ## Issues
 
