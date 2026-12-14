@@ -29,6 +29,10 @@ abstract final class PrefsKeys {
   static const islandRecentApps = 'island.recentApps';
   static const appsRecentClosed = 'apps.recentClosed';
 
+  /// The rider turned the firmware block off (behind the passcode); on by
+  /// default (`firmware_block_state.dart`).
+  static const firmwareBlockOff = 'firmware.blockOff';
+
   /// The system log's time of the newest kill of an OpenDash process
   /// already logged (`exit_seen.dart`), in ms since the epoch.
   static const exitSeenAt = 'app.exitSeenAt';
