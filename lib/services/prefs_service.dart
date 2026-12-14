@@ -242,7 +242,8 @@ abstract final class PrefsKeys {
 
   /// OpenDash updating itself (`lib/state/ota_state.dart`). `updateAuto`:
   /// check by itself (default) or only when asked. `updateEtags` (by
-  /// source, JSON) / `updateCheckedAt`: the last answered check.
+  /// source, JSON) / `updateCheckedAt`: the last answered check, and
+  /// `updateCheckedBuild` the build that made it (another build looks anew).
   /// `updateSource`: the source list and the one in it that answered last
   /// (JSON). `updateFirstTrusted`: when this install first had a trusted
   /// clock, and `updateNudgeLater` when the rider last answered the card
@@ -258,6 +259,7 @@ abstract final class PrefsKeys {
   static const updateFirstTrusted = 'updateFirstTrusted';
   static const updateNudgeLater = 'updateNudgeLater';
   static const updateCheckedAt = 'updateCheckedAt';
+  static const updateCheckedBuild = 'updateCheckedBuild';
   static const updateFound = 'updateFound';
   static const updateSeen = 'updateSeen';
   static const updateSkipped = 'updateSkipped';
