@@ -127,7 +127,10 @@ void main() {
     expect(find.textContaining('Appearance: Dark', findRichText: true), findsNothing);
     v().idleLockIn.value = 0;
     await tester.pump();
-    expect(find.textContaining('Locking', findRichText: true), findsWidgets);
+    // The count has run out and the scooter has not locked yet: still a
+    // sentence that says what is coming, and how to stop it.
+    expect(find.textContaining('Locking now', findRichText: true), findsOneWidget);
+    expect(find.textContaining('touch to stay unlocked', findRichText: true), findsOneWidget);
     v().idleLockIn.value = null;
     await settle(tester);
     expect(k('idle-lock-warning'), findsNothing);

@@ -1982,7 +1982,7 @@ void main() {
         async.elapse(after - warn - const Duration(seconds: 2));
         expect(sub(), isNull, reason: 'the minute starts again');
         async.elapse(warn + const Duration(seconds: 3));
-        expect(sub()!['text'], 'Locking');
+        expect(sub()!['text'], 'Locking now');
         b.emit('touch', {});
         expect(sub(), isNull, reason: 'a finger on the island itself');
       });
@@ -2040,7 +2040,7 @@ void main() {
         async.elapse(
           AidlVehicleNotifier.idleLockAfter + const Duration(seconds: 2),
         );
-        expect(sub()!['text'], 'Locking');
+        expect(sub()!['text'], 'Locking now');
         expect(sub()!['percent'], isFalse);
         async.elapse(
           AidlVehicleNotifier.idleLockOverdue + const Duration(seconds: 2),

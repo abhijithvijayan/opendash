@@ -1286,7 +1286,7 @@ class DashIsland extends Notifier<IslandModel?> {
   /// volume is shown. Any touch, on the island or under it, is a sign of
   /// the rider and takes it away.
   static Map<String, Object?> _lockRow(int seconds) => {
-        'text': seconds > 0 ? 'Locking in $seconds s' : 'Locking',
+        'text': seconds > 0 ? 'Locking in $seconds s' : 'Locking now',
         'bar': seconds / AidlVehicleNotifier.idleLockWarning.inSeconds,
         // A countdown, not a share: Kotlin wrote "0%" beside "Locking".
         'percent': false,
