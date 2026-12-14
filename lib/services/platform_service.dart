@@ -235,8 +235,11 @@ abstract class PlatformService {
   /// keyboard).
   Future<void> appsOverlayFocusable(bool on);
 
-  /// Android's polite close for a background app
-  /// (`ActivityManager.killBackgroundProcesses`); never a force stop.
+  /// Closes an app the rider asked to close: force-stopped through the
+  /// diagnostics service (an app's running service kept its memory under
+  /// Android's polite close), or `ActivityManager.killBackgroundProcesses`
+  /// where that service has no shell (Gen 2). Which apps may be closed is
+  /// the caller's ([neverClose] in `recent_apps.dart`).
   Future<bool> closeApp(String package);
 
   /// `persist.ola.security.scootermode`: `cust` as delivered, `serv` or `mfg`

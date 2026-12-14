@@ -232,6 +232,12 @@ List<String>? target(
   'live-lights' => null,
   // 0.6.0-beta.25: no Show me.
   'update-newest' => null,
+  // 0.6.0-beta.26: no Show me.
+  'memory-low' => null,
+  'close-all' => null,
+  'helper-repair' => null,
+  'unlock-minute' => null,
+  'locking-now' => null,
   // 0.6.0, for beta riders.
   'v060-quick' => ['quick-shade'],
   'v060-themes' => ['theme-library-body', 'theme-family-classic'],
@@ -319,6 +325,7 @@ void main() {
     '0.6.0-beta.23',
     '0.6.0-beta.24',
     '0.6.0-beta.25',
+    '0.6.0-beta.26',
     '0.6.0',
   ];
 
@@ -342,7 +349,8 @@ void main() {
     '0.6.0-beta.23' => '0.6.0-beta.22',
     '0.6.0-beta.24' => '0.6.0-beta.23',
     '0.6.0-beta.25' => '0.6.0-beta.24',
-    '0.6.0' => '0.6.0-beta.25',
+    '0.6.0-beta.26' => '0.6.0-beta.25',
+    '0.6.0' => '0.6.0-beta.26',
     _ => '0',
   };
 

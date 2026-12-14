@@ -254,7 +254,7 @@ void main() {
   });
 
   test('version constant and page count', () {
-    expect(appVersion, '0.6.0-beta.25');
+    expect(appVersion, '0.6.0-beta.26');
     expect(WidgetPage.count, 3);
   });
 }

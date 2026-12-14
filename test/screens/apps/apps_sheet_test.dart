@@ -10,6 +10,7 @@ import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/screens/apps/apps_sheet.dart';
 import 'package:opendash/screens/settings/settings_look.dart';
 import 'package:opendash/services/analytics_logger.dart';
+import 'package:opendash/state/low_memory.dart';
 import 'package:opendash/services/app_icon_cache.dart';
 import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
@@ -456,6 +457,23 @@ void main() {
     await t.tapAt(t.getCenter(k('apps-sheet-search')) + const Offset(0, 300));
     await t.pump();
     expect(field.focusNode!.hasFocus, isFalse);
+  });
+
+  testWidgets('free memory shows quietly; low, it names the app and Close closes it', (t) async {
+    final (c, platform) = await pumpSheet(t);
+    AnalyticsLogger.instance.context['free_ram_mb'] = 1400;
+    await reopenSheet(t, platform);
+    expect(find.text('1.4 GB free'), findsOneWidget);
+    expect(k('apps-sheet-memory-close'), findsNothing);
+    c.read(lowMemoryProvider.notifier).simulate(
+        const LowMemory(availableMb: 190, critical: false, culprit: 'org.videolan.vlc', culpritLabel: 'VLC', culpritMb: 900));
+    await t.pump();
+    expect(find.text('190 MB free'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.tap(k('apps-sheet-memory-close'));
+    await t.pump();
+    expect(platform.closed, ['org.videolan.vlc']);
+    await t.pump(LowMemoryNotifier.afterClose);
   });
 
   testWidgets('a long Recent row scrolls within its space, beside Close all', (t) async {

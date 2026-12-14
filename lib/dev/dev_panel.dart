@@ -1,3 +1,6 @@
+import '../state/outside_apps.dart';
+import '../state/low_memory.dart';
+import '../services/protected_packages.dart';
 import '../state/dash_island.dart';
 import '../state/active_theme.dart';
 import 'island_preview.dart';
@@ -1371,6 +1374,22 @@ class _PanelBodyState extends ConsumerState<_PanelBody> {
                   label: 'AIDL timeout',
                   active: ref.watch(bootTimeoutProvider) != BootTimeout.waiting,
                   onTap: session.simulateAidlTimeout,
+                ),
+                _StateChip(
+                  label: 'Memory low',
+                  active: ref.watch(lowMemoryProvider) != null,
+                  onTap: () {
+                    final n = ref.read(lowMemoryProvider.notifier);
+                    if (ref.read(lowMemoryProvider) != null) return n.simulate(null);
+                    final app = ref.read(outsideAppsProvider.notifier).installed.where((a) => !alwaysProtected(a.package)).firstOrNull;
+                    n.simulate(LowMemory(
+                      availableMb: 190,
+                      critical: false,
+                      culprit: app?.package,
+                      culpritLabel: app?.label,
+                      culpritMb: app == null ? null : 1200,
+                    ));
+                  },
                 ),
                 _StateChip(
                   label: 'Greeting',

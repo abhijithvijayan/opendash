@@ -219,4 +219,40 @@ void main() {
         reason: 'field 1, wire type 2');
     expect(encodeCommand(''), isEmpty);
   });
+
+  group('force-stopping an app the rider asked to close', () {
+    test('a rider app is force-stopped, and its name is not logged', () async {
+      final fake = _FakeClient();
+      final svc = RecoveryService(clientFactory: (_, _) => fake);
+      expect(await svc.forceStopApp('app.intra'), isTrue);
+      expect(fake.executed, ['am force-stop app.intra']);
+      final e = AnalyticsLogger.instance.recent('recovery', 'action').single;
+      expect(e.toString(), isNot(contains('intra')));
+    });
+
+    for (final pkg in [
+      'in.abhijithvijayan.opendash',
+      'in.abhijithvijayan.opendash.helper',
+      'in.abhijithvijayan.opendash.next',
+      'com.hxmst.otablocker',
+      'com.olaelectric.hmiclient',
+      'com.ola.anything',
+      'com.android.hmiserverapp',
+      'com.android.systemui',
+      'android',
+      'com.google.android.gms',
+      'a; reboot',
+      'app.intra reboot',
+      '-p',
+      'nodot',
+      '',
+    ]) {
+      test('never sent for "$pkg"', () async {
+        final fake = _FakeClient();
+        final svc = RecoveryService(clientFactory: (_, _) => fake);
+        expect(await svc.forceStopApp(pkg), isFalse);
+        expect(fake.calls, 0);
+      });
+    }
+  });
 }

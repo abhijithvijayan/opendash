@@ -28,6 +28,7 @@ import 'format_settings.dart';
 import '../themes/engine/core_kit.dart' show socPrecise;
 import 'backup_controls.dart';
 import 'island_guide.dart';
+import 'low_memory.dart';
 import 'last_known.dart';
 import 'prompt_surface.dart';
 import 'range_readout.dart';
@@ -430,6 +431,7 @@ class DashIsland extends Notifier<IslandModel?> {
     on(stockChosenProvider);
     on(recentAppsProvider);
     on(islandGuideProvider);
+    on(lowMemoryProvider);
     ref.listen(overlaySheetProvider, (was, now) {
       if (now != null) {
         _panelOpen = false;
@@ -1226,6 +1228,21 @@ class DashIsland extends Notifier<IslandModel?> {
         'panelNote': '${notice.title} · ${notice.body}',
       };
     }
+    // Memory running out: the app using it named, Close at a stop (or on
+    // the move when Android is about to kill the dashboard itself). Not
+    // shown when nothing can be done about it.
+    final low = ref.read(lowMemoryProvider);
+    if (low != null && (low.culprit != null || low.critical)) {
+      final label = low.culpritLabel ?? '';
+      return {
+        'kind': memoryLowKind,
+        'priority': low.critical ? 'warning' : 'info',
+        'badge': '!',
+        'title': 'Memory low',
+        'body': low.culprit != null ? low.culpritUses : low.freeText,
+        if (ref.read(lowMemoryProvider.notifier).canClose) 'action': 'Close ${label.length > 14 ? '${label.substring(0, 13)}…' : label}',
+      };
+    }
     if (_transient != null) return _alert(_transient!);
     final toast = _toast;
     if (toast != null && !_panelOpen && (toast.type == ToastType.warning || toast.type == ToastType.error)) {
@@ -1457,6 +1474,7 @@ class DashIsland extends Notifier<IslandModel?> {
   }
 
   static const derationKind = 'deration_ack';
+  static const memoryLowKind = 'memory_low';
 
   /// READY with an app in front that is not for the ride.
   static const notForRidingKind = 'not_for_riding';
@@ -1574,6 +1592,9 @@ class DashIsland extends Notifier<IslandModel?> {
       case 'action' when kind == derationKind:
         uiTap('island-deration-ack');
         vehicle.ackLowBattery();
+      case 'action' when kind == memoryLowKind:
+        uiTap('island-memory-close');
+        unawaited(ref.read(lowMemoryProvider.notifier).closeCulprit(from: 'island'));
       case 'action' when kind == 'call':
         uiTap('island-call-accept');
         vehicle.acceptCall();

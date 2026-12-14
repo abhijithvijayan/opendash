@@ -153,7 +153,11 @@ class MainActivity : FlutterActivity() {
             "recreated" to (savedInstanceState != null),
             "intent_flags" to "0x%08x".format(intent?.flags ?: 0),
         ))
-        if (savedInstanceState == null) CompanionQuery.handoffFrom(intent)
+        if (savedInstanceState == null) {
+            CompanionQuery.handoffFrom(intent)
+            val app = applicationContext
+            Thread { ExitReasons.logNew(app) }.start()
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

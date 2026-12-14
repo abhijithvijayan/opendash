@@ -53,6 +53,7 @@ import 'services/frame_stats.dart';
 import 'services/analytics_health.dart';
 import 'services/analytics_heartbeat.dart';
 import 'services/analytics_logger.dart';
+import 'services/exit_seen.dart';
 import 'services/recovery_service.dart';
 import 'services/diagnostics_methods.dart';
 import 'services/analytics_transitions.dart';
@@ -119,6 +120,7 @@ import 'widgets/overlays/bt_pairing_overlay.dart';
 import 'widgets/overlays/call_overlay.dart';
 import 'widgets/overlays/connection_badge.dart';
 import 'widgets/overlays/error_overlay.dart';
+import 'state/low_memory.dart';
 import 'state/memory_guard.dart';
 import 'widgets/overlays/firmware_overlays.dart';
 import 'state/firmware_state.dart';
@@ -504,6 +506,10 @@ void _start({bool themeHandoffPending = false}) {
   if (useAidlVehicle) {
     unawaited(container.read(memoryGuardProvider.notifier).reportLastRestart());
   }
+  // Off the start: a filtered read of the system log, once.
+  if (!kIsWeb && Platform.isAndroid) Timer(const Duration(seconds: 20), () => unawaited(ExitSeen.logNew()));
+  LowMemoryNotifier.watching = true;
+  container.read(lowMemoryProvider);
   _heartbeat?.stop();
   _heartbeat = AnalyticsHeartbeat(container)..start();
   _rides?.stop();

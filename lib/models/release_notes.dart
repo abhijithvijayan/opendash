@@ -173,6 +173,17 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-tenths', 'Battery tenths while charging are in Settings, General, and match the %.',
         kind: NoteKind.improved),
   ]),
+  '0.6.0-beta.26': ReleaseNotes('0.6.0-beta.26', [
+    ReleaseNote('memory-low', 'Low on memory, the island and Apps name the app using it, with Close.',
+        kind: NoteKind.added),
+    ReleaseNote('close-all', 'Close and Close all in Apps now fully stop the app, freeing its memory.',
+        kind: NoteKind.fixed),
+    ReleaseNote('helper-repair', 'Dashboard and Back over apps come back by themselves after a crash.',
+        kind: NoteKind.fixed),
+    ReleaseNote('unlock-minute', 'Unlocking from the phone app no longer shows Locking at once.',
+        kind: NoteKind.fixed),
+    ReleaseNote('locking-now', 'The lock countdown\'s last moment now says Locking now.', kind: NoteKind.fixed),
+  ]),
   '0.6.0-beta.25': ReleaseNotes('0.6.0-beta.25', [
     ReleaseNote('update-newest', 'Updates go straight to the newest build, never one an even newer release has passed.',
         kind: NoteKind.fixed),
