@@ -61,7 +61,7 @@ void main() {
       // only a build that reads it may be offered.
       expect(app.releaseUrl, matches(RegExp(r'^https://((github\.com|codeberg\.org)/[^/]+/[^/]+|archive\.mozilla\.org/pub/[a-z-]+)/releases$')), reason: app.id);
       if (app.releaseUrl.startsWith('https://archive.mozilla.org/')) {
-        expect(app.minOpenDash, greaterThanOrEqualTo(59977), reason: '${app.id}: older builds cannot read the archive');
+        expect(app.minOpenDash, greaterThanOrEqualTo(59976), reason: '${app.id}: older builds cannot read the archive');
       }
       expect(app.license, isNotEmpty, reason: app.id);
     }

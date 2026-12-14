@@ -162,6 +162,16 @@ void main() {
     const build = 40010;
     bool on(Map<String, Object?> e, {bool beta = false, int b = build}) => visibleOn(e, beta: beta, build: b);
 
+    // 2026-12-15: Brave retired for builds that can offer Firefox Focus,
+    // kept for the ones that cannot read Mozilla's archive. A build before
+    // this field never reads it, and keeps showing the entry: what is meant.
+    test('beforeOpenDash: shown only to builds below it', () {
+      expect(on(const {'id': 'a', 'beforeOpenDash': 59976}, b: 59975), isTrue);
+      expect(on(const {'id': 'a', 'beforeOpenDash': 59976}, b: 59976), isFalse);
+      expect(on(const {'id': 'a', 'beforeOpenDash': 59976}, b: 60000), isFalse);
+      expect(on(const {'id': 'a', 'beforeOpenDash': 'x'}, b: 60000), isTrue, reason: 'not a number: no limit');
+    });
+
     test('a plain entry is visible to every rider', () {
       expect(on(const {'id': 'a'}), isTrue);
       expect(on(const {'id': 'a'}, beta: true), isTrue);

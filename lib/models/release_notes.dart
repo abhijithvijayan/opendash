@@ -174,8 +174,12 @@ const releaseNotes = <String, ReleaseNotes>{
         kind: NoteKind.improved),
   ]),
   '0.6.0-beta.26': ReleaseNotes('0.6.0-beta.26', [
-    ReleaseNote('memory-low', 'Low on memory, the island and Apps name the app using it, with Close.',
+    ReleaseNote('memory-low', 'Low on memory, the island and Apps name the apps using it, with one Close.',
         kind: NoteKind.added),
+    ReleaseNote('firefox-focus', 'The browser in Apps is now Firefox Focus: lighter, and updated by Mozilla.',
+        kind: NoteKind.added),
+    ReleaseNote('two-part-messages', 'Messages at the top read as a headline and what to do, never a squeezed line.',
+        kind: NoteKind.improved),
     ReleaseNote('close-all', 'Close and Close all in Apps now fully stop the app, freeing its memory.',
         kind: NoteKind.fixed),
     ReleaseNote('helper-repair', 'Dashboard and Back over apps come back by themselves after a crash.',
