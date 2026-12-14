@@ -23,7 +23,9 @@ List<Map<String, Object?>> _log(String evt) =>
 void main() {
   setUp(() async {
     AnalyticsLogger.instance.resetForTest();
-    SharedPreferences.setMockInitialValues({});
+    // The hand-over is to a scooter whose block the rider turned off; the
+    // block itself is pinned below and in firmware_block_state_test.
+    SharedPreferences.setMockInitialValues({PrefsKeys.firmwareBlockOff: true});
     await PrefsService.init();
   });
   tearDown(() {
@@ -203,6 +205,16 @@ void main() {
         expect(c.read(bellProvider), isFalse);
       });
     });
+  });
+
+  test('with the firmware block on (the default), the hand-over says to turn it off first', () async {
+    SharedPreferences.setMockInitialValues({});
+    await PrefsService.init();
+    final c = mock();
+    c.read(firmwareProvider.notifier).setMode(FirmwareMode.ask);
+    c.read(firmwareProvider.notifier).onNotice(available);
+    expect(c.read(firmwareProvider.notifier).handoverRefusal(), 'blocked');
+    expect(FirmwareNotifier.refusalText('blocked'), 'Turn off the firmware block above first');
   });
 
   group('modes', () {

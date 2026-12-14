@@ -120,6 +120,7 @@ import 'widgets/overlays/bt_pairing_overlay.dart';
 import 'widgets/overlays/call_overlay.dart';
 import 'widgets/overlays/connection_badge.dart';
 import 'widgets/overlays/error_overlay.dart';
+import 'state/firmware_block_state.dart';
 import 'state/low_memory.dart';
 import 'state/memory_guard.dart';
 import 'widgets/overlays/firmware_overlays.dart';
@@ -510,6 +511,11 @@ void _start({bool themeHandoffPending = false}) {
   if (!kIsWeb && Platform.isAndroid) Timer(const Duration(seconds: 20), () => unawaited(ExitSeen.logNew()));
   LowMemoryNotifier.watching = true;
   container.read(lowMemoryProvider);
+  // Ola's firmware updates kept off at the scooter, on by default.
+  if (!kIsWeb && Platform.isAndroid) {
+    FirmwareBlockNotifier.watching = true;
+    container.read(firmwareBlockProvider);
+  }
   _heartbeat?.stop();
   _heartbeat = AnalyticsHeartbeat(container)..start();
   _rides?.stop();

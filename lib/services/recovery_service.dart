@@ -380,6 +380,42 @@ class RecoveryService {
     }
   }
 
+  /// The firmware block's commands (`FirmwareBlock`, built only from the
+  /// profiles' own paths), each with its answer: null for one that failed
+  /// or was not reached. [stopOnFail] for a change, where a step that
+  /// failed must not be followed; reads each stand alone.
+  Future<List<String?>?> runFirmwareBlock(List<String> commands, {required String name, bool stopOnFail = true}) async {
+    if (executeAbsent) return null;
+    final start = AnalyticsLogger.instance.monoMicros;
+    RecoveryClient? client;
+    final out = <String?>[];
+    try {
+      client = _clientFactory(host, port);
+      var failed = false;
+      for (final c in commands) {
+        if (failed && stopOnFail) {
+          out.add(null);
+          continue;
+        }
+        final r = await _execute(client, c, timeout);
+        out.add(r.ok ? r.message : null);
+        if (!r.ok) failed = true;
+      }
+      logEvent('recovery', 'action', {
+        'name': name,
+        'success': !failed,
+        'took_ms': (AnalyticsLogger.instance.monoMicros - start) ~/ 1000,
+        if (failed) 'failed_step': out.indexOf(null),
+      });
+      return out;
+    } catch (e) {
+      logEvent('recovery', 'action', {'name': name, 'success': false, 'error': e.runtimeType.toString()});
+      return null;
+    } finally {
+      await client?.shutdown();
+    }
+  }
+
   Future<bool> _run(List<String> commands, {required String name}) async {
     final start = AnalyticsLogger.instance.monoMicros;
     RecoveryClient? client;

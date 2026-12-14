@@ -73,6 +73,13 @@ class StockProfile {
   List<String> get somApplicationConfigPaths =>
       const ['/data/ola/config/som_application_config.json', '/vendor/etc/config/som_application_config.json'];
 
+  /// Where this software's updater (HOTA) reads its download and install
+  /// charge thresholds, data copy first (`OTAM_SERVICES_CONFIG_DATA_OLA` /
+  /// `_VENDOR_ETC` in ota 4.6.5, 5.0.1 and 5.0.3). The firmware block
+  /// edits the first (`firmware_block.dart`).
+  List<String> get somServiceConfigPaths =>
+      const ['/data/ola/config/som_service_config.json', '/vendor/etc/config/som_service_config.json'];
+
   /// Whether this software's dashboard puts regen back to Default when the
   /// scooter withdraws the levels (INT_TECH_PACH_REGEN not 1): 4.6.14 and
   /// 7.1.30 do; 5.0.x holds them available whatever it says.
@@ -374,6 +381,12 @@ class Service7Profile extends MoveOs5Profile {
   @override
   List<String> get somApplicationConfigPaths =>
       const ['/data/vendor/ola/config/som_application_config.json', '/vendor/etc/ola/config/som_application_config.json'];
+
+  /// ota 7.1.9 (Gen 3): under /data/vendor, and the /data copy does not
+  /// exist until Ola writes one.
+  @override
+  List<String> get somServiceConfigPaths =>
+      const ['/data/vendor/ola/config/som_service_config.json', '/vendor/etc/ola/config/som_service_config.json'];
 
   // 7.1.30's tech-pack classes are 4.6.14's.
   @override

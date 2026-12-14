@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/vehicle_data.dart';
 import '../providers/mock_provider.dart';
+import 'firmware_block_state.dart';
 import '../services/analytics_logger.dart';
 import '../services/prefs_service.dart';
 import '../services/trusted_clock.dart';
@@ -552,6 +553,9 @@ class FirmwareNotifier extends Notifier<FirmwareState> {
     final v = ref.read(vehicleProvider);
     if (state.mode != FirmwareMode.ask) return 'mode_off';
     if (!state.noticeWaiting) return 'no_notice';
+    // The block holds the stock dashboard's download too: it comes off
+    // first, by the rider, behind the passcode.
+    if (ref.read(firmwareBlockProvider).on) return 'blocked';
     if (v.locked) return 'locked';
     if (ref.read(ridingLockoutProvider)) return 'riding';
     if (!v.provenStopped) return v.speed > 0 ? 'moving' : (v.speedUntrustedReason ?? 'untrusted');
@@ -565,6 +569,7 @@ class FirmwareNotifier extends Notifier<FirmwareState> {
         'not_parked' => 'Put the scooter in Park first',
         'moving' || 'riding' => 'Stop and park first',
         'mode_off' || 'no_notice' => 'No firmware update is waiting',
+        'blocked' => 'Turn off the firmware block above first',
         _ => 'Can\'t confirm the scooter is stopped',
       };
 

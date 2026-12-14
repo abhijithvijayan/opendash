@@ -47,7 +47,7 @@
 - [Before You Install](#before-you-install)
 - [Installing](#installing)
 - [Updating](#updating)
-- [Scooter Firmware Updates and OTA Shield](#scooter-firmware-updates-and-ota-shield)
+- [Scooter Firmware Updates](#scooter-firmware-updates)
 - [Going Back to the Stock Dashboard](#going-back-to-the-stock-dashboard)
 - [Pulling Logs for a Bug Report](#pulling-logs-for-a-bug-report)
 - [Privacy](#privacy)
@@ -150,7 +150,7 @@ Ride as you would with the stock dashboard. If anything on screen looks wrong, s
 
 - **You need adb access to the scooter's head unit.** The scooter does not offer this out of the box. How to get it on a Gen 1 is described in [ola-s1-pro-gen1](https://github.com/abhijithvijayan/ola-s1-pro-gen1#getting-access). [OpenDash Companion](#with-your-phone-recommended) shows the phone's adb key to add once you have it. Only do this on a scooter you own.
 - **The stock dashboard stops while OpenDash is the home screen.** On Gen 1, a few stock services are started only by the stock dashboard and do not run under OpenDash: cloud notifications, AI range, AI indicator auto-off, group rides and the built-in navigation.
-- **Everything behind the dashboard keeps running as before**: the scooter's telemetry and its uploads to the manufacturer, remote commands from the phone app, the scooter's firmware updater, the motor sound and chimes. The one exception is OTA Shield, a separate app you can choose to install; see [Scooter Firmware Updates and OTA Shield](#scooter-firmware-updates-and-ota-shield).
+- **Everything behind the dashboard keeps running as before**: the scooter's telemetry and its uploads to the manufacturer, remote commands from the phone app, the motor sound and chimes. The scooter's firmware updater runs too, but OpenDash keeps it from installing updates by default; see [Scooter Firmware Updates](#scooter-firmware-updates).
 - **It may affect your warranty.** Read the [disclaimer](#disclaimer).
 
 ## Installing
@@ -257,19 +257,18 @@ Apps and themes can also arrive between updates, from OpenDash's signed list: ne
 
 OpenDash Companion also tells you when a new version is out, each time you open it, and installs it from your phone. From a computer, install a newer APK with `scripts/install.sh` as above, at any time.
 
-## Scooter Firmware Updates and OTA Shield
+## Scooter Firmware Updates
 
-OpenDash never downloads, installs or accepts a firmware update for the scooter. When the scooter says one is waiting, OpenDash tells you, and you can open the stock dashboard to install it.
+OpenDash never downloads, installs or accepts a firmware update for the scooter, and by default it **keeps the manufacturer's firmware updates off the scooter**: an update can put the stock dashboard back and remove OpenDash for good.
 
-Some riders want to stop firmware updates from arriving at all. [OTA Shield](https://codeberg.org/pitzel/ota-shield) is a separate, optional app that does this. It is made by another developer, not by OpenDash. OpenDash can install it from its Apps screen, shows its status in **Settings → Updates**, and can switch it on, but turning it off is done in OTA Shield itself.
+How: the scooter's own updater only downloads and installs by itself when the battery charge is between two numbers in its settings file. OpenDash sets both to 101, which no charge reaches, and locks the file so the manufacturer's cloud cannot change it back. Nothing else in the file changes, the original is kept beside it, and turning the block off puts the file back exactly as it was. OpenDash checks it every hour.
 
-Before you install it, know what it does:
+- **It holds back every firmware update**, including ones that fix safety problems or that the manufacturer sends as part of a recall. Keep an eye on the manufacturer's notices and recalls.
+- **To install an update** from the manufacturer: **Settings → Updates**, turn **Block firmware updates** off (it asks for the passcode), then follow the update notice to the stock dashboard. Turn the block on again afterwards.
+- It needs the scooter's diagnostics service to run commands; where it cannot, **Settings → Updates** says so and nothing is changed.
+- **Uninstall OpenDash** in OpenDash Companion takes the block off first. If OpenDash is removed another way, the block stays until it is installed again and turned off.
 
-- **It holds back every firmware update**, including ones that fix safety problems or that the manufacturer sends as part of a recall. If you use it, keep an eye on the manufacturer's notices and recalls, and install important updates yourself.
-- **It sits between the scooter and the manufacturer's cloud.** It needs root on the head unit, adds its own certificate to the ones the system trusts, and reads the scooter's encrypted traffic to the manufacturer so that it can drop update messages. Everything else is passed on, so the phone app keeps working.
-- This goes further than replacing the dashboard. It may break the terms of the scooter's connected services and affect your warranty more than OpenDash alone.
-
-If OTA Shield cannot start its block when the scooter powers on, its fail-safe may cut the scooter off from the manufacturer's cloud completely, and the phone app stops working until the block starts. OpenDash shows this in **Settings → Updates**.
+OTA Shield, a separate app some riders used for this, is no longer maintained; OpenDash asks riders who have it to remove it.
 
 ## Going Back to the Stock Dashboard
 
@@ -333,7 +332,7 @@ The log is written so that it can be shared: identifiers such as the VIN, serial
 - Apart from that message, OpenDash only talks to GitHub (to check for its own updates and those of the apps it offers, and to fetch its signed list of apps from GitHub Pages, `abhijithvijayan.github.io`) and uses Cloudflare's public DNS to look up addresses when the mobile network's own DNS fails. None of these requests carries anything about the rider or the scooter.
 - **Update mirror.** OpenDash may also send its update check and its request for the signed list of apps to the project's mirror ([`server/mirror`](server/mirror), `opendash-releases.abhijithvijayan.workers.dev`): the same request it sends GitHub for its newest release, with the same three headers (`User-Agent: OpenDash`, `Accept`, and the answer's `ETag` it already has), no query beyond the page size and nothing about you or the scooter, then the release file and the APK from the addresses the answer gives, and the same signed list of apps. The mirror keeps no addresses and no logs. The signed list may name other places to ask in the same form, some reached by address with their certificate fixed in that list. Wherever an update comes from, OpenDash installs it only if it is signed with OpenDash's own key, and only through Android's confirmation screen; the list of apps is used only if its signature checks out.
 - **A phone on the same network.** While the scooter is parked or locked, on Wi-Fi or with its hotspot on, and **Automatically** is chosen in Settings → Updates, OpenDash listens on the local network for OpenDash Companion offering an update (`_opendash-update._tcp`) and fetches it from the phone directly. It announces nothing itself, opens no port, and checks the file as it checks any update.
-- The stock software behind the dashboard keeps reporting to the manufacturer exactly as it does with the stock dashboard. OpenDash neither adds to nor blocks that. If you install [OTA Shield](#scooter-firmware-updates-and-ota-shield), that app reads the scooter's traffic to the manufacturer and drops firmware update messages; OpenDash only reads its status.
+- The stock software behind the dashboard keeps reporting to the manufacturer exactly as it does with the stock dashboard. OpenDash neither adds to nor blocks that; it only keeps firmware updates from installing ([Scooter Firmware Updates](#scooter-firmware-updates)).
 
 ## Building from Source
 
@@ -404,7 +403,7 @@ OpenDash is provided **as is**, without warranty of any kind, and you use it **e
 - It is an independent, free and open-source community project. It is not made, endorsed, sponsored or supported by Ola Electric Mobility Ltd. or any of its affiliates.
 - Installing it requires access to your scooter's head unit that the manufacturer does not offer. Doing so, or running a third-party dashboard, may void your warranty, and the manufacturer or its service centres may refuse support while it is installed.
 - A manufacturer software update may change or remove OpenDash, or stop it from working.
-- Blocking firmware updates with a third-party app such as OTA Shield also blocks safety fixes and recall updates. That is your choice and your responsibility.
+- OpenDash's firmware block also holds back safety fixes and recall updates. Turning it off to install them is your choice and your responsibility.
 - A dashboard shows information that matters while riding. OpenDash may show something wrong or miss something the stock dashboard would show. Do not rely on it alone, keep your eyes on the road, and follow the traffic laws where you ride.
 - Use it only on a scooter you own, or with the owner's permission.
 - The authors and contributors are not liable for any damage to your scooter, injury, loss, fine, or any other consequence of using it.
