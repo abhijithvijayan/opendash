@@ -13,13 +13,16 @@ enum DiagCardId { battery, motor, faults, switches, links, headUnit }
 /// One card of the Diagnostics overview: a part of the scooter, how it is
 /// in a word, and one number.
 class DiagCard {
-  const DiagCard({required this.id, required this.title, required this.health, required this.state, required this.value, required this.detail});
+  const DiagCard({required this.id, required this.title, required this.health, required this.state, required this.value, required this.detail, this.heat});
   final DiagCardId id;
   final String title;
   final DiagHealth health;
   final String state;
   final String value;
   final String detail;
+
+  /// How close to its limit, 0 to 1 and past: the motor card's heat scale.
+  final double? heat;
 }
 
 class DiagOverview {
@@ -58,6 +61,7 @@ class OverviewInputs {
     required this.busLink,
     required this.availableMb,
     required this.wear,
+    this.switchesTried = 0,
   });
   final CellVerdict cells;
   final VehicleData vehicle;
@@ -68,6 +72,9 @@ class OverviewInputs {
   final LinkState busLink;
   final int? availableMb;
   final StorageWear? wear;
+
+  /// Switches seen working on Live data since it last opened.
+  final int switchesTried;
 }
 
 /// What the overview says, from what each page already judges: the cell
@@ -92,6 +99,14 @@ DiagOverview diagOverview(OverviewInputs i) {
   );
 
   final tempsKnown = v.motorTempKnown || v.mcuTempKnown;
+  // The one nearer the point where the scooter starts holding power back,
+  // by the limits it reports.
+  final lim = v.thermalLimits;
+  final pairs = [
+    if (v.motorTempKnown) ('Motor', v.motorTemp, lim.motorWarn),
+    if (v.mcuTempKnown) ('Controller', v.mcuTemp, lim.mcuWarn),
+  ];
+  final nearer = pairs.isEmpty ? null : pairs.reduce((a, b) => b.$2 / b.$3 > a.$2 / a.$3 ? b : a);
   final motor = DiagCard(
     id: DiagCardId.motor,
     title: 'Motor and controller',
@@ -112,7 +127,8 @@ DiagOverview diagOverview(OverviewInputs i) {
                     ? 'Holding power back'
                     : 'Cool',
     value: [if (v.motorTempKnown) '${v.motorTemp}°', if (v.mcuTempKnown) '${v.mcuTemp}°'].join(' · ').ifEmpty('–'),
-    detail: [if (v.motorTempKnown) 'motor', if (v.mcuTempKnown) 'controller'].join(' · ').ifEmpty('Reads once the scooter is on'),
+    detail: nearer == null ? 'Reads once the scooter is on' : '${nearer.$1} ${nearer.$2}° of ${nearer.$3}°',
+    heat: nearer == null ? null : nearer.$2 / nearer.$3,
   );
 
   final severe = i.canFaults.any((s) => s == FaultSeverity.critical || s == FaultSeverity.error);
@@ -126,8 +142,8 @@ DiagOverview diagOverview(OverviewInputs i) {
             ? DiagHealth.attention
             : DiagHealth.good,
     state: v.faultActive || severe ? 'Active' : (warned ? 'A warning' : 'None now'),
-    value: v.faultActive ? (v.faultCode.isEmpty ? '1' : v.faultCode) : '${i.canFaults.length}',
-    detail: v.faultActive ? 'Active now' : (i.canFaults.isEmpty ? 'Nothing active' : 'Live from the bus'),
+    value: v.faultActive ? (v.faultCode.isEmpty ? '1' : v.faultCode) : '${i.canFaults.where((s) => s != FaultSeverity.info).length}',
+    detail: v.faultActive ? 'Active now' : (severe || warned ? 'Live from the bus' : 'Nothing active'),
   );
 
   final heard = v.liveInputs != null;
@@ -136,7 +152,7 @@ DiagOverview diagOverview(OverviewInputs i) {
     title: 'Switches',
     health: heard ? DiagHealth.good : DiagHealth.unknown,
     state: heard ? 'Reporting' : 'No signal',
-    value: heard ? '8 of 8' : '–',
+    value: heard ? '${i.switchesTried} of 8 tried' : '–',
     detail: 'Test each on Live data',
   );
 
@@ -159,7 +175,7 @@ DiagOverview diagOverview(OverviewInputs i) {
 
   final w = i.wear;
   final worn = w != null && (w.pastRatedLife || w.spareLow);
-  final low = i.availableMb != null && i.availableMb! < MemoryGuard.pressureAvailableMb;
+  final low = i.availableMb != null && i.availableMb! <= MemoryGuard.pressureAvailableMb;
   final headUnit = DiagCard(
     id: DiagCardId.headUnit,
     title: 'Head unit',
@@ -169,8 +185,8 @@ DiagOverview diagOverview(OverviewInputs i) {
             ? DiagHealth.attention
             : DiagHealth.good,
     state: low ? 'Short of memory' : (worn ? 'Storage worn' : (i.availableMb == null && w == null ? 'Not read yet' : 'Fine')),
-    value: i.availableMb == null ? '–' : '${(i.availableMb! / 1000).toStringAsFixed(1)} GB free',
-    detail: w == null || w.life == null || w.life == 0 ? 'Memory free now' : 'Storage ${StorageWear.lifeText(w.life).toLowerCase()}',
+    value: i.availableMb == null ? '–' : '${(i.availableMb! / 1000).toStringAsFixed(1)} GB',
+    detail: w == null || w.life == null || w.life == 0 ? 'Memory free now' : 'Memory free · storage ${StorageWear.lifeText(w.life).toLowerCase()}',
   );
 
   return DiagOverview([battery, motor, faults, switches, links, headUnit]);

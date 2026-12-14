@@ -13,6 +13,7 @@ OverviewInputs inputs({
   LinkState bus = LinkState.good,
   int? availableMb = 1200,
   StorageWear? wear,
+  int switchesTried = 0,
 }) =>
     OverviewInputs(
       cells: CellVerdict(cells, cell: 7, spreadMv: 16),
@@ -22,6 +23,7 @@ OverviewInputs inputs({
       busLink: bus,
       availableMb: availableMb,
       wear: wear,
+      switchesTried: switchesTried,
     );
 
 DiagCard card(DiagOverview o, DiagCardId id) => o.cards.firstWhere((c) => c.id == id);
@@ -94,5 +96,30 @@ void main() {
     expect(o.subline, contains('not read yet'));
     expect(o.subline, contains('Battery'));
     expect(o.worst, DiagHealth.good);
+  });
+
+  group('mock parity', () {
+    const base = VehicleData(liveInputs: LiveInputs(), motorTempSeen: true, mcuTempSeen: true, hhmisConnected: true, motorTemp: 41, mcuTemp: 63);
+
+    test('motor and controller carry how close the nearer one is to where the scooter holds power back', () {
+      final c = card(diagOverview(inputs(v: base)), DiagCardId.motor);
+      expect(c.heat, closeTo(63 / base.thermalLimits.mcuWarn, 1e-9));
+      expect(c.detail, 'Controller 63° of ${base.thermalLimits.mcuWarn}°');
+      expect(card(diagOverview(inputs(v: const VehicleData())), DiagCardId.motor).heat, isNull);
+    });
+
+    test('switches count the ones tried on Live data', () {
+      expect(card(diagOverview(inputs(switchesTried: 3)), DiagCardId.switches).value, '3 of 8 tried');
+    });
+
+    test('faults count only bits that change the state', () {
+      expect(card(diagOverview(inputs(canFaults: [FaultSeverity.info, FaultSeverity.info])), DiagCardId.faults).value, '0');
+      expect(card(diagOverview(inputs(canFaults: [FaultSeverity.info, FaultSeverity.warning])), DiagCardId.faults).value, '1');
+    });
+
+    test('memory at the guard line counts as short, as the guard counts it', () {
+      expect(card(diagOverview(inputs(availableMb: 250)), DiagCardId.headUnit).health, DiagHealth.attention);
+      expect(card(diagOverview(inputs()), DiagCardId.headUnit).value, '1.2 GB');
+    });
   });
 }

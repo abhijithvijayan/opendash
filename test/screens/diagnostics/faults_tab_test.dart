@@ -82,4 +82,15 @@ void main() {
     container.read(vehicleProvider.notifier).setSpeed(0);
     await tester.pump(const Duration(seconds: 3));
   });
+
+  testWidgets('riding, the last check stays for reference, dimmed', (tester) async {
+    await openFaults(tester, read: _checked);
+    container.read(vehicleProvider.notifier).setSpeed(20);
+    await settle(tester);
+    expect(find.textContaining('kept for reference'), findsOneWidget);
+    final dim = tester.widget<Opacity>(find.ancestor(of: k('diag-ecu-mcu'), matching: find.byType(Opacity)).first);
+    expect(dim.opacity, lessThan(1));
+    container.read(vehicleProvider.notifier).setSpeed(0);
+    await tester.pump(const Duration(seconds: 3));
+  });
 }

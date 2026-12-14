@@ -286,5 +286,11 @@ void main() {
     expect(k('diag-scooter-mode-help'), findsOneWidget);
     expect(find.text('Another app switched OpenDash Helper off'), findsOneWidget);
     expect(k('diag-helper-on'), findsOneWidget);
+    await tester.ensureVisible(k('diag-flagged'));
+    await settle(tester);
+    await tester.tap(k('diag-flagged'));
+    await settle(tester);
+    expect(container.read(appLauncherOpenProvider), isTrue, reason: 'the warned apps are reviewed in Apps');
+    expect(k('flagged-count'), findsOneWidget, reason: 'Apps opens on Not trusted');
   });
 }

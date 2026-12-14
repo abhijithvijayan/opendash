@@ -53,6 +53,16 @@ void main() {
     await settle(tester);
     expect(find.descendant(of: k('diag-overview-status'), matching: find.textContaining('to look at')), findsOneWidget);
     expect(find.descendant(of: k('diag-card-faults'), matching: find.text('E042')), findsOneWidget);
+    expect(find.descendant(of: k('diag-overview-see'), matching: find.text('See faults')), findsOneWidget);
+    expect(k('diag-overview-check'), findsNothing, reason: 'the way to what needs a look takes its place');
+    await tester.tap(k('diag-overview-see'));
+    await settle(tester);
+    expect(container.read(diagTabProvider), DiagTab.faultCodes);
+  });
+
+  testWidgets('the motor card draws its heat against the scooter\'s own limit', (tester) async {
+    await openOverview(tester);
+    expect(find.descendant(of: k('diag-card-motor'), matching: k('diag-motor-heat')), findsOneWidget);
   });
 
   testWidgets('Check every module goes to Faults; riding, it waits for a stop', (tester) async {

@@ -20,7 +20,8 @@ class CellVerdict {
   final double? cellDevMv;
   final double? spreadMv;
 
-  /// The widest spread of this session's riding readings.
+  /// The widest spread of the riding readings kept (the last 100, about
+  /// eight minutes of riding).
   final double? ridingSpreadMv;
 
   /// How far under the average the weak cell fell under load.

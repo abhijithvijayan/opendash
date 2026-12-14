@@ -51,4 +51,13 @@ void main() {
     c.read(switchTestProvider.notifier).reset();
     expect(c.read(switchTestProvider), isEmpty);
   });
+
+  test('a switch held as the test starts is ticked once it is let go', () {
+    final c = ProviderContainer(overrides: [vehicleProvider.overrideWith(_Vehicle.new)]);
+    addTearDown(c.dispose);
+    c.listen(switchTestProvider, (_, _) {});
+    c.read(switchTestProvider.notifier).reset(current: const LiveInputs(horn: true));
+    expect(c.read(switchTestProvider), {SwitchKind.horn});
+    expect(switchState(SwitchKind.horn, const LiveInputs(), c.read(switchTestProvider)), SwitchState.worked);
+  });
 }

@@ -71,7 +71,7 @@ void main() {
     seed();
     await openMemory(tester);
     expect(k('diag-memory'), findsOneWidget);
-    expect(find.text('590 MB'), findsNWidgets(2), reason: 'now, and the most so far');
+    expect(find.text('590 MB'), findsNWidgets(3), reason: 'the bar, now, and the most so far');
     expect(find.text('Most since it started'), findsOneWidget);
     expect(find.textContaining('Dart 420'), findsOneWidget);
     expect(find.text('620 MB of 2845 MB'), findsOneWidget);

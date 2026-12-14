@@ -15,6 +15,7 @@ import '../../theme/colors.dart';
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
 import '../../state/cell_verdict.dart';
+import '../settings/settings_look.dart';
 import '../settings/widgets.dart' show PrimaryButton;
 import 'cell_bar_chart.dart';
 import 'diagnostics_screen.dart' show diagCellsOpenProvider;
@@ -137,6 +138,7 @@ class BatteryTab extends ConsumerWidget {
     // the rider's, and below 80 % its time to 80 % is the one stock shows.
     final fast = ref.watch(vehicleProvider.select((v) => v.hyperCharging));
     final below80 = ref.watch(vehicleProvider.select((v) => v.batterySoc < 80));
+    final (soc, socKnown) = ref.watch(vehicleProvider.select((v) => (v.batterySoc, v.socKnown)));
     final verdict = cellVerdict(d, busReadable: busReadable, warning: health.cellWarning, snapshots: health.snapshots);
     final to80 = charging && below80 ? etaLabel(fast ? d.etaFastTo80Min : d.etaSlowTo80Min) : '—';
     final toFull = charging ? etaLabel(fast ? d.etaFastToFullMin : d.etaSlowToFullMin) : '—';
@@ -148,99 +150,108 @@ class BatteryTab extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _tileGrid([
+          // One even row: what a rider asks first. Charging adds its own
+          // row while the charger is in.
+          _evenRow([
+            DiagStatTile(
+              key: const ValueKey('diag-charge'),
+              label: 'Charge',
+              value: socKnown ? '$soc%' : '—',
+              color: DashColors.bone,
+              note: trueRangeOn
+                  ? Wrap(
+                      key: const ValueKey('diag-stock-range'),
+                      children: [
+                        _note('About '),
+                        _note(rangeKnown ? '${toDisplayDistance(trueRange.stockRangeKm, useMiles)} ${distanceUnit(useMiles)}' : '—'),
+                        _note(' stock'),
+                      ],
+                    )
+                  : _note('From the scooter'),
+            ),
             DiagStatTile(
               key: const ValueKey('diag-capacity'), infoId: capacityInfo,
               label: capacityLabel + layout,
-              value: capacityValue,
-              color: DashColors.bone,
+              value: busReadable ? capacityValue : 'Not shared',
+              color: busReadable ? DashColors.bone : DashColors.ash,
+              dashed: !busReadable,
+              note: _note(measuredKwh != null ? 'Measured from charges' : usableAh != null ? 'As the battery states it' : 'The battery\'s own figure'),
             ),
             DiagStatTile(
               key: const ValueKey('diag-spread'), infoId: 'spread',
               label: 'Cell spread',
-              value: spread == null ? '—' : '${spread.round()} mV',
-              color: spread == null ? DashColors.ash : spread <= 20 ? DashColors.eco : spread <= 40 ? DashColors.warning : DashColors.critical,
+              value: !busReadable ? 'Not shared' : spread == null ? '—' : '${spread.round()} mV',
+              color: !busReadable || spread == null ? DashColors.ash : spread <= 20 ? DashColors.eco : spread <= 40 ? DashColors.warning : DashColors.critical,
+              dashed: !busReadable,
+              note: !busReadable
+                  ? _note('Cells not shared')
+                  : Wrap(
+                      children: [
+                        Builder(builder: (_) {
+                          final t = balanceTile(d);
+                          return KeyedSubtree(key: const ValueKey('diag-balance'), child: _note(t.value, color: t.color));
+                        }),
+                        _note(' · avg '),
+                        KeyedSubtree(key: const ValueKey('diag-avg'), child: _note(d.cellAvgV == null ? '—' : '${d.cellAvgV!.toStringAsFixed(3)} V')),
+                      ],
+                    ),
             ),
-            DiagStatTile(
-              key: const ValueKey('diag-avg'), infoId: 'avg',
-              label: 'Average cell',
-              value: d.cellAvgV == null ? '—' : '${d.cellAvgV!.toStringAsFixed(3)} V',
-              color: DashColors.bone,
-            ),
-            Builder(builder: (_) {
-              final t = balanceTile(d);
-              return DiagStatTile(key: const ValueKey('diag-balance'), infoId: 'balance', label: t.label, value: t.value, color: t.color);
-            }),
             if (cycles != null)
               DiagStatTile(
                 key: const ValueKey('diag-cycles'), infoId: 'cycles',
-                label: 'Charge cycles',
+                label: 'Charges',
                 value: '$cycles',
                 color: DashColors.bone,
+                note: _note('Full-charge cycles'),
               ),
-            if (chargeRate != null)
+            if (trueRangeOn)
               DiagStatTile(
-                key: const ValueKey('diag-charge-rate'), infoId: 'charge-rate',
-                label: 'Charge rate',
-                value: '$chargeRate%',
-                color: DashColors.eco,
-              ),
-            if (to80 != '—')
-              DiagStatTile(
-                key: const ValueKey('diag-eta-80'),
-                label: 'To 80%',
-                value: to80,
+                key: const ValueKey('diag-true-range'), infoId: 'true-range',
+                label: 'True range',
+                value: rangeKnown ? '${toDisplayDistance(trueRange.trueRangeKm, useMiles)} ${distanceUnit(useMiles)}' : '—',
                 color: DashColors.bone,
+                note: Wrap(
+                  children: [
+                    KeyedSubtree(
+                      key: const ValueKey('diag-km-pct'),
+                      child: _note(trueRange.kmPerPercent > 0
+                          ? '${toDisplayDistanceD(trueRange.kmPerPercent, useMiles).toStringAsFixed(2)} ${distanceUnit(useMiles)}/%'
+                          : '—'),
+                    ),
+                    _note(' · '),
+                    KeyedSubtree(
+                      key: const ValueKey('diag-confidence'),
+                      child: _note('${trueRange.confidencePercent}% sure',
+                          color: trueRange.confidencePercent >= 70 ? DashColors.eco : trueRange.confidencePercent >= 30 ? DashColors.warning : DashColors.ash),
+                    ),
+                  ],
+                ),
               ),
-            if (chargeRate != null || to80 != '—' || toFull != '—')
+          ]),
+          if (chargeRate != null || to80 != '—' || toFull != '—') ...[
+            const SizedBox(height: gap),
+            _evenRow([
+              if (chargeRate != null)
+                DiagStatTile(
+                  key: const ValueKey('diag-charge-rate'), infoId: 'charge-rate',
+                  label: 'Charge rate',
+                  value: '$chargeRate%',
+                  color: DashColors.eco,
+                ),
+              if (to80 != '—')
+                DiagStatTile(
+                  key: const ValueKey('diag-eta-80'),
+                  label: 'To 80%',
+                  value: to80,
+                  color: DashColors.bone,
+                ),
               DiagStatTile(
                 key: const ValueKey('diag-eta-full'),
                 label: 'To full',
                 value: toFull,
                 color: DashColors.bone,
               ),
-          ]),
-          if (trueRangeOn) ...[
-            const SizedBox(height: gap),
-            Row(
-              children: [
-                Expanded(
-                  child: DiagStatTile(
-                    key: const ValueKey('diag-true-range'), infoId: 'true-range',
-                    label: 'True range',
-                    value: rangeKnown ? '${toDisplayDistance(trueRange.trueRangeKm, useMiles)} ${distanceUnit(useMiles)}' : '—',
-                    color: DashColors.bone,
-                  ),
-                ),
-                const SizedBox(width: gap),
-                Expanded(
-                  child: DiagStatTile(
-                    key: const ValueKey('diag-stock-range'),
-                    label: 'Stock range',
-                    value: rangeKnown ? '${toDisplayDistance(trueRange.stockRangeKm, useMiles)} ${distanceUnit(useMiles)}' : '—',
-                    color: DashColors.ash,
-                  ),
-                ),
-                const SizedBox(width: gap),
-                Expanded(
-                  child: DiagStatTile(
-                    key: const ValueKey('diag-km-pct'), infoId: 'km-pct',
-                    label: '${distanceUnit(useMiles)}/%',
-                    value: trueRange.kmPerPercent > 0 ? toDisplayDistanceD(trueRange.kmPerPercent, useMiles).toStringAsFixed(2) : '—',
-                    color: DashColors.bone,
-                  ),
-                ),
-                const SizedBox(width: gap),
-                Expanded(
-                  child: DiagStatTile(
-                    key: const ValueKey('diag-confidence'), infoId: 'confidence',
-                    label: 'Confidence',
-                    value: '${trueRange.confidencePercent}%',
-                    color: trueRange.confidencePercent >= 70 ? DashColors.eco : trueRange.confidencePercent >= 30 ? DashColors.warning : DashColors.ash,
-                  ),
-                ),
-              ],
-            ),
+            ]),
           ],
           const SizedBox(height: gap),
           Row(
@@ -283,8 +294,6 @@ class BatteryTab extends ConsumerWidget {
                           ],
                         ),
                       ),
-                    const SizedBox(height: gap),
-                    _Card(title: 'Pack electrical', child: _PackElectrical(d)),
                   ],
                 ),
               ),
@@ -294,7 +303,7 @@ class BatteryTab extends ConsumerWidget {
                   title: 'Temperatures',
                   child: Column(
                     children: [
-                      TempHeatmap(temps: heatmapTemps(d.temps, motorOn: motorOn), balancingTempC: d.balancingTemp, useFahrenheit: useF, spacing: gap),
+                      TempHeatmap(temps: heatmapTemps(d.temps, motorOn: motorOn), balancingTempC: d.balancingTemp, useFahrenheit: useF, spacing: gap, columns: 4, tileHeight: 100),
                       const SizedBox(height: 8),
                       // HHMIS's own coldest / hottest pack reading
                       // (FLOAT_BATTERY_MIN_TEMP / MAX_TEMP); present
@@ -306,6 +315,17 @@ class BatteryTab extends ConsumerWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: gap),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _Card(title: 'Pack now', child: _PackNow(d))),
+                const SizedBox(width: gap),
+                Expanded(child: _Card(title: 'Limits the pack sets', child: _PackLimits(d))),
+              ],
+            ),
           ),
           // Across the page, under both columns: in the right one it left
           // the left one 180 px short.
@@ -319,7 +339,7 @@ class BatteryTab extends ConsumerWidget {
           if (trueRangeOn && health.segments.isNotEmpty) ...[
             const SizedBox(height: gap),
             _Card(
-              title: 'Ride history',
+              title: 'Rides',
               child: _RideHistoryTable(segments: health.segments, useMiles: useMiles, useFahrenheit: useF),
             ),
           ],
@@ -329,28 +349,21 @@ class BatteryTab extends ConsumerWidget {
   }
 }
 
-/// Stat tiles in rows of at most four, shared out evenly (five go 3 + 2),
-/// so no tile stands alone on a row.
-Widget _tileGrid(List<Widget> tiles) {
-  final rows = (tiles.length / 4).ceil();
-  final base = tiles.length ~/ rows, extra = tiles.length % rows;
-  var at = 0;
-  return Column(
-    children: [
-      for (var r = 0; r < rows; r++) ...[
-        if (r > 0) const SizedBox(height: BatteryTab.gap),
-        Row(
-          children: [
-            for (var i = 0, n = base + (r < extra ? 1 : 0); i < n; i++) ...[
-              if (i > 0) const SizedBox(width: BatteryTab.gap),
-              Expanded(child: tiles[at++]),
-            ],
+/// Figures in one row, each an even share of it.
+Widget _evenRow(List<Widget> tiles) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < tiles.length; i++) ...[
+            if (i > 0) const SizedBox(width: BatteryTab.gap),
+            Expanded(child: tiles[i]),
           ],
-        ),
-      ],
-    ],
-  );
-}
+        ],
+      ),
+    );
+
+Widget _note(String text, {Color? color}) =>
+    Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(DashType.floor, color: color ?? DashColors.ash));
 
 /// The cycle count, when the distance ridden allows it: a pack cannot
 /// have gone further per cycle than a full charge takes it. The bound is
@@ -401,12 +414,12 @@ class _ValueRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 26),
+      constraints: const BoxConstraints(minHeight: 40),
       child: Row(
         children: [
           Expanded(child: Text(label, style: DashText.caption(DashType.floor))),
           const SizedBox(width: 12),
-          Text(value, style: DashText.value(18, color: color ?? DashColors.bone)),
+          Text(value, style: DashText.value(20, color: color ?? DashColors.bone)),
         ],
       ),
     );
@@ -417,21 +430,32 @@ class _ValueRow extends StatelessWidget {
 /// [infoId] with a catalog entry, a tap reveals its one-liner and the tile
 /// carries a small ⓘ hint.
 class DiagStatTile extends StatelessWidget {
-  const DiagStatTile({super.key, required this.label, required this.value, required this.color, this.infoId});
+  const DiagStatTile({super.key, required this.label, required this.value, required this.color, this.infoId, this.note, this.dashed = false});
   final String label;
   final String value;
   final Color color;
   final String? infoId;
 
+  /// A line under the value: what it is measured by, or what it means.
+  final Widget? note;
+
+  /// A figure this scooter does not share: an outline, no fill.
+  final bool dashed;
+
   @override
   Widget build(BuildContext context) {
     final info = infoFor(infoId);
     final tile = Container(
-      height: 76,
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-      decoration: BoxDecoration(color: DashColors.inkLift, borderRadius: BorderRadius.circular(DashRadius.card)),
+      constraints: const BoxConstraints(minHeight: 76),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      decoration: BoxDecoration(
+        color: dashed ? null : DashColors.inkLift,
+        borderRadius: BorderRadius.circular(SettingsLook.of(context).radius ?? DashRadius.card),
+        border: Border.all(color: DashColors.slate, width: 1.5),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             children: [
@@ -440,15 +464,13 @@ class DiagStatTile extends StatelessWidget {
                 Text('ⓘ', style: DashText.caption(DashType.floor, color: DashColors.ash.withValues(alpha: 0.7))),
             ],
           ),
-          Expanded(
-            child: Center(
-              child: AnimatedDefaultTextStyle(
-                duration: DashMotion.fast,
-                style: DashText.value(26, color: color),
-                child: Text(value),
-              ),
-            ),
+          const SizedBox(height: 4),
+          AnimatedDefaultTextStyle(
+            duration: DashMotion.fast,
+            style: DashText.value(dashed ? 22 : 28, color: color),
+            child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis),
           ),
+          if (note != null) ...[const SizedBox(height: 4), note!],
         ],
       ),
     );
@@ -495,7 +517,7 @@ class _NoBusCard extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(DashSpace.cardPad),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(DashRadius.card),
+          borderRadius: BorderRadius.circular(SettingsLook.of(context).radius ?? DashRadius.card),
           border: Border.all(color: DashColors.slate, width: 1.5),
         ),
         child: Column(
@@ -513,25 +535,45 @@ class _NoBusCard extends StatelessWidget {
       );
 }
 
-class _PackElectrical extends StatelessWidget {
-  const _PackElectrical(this.d);
+String _signed(double? x, int decimals, String unit) => x == null ? '—' : '${x >= 0 ? '+' : ''}${x.toStringAsFixed(decimals)} $unit';
+
+/// What the pack is doing this moment.
+class _PackNow extends StatelessWidget {
+  const _PackNow(this.d);
   final BatteryDiagnostics d;
 
   @override
   Widget build(BuildContext context) {
-    String signed(double? x, int decimals, String unit) =>
-        x == null ? '—' : '${x >= 0 ? '+' : ''}${x.toStringAsFixed(decimals)} $unit';
-    final rows = <(String, String, Color?)>[
-      ('Voltage', d.packVoltage == null ? '—' : '${d.packVoltage!.toStringAsFixed(2)} V', null),
-      ('Current', signed(d.batteryCurrent, 1, 'A'), null),
-      ('Power', signed(d.packPowerKw, 2, 'kW'), null),
-      ('Discharge limit', d.dischargeLimitW == null ? '—' : '${d.dischargeLimitW!.round()} W', null),
-      ('Regen limit', d.regenLimitW == null ? '—' : '${d.regenLimitW!.round()} W', null),
-      ('Balancing', d.balancingActive ? 'Active' : 'Inactive', d.balancingActive ? DashColors.eco : DashColors.ash),
-    ];
+    final a = d.batteryCurrent;
+    final what = a == null || a.abs() < 0.5 ? '' : (a > 0 ? ', charging' : ', giving');
     return Column(
       children: [
-        for (final (label, value, color) in rows) _ValueRow(label: label, value: value, color: color),
+        _ValueRow(label: 'Voltage', value: d.packVoltage == null ? '—' : '${d.packVoltage!.toStringAsFixed(2)} V'),
+        _ValueRow(label: 'Current', value: '${_signed(a, 1, 'A')}$what'),
+        _ValueRow(label: 'Power', value: _signed(d.packPowerKw, 2, 'kW')),
+        _ValueRow(
+          label: 'Balancing',
+          value: d.balancingActive ? 'Balancing now' : 'Not now',
+          color: d.balancingActive ? DashColors.eco : DashColors.ash,
+        ),
+      ],
+    );
+  }
+}
+
+/// What the battery lets the motor take and give back: it sets these
+/// itself, and changes them as it goes.
+class _PackLimits extends StatelessWidget {
+  const _PackLimits(this.d);
+  final BatteryDiagnostics d;
+
+  @override
+  Widget build(BuildContext context) {
+    String kw(double? w) => w == null ? '—' : '${(w / 1000).toStringAsFixed(1)} kW';
+    return Column(
+      children: [
+        _ValueRow(label: 'Most it gives', value: kw(d.dischargeLimitW)),
+        _ValueRow(label: 'Most it takes back braking', value: kw(d.regenLimitW)),
       ],
     );
   }
@@ -547,58 +589,73 @@ class _RideHistoryTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final recent = segments.length > 10 ? segments.sublist(segments.length - 10) : segments;
     final reversed = recent.reversed.toList();
-    final hStyle = TextStyle(fontSize: DashType.floor, fontWeight: FontWeight.w500, color: DashColors.ash, fontFeatures: [FontFeature.tabularFigures()]);
-    final vStyle = DashText.caption(DashType.floor, color: DashColors.bone);
-    // Columns share the card's width. They were fixed widths sized for a
-    // smaller type: at 18 px "Distance" and the mode names broke mid-word
-    // into the row below, in a third of the card.
-    Widget row(List<String> cells, TextStyle style, {Widget? bar}) => Row(
+    final head = DashText.caption(DashType.floor);
+    final best = reversed.fold<double>(0, (m, s) => s.kmPerPercent > m ? s.kmPerPercent : m);
+    final unit = distanceUnit(useMiles);
+    // Fixed columns for the facts, the rest for the bar: the distance a
+    // percent went, drawn, so the good and the bad rides stand out without
+    // reading a column of decimals.
+    Widget row({required Widget date, required Widget mode, required Widget dist, required Widget used, required Widget bar}) => Row(
           children: [
-            for (final c in cells)
-              Expanded(child: Text(c, style: style, maxLines: 1, softWrap: false, overflow: TextOverflow.fade)),
-            // The distance a percent went, drawn: the eye finds the good
-            // and the bad rides without reading a column of decimals.
-            Expanded(flex: 2, child: bar ?? const SizedBox.shrink()),
+            SizedBox(width: 96, child: date),
+            SizedBox(width: 110, child: mode),
+            SizedBox(width: 100, child: dist),
+            SizedBox(width: 90, child: used),
+            Expanded(child: bar),
           ],
         );
-    final best = reversed.fold<double>(0, (m, s) => s.kmPerPercent > m ? s.kmPerPercent : m);
+    Text cell(String t, {Color? color}) =>
+        Text(t, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: DashText.caption(DashType.floor, color: color ?? DashColors.bone));
     return Column(
       children: [
-        row(['Date', 'Mode', 'Distance', 'SOC used', '${distanceUnit(useMiles)}/%', 'Temp'], hStyle),
+        row(
+          date: Text('Date', style: head),
+          mode: Text('Mode', style: head),
+          dist: Text('Distance', style: head),
+          used: Text('Used', style: head),
+          bar: Text('$unit per 1% of battery, longer is better', style: head, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
         const SizedBox(height: 6),
         for (final seg in reversed)
-          SizedBox(
+          Container(
             key: ValueKey('ride-${seg.timestamp}'),
-            height: 32,
-            child: row(
-              [
-                _formatDate(seg.timestamp),
-                seg.driveMode == null ? '—' : driveModeFromIndex(seg.driveMode!).label,
-                '${_segmentDistance(seg, useMiles)} ${distanceUnit(useMiles)}',
-                '${seg.socUsed.toStringAsFixed(1)}%',
-                toDisplayDistanceD(seg.kmPerPercent, useMiles).toStringAsFixed(2),
-                '${toDisplayTemp(seg.avgTempC.round(), useFahrenheit)}${tempUnit(useFahrenheit)}',
-              ],
-              vStyle,
-              bar: Align(
-                alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(
-                  widthFactor: best <= 0 ? 0 : (seg.kmPerPercent / best).clamp(0.0, 1.0),
-                  child: Container(
-                    key: ValueKey('ride-bar-${seg.timestamp}'),
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: seg.driveMode == null ? DashColors.ash : DashColors.forMode(driveModeFromIndex(seg.driveMode!)),
-                      borderRadius: BorderRadius.circular(5),
+            height: 44,
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: DashColors.slate))),
+            child: Builder(builder: (_) {
+              final mode = seg.driveMode == null ? null : driveModeFromIndex(seg.driveMode!);
+              final color = mode == null ? DashColors.ash : DashColors.forMode(mode);
+              return row(
+                date: cell(_formatDate(seg.timestamp), color: DashColors.ash),
+                mode: cell(mode == null ? '—' : _title(mode.label), color: color),
+                dist: cell('${_segmentDistance(seg, useMiles)} $unit'),
+                used: cell('${seg.socUsed.toStringAsFixed(1)}%'),
+                bar: Row(
+                  children: [
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: best <= 0 ? 0 : (seg.kmPerPercent / best).clamp(0.0, 1.0),
+                          child: Container(
+                            key: ValueKey('ride-bar-${seg.timestamp}'),
+                            height: 12,
+                            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(DashRadius.chip)),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 12),
+                    SizedBox(width: 56, child: cell(toDisplayDistanceD(seg.kmPerPercent, useMiles).toStringAsFixed(2))),
+                  ],
                 ),
-              ),
-            ),
+              );
+            }),
           ),
       ],
     );
   }
+
+  static String _title(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1).toLowerCase();
 
   /// A distance measured in metres to one decimal; the whole-km
   /// odometer's to the kilometre it can tell.

@@ -53,5 +53,8 @@ class SwitchTestNotifier extends Notifier<Set<SwitchKind>> {
     return const {};
   }
 
-  void reset() => state = const {};
+  /// A fresh test; a switch held as it starts counts as pressed, so it is
+  /// ticked once it is let go.
+  void reset({LiveInputs? current}) =>
+      state = current == null ? const {} : {for (final k in SwitchKind.values) if (k.on(current)) k};
 }

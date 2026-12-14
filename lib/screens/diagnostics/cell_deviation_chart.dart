@@ -150,7 +150,9 @@ class _Painter extends CustomPainter {
       if (c.index == ridingCell && ridingDevMv != null && ridingDevMv! < dev) {
         final low = y(ridingDevMv!);
         _dashedRect(canvas, Rect.fromLTRB(cx - slot * 0.4, mid, cx + slot * 0.4, low), critical, openTop: true);
-        _text(canvas, '${ridingDevMv!.round()} riding', Offset(cx, low + 4), critical);
+        // Two short lines: one would be wider than a cell's slot.
+        _text(canvas, '${ridingDevMv!.round()}', Offset(cx, low + 4), critical);
+        _text(canvas, 'riding', Offset(cx, low + 26), critical);
       }
       final label = '${dev > 0 ? '+' : ''}${dev.round()}';
       final ly = dev >= 0 ? (end - 26).clamp(top - 4, mid) : (end + 4).clamp(mid, numberY - 26);

@@ -147,6 +147,13 @@ void main() {
     expect(CellDeviationChart.depthFor(pack([...List.filled(13, 3.9), 3.75]).cells), 190);
   });
 
+  testWidgets('cells still coming in: the report says what it waits for', (tester) async {
+    await openCells(tester, pack([...List.filled(13, 3.9), 0]));
+    await tester.ensureVisible(k('diag-cell-report'));
+    await settle(tester);
+    expect(find.descendant(of: k('diag-cell-report'), matching: find.text('Waiting for cells')), findsOneWidget);
+  });
+
   test('the report fits a code a phone can read', () {
     final d = pack(_weak);
     final r = cellReport(d, cellVerdict(d, busReadable: true), DateTime(2026, 12, 14, 9, 30));
