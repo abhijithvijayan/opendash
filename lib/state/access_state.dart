@@ -133,6 +133,9 @@ class AccessNotifier extends Notifier<AccessView> {
   bool _helperAsked = false;
   final Set<Access> _repaired = {};
   final Set<Access> _repairing = {};
+
+  /// Waits on the helper in progress ([_awaitHelper]), ended when this goes.
+  final List<void Function()> _waits = [];
   static const repairSettles = Duration(seconds: 5);
   bool? _backWanted;
   static const backOffScope = 'back-off';
@@ -150,6 +153,11 @@ class AccessNotifier extends Notifier<AccessView> {
 
   @override
   AccessView build() {
+    ref.onDispose(() {
+      for (final f in [..._waits]) {
+        f();
+      }
+    });
     ref.listen(vehicleProvider.select((v) => (v.locked, v.vehicleState)), (_, _) => _afterUnlock());
     ref.listen(ridingLockoutProvider, (_, moving) {
       if (moving) {
@@ -530,15 +538,19 @@ class AccessNotifier extends Notifier<AccessView> {
   Future<void> _awaitHelper() async {
     if (ref.read(helperStatusProvider).ready) return;
     final done = Completer<void>();
-    final sub = ref.listen(helperStatusProvider, (_, s) {
-      if (s.ready && !done.isCompleted) done.complete();
-    });
-    final timer = Timer(repairSettles, () {
+    void finish() {
       if (!done.isCompleted) done.complete();
+    }
+
+    final sub = ref.listen(helperStatusProvider, (_, s) {
+      if (s.ready) finish();
     });
+    final timer = Timer(repairSettles, finish);
     // Android's word comes as soon as it binds the service; asked for.
     final asking = Timer.periodic(const Duration(seconds: 1), (_) => HelperStatusNotifier.ask?.call());
+    _waits.add(finish);
     await done.future;
+    _waits.remove(finish);
     timer.cancel();
     asking.cancel();
     sub.close();
