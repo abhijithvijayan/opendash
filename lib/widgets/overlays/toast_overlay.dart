@@ -62,7 +62,7 @@ final shownMessageProvider = Provider<ToastData?>((ref) {
   // The guard runs on the head unit only (`main.dart`).
   final notice = useAidlVehicle ? ref.watch(memoryGuardProvider) : null;
   if (notice != null) {
-    return ToastData(id: ToastOverlay.memoryId, message: 'Restarting in ${notice.secondsLeft} s to free memory', detail: 'touch to wait', type: ToastType.warning, duration: Duration.zero);
+    return ToastData(id: ToastOverlay.memoryId, message: 'Restarting in ${notice.secondsLeft} s', detail: ToastOverlay.memoryRestartDetail, type: ToastType.warning, duration: Duration.zero);
   }
   // The idle lock's countdown outranks every toast, which waits for it; the
   // side-stand hint outranks news, not a warning or an error.
@@ -84,8 +84,8 @@ final shownMessageProvider = Provider<ToastData?>((ref) {
   if (low != null && (low.culprit != null || low.critical)) {
     return ToastData(
       id: ToastOverlay.memoryLowId,
-      message: low.culprit != null ? 'Memory low · ${low.culpritLabel} ${LowMemory.sizeText(low.culpritMb!)}' : 'Memory low · ${low.freeText}',
-      detail: low.culprit != null ? 'close it in Apps' : null,
+      message: 'Memory low',
+      detail: low.culprit != null ? '${low.culpritUses}. Close it in Apps' : low.freeText,
       type: ToastType.warning,
       duration: Duration.zero,
     );
@@ -137,8 +137,9 @@ class ToastOverlay extends ConsumerWidget {
   static const touchLostId = -1;
   static const memoryId = -2;
   static const idleLockId = -3;
-  static const idleLockDetail = 'touch to stay unlocked';
-  static const standUpDetail = 'lower the side stand to lock';
+  static const idleLockDetail = 'Touch to stay unlocked';
+  static const standUpDetail = 'Lower the side stand to lock';
+  static const memoryRestartDetail = 'To free memory. Touch to wait';
   static const standUpId = -4;
   static const greetingId = -5;
   static const memoryLowId = -6;
@@ -240,9 +241,13 @@ enum CapsuleGrowth { down, up }
 /// message's width (DashMotion.normal, easeOutCubic), the icon and then the
 /// words fading in as it reaches it, and closes the same way back
 /// (200 ms, easeIn); a message replacing a message changes the width
-/// without closing. One line, always: at [size], smaller to [floor], and
-/// only past that (strings are kept short, `test/widgets/toast_strings_test.dart`)
-/// on two lines growing [growth], or cut. Its ground: the palette's lift
+/// without closing. A message alone: one line at [size], smaller to [floor],
+/// and only past that (strings are kept short,
+/// `test/widgets/toast_strings_test.dart`) on two lines growing [growth], or
+/// cut. A headline with a detail: both on one line, the detail quieter,
+/// when that fits at [size]; otherwise a card growing [growth], the headline
+/// over the detail from the left, the capsule's height following its width;
+/// where it may not grow the detail is cut, never the headline. Its ground: the palette's lift
 /// for news, the warning or critical colour at 18 % for those, with a 1 px
 /// edge in the same hue. Instant with the platform's animations off.
 class MessageCapsule extends ConsumerStatefulWidget {
@@ -263,6 +268,13 @@ class MessageCapsule extends ConsumerStatefulWidget {
   /// Clear of what stands beside it (the strip's groups) on either side.
   static const clearance = 24.0;
   static const iconGap = 8.0;
+
+  /// Between a headline and its detail on one line.
+  static const detailGap = 12.0;
+
+  /// The card: above and below its words, and between its two parts.
+  static const cardPadV = 10.0;
+  static const cardLineGap = 2.0;
   static const close = Duration(milliseconds: 200);
 
   /// Inside the capsule, left and right of what it says.
@@ -312,18 +324,15 @@ class _MessageCapsuleState extends ConsumerState<MessageCapsule> {
     final pad = MessageCapsule.paddingFor(h);
     final icon = mark == null ? 0.0 : widget.floor + MessageCapsule.iconGap;
     final detail = shown.detail;
-    // The lead of a two-part message in the mark's colour; the detail after
-    // it, or on its own line.
-    TextSpan span(double at, {bool split = false}) {
-      final base = inherited.merge(MessageCapsule.textStyle(at, theme.bone, chrome));
-      return TextSpan(style: base, children: [
-        TextSpan(text: shown.message, style: detail == null || mark == null ? base : base.copyWith(color: mark)),
-        if (detail != null) TextSpan(text: split ? '\n$detail' : ' · $detail', style: base),
-      ]);
-    }
+    final base = inherited.merge(MessageCapsule.textStyle(widget.size, theme.bone, chrome));
+    TextStyle at(double size, Color color) => base.copyWith(fontSize: size, color: color);
+    // A two-part message: its headline (the state) in the mark's colour, the
+    // detail (what to do) quieter beside it, or under it as a card.
+    final headColor = detail == null ? theme.bone : mark ?? theme.bone;
+    final detailColor = theme.ash;
 
-    TextPainter painter(double at, {int? lines, bool split = false}) => TextPainter(
-          text: span(at, split: split),
+    TextPainter painter(InlineSpan text, {int? lines}) => TextPainter(
+          text: text,
           textDirection: TextDirection.ltr,
           textScaler: scaler,
           maxLines: lines,
@@ -333,48 +342,94 @@ class _MessageCapsuleState extends ConsumerState<MessageCapsule> {
     return LayoutBuilder(builder: (context, c) {
       final room = c.maxWidth - 2 * MessageCapsule.clearance - 2 * pad - icon;
       final room0 = room < 0 ? 0.0 : room;
-      final natural = (painter(widget.size)..layout()).width;
       var size = widget.size;
       var lines = 1;
-      var wide = natural;
-      if (natural > room0) {
-        // A hair under the exact fit, so rounding never cuts the last letter.
-        final fit = widget.size * room0 / natural * 0.98;
-        size = fit < widget.floor ? widget.floor : fit;
-        wide = (painter(size)..layout()).width;
-        if (wide > room0 && widget.growth != null) {
-          lines = 2;
-          size = widget.floor;
-          if (detail != null) {
-            wide = (painter(size, lines: 2, split: true)..layout(maxWidth: room0)).width;
-          } else {
+      var wide = 0.0;
+      var tall = h;
+      var shape = _Shape.line;
+      if (detail == null) {
+        final natural = (painter(TextSpan(text: shown.message, style: at(size, headColor)))..layout()).width;
+        wide = natural;
+        if (natural > room0) {
+          // A hair under the exact fit, so rounding never cuts the last letter.
+          final fit = widget.size * room0 / natural * 0.98;
+          size = fit < widget.floor ? widget.floor : fit;
+          final span = TextSpan(text: shown.message, style: at(size, headColor));
+          wide = (painter(span)..layout()).width;
+          if (wide > room0 && widget.growth != null) {
+            lines = 2;
+            size = widget.floor;
             // Two even lines: the narrowest width that still holds it.
-            final whole = (painter(size)..layout()).width;
+            final two = TextSpan(text: shown.message, style: at(size, headColor));
+            final whole = (painter(two)..layout()).width;
             var w = whole / 2 * 1.05;
-            while (w < room0 && (painter(size, lines: 2)..layout(maxWidth: w)).didExceedMaxLines) {
+            while (w < room0 && (painter(two, lines: 2)..layout(maxWidth: w)).didExceedMaxLines) {
               w *= 1.05;
             }
-            wide = (painter(size, lines: 2)..layout(maxWidth: w < room0 ? w : room0)).width;
+            wide = (painter(two, lines: 2)..layout(maxWidth: w < room0 ? w : room0)).width;
+            tall = (2 * size * 1.05 + 12).ceilToDouble();
+          } else if (wide > room0) {
+            wide = room0;
           }
-        } else if (wide > room0) {
-          wide = room0;
+        }
+      } else {
+        final headW = (painter(TextSpan(text: shown.message, style: at(size, headColor)))..layout()).width;
+        final detailW = (painter(TextSpan(text: detail, style: at(size, detailColor)))..layout()).width;
+        final inLine = headW + MessageCapsule.detailGap + detailW;
+        if (inLine <= room0 || widget.growth == null) {
+          // One line; where it may not grow (a banner under it) the detail
+          // gives way, never the headline.
+          shape = _Shape.compact;
+          wide = inLine <= room0 ? inLine : room0;
+        } else {
+          // The card: headline, then the detail on up to two lines, both
+          // from the left, at the floor or the message's size if larger.
+          shape = _Shape.card;
+          final dSize = widget.floor;
+          final d = painter(TextSpan(text: detail, style: at(dSize, detailColor)), lines: 2)..layout(maxWidth: room0);
+          final head = painter(TextSpan(text: shown.message, style: at(size, headColor)))..layout(maxWidth: room0);
+          wide = headW > d.width ? headW : d.width;
+          if (wide > room0) wide = room0;
+          tall = (head.height + MessageCapsule.cardLineGap + d.height + 2 * MessageCapsule.cardPadV).ceilToDouble();
+          if (tall < h) tall = h;
         }
       }
       final full = (wide + icon + 2 * pad + 1).ceilToDouble();
-      final tall = lines == 1 ? h : (2 * size * 1.05 + 12).ceilToDouble();
       final edge = mark ?? theme.slate;
       final fill = mark?.withValues(alpha: 0.18) ?? theme.inkLift;
-      final text = Text.rich(
-        span(size, split: lines == 2 && detail != null),
+      final head = Text(
+        shown.message,
         key: const ValueKey('toast-text'),
-        maxLines: lines,
+        maxLines: shape == _Shape.line ? lines : 1,
         overflow: TextOverflow.ellipsis,
-        softWrap: lines == 2,
-        textAlign: TextAlign.center,
+        softWrap: shape == _Shape.line && lines == 2,
+        textAlign: shape == _Shape.card ? TextAlign.left : TextAlign.center,
         textWidthBasis: TextWidthBasis.longestLine,
-        style: MessageCapsule.textStyle(size, theme.bone, chrome).copyWith(height: lines == 2 ? 1.05 : null),
+        style: at(size, headColor).copyWith(height: lines == 2 ? 1.05 : null),
       );
+      final Widget words = switch (shape) {
+        _Shape.line => head,
+        _Shape.compact => Row(mainAxisSize: MainAxisSize.min, children: [
+            head,
+            const SizedBox(width: MessageCapsule.detailGap),
+            Flexible(
+              child: Text(detail!, key: const ValueKey('toast-detail'), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: at(size, detailColor)),
+            ),
+          ]),
+        _Shape.card => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            head,
+            const SizedBox(height: MessageCapsule.cardLineGap),
+            Text(detail!, key: const ValueKey('toast-detail'), maxLines: 2, overflow: TextOverflow.ellipsis, style: at(widget.floor, detailColor)),
+          ]),
+      };
+      final radius = BorderRadius.circular(h / 2);
+      // The card grows from the line's height as the capsule widens to it,
+      // one shape changing, as the island on a phone does.
       return TweenAnimationBuilder<double>(
+        tween: Tween(begin: h, end: message == null ? h : tall),
+        duration: still ? Duration.zero : DashMotion.normal,
+        curve: Curves.easeOutCubic,
+        builder: (context, t, _) => TweenAnimationBuilder<double>(
         tween: Tween(begin: widget.from, end: message == null ? widget.from : full),
         // Opening: held at [from] while what it stands in for fades out,
         // then wide. Closing: narrowed to [from], then gone.
@@ -393,51 +448,60 @@ class _MessageCapsuleState extends ConsumerState<MessageCapsule> {
           final iconOpacity = ((w - inner + pad / 2) / pad).clamp(0.0, 1.0);
           final textOpacity = ((w - inner) / pad).clamp(0.0, 1.0);
           return IgnorePointer(
-            child: SizedBox(
-              width: w,
-              height: h,
-              child: OverflowBox(
-                minHeight: tall,
-                maxHeight: tall,
-                alignment: widget.growth == CapsuleGrowth.up ? Alignment.bottomCenter : Alignment.topCenter,
-                child: Container(
-                  key: ToastOverlay.keyFor(shown),
-                  width: w,
-                  height: tall,
-                  decoration: BoxDecoration(
-                    color: fill,
-                    border: Border.all(color: edge, width: 1),
-                    borderRadius: BorderRadius.circular(h / 2),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(h / 2),
-                    child: OverflowBox(
-                      minWidth: full,
-                      maxWidth: full,
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: pad),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (mark != null) ...[
-                              Opacity(opacity: iconOpacity, child: Icon(ToastOverlay.iconFor(shown.type), size: widget.floor, color: mark)),
-                              const SizedBox(width: MessageCapsule.iconGap),
+              child: SizedBox(
+                width: w,
+                height: h,
+                child: OverflowBox(
+                  minHeight: t,
+                  maxHeight: t,
+                  alignment: widget.growth == CapsuleGrowth.up ? Alignment.bottomCenter : Alignment.topCenter,
+                  child: Container(
+                    key: ToastOverlay.keyFor(shown),
+                    width: w,
+                    height: t,
+                    decoration: BoxDecoration(color: fill, border: Border.all(color: edge, width: 1), borderRadius: radius),
+                    child: ClipRRect(
+                      borderRadius: radius,
+                      child: OverflowBox(
+                        minWidth: full,
+                        maxWidth: full,
+                        minHeight: tall,
+                        maxHeight: tall,
+                        alignment: widget.growth == CapsuleGrowth.up ? Alignment.bottomCenter : Alignment.topCenter,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: pad, vertical: shape == _Shape.card ? MessageCapsule.cardPadV : 0),
+                          child: Row(
+                            mainAxisAlignment: shape == _Shape.card ? MainAxisAlignment.start : MainAxisAlignment.center,
+                            crossAxisAlignment: shape == _Shape.card ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+                            children: [
+                              if (mark != null) ...[
+                                Padding(
+                                  // Level with the headline's first line.
+                                  padding: EdgeInsets.only(top: shape == _Shape.card ? ((size * 1.2 - widget.floor) / 2).clamp(0, 99).toDouble() : 0),
+                                  child: Opacity(opacity: iconOpacity, child: Icon(ToastOverlay.iconFor(shown.type), size: widget.floor, color: mark)),
+                                ),
+                                const SizedBox(width: MessageCapsule.iconGap),
+                              ],
+                              Flexible(child: Opacity(opacity: textOpacity, child: words)),
                             ],
-                            Flexible(child: Opacity(opacity: textOpacity, child: text)),
-                          ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-          );
+            );
         },
+      ),
       );
     });
   }
 }
+
+/// A message on one line ([line]), its headline and detail on one line
+/// ([compact]), or the two as a card ([card]).
+enum _Shape { line, compact, card }
 
 class ToastPill extends ConsumerWidget {
   const ToastPill({super.key, required this.toast});
@@ -474,12 +538,21 @@ class ToastPill extends ConsumerWidget {
                     child: Align(
                       alignment: Alignment.centerLeft,
                       widthFactor: 1,
-                      child: Text(
-                        toast.whole,
-                        key: const ValueKey('toast-text'),
-                        // Read on the move: the riding floor, everywhere.
-                        style: chrome.text(DashText.caption(DashType.ridingValue, color: DashColors.bone), bold: false),
-                      ),
+                      child: toast.detail == null
+                          ? Text(
+                              toast.message,
+                              key: const ValueKey('toast-text'),
+                              // Read on the move: the riding floor, everywhere.
+                              style: chrome.text(DashText.caption(DashType.ridingValue, color: DashColors.bone), bold: false),
+                            )
+                          : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(toast.message,
+                                  key: const ValueKey('toast-text'),
+                                  style: chrome.text(DashText.caption(DashType.ridingValue, color: color), bold: false)),
+                              Text(toast.detail!,
+                                  key: const ValueKey('toast-detail'),
+                                  style: chrome.text(DashText.caption(DashType.ridingValue, color: DashColors.ash), bold: false)),
+                            ]),
                     ),
                   ),
                 ),

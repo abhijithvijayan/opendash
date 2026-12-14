@@ -32,8 +32,10 @@ class ToastData {
   final int id;
   final String message;
 
-  /// A second part ("touch to stay unlocked"): after the
-  /// message on one line, or on a line of its own when that does not fit.
+  /// A second part, what to do ("Touch to stay unlocked"), in sentence
+  /// case: [message] is then the headline, the state, kept short. Shown
+  /// quieter beside it on one line, or under it as a card when that does
+  /// not fit (`MessageCapsule`).
   final String? detail;
 
   String get whole => detail == null ? message : '$message · $detail';

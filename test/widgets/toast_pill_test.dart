@@ -47,7 +47,8 @@ void main() {
     expect(tester.getSize(find.byType(ToastPill)).height, 52);
   });
 
-  Future<(RenderParagraph, Text)> capsule(WidgetTester tester, String message, {required double room, CapsuleGrowth? growth = CapsuleGrowth.down, ToastType type = ToastType.info}) async {
+  Future<(RenderParagraph, Text)> capsule(WidgetTester tester, String message,
+      {required double room, CapsuleGrowth? growth = CapsuleGrowth.down, ToastType type = ToastType.info, String? detail}) async {
     tester.view.physicalSize = const Size(1280, 768);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -58,7 +59,7 @@ void main() {
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: room, maxHeight: StatusBar.height),
             child: MessageCapsule(
-              message: ToastData(id: 0, message: message, type: type, duration: const Duration(seconds: 3)),
+              message: ToastData(id: 0, message: message, detail: detail, type: type, duration: const Duration(seconds: 3)),
               size: DashType.ridingValue,
               floor: DashType.ridingValue,
               height: StatusBar.capsuleHeight,
@@ -99,5 +100,49 @@ void main() {
     expect(w.overflow, TextOverflow.ellipsis);
     expect(p.didExceedMaxLines, isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  // 2026-12-14, the owner on the emulator: "Memory low · Calendar 1.2 GB" over
+  // "close it in Apps", centred and squeezed, read as a run-on. A headline
+  // with a detail is one line when both fit, otherwise a card.
+  group('a headline with a detail', () {
+    Text detailOf(WidgetTester t) => t.widget<Text>(find.byKey(const ValueKey('toast-detail')));
+
+    testWidgets('both fit: one line, the detail quieter beside the headline', (tester) async {
+      final (p, w) = await capsule(tester, 'Locking in 12 s', detail: 'Touch to stay unlocked', room: stripRoom, type: ToastType.warning);
+      expect(tester.getSize(find.byKey(const ValueKey('toast'))).height, StatusBar.capsuleHeight);
+      expect(p.didExceedMaxLines, isFalse);
+      final d = detailOf(tester);
+      expect(d.style!.color, isNot(w.style!.color), reason: 'the headline in the mark, the detail quieter');
+      expect(d.style!.fontSize, DashType.ridingValue);
+      expect(tester.renderObject<RenderParagraph>(find.byKey(const ValueKey('toast-detail'))).didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('no room on one line: a card, the headline over the detail from the left, nothing smaller than the floor', (tester) async {
+      final (p, w) = await capsule(tester, 'Memory low', detail: 'Breezy Weather is using 1.2 GB. Close it in Apps', room: 520, type: ToastType.warning);
+      await tester.pump(const Duration(seconds: 1));
+      final box = tester.getRect(find.byKey(const ValueKey('toast')));
+      expect(box.height, greaterThan(StatusBar.capsuleHeight));
+      expect(w.textAlign, TextAlign.left);
+      expect(w.style!.fontSize, DashType.ridingValue);
+      expect(detailOf(tester).style!.fontSize, greaterThanOrEqualTo(DashType.ridingValue));
+      expect(p.didExceedMaxLines, isFalse);
+      expect(tester.renderObject<RenderParagraph>(find.byKey(const ValueKey('toast-detail'))).didExceedMaxLines, isFalse);
+      final head = tester.getRect(find.byKey(const ValueKey('toast-text')));
+      final detail = tester.getRect(find.byKey(const ValueKey('toast-detail')));
+      expect(detail.top, greaterThanOrEqualTo(head.bottom), reason: 'under it');
+      expect((detail.left - head.left).abs(), lessThan(1), reason: 'from the same left edge');
+      expect(box.contains(detail.bottomRight - const Offset(1, 1)), isTrue, reason: 'inside the card');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('where it may not grow, the detail gives way and the headline stays whole', (tester) async {
+      final (p, _) = await capsule(tester, 'Memory low', detail: 'Breezy Weather is using 1.2 GB. Close it in Apps', room: 520, growth: null, type: ToastType.warning);
+      expect(tester.getSize(find.byKey(const ValueKey('toast'))).height, StatusBar.capsuleHeight);
+      expect(p.didExceedMaxLines, isFalse);
+      expect(detailOf(tester).overflow, TextOverflow.ellipsis);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

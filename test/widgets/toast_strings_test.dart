@@ -100,9 +100,16 @@ void main() {
           "Touch isn't working. Try restarting the scooter",
           "Touch isn't working. Lock, or restart",
           for (final l in TouchLoss.values) ToastOverlay.touchLostMessage(l),
-          'Restarting in 60 s to free memory · touch to wait',
-          'Locking in 60 s · ${ToastOverlay.idleLockDetail}',
-          'Not locked · ${ToastOverlay.standUpDetail}',
+          // Two-part messages: the headline and the detail each on one
+          // line, so the card never cuts a word of either.
+          'Restarting in 60 s',
+          ToastOverlay.memoryRestartDetail,
+          'Locking in 60 s',
+          ToastOverlay.idleLockDetail,
+          'Not locked',
+          ToastOverlay.standUpDetail,
+          'Memory low',
+          'Breezy Weather is using 1.2 GB. Close it in Apps',
         ])
           (m, 'built'),
       ];
