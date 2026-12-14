@@ -232,6 +232,10 @@ List<String>? target(
   'live-lights' => null,
   // 0.6.0-beta.25: no Show me.
   'update-newest' => null,
+  // 0.6.0-beta.28: no Show me.
+  'firmware-block' => null,
+  'cell-firewall' => null,
+  'ota-shield-retired' => null,
   // 0.6.0-beta.27: no Show me.
   'helper-shown-on' => null,
   'helper-turn-on' => null,
@@ -332,6 +336,7 @@ void main() {
     '0.6.0-beta.25',
     '0.6.0-beta.26',
     '0.6.0-beta.27',
+    '0.6.0-beta.28',
     '0.6.0',
   ];
 
@@ -357,7 +362,8 @@ void main() {
     '0.6.0-beta.25' => '0.6.0-beta.24',
     '0.6.0-beta.26' => '0.6.0-beta.25',
     '0.6.0-beta.27' => '0.6.0-beta.26',
-    '0.6.0' => '0.6.0-beta.27',
+    '0.6.0-beta.28' => '0.6.0-beta.27',
+    '0.6.0' => '0.6.0-beta.28',
     _ => '0',
   };
 

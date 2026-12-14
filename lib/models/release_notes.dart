@@ -173,6 +173,14 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-tenths', 'Battery tenths while charging are in Settings, General, and match the %.',
         kind: NoteKind.improved),
   ]),
+  '0.6.0-beta.28': ReleaseNotes('0.6.0-beta.28', [
+    ReleaseNote('firmware-block', 'Ola\'s firmware updates are kept off, so an update cannot remove OpenDash.',
+        kind: NoteKind.added),
+    ReleaseNote('cell-firewall', 'Incoming connections over mobile data are blocked, for safety.',
+        kind: NoteKind.added),
+    ReleaseNote('ota-shield-retired', 'OTA Shield is no longer needed: Apps asks you to remove it if you have it.',
+        kind: NoteKind.improved),
+  ]),
   '0.6.0-beta.27': ReleaseNotes('0.6.0-beta.27', [
     ReleaseNote('helper-shown-on', 'Dashboard and Back over apps no longer show as off while Android has them on.',
         kind: NoteKind.fixed),
