@@ -178,7 +178,7 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
       log('waiting');
       return _set(FirmwareBlockStatus.waiting);
     }
-    await runner(FirmwareBlock.releaseCommands(paths, saved: saved), name: 'firmware_block_release');
+    await runner(FirmwareBlock.releaseCommands(paths, saved: saved, absent: absent), name: 'firmware_block_release');
     if (!ref.mounted) return;
     final ok = await _verify(paths, blocked: false);
     log(ok ? 'released' : 'failed');

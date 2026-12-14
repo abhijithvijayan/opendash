@@ -127,6 +127,17 @@ void main() {
     });
   });
 
+  test("turned off over someone else's lock: only the lock comes off, Ola's file stays", () {
+    fs.files[gen1] = _stock;
+    fs.locked.add(gen1);
+    PrefsService.setBool(PrefsKeys.firmwareBlockOff, true);
+    run(service: '4.6.14', (async, c) {
+      check(async, c);
+      expect(fs.files[gen1], _stock);
+      expect(fs.locked, isEmpty);
+    });
+  });
+
   test('a file OpenDash does not understand is left alone', () {
     fs.files[gen1] = '{"config-name": "something-else"}';
     run(service: '4.6.14', (async, c) {

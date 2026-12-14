@@ -89,20 +89,26 @@ void main() {
     });
 
     test('release: unlocked, then the original back, or the copy OpenDash made removed', () {
-      expect(FirmwareBlock.releaseCommands(paths, saved: true), [
+      expect(FirmwareBlock.releaseCommands(paths, saved: true, absent: false), [
         'chattr -i /data/vendor/ola/config/som_service_config.json',
         'mv /data/vendor/ola/config/som_service_config.json.opendash-stock /data/vendor/ola/config/som_service_config.json',
       ]);
-      expect(FirmwareBlock.releaseCommands(paths, saved: false), [
+      expect(FirmwareBlock.releaseCommands(paths, saved: false, absent: true), [
         'chattr -i /data/vendor/ola/config/som_service_config.json',
         'rm /data/vendor/ola/config/som_service_config.json',
         'rm /data/vendor/ola/config/som_service_config.json.opendash-absent',
       ]);
     });
 
+    // The Companion's review: a lock with nothing of OpenDash's beside it
+    // (someone else's) once meant `rm`, which on a Gen 1 is Ola's own copy.
+    test('a lock with nothing of OpenDash\'s beside it is only taken off, the file kept', () {
+      expect(FirmwareBlock.releaseCommands(paths, saved: false, absent: false), ['chattr -i /data/vendor/ola/config/som_service_config.json']);
+    });
+
     test('only the profiles\' own paths are ever used', () {
       expect(() => FirmwareBlock.blockCommands(const ['/data/x.json', '/vendor/x.json'], dataExists: true, saved: true, blocked: '{}'), throwsArgumentError);
-      expect(() => FirmwareBlock.releaseCommands(const ['/sdcard/x', '/v'], saved: true), throwsArgumentError);
+      expect(() => FirmwareBlock.releaseCommands(const ['/sdcard/x', '/v'], saved: true, absent: false), throwsArgumentError);
     });
   });
 }
