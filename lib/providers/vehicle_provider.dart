@@ -3576,6 +3576,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
   bool _idleCounting = false;
   bool _idleWasMoving = false;
   bool _idleStandWasUp = false;
+  bool _idleWasLocked = true;
   bool _standUpWaiting = false;
   bool _standUpHinted = false;
   int _standUpSinceMicros = 0;
@@ -3643,6 +3644,11 @@ class AidlVehicleNotifier extends VehicleNotifier {
     if (counting && _idleWasMoving) _awakeAtMicros = now;
     // So does the stand going down.
     if (counting && _idleStandWasUp) _awakeAtMicros = now;
+    // And an unlock, however it comes: the phone app or a proximity unlock
+    // touches nothing here. 2026-12-10, a Gen 3: unlocked from the phone 47 s
+    // after a tap on the lock screen, "Locking in 14 s" came up at once.
+    if (!v.locked && _idleWasLocked) _awakeAtMicros = now;
+    _idleWasLocked = v.locked;
     _idleStandWasUp = idle && !v.sideStand;
     _updateStandUpHint(idle && !v.sideStand, now);
     _idleWasMoving = !v.locked && v.vehicleState != VehicleState.parked;

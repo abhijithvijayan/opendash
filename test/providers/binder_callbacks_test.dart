@@ -839,6 +839,32 @@ void main() {
       });
     });
 
+    // 2026-12-10, a Gen 3 rider: unlocked from the phone 47 s after a tap on
+    // the lock screen, with the stand down, and "Locking in 14 s" came up
+    // at once; a rider saw it start at 3 s. The scooter's minute starts at
+    // the unlock, however it comes.
+    test('an unlock starts the minute, whatever touched the screen before it', () {
+      _onFakeClock((async, h) {
+        clock(async, () {
+          final locked = Map.of(unlockedParked)
+            ..remove('_unlocked')
+            ..['INT_VEHICLE_STATE'] = 0;
+          h.notifier.onEvent(locked);
+          expect(h.notifier.state.locked, isTrue);
+          h.notifier.markTouched();
+          async.elapse(const Duration(seconds: 50));
+          h.notifier.onEvent({'_unlocked': true, 'INT_VEHICLE_STATE': 3});
+          expect(h.notifier.state.locked, isFalse);
+          async.elapse(const Duration(seconds: 1));
+          expect(h.notifier.idleLockIn.value, isNull, reason: 'no countdown right after an unlock');
+          async.elapse(after - warn - const Duration(seconds: 3));
+          expect(h.notifier.idleLockIn.value, isNull, reason: 'the minute runs from the unlock');
+          async.elapse(const Duration(seconds: 4));
+          expect(h.notifier.idleLockIn.value, isNotNull, reason: 'and the warning comes at its end');
+        });
+      });
+    });
+
     test('the stand going down starts the minute', () {
       _onFakeClock((async, h) {
         clock(async, () {
