@@ -116,7 +116,7 @@ void main() {
     // In the title's place (the test font is wide: it may take its two-line fallback).
     expect(tester.getRect(k('idle-lock-warning')).top, inInclusiveRange(toolbar.top, toolbar.center.dy));
     expect(find.textContaining('Locking in 8 s', findRichText: true), findsOneWidget);
-    expect(find.textContaining('touch to stay unlocked', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Touch to stay unlocked', findRichText: true), findsOneWidget);
     expect(find.ancestor(of: k('idle-lock-warning'), matching: find.byType(IgnorePointer)), findsWidgets);
     expect(k('settings-body'), findsOneWidget, reason: 'the screen stays up underneath');
     // A toast during the countdown waits for it.
@@ -130,7 +130,7 @@ void main() {
     // The count has run out and the scooter has not locked yet: still a
     // sentence that says what is coming, and how to stop it.
     expect(find.textContaining('Locking now', findRichText: true), findsOneWidget);
-    expect(find.textContaining('touch to stay unlocked', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Touch to stay unlocked', findRichText: true), findsOneWidget);
     v().idleLockIn.value = null;
     await settle(tester);
     expect(k('idle-lock-warning'), findsNothing);
