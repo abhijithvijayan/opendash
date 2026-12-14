@@ -152,7 +152,7 @@ void main() {
       final blocks = [
         for (final e in find.descendant(of: page, matching: find.byWidgetPredicate((w) {
           final k = w.key;
-          return k is ValueKey<String> && (k.value.startsWith('diag-card-') || const {'diag-capacity', 'diag-spread', 'diag-avg', 'diag-balance', 'diag-cycles', 'diag-charge-rate', 'diag-eta-80', 'diag-eta-full', 'diag-true-range', 'diag-stock-range', 'diag-km-pct', 'diag-confidence'}.contains(k.value));
+          return k is ValueKey<String> && (k.value.startsWith('diag-card-') || const {'diag-charge', 'diag-capacity', 'diag-spread', 'diag-cycles', 'diag-charge-rate', 'diag-eta-80', 'diag-eta-full', 'diag-true-range'}.contains(k.value));
         })).evaluate())
           d.rect((e.widget.key! as ValueKey<String>).value)!,
       ];

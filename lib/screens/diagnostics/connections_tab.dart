@@ -13,6 +13,8 @@ import '../../providers/battery_diagnostics_provider.dart';
 import '../../providers/mock_provider.dart';
 import '../../services/analytics_logger.dart';
 import '../../state/access_state.dart';
+import '../../models/app_catalog.dart' show AppSection;
+import '../../state/apps_state.dart';
 import '../../state/helper_status.dart';
 import '../../state/outside_apps.dart';
 import '../../state/riding_lockout.dart';
@@ -99,7 +101,7 @@ class _ConnectionsTabState extends ConsumerState<ConnectionsTab> {
                     action: Opacity(
                       opacity: riding ? 0.4 : 1,
                       child: PrimaryButton(
-                        'Reconnect',
+                        riding ? 'Stop first' : 'Reconnect',
                         key: const ValueKey('conn-reattach'),
                         onTap: () {
                           if (riding) return;
@@ -128,7 +130,7 @@ class _ConnectionsTabState extends ConsumerState<ConnectionsTab> {
                     action: Opacity(
                       opacity: riding ? 0.4 : 1,
                       child: PrimaryButton(
-                        'Reconnect',
+                        riding ? 'Stop first' : 'Reconnect',
                         key: const ValueKey('conn-reconnect'),
                         onTap: () {
                           if (riding) return;
@@ -275,10 +277,6 @@ class _ConnectionsTabState extends ConsumerState<ConnectionsTab> {
   }
 }
 
-/// What other apps may have changed on the head unit, read only: the
-/// apps OpenDash warns about, the scooter's service mode, and OpenDash
-/// Helper switched off while one of those apps is there (a flagged mod
-/// replaces Android's list of accessibility services).
 class _LinkCard extends StatelessWidget {
   const _LinkCard({super.key, required this.title, required this.what, required this.state, required this.ok, this.detail, this.action});
   final String title;
@@ -330,6 +328,10 @@ class _LinkCard extends StatelessWidget {
       );
 }
 
+/// What other apps may have changed on the head unit, read only: the
+/// apps OpenDash warns about, the scooter's service mode, and OpenDash
+/// Helper switched off while one of those apps is there (a flagged mod
+/// replaces Android's list of accessibility services).
 class _OtherAppsLines extends ConsumerWidget {
   const _OtherAppsLines();
 
@@ -345,12 +347,40 @@ class _OtherAppsLines extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionHeader('Other apps'),
-        DiagLine(
-          'Apps OpenDash warns about',
-          warned.isEmpty ? 'None' : '${warned.length} · remove them in Apps → Warnings',
-          key: const ValueKey('diag-flagged'),
-          ok: warned.isEmpty,
-        ),
+        if (warned.isEmpty)
+          const DiagLine('Apps OpenDash warns about', 'None', key: ValueKey('diag-flagged'), ok: true)
+        else
+          GestureDetector(
+            key: const ValueKey('diag-flagged'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              uiTap('diag-flagged');
+              // Apps closes Diagnostics: the warned apps are reviewed there.
+              ref.read(appLauncherOpenProvider.notifier).open();
+              if (ref.read(appLauncherOpenProvider)) ref.read(appsSectionProvider.notifier).set(AppSection.warned);
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: DashTouch.row),
+              child: Row(
+                children: [
+                  Container(width: 12, height: 12, decoration: BoxDecoration(shape: BoxShape.circle, color: DashColors.critical)),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('${warned.length} ${warned.length == 1 ? 'app' : 'apps'} OpenDash warns about', style: DashText.value(20)),
+                        Text(riding ? 'Review them in Apps › Warnings once stopped' : 'Remove or keep them in Apps › Warnings',
+                            style: DashText.caption(DashType.floor)),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, size: 28, color: DashColors.ash),
+                ],
+              ),
+            ),
+          ),
         DiagLine(
           'Service mode',
           switch (mode) {

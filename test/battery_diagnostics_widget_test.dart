@@ -97,14 +97,14 @@ void main() {
       await settle(tester);
     });
 
-    testWidgets('live data is grouped under four section headers', (tester) async {
+    testWidgets('live data is grouped under plain section headers', (tester) async {
       await openDiagnostics(tester);
       await tester.tap(k('diag-tab-liveData'));
       await settle(tester);
-      for (final h in ['POWERTRAIN', 'BATTERY', 'VEHICLE', 'INDICATORS']) {
+      for (final h in ['MOVING', 'BATTERY', 'SCOOTER', 'LIGHTS', 'ELECTRICAL']) {
         expect(find.text(h, skipOffstage: false), findsOneWidget, reason: h);
       }
-      final powertrain = tester.getRect(find.text('POWERTRAIN'));
+      final powertrain = tester.getRect(find.text('MOVING'));
       final speed = tester.getRect(k('diag-Speed'));
       final battery = tester.getRect(find.text('BATTERY'));
       expect(speed.top, greaterThan(powertrain.bottom));
@@ -188,14 +188,17 @@ void main() {
       // The headline tile is measured capacity (from charge history), not
       // the SoH that reads 100 on a worn pack.
       expect(find.descendant(of: k('diag-capacity'), matching: find.textContaining('kWh')), findsOneWidget);
-      expect(find.descendant(of: k('diag-capacity'), matching: find.textContaining('Capacity (measured)')), findsOneWidget);
+      expect(find.descendant(of: k('diag-capacity'), matching: find.textContaining('from your charges')), findsOneWidget);
       expect(find.descendant(of: k('diag-spread'), matching: find.text('${d.cellSpreadMv!.round()} mV')), findsOneWidget);
       expect(find.descendant(of: k('diag-avg'), matching: find.text('${d.cellAvgV!.toStringAsFixed(3)} V')), findsOneWidget);
       expect(find.descendant(of: k('diag-balance'), matching: find.text('Even')), findsOneWidget);
       expect(tester.widget<Text>(k('diag-cells-summary')).data, 'Cells balanced · spread ${d.cellSpreadMv!.round()} mV');
-      for (final id in ['diag-capacity', 'diag-spread', 'diag-avg', 'diag-balance']) {
+      final tops = <double>{};
+      for (final id in ['diag-charge', 'diag-capacity', 'diag-spread', 'diag-cycles', 'diag-true-range']) {
         expect(tester.getSize(k(id)).height, greaterThanOrEqualTo(72), reason: id);
+        tops.add(tester.getTopLeft(k(id)).dy);
       }
+      expect(tops, hasLength(1), reason: 'one even row');
       bat().setDegradedCells(true);
       await settle(tester);
       expect(find.descendant(of: k('diag-balance'), matching: find.text('Uneven')), findsOneWidget);
@@ -315,30 +318,32 @@ void main() {
       expect(tempTileColor(20, resistorTempStops), tempTileColor(0));
     });
 
-    testWidgets('pack electrical lists voltage, current, power, limits and balancing', (tester) async {
+    testWidgets('the pack now and the limits it sets, side by side under the cells, in plain words', (tester) async {
       await openBattery(tester);
       final d = container.read(batteryDiagnosticsProvider);
-      final body = tester.getRect(k('diag-body'));
-      expect(tester.getRect(find.text('Inactive')).left, lessThan(body.center.dx), reason: 'pack electrical sits under the chart');
       final chart = tester.getRect(k('cell-chart'));
-      final electrical = tester.getRect(find.text('PACK ELECTRICAL'));
-      expect(electrical.top, greaterThan(chart.bottom));
+      final now = tester.getRect(k('diag-card-pack-now'));
+      final limits = tester.getRect(k('diag-card-limits-the-pack-sets'));
+      expect(now.top, greaterThan(chart.bottom));
+      expect(limits.top, closeTo(now.top, 0.5));
+      expect(limits.left, greaterThan(now.right));
       expect(find.text('${d.busVoltage!.toStringAsFixed(2)} V'), findsOneWidget);
-      expect(find.text('+0.5 A'), findsOneWidget);
+      expect(find.text('+0.5 A, charging'), findsOneWidget);
       expect(find.text('+${d.packPowerKw!.toStringAsFixed(2)} kW'), findsOneWidget);
       v().setPower(-2);
       await settle(tester);
-      expect(find.textContaining(RegExp(r'^-\d+\.\d A$')), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^-\d+\.\d A, giving$')), findsOneWidget);
       expect(find.text('-2.00 kW'), findsOneWidget);
       v().setPower(0);
       await settle(tester);
-      expect(find.text('18000 W'), findsOneWidget);
-      expect(find.text('3200 W'), findsOneWidget);
-      expect(find.text('Inactive'), findsOneWidget);
+      expect(find.text('Most it gives'), findsOneWidget);
+      expect(find.text('18.0 kW'), findsOneWidget);
+      expect(find.text('3.2 kW'), findsOneWidget);
+      expect(find.text('Not now'), findsOneWidget);
       bat().setBalancing(true);
       await settle(tester);
-      expect(find.text('Active'), findsOneWidget);
-      expect(find.text('Inactive'), findsNothing);
+      expect(find.text('Balancing now'), findsOneWidget);
+      expect(find.text('Not now'), findsNothing);
     });
   });
 

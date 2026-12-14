@@ -127,7 +127,10 @@ class FaultsTab extends ConsumerWidget {
             Text('The check did not finish: ${dtc.error}', style: DashText.caption(DashType.floor, color: DashColors.critical)),
           ],
           const SizedBox(height: gap),
-          Row(
+          Opacity(
+            // Riding: the last check stays for reference, not as news.
+            opacity: riding && dtc.ran ? 0.55 : 1,
+            child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (final (i, ecu) in DtcEcu.values.indexed) ...[
@@ -136,6 +139,11 @@ class FaultsTab extends ConsumerWidget {
               ],
             ],
           ),
+          ),
+          if (riding && dtc.ran) ...[
+            const SizedBox(height: 8),
+            Text('The last check, kept for reference. Check again once stopped.', style: DashText.caption(DashType.floor)),
+          ],
           if (faults.isNotEmpty) ...[
             const SizedBox(height: gap),
             SectionHeader('Live status bits · CAN (${faults.length})'),

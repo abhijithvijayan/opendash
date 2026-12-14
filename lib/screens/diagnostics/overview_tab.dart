@@ -18,6 +18,7 @@ import '../../state/dtc_state.dart';
 import '../../state/riding_lockout.dart';
 import '../../state/scooter_capabilities.dart';
 import '../../state/storage_wear_state.dart';
+import '../../state/switch_test.dart';
 import '../../theme/colors.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
@@ -106,7 +107,9 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
       busLink: _busLink(busReadable),
       availableMb: MemoryStats.instance.latest['system_mem_available_mb'] as int?,
       wear: ref.watch(storageWearProvider),
+      switchesTried: ref.watch(switchTestProvider).length,
     ));
+    final first = o.needLook.firstOrNull;
     final worst = o.worst;
     final partial = worst == DiagHealth.good && o.unread.isNotEmpty;
     final bandColor = switch (worst) {
@@ -143,7 +146,21 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
                     ],
                   ),
                 ),
-                if (canRead) ...[
+                if (first != null) ...[
+                  const SizedBox(width: 16),
+                  GestureDetector(
+                    key: const ValueKey('diag-overview-see'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _open(first.id),
+                    child: Container(
+                      height: DashTouch.control,
+                      padding: const EdgeInsets.symmetric(horizontal: 26),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: DashColors.bone, borderRadius: BorderRadius.circular(DashTouch.control / 2)),
+                      child: Text('See ${first.title.toLowerCase()}', style: DashText.value(20, color: DashColors.ink)),
+                    ),
+                  ),
+                ] else if (canRead) ...[
                   const SizedBox(width: 16),
                   Opacity(
                     opacity: riding ? 0.45 : 1,
@@ -156,12 +173,12 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
                         padding: const EdgeInsets.symmetric(horizontal: 26),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: worst == DiagHealth.good ? DashColors.slate : DashColors.bone,
+                          color: DashColors.slate,
                           borderRadius: BorderRadius.circular(DashTouch.control / 2),
                         ),
                         child: Text(
                           riding ? 'Stop to check' : 'Check every module',
-                          style: DashText.value(20, color: worst == DiagHealth.good ? DashColors.bone : DashColors.ink),
+                          style: DashText.value(20, color: DashColors.bone),
                         ),
                       ),
                     ),
@@ -184,7 +201,11 @@ class _OverviewTabState extends ConsumerState<OverviewTab> {
                         key: ValueKey('diag-card-${c.id.name}'),
                         card: c,
                         onTap: () => _open(c.id),
-                        extra: c.id == DiagCardId.battery && d.cells.isNotEmpty ? _MiniCells(cells: d.cells) : null,
+                        extra: c.id == DiagCardId.battery && d.cells.isNotEmpty
+                            ? _MiniCells(cells: d.cells)
+                            : c.heat != null
+                                ? _HeatScale(key: const ValueKey('diag-motor-heat'), heat: c.heat!)
+                                : null,
                       ),
                     ),
                   ],
@@ -279,6 +300,39 @@ class _MiniCells extends StatelessWidget {
                 ),
               ),
             ],
+          ],
+        ),
+      );
+}
+
+/// How near the scooter's own limit the warmer part runs: cool, warm, hot,
+/// with a mark where it stands.
+class _HeatScale extends StatelessWidget {
+  const _HeatScale({super.key, required this.heat});
+  final double heat;
+
+  @override
+  // No LayoutBuilder: the card row sizes itself by its content's height.
+  Widget build(BuildContext context) => SizedBox(
+        height: 22,
+        child: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 7,
+              height: 8,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(4),
+                  gradient: LinearGradient(colors: [DashColors.eco, DashColors.warning, DashColors.critical], stops: const [0, 0.75, 1]),
+                ),
+              ),
+            ),
+            Align(
+              alignment: Alignment(heat.clamp(0.0, 1.0) * 2 - 1, 0),
+              child: Container(width: 4, height: 22, decoration: BoxDecoration(color: DashColors.bone, borderRadius: BorderRadius.circular(2))),
+            ),
           ],
         ),
       );

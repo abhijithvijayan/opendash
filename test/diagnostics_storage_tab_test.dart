@@ -62,7 +62,8 @@ void main() {
     await openStorage(tester);
     expect(k('diag-storage'), findsOneWidget);
     expect(find.text('GX6BAB · made 01/2023'), findsOneWidget);
-    expect(find.text('Past its rated life'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('diag-storage-life')), matching: find.text('Past its rated life')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('diag-storage-gauge')), matching: find.text('Past its rated life')), findsOneWidget);
     expect(find.text('Normal'), findsOneWidget);
     expect(find.text('148.1 GB in 46 h · 77.0 GB a day'), findsOneWidget);
     expect(find.text('99 MB'), findsOneWidget);

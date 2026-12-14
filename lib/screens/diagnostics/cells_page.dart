@@ -220,7 +220,7 @@ class CellsPage extends ConsumerWidget {
                             opacity: riding || !verdict.known ? 0.4 : 1,
                             child: _Chip(
                               key: const ValueKey('diag-cell-report'),
-                              label: riding ? 'Stop to save' : 'Save report',
+                              label: riding ? 'Stop to save' : !verdict.known ? 'Waiting for cells' : 'Save report',
                               filled: true,
                               onTap: () {
                                 if (riding || !verdict.known) return;
@@ -443,8 +443,11 @@ class _SpreadMeter extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Expanded(flex: 20, child: ColoredBox(color: DashColors.eco)),
-                          Expanded(flex: 40, child: ColoredBox(color: DashColors.warning.withValues(alpha: 0.6))),
-                          Expanded(flex: 60, child: ColoredBox(color: DashColors.critical.withValues(alpha: 0.6))),
+                          // Amber both sides of 60: past it the verdict is
+                          // uneven, which is amber too; red is for a weak
+                          // or over-voltage cell, not a spread.
+                          Expanded(flex: 40, child: ColoredBox(color: DashColors.warning.withValues(alpha: 0.45))),
+                          Expanded(flex: 60, child: ColoredBox(color: DashColors.warning.withValues(alpha: 0.9))),
                         ],
                       ),
                     ),

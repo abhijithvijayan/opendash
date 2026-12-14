@@ -61,8 +61,8 @@ void main() {
     await tester.pump(DashMotion.value);
     await settle(tester);
     expect(find.descendant(of: k('diag-Speed'), matching: find.text('0')), findsOneWidget);
-    expect(find.descendant(of: k('diag-High Beam'), matching: find.text('ON')), findsOneWidget);
-    expect(find.descendant(of: k('diag-Side Stand'), matching: find.text('OFF')), findsOneWidget);
+    expect(find.descendant(of: k('diag-High Beam'), matching: find.text('High beam on')), findsOneWidget);
+    expect(find.descendant(of: k('diag-Side Stand'), matching: find.text('Stand up')), findsOneWidget);
     // Live rider inputs (0x113/0x15B/0x6AC): the mock rests with throttle
     // released and nothing pressed.
     expect(find.descendant(of: k('diag-Throttle'), matching: find.text('0.82')), findsOneWidget);

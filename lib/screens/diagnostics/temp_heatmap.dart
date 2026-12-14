@@ -127,6 +127,19 @@ class TempTile extends StatelessWidget {
     );
   }
 
+  /// The heat itself, untinted: the bar on top of the tile.
+  Color get heat {
+    final c = reading.tempC;
+    if (c == null || !c.isFinite) return tempSilentColor();
+    final hues = heatHues();
+    if (c <= stops.first) return hues.first;
+    if (c >= stops.last) return hues.last;
+    for (var i = 1; i < stops.length; i++) {
+      if (c <= stops[i]) return Color.lerp(hues[i - 1], hues[i], (c - stops[i - 1]) / (stops[i] - stops[i - 1]))!;
+    }
+    return hues.last;
+  }
+
   Widget _tile(double? t) {
     final info = infoFor(tempInfoId(reading.label));
     return AnimatedContainer(
@@ -135,15 +148,18 @@ class TempTile extends StatelessWidget {
       width: width,
       height: height,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(DashRadius.card)),
+      decoration: BoxDecoration(
+        color: DashColors.ink,
+        borderRadius: BorderRadius.circular(DashRadius.card),
+        border: Border.all(color: DashColors.slate, width: 1.5),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(child: Text(reading.label, style: DashText.caption(DashType.floor, color: DashColors.bone))),
-              if (info != null) Text('ⓘ', style: DashText.caption(DashType.floor, color: DashColors.bone)),
-            ],
+          AnimatedContainer(
+            duration: DashMotion.value,
+            height: 8,
+            decoration: BoxDecoration(color: heat, borderRadius: BorderRadius.circular(4)),
           ),
           const Spacer(),
           Row(
@@ -151,10 +167,12 @@ class TempTile extends StatelessWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(t == null ? '—' : toDisplayTemp(t.round(), useFahrenheit).toString(), style: DashText.value(26, color: DashColors.bone)),
-              const SizedBox(width: 3),
-              Text(tempUnit(useFahrenheit), style: DashText.caption(DashType.floor, color: DashColors.bone)),
+              Text('°', style: DashText.value(22, color: DashColors.bone)),
+              const Spacer(),
+              if (info != null) Text('ⓘ', style: DashText.caption(DashType.floor)),
             ],
           ),
+          Text(reading.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(DashType.floor)),
         ],
       ),
     );

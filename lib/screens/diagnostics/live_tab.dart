@@ -31,7 +31,7 @@ class _Readout {
 
 /// Readouts in scannable groups; the flat grid of seventeen was not.
 final readoutGroups = <(String, List<_Readout>)>[
-  ('Powertrain', [
+  ('Moving', [
     _Readout('Speed', 'km/h', (v) => v.speed, measure: _Measure.speed),
     _Readout('RPM', 'rpm', (v) => v.rpm * VehicleData.rpmUnit),
     _Readout('Power', 'kW', (v) => v.power, decimals: 1),
@@ -43,28 +43,25 @@ final readoutGroups = <(String, List<_Readout>)>[
     _Readout('Regen Range', 'km', (v) => v.regenRangeKm, decimals: 1, measure: _Measure.distance),
     _Readout('Range', 'km', (v) => v.rangeKnown ? v.range : '—', measure: _Measure.distance),
   ]),
-  ('Vehicle', [
+  ('Scooter', [
     _Readout('Drive Mode', '', (v) => v.driveMode.label),
     _Readout('Vehicle State', '', (v) => v.vehicleState.name),
     _Readout('Lock State', '', (v) => lockStateLabel(v.lockState)),
     _Readout('Motor Temp', '°C', (v) => v.motorTempKnown ? v.motorTemp : '—', measure: _Measure.temperature),
     _Readout('Incline', '°', (v) => v.inclinationDegrees ?? '—'),
   ]),
-  ('Indicators', [
+  ('Lights', [
     _Readout('Turn Left', '', (v) => v.turnLeft, boolean: true),
     _Readout('Turn Right', '', (v) => v.turnRight, boolean: true),
     _Readout('High Beam', '', (v) => v.highBeam, boolean: true),
     _Readout('Side Stand', '', (v) => v.sideStand, boolean: true),
     _Readout('Trunk Open', '', (v) => v.trunkOpen, boolean: true),
   ]),
-  // Live rider inputs off CAN (0x113/0x15B): a stuck throttle or a brake that
-  // never registers shows here. '—' until the frames arrive.
-  ('Throttle and controller', [
+  // Off the bus (0x113/0x15B, 0x223/0x224): a stuck throttle shows here.
+  // '—' until the frames arrive.
+  ('Electrical', [
     _Readout('Throttle', 'V', (v) => v.liveInputs?.throttleV ?? '—', decimals: 2),
     _Readout('MCU Voltage', 'V', (v) => v.liveInputs?.mcuVoltage ?? '—', decimals: 1),
-  ]),
-  // Motor-electrical telemetry (0x223/0x224).
-  ('Motor electrical', [
     _Readout('Motor Current', 'A', (v) => v.liveInputs?.motorCurrent ?? '—'),
     _Readout('MCU DC Current', 'A', (v) => v.liveInputs?.mcuDcCurrent ?? '—', decimals: 1),
     // Null until it has once read other than 0: on Gen 1 it never does.
@@ -97,7 +94,7 @@ class _LiveTabState extends ConsumerState<LiveTab> {
     super.initState();
     // A fresh test each time the page opens.
     Future.microtask(() {
-      if (mounted) ref.read(switchTestProvider.notifier).reset();
+      if (mounted) ref.read(switchTestProvider.notifier).reset(current: ref.read(vehicleProvider).liveInputs);
     });
   }
 
@@ -121,9 +118,16 @@ class _LiveTabState extends ConsumerState<LiveTab> {
                 for (final (title, items) in readoutGroups)
                   if (items.any((r) => r.shown?.call(v) ?? true)) ...[
                     SectionHeader(title),
-                    for (final r in items)
-                      if (r.shown?.call(v) ?? true)
-                        _ReadoutRow(key: ValueKey('diag-${r.label}'), readout: r, data: v, useMiles: useMiles, useFahrenheit: useF),
+                    if (title == 'Lights')
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [for (final r in items) _LightChip(key: ValueKey('diag-${r.label}'), label: r.label, on: r.read(v) == true)],
+                      )
+                    else
+                      for (final r in items)
+                        if (r.shown?.call(v) ?? true)
+                          _ReadoutRow(key: ValueKey('diag-${r.label}'), readout: r, data: v, useMiles: useMiles, useFahrenheit: useF),
                     const SizedBox(height: BatteryTab.gap),
                   ],
               ],
@@ -278,6 +282,37 @@ class _ReadoutRow extends StatelessWidget {
             const SizedBox(width: 58),
         ],
       ),
+    );
+  }
+}
+
+/// A light or the stand as a word: lit when on, quiet when off.
+class _LightChip extends StatelessWidget {
+  const _LightChip({super.key, required this.label, required this.on});
+  final String label;
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = switch (label) {
+      'Turn Left' => on ? 'Left on' : 'Left off',
+      'Turn Right' => on ? 'Right on' : 'Right off',
+      'High Beam' => on ? 'High beam on' : 'High beam off',
+      'Side Stand' => on ? 'Stand down' : 'Stand up',
+      'Trunk Open' => on ? 'Trunk open' : 'Trunk shut',
+      _ => '$label ${on ? 'on' : 'off'}',
+    };
+    final color = label == 'High Beam' ? DashColors.normal : (label == 'Side Stand' || label == 'Trunk Open' ? DashColors.warning : DashColors.eco);
+    return AnimatedContainer(
+      duration: DashMotion.fast,
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+      decoration: BoxDecoration(
+        color: on ? color.withValues(alpha: 0.16) : null,
+        borderRadius: BorderRadius.circular(DashRadius.button),
+        border: Border.all(color: on ? color : DashColors.slate, width: 1.5),
+      ),
+      child: Text(text, style: DashText.caption(DashType.floor, color: on ? DashColors.bone : DashColors.ash)),
     );
   }
 }

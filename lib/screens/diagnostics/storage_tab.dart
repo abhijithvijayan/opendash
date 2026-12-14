@@ -7,6 +7,9 @@ import '../../services/analytics_logger.dart';
 import '../../services/recovery_service.dart';
 import '../../services/storage_wear.dart';
 import '../../state/riding_lockout.dart';
+import '../../theme/colors.dart';
+import '../../theme/tokens.dart';
+import '../../theme/typography.dart';
 import '../settings/widgets.dart';
 import 'connections_tab.dart';
 import 'battery_tab.dart';
@@ -67,6 +70,16 @@ class _StorageTabState extends ConsumerState<StorageTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const SizedBox(height: 12),
+          Text('Storage', style: DashText.value(22)),
+          const SizedBox(height: 12),
+          _WearGauge(life: w?.life),
+          const SizedBox(height: 8),
+          Text(
+            'The head unit\'s storage wears out with writing. Its own estimate, in tenths of its rated life.',
+            style: DashText.caption(DashType.floor),
+          ),
+          const SizedBox(height: 12),
           const SectionHeader('Head unit storage'),
           DiagLine('Chip', w == null ? '—' : [w.chip ?? '?', if (w.made != null) 'made ${w.made}'].join(' · '), ok: null),
           DiagLine('Wear (its own estimate)', w == null ? '—' : StorageWear.lifeText(w.life),
@@ -100,7 +113,7 @@ class _StorageTabState extends ConsumerState<StorageTab> {
           Opacity(
             opacity: riding || _reading ? 0.4 : 1,
             child: PrimaryButton(
-              _reading ? 'Reading…' : 'Read every app',
+              _reading ? 'Reading…' : riding ? 'Stop to find who writes' : 'Find who writes',
               key: const ValueKey('diag-storage-read'),
               onTap: _read,
             ),
@@ -122,4 +135,39 @@ class _StorageTabState extends ConsumerState<StorageTab> {
   static String _gb(int bytes) => '${(bytes / 1e9).toStringAsFixed(1)} GB';
   static String _mb(int bytes) => bytes >= 1e9 ? _gb(bytes) : '${bytes ~/ 1000000} MB';
   static String _hours(double? s) => s == null ? '—' : s < 7200 ? '${s ~/ 60} min' : '${(s / 3600).toStringAsFixed(0)} h';
+}
+
+/// The chip's own wear estimate as ten steps: 1 to 10 are tenths of its
+/// rated life used, 11 is past it.
+class _WearGauge extends StatelessWidget {
+  const _WearGauge({required this.life});
+  final int? life;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = life == null || life == 0 ? null : life!;
+    Color fill(int i) {
+      if (v == null || i >= v.clamp(0, 10)) return DashColors.slate;
+      return v >= 10 ? DashColors.critical : (v >= 8 ? DashColors.warning : DashColors.eco);
+    }
+
+    return Column(
+      key: const ValueKey('diag-storage-gauge'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            for (var i = 0; i < 10; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: Container(height: 20, decoration: BoxDecoration(color: fill(i), borderRadius: BorderRadius.circular(DashRadius.chip))),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(v == null ? 'Wear not reported by this chip' : StorageWear.lifeText(v), style: DashText.value(20)),
+      ],
+    );
+  }
 }
