@@ -79,6 +79,7 @@ class _StorageTabState extends ConsumerState<StorageTab> {
             'The head unit\'s storage wears out with writing. Its own estimate, in tenths of its rated life.',
             style: DashText.caption(DashType.floor),
           ),
+          const SizedBox(height: 12),
           const SectionHeader('Head unit storage'),
           DiagLine('Chip', w == null ? '—' : [w.chip ?? '?', if (w.made != null) 'made ${w.made}'].join(' · '), ok: null),
           DiagLine('Wear (its own estimate)', w == null ? '—' : StorageWear.lifeText(w.life),

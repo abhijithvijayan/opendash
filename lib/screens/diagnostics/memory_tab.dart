@@ -102,6 +102,7 @@ class _MemoryTabState extends ConsumerState<MemoryTab> {
             const SizedBox(height: 14),
             _FreeBar(available: available, total: total),
           ],
+          const SizedBox(height: 12),
           const SectionHeader('OpenDash'),
           DiagLine('In use now', rss == null ? '—' : '$rss MB${swap != null && swap > 0 ? ' · $swap MB more in swap' : ''}',
               ok: rss == null ? null : rss < MemoryGuard.pressureRssMb),
@@ -282,7 +283,8 @@ class _UseBar extends StatelessWidget {
     final r = rss;
     // The bar reaches a little past the line, so the line stands inside it.
     final top = ceiling * 1.2;
-    final over = r != null && r >= ceiling;
+    // Amber from where the guard starts watching, as the dot below is red.
+    final over = r != null && r >= MemoryGuard.pressureRssMb;
     return Column(
       key: const ValueKey('diag-memory-bar'),
       crossAxisAlignment: CrossAxisAlignment.start,

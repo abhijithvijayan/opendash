@@ -306,8 +306,7 @@ class _LightChip extends StatelessWidget {
     return AnimatedContainer(
       duration: DashMotion.fast,
       height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
       decoration: BoxDecoration(
         color: on ? color.withValues(alpha: 0.16) : null,
         borderRadius: BorderRadius.circular(DashRadius.button),

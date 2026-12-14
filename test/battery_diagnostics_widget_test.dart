@@ -188,7 +188,7 @@ void main() {
       // The headline tile is measured capacity (from charge history), not
       // the SoH that reads 100 on a worn pack.
       expect(find.descendant(of: k('diag-capacity'), matching: find.textContaining('kWh')), findsOneWidget);
-      expect(find.descendant(of: k('diag-capacity'), matching: find.textContaining('Capacity (measured)')), findsOneWidget);
+      expect(find.descendant(of: k('diag-capacity'), matching: find.textContaining('from your charges')), findsOneWidget);
       expect(find.descendant(of: k('diag-spread'), matching: find.text('${d.cellSpreadMv!.round()} mV')), findsOneWidget);
       expect(find.descendant(of: k('diag-avg'), matching: find.text('${d.cellAvgV!.toStringAsFixed(3)} V')), findsOneWidget);
       expect(find.descendant(of: k('diag-balance'), matching: find.text('Even')), findsOneWidget);

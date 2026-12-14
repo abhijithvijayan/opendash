@@ -99,20 +99,25 @@ class BatteryTab extends ConsumerWidget {
     final usableAh = d.usableAh;
     final series = d.cellsInSeries;
     final (capacityLabel, capacityInfo) = measuredKwh != null
-        ? ('Capacity (measured)', 'capacity')
+        ? ('Capacity', 'capacity')
         : usableAh != null
-            ? ('Usable capacity', 'design-capacity')
-            : ('State of health', 'soh');
+            ? ('Usable', 'design-capacity')
+            : ('Health', 'soh');
     final capacityValue = measuredKwh != null
         ? '${measuredKwh.toStringAsFixed(2)} kWh'
         : usableAh != null
-            ? '${usableAh.round()} Ah${series == null ? '' : ' ≈ ${(usableAh * series * _estimateCellV / 1000).toStringAsFixed(1)} kWh'}'
+            ? '${usableAh.round()} Ah'
             : soh == null
                 ? '—'
                 : '${soh.round()}%';
-    final layout = d.cellsInSeries != null && d.cellsInParallel != null
-        ? '  ·  ${d.cellsInSeries}S${d.cellsInParallel}P'
-        : '';
+    final layout = d.cellsInSeries != null && d.cellsInParallel != null ? '${d.cellsInSeries}S${d.cellsInParallel}P' : null;
+    // What the figure rests on, and the pack's layout when it is known.
+    final capacityNote = [
+      if (measuredKwh != null) 'from your charges',
+      if (measuredKwh == null && usableAh != null && series != null) '≈ ${(usableAh * series * _estimateCellV / 1000).toStringAsFixed(1)} kWh',
+      if (measuredKwh == null && usableAh == null) "the battery's own",
+      ?layout,
+    ].join(' · ');
     final trueRangeOn = ref.watch(
       ridingSettingsProvider.select((s) => s.isOn(RidingFeature.predictedRange)),
     );
@@ -171,11 +176,11 @@ class BatteryTab extends ConsumerWidget {
             ),
             DiagStatTile(
               key: const ValueKey('diag-capacity'), infoId: capacityInfo,
-              label: capacityLabel + layout,
+              label: capacityLabel,
               value: busReadable ? capacityValue : 'Not shared',
               color: busReadable ? DashColors.bone : DashColors.ash,
               dashed: !busReadable,
-              note: _note(measuredKwh != null ? 'Measured from charges' : usableAh != null ? 'As the battery states it' : 'The battery\'s own figure'),
+              note: _note(capacityNote),
             ),
             DiagStatTile(
               key: const ValueKey('diag-spread'), infoId: 'spread',
