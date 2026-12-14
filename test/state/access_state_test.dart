@@ -405,8 +405,8 @@ void main() {
       await PrefsService.init();
     }
 
-    void report(ProviderContainer c, {int installed = -1, int bundled = 2, bool on = false}) =>
-        c.read(helperStatusProvider.notifier).report({'connected': on, 'a11y': on, 'installed': installed, 'bundled': bundled});
+    void report(ProviderContainer c, {int installed = -1, int bundled = 2, bool on = false, bool running = false}) =>
+        c.read(helperStatusProvider.notifier).report({'connected': on, 'a11y': on, 'running': running, 'installed': installed, 'bundled': bundled});
 
     /// One start of OpenDash on a parked, unlocked scooter: Kotlin reports
     /// the helper after the first frame.
@@ -609,6 +609,53 @@ void main() {
           n.setUpHelper();
           async.flushMicrotasks();
           expect(platform.systemPages, contains('accessibility'), reason: "not switched on: Android's own page");
+        });
+      });
+    });
+
+    // 2026-12-15, a Gen 3 rider: Turn on did nothing. The command said
+    // it was done, so Android's page was never opened, and the helper never
+    // answered. Now the helper is given a few seconds, then the page opens.
+    test('Settings → Updates: switched on but the helper does not answer, Android\'s page opens', () async {
+      await prefs({});
+      fakeAsync((async) {
+        start(installed: 2, async, (c, platform, n) {
+          n.setUpHelper();
+          async.flushMicrotasks();
+          expect(platform.systemPages, isEmpty, reason: 'it may still be coming');
+          async.elapse(AccessNotifier.repairSettles);
+          expect(platform.systemPages, contains('accessibility'));
+        });
+      });
+    });
+
+    test('Settings → Updates: the helper answers in time, no page', () async {
+      await prefs({});
+      fakeAsync((async) {
+        start(installed: 2, async, (c, platform, n) {
+          n.setUpHelper();
+          async.flushMicrotasks();
+          async.elapse(const Duration(seconds: 2));
+          report(c, installed: 2, on: true);
+          async.elapse(AccessNotifier.repairSettles);
+          expect(platform.systemPages, isEmpty);
+        });
+      });
+    });
+
+    // The same rider: Android had the helper on and working, OpenDash's link
+    // to it never came up, and OpenDash said it went off, and kept saying it
+    // after he switched it on by hand.
+    test('Android says the helper runs: not "went off", whatever the link says', () async {
+      await prefs({PrefsKeys.helperWanted: true});
+      fakeAsync((async) {
+        start(installed: 2, async, (c, platform, n) {
+          async.elapse(AccessNotifier.repairSettles);
+          expect(view(c).request!.title, 'Dashboard and Back over apps went off');
+          report(c, installed: 2, running: true);
+          async.flushMicrotasks();
+          expect(view(c).request, isNull, reason: 'the prompt goes by itself');
+          expect(view(c).has(Access.helper), isTrue);
         });
       });
     });

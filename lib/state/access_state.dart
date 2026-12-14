@@ -133,6 +133,9 @@ class AccessNotifier extends Notifier<AccessView> {
   bool _helperAsked = false;
   final Set<Access> _repaired = {};
   final Set<Access> _repairing = {};
+
+  /// Waits on the helper in progress ([_awaitHelper]), ended when this goes.
+  final List<void Function()> _waits = [];
   static const repairSettles = Duration(seconds: 5);
   bool? _backWanted;
   static const backOffScope = 'back-off';
@@ -150,6 +153,11 @@ class AccessNotifier extends Notifier<AccessView> {
 
   @override
   AccessView build() {
+    ref.onDispose(() {
+      for (final f in [..._waits]) {
+        f();
+      }
+    });
     ref.listen(vehicleProvider.select((v) => (v.locked, v.vehicleState)), (_, _) => _afterUnlock());
     ref.listen(ridingLockoutProvider, (_, moving) {
       if (moving) {
@@ -395,18 +403,20 @@ class AccessNotifier extends Notifier<AccessView> {
       // A service Android binds again says so a moment later (the helper
       // through its own report): asking at once would ask about one that
       // is coming back.
-      void done() {
-        _repairing.remove(a);
-        _afterUnlock();
+      if (sent && !state.has(a) && a == Access.helper) {
+        await _awaitHelper();
+        if (!ref.mounted) return;
+        await refresh();
+        if (!ref.mounted) return;
+        logEvent('access', 'repair_settled', {'access': a.name, 'on': state.has(a)});
+      } else if (sent && !state.has(a)) {
+        await Future<void>.delayed(repairSettles);
+        if (!ref.mounted) return;
+        await refresh();
+        if (!ref.mounted) return;
       }
-
-      if (sent && !state.has(a)) {
-        Timer(repairSettles, () {
-          if (ref.mounted) done();
-        });
-      } else {
-        done();
-      }
+      _repairing.remove(a);
+      _afterUnlock();
     }();
   }
 
@@ -506,9 +516,14 @@ class AccessNotifier extends Notifier<AccessView> {
       logEvent('access', 'helper_settings', {'installed': status.installed, 'bundled': status.bundled, 'a11y': status.a11y});
       final sent = await _switchOn(Access.helper, toast: retry);
       if (!ref.mounted) return false;
+      // Switched on, it says so a moment later; one that does not was not
+      // switched on, whatever the command said (a Gen 3's Turn on did
+      // nothing at all, 2026-12-15).
+      if (sent) await _awaitHelper();
+      if (!ref.mounted) return false;
       await refresh();
       if (!ref.mounted) return false;
-      if (!sent && !state.has(Access.helper)) {
+      if (!state.has(Access.helper)) {
         if (ref.read(helperStatusProvider).needsInstall) return false;
         if (ref.read(ridingLockoutProvider) || ref.read(vehicleProvider).locked) return false;
         await openPage(Access.helper);
@@ -517,6 +532,28 @@ class AccessNotifier extends Notifier<AccessView> {
     } finally {
       _helperBusy = false;
     }
+  }
+
+  /// Until the helper says it is on, at most [repairSettles].
+  Future<void> _awaitHelper() async {
+    if (ref.read(helperStatusProvider).ready) return;
+    final done = Completer<void>();
+    void finish() {
+      if (!done.isCompleted) done.complete();
+    }
+
+    final sub = ref.listen(helperStatusProvider, (_, s) {
+      if (s.ready) finish();
+    });
+    final timer = Timer(repairSettles, finish);
+    // Android's word comes as soon as it binds the service; asked for.
+    final asking = Timer.periodic(const Duration(seconds: 1), (_) => HelperStatusNotifier.ask?.call());
+    _waits.add(finish);
+    await done.future;
+    _waits.remove(finish);
+    timer.cancel();
+    asking.cancel();
+    sub.close();
   }
 
   /// One access through the command service. The helper is an app of its
@@ -593,12 +630,16 @@ class AccessNotifier extends Notifier<AccessView> {
     if (request.then == null && _skipped.contains(Access.helper)) _helperTurnedDown(switchedOff: true);
     state = state.copyWith(busy: true);
     final asked = <Access>{};
+    var helperSent = false;
     for (final a in request.accesses) {
       if (state.has(a) || _skipped.contains(a)) continue;
       asked.add(a);
-      await _switchOn(a);
+      final sent = await _switchOn(a);
+      if (a == Access.helper && sent) helperSent = true;
       if (!ref.mounted || !identical(request, state.request)) return;
     }
+    if (helperSent) await _awaitHelper();
+    if (!ref.mounted || !identical(request, state.request)) return;
     await refresh();
     if (!ref.mounted) return;
     state = state.copyWith(busy: false, failed: {for (final a in asked) if (!state.has(a)) a});
