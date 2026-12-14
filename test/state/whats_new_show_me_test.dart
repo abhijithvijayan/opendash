@@ -230,6 +230,8 @@ List<String>? target(
   'system-memory-storage' ||
   'overview-heat' ||
   'live-lights' => null,
+  // 0.6.0-beta.25: no Show me.
+  'update-newest' => null,
   // 0.6.0, for beta riders.
   'v060-quick' => ['quick-shade'],
   'v060-themes' => ['theme-library-body', 'theme-family-classic'],
@@ -316,6 +318,7 @@ void main() {
     '0.6.0-beta.22',
     '0.6.0-beta.23',
     '0.6.0-beta.24',
+    '0.6.0-beta.25',
     '0.6.0',
   ];
 
@@ -338,7 +341,8 @@ void main() {
     '0.6.0-beta.22' => '0.6.0-beta.21',
     '0.6.0-beta.23' => '0.6.0-beta.22',
     '0.6.0-beta.24' => '0.6.0-beta.23',
-    '0.6.0' => '0.6.0-beta.24',
+    '0.6.0-beta.25' => '0.6.0-beta.24',
+    '0.6.0' => '0.6.0-beta.25',
     _ => '0',
   };
 

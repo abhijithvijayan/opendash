@@ -173,6 +173,10 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-tenths', 'Battery tenths while charging are in Settings, General, and match the %.',
         kind: NoteKind.improved),
   ]),
+  '0.6.0-beta.25': ReleaseNotes('0.6.0-beta.25', [
+    ReleaseNote('update-newest', 'Updates go straight to the newest build, never one an even newer release has passed.',
+        kind: NoteKind.fixed),
+  ]),
   '0.6.0-beta.24': ReleaseNotes('0.6.0-beta.24', [
     ReleaseNote('battery-figures', 'The battery page leads with five figures, each saying what it rests on.',
         kind: NoteKind.improved),
