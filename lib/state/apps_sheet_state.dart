@@ -72,7 +72,8 @@ class SheetApp {
 
 /// Every tile, by label, the system's two last: [present] catalogue entries (and the stock
 /// dashboard when [stock]), [outside]'s other and warned apps. [launchable]
-/// says which are audio apps.
+/// says which are audio apps. A catalogue entry the catalogue also flags
+/// (OTA Shield, retired 2026-12-15) has the warned tile only, with its reason.
 List<SheetApp> sheetApps({
   required Iterable<CatalogApp> catalog,
   required bool Function(CatalogApp app) present,
@@ -81,9 +82,10 @@ List<SheetApp> sheetApps({
   required bool stock,
 }) {
   final byPackage = {for (final a in launchable) a.package: a};
+  final warned = {for (final w in outside.warned) w.app.package};
   final list = <SheetApp>[
     for (final a in catalog)
-      if (a.id == CatalogApp.stockDashboardId ? stock : present(a))
+      if ((a.id == CatalogApp.stockDashboardId ? stock : present(a)) && !warned.contains(a.package))
         SheetApp(
           id: a.id,
           label: a.name,

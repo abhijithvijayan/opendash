@@ -28,7 +28,6 @@ void main() {
       'com.olaelectric.anything',
       'com.android.hmiserverapp',
       'com.ola.x',
-      'com.hxmst.otablocker',
       'com.google.android.inputmethod.latin',
       'com.android.systemui',
       'org.front',
@@ -88,7 +87,7 @@ void main() {
 
   test('nothing protected is ever closed, even if asked', () async {
     await c.read(recentAppsProvider.notifier).refresh();
-    await c.read(recentAppsProvider.notifier).close('com.hxmst.otablocker');
+    await c.read(recentAppsProvider.notifier).close('com.olaelectric.hmiclient');
     await c.read(recentAppsProvider.notifier).close(pkg('android-auto'));
     expect(platform.closed, isEmpty);
   });

@@ -9,7 +9,6 @@ import '../../../state/apps_state.dart';
 import '../../../state/backup_controls.dart';
 import '../../../state/firmware_state.dart';
 import '../../../state/hints.dart';
-import '../../../state/ota_shield_state.dart';
 import '../../../state/ota_state.dart';
 import '../../../state/recovery_panel.dart';
 import '../../../state/riding_lockout.dart';
@@ -31,8 +30,7 @@ class HelpSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final news = ref.watch(otaProvider.select((o) => o.bell)) ||
-        ref.watch(firmwareProvider.select((f) => f.bell)) ||
-        ref.watch(otaShieldAlertProvider.select((a) => a.bell));
+        ref.watch(firmwareProvider.select((f) => f.bell));
     final executeAvailable = ref.watch(scooterCapabilitiesProvider.select((c) => c.diagnostics(DiagMethod.execute)));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

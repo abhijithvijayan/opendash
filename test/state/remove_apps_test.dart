@@ -44,14 +44,13 @@ const notes = InstalledApp(package: 'org.notes', label: 'Notes');
 
 void main() {
   group('removable', () {
-    test('never OpenDash, its helper, the scooter\'s software, OTA Shield, Android\'s own, the keyboard or the launcher', () {
+    test('never OpenDash, its helper, the scooter\'s software, Android\'s own, the keyboard or the launcher', () {
       for (final p in [
         'in.abhijithvijayan.opendash',
         'in.abhijithvijayan.opendash.helper',
         'com.olaelectric.hmiclient',
         'com.ola.anything',
         'com.android.hmiserverapp',
-        'com.hxmst.otablocker',
         'com.android.systemui',
       ]) {
         expect(removable(InstalledApp(package: p, label: 'x')), isFalse, reason: p);
@@ -328,11 +327,11 @@ void main() {
 
   test('a protected app is never sent to Android\'s dialog, however it is asked for', () {
     fakeAsync((async) {
-      setUp_(apps: [a, notes, const InstalledApp(package: 'com.hxmst.otablocker', label: 'OTA Shield')]);
+      setUp_(apps: [a, notes, const InstalledApp(package: 'com.olaelectric.hmiclient', label: 'Stock')]);
       platform.recent = const RecentRead(apps: [], ime: 'org.notes');
       async.flushMicrotasks();
       c.read(appLauncherOpenProvider.notifier).open();
-      n().removeOne('com.hxmst.otablocker');
+      n().removeOne('com.olaelectric.hmiclient');
       n().removeOne('org.notes');
       async.elapse(const Duration(seconds: 3));
       expect(platform.uninstallRequests, isEmpty);

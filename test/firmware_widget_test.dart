@@ -144,7 +144,7 @@ void main() {
     expect(container.read(firmwareProvider).ackOpen, isFalse);
   });
 
-  testWidgets('restore asks first, then points to OTA Shield', (tester) async {
+  testWidgets('restore asks first', (tester) async {
     await pumpApp(tester);
     await openUpdates(tester);
     await tester.ensureVisible(k('fw-restore'));
@@ -157,7 +157,7 @@ void main() {
     expect(container.read(firmwareProvider).restored, isTrue);
     expect(k('fw-restored'), findsOneWidget);
     expect(find.textContaining('firmware-updates.sh'), findsNothing);
-    expect(find.textContaining('turn its block off in OTA Shield'), findsOneWidget);
+    expect(find.textContaining('OTA Shield'), findsNothing);
     expect(container.read(vehicleProvider).stockAutoDownload, 1, reason: 'none was seen, so on');
     await tester.pump(const Duration(seconds: 5));
   });

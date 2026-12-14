@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../models/app_catalog.dart';
-import '../models/ota_shield.dart';
 import 'analytics_logger.dart';
 
 /// Why [PlatformService.appReleases] or [PlatformService.downloadFile]
@@ -342,19 +341,6 @@ abstract class PlatformService {
   /// network (`transport`, `default`, `validated`, `dns`, `private_dns`) with
   /// a `hosts` list (`host`, `stage`, and the time each stage took).
   Future<List<Map<String, Object?>>> networkCheck();
-
-  /// What OTA Shield's daemon says on its local control port (not running
-  /// when nothing answers), and what its service says where it has one.
-  /// Without [serviceWhenRunning], the service is not asked while the port
-  /// answers: its fail-safe question runs a root command each time.
-  Future<OtaShieldReport> otaShieldStatus({bool serviceWhenRunning = true});
-
-  /// Asks OTA Shield to activate its block; true when it was asked. Its
-  /// progress comes back in [otaShieldStatus].
-  Future<bool> otaShieldActivate();
-
-  /// Asks OTA Shield to lift its engaged boot fail-safe; its answer.
-  Future<bool> otaShieldDisableFailsafe();
 
   /// `{model, release}` from `android.os.Build`.
   Map<String, String> deviceInfo();

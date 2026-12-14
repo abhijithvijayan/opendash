@@ -156,9 +156,11 @@ void main() {
         }
       }
     }
+    // A revoked entry is offered to nobody and not updated: a retired app
+    // (OTA Shield, 2026-12-15) keeps its entry and is flagged for removal.
     for (final e in entries) {
       final signer = e['signer'] is String ? [e['signer'] as String] : null;
-      expect(flaggedFor(doc.flagged, '${e['package']}', signer), isNull, reason: id(e));
+      expect(flaggedFor(doc.flagged, '${e['package']}', signer), e['revoked'] == true ? isNotNull : isNull, reason: id(e));
     }
   });
 
