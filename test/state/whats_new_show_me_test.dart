@@ -223,6 +223,13 @@ List<String>? target(
   'diag-switch-test' ||
   'diag-faults' ||
   'diag-system' => null,
+  // 0.6.0-beta.24: none has a Show me.
+  'battery-figures' ||
+  'battery-temps-rides' ||
+  'pack-plain' ||
+  'system-memory-storage' ||
+  'overview-heat' ||
+  'live-lights' => null,
   // 0.6.0, for beta riders.
   'v060-quick' => ['quick-shade'],
   'v060-themes' => ['theme-library-body', 'theme-family-classic'],
@@ -308,6 +315,7 @@ void main() {
     '0.6.0-beta.21',
     '0.6.0-beta.22',
     '0.6.0-beta.23',
+    '0.6.0-beta.24',
     '0.6.0',
   ];
 
@@ -329,7 +337,8 @@ void main() {
     '0.6.0-beta.21' => '0.6.0-beta.20',
     '0.6.0-beta.22' => '0.6.0-beta.21',
     '0.6.0-beta.23' => '0.6.0-beta.22',
-    '0.6.0' => '0.6.0-beta.23',
+    '0.6.0-beta.24' => '0.6.0-beta.23',
+    '0.6.0' => '0.6.0-beta.24',
     _ => '0',
   };
 
