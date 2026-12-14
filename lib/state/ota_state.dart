@@ -314,6 +314,10 @@ class OtaNotifier extends Notifier<OtaData> {
   /// while the head unit sleeps. A failed check is tried again at the next.
   static const autoEvery = Duration(hours: 1);
 
+  /// While an update waits, the looks are this far apart at least: the
+  /// hourly one asks, a Wi-Fi that drops and joins again does not.
+  static const waitingEvery = Duration(minutes: 50);
+
   /// After Wi-Fi joins, the next look comes this soon: on mobile data GitHub
   /// mostly never answers (2026-11-24: eleven timeouts in a day), so a short
   /// stop on Wi-Fi can be the only chance. Long enough for the link to settle.
@@ -684,11 +688,21 @@ class OtaNotifier extends Notifier<OtaData> {
       // a ride, while the scooter stood still for a moment).
       held = 'riding';
     } else if (auto) {
+      // The twenty-hour rule is for a build that looked and found nothing.
+      // A build installed since looks anew, and while an update waits each
+      // look asks (with the ETag: a "not modified" costs GitHub nothing), so
+      // the rider never installs a release that a newer one has passed.
       final last = state.checkedAtMs;
       final now = TrustedClock.now().millisecondsSinceEpoch;
-      if (last != null &&
+      final sameBuild =
+          PrefsService.getInt(PrefsKeys.updateCheckedBuild, 0) == _installed;
+      final every = state.status == OtaStatus.upToDate
+          ? checkEvery
+          : waitingEvery;
+      if (sameBuild &&
+          last != null &&
           now >= last &&
-          now - last < checkEvery.inMilliseconds) {
+          now - last < every.inMilliseconds) {
         held = 'recent';
       }
     }
@@ -804,7 +818,14 @@ class OtaNotifier extends Notifier<OtaData> {
           _keepEtag(answeredBy!.url, answer['etag'] as String);
         }
       }
-      if (unread != null) {
+      // An offer already waiting moves up to the newest that was read: a
+      // rider is never left on an older one while the newest cannot be read.
+      final waiting = state.status == OtaStatus.upToDate ? null : state.release;
+      final lift =
+          release != null &&
+          waiting != null &&
+          release.build > waiting.build;
+      if (unread != null && !lift) {
         // Leave what was offered before as it was.
       } else if (release != null) {
         PrefsService.setString(
@@ -841,9 +862,11 @@ class OtaNotifier extends Notifier<OtaData> {
       'sources': sources.catalog ? 'catalog' : 'builtin',
     });
     int? at = state.checkedAtMs;
-    if (answered) {
+    // An incomplete answer is not a check: the next look asks again.
+    if (answered && unread == null) {
       at = TrustedClock.now().millisecondsSinceEpoch;
       PrefsService.setInt(PrefsKeys.updateCheckedAt, at);
+      PrefsService.setInt(PrefsKeys.updateCheckedBuild, _installed);
     }
     state = state.copyWith(
       checking: false,

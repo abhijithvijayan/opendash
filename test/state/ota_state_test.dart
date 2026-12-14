@@ -100,6 +100,10 @@ void main() {
   }
 
   OtaData s(ProviderContainer c) => c.read(otaProvider);
+
+  /// The release out is the build installed: nothing waits, so the
+  /// twenty-hour rule holds.
+  void noNewer(MockPlatformService p) => p.release = MockPlatformService.fakeRelease(build: 100);
   String? toast(ProviderContainer c) => c.read(toastProvider)?.message;
 
   void toReady(FakeAsync async, OtaNotifier o) {
@@ -137,6 +141,23 @@ void main() {
           'sources': 'builtin',
         });
         expect(log('available').single, {'version': '0.2.0', 'build': 120});
+      });
+    });
+
+    test('automatic: with nothing newer, not again within twenty hours', () {
+      run(before: noNewer, (async, c, p, o, v) {
+        async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+        expect(p.checks, hasLength(1));
+        expect(s(c).status, OtaStatus.upToDate);
+        expect(log('check').single, {
+          'ok': true,
+          'status': 200,
+          'newer': false,
+          'auto': true,
+          'beta': false,
+          'source': 0,
+          'sources': 'builtin',
+        });
         async.elapse(const Duration(hours: 19));
         expect(p.checks, hasLength(1), reason: 'not within twenty hours');
         expect(log('check').last, containsPair('held', 'recent'));
@@ -207,7 +228,7 @@ void main() {
     });
 
     test('automatic: "Check now" restarts the twenty hours', () {
-      run((async, c, p, o, v) {
+      run(before: noNewer, (async, c, p, o, v) {
         async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
         async.elapse(const Duration(hours: 10));
         o.check();
@@ -221,7 +242,7 @@ void main() {
     });
 
     test('automatic: not within twenty hours of the last answered check', () {
-      run((async, c, p, o, v) {
+      run(before: noNewer, (async, c, p, o, v) {
         async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
         expect(p.checks, hasLength(1));
       });
@@ -233,6 +254,7 @@ void main() {
         fakeAsync((async) {
           TrustedClock.wall = () => noon.add(later).add(async.elapsed);
           final p = MockPlatformService();
+          noNewer(p);
           final c = ProviderContainer(
             overrides: [platformServiceProvider.overrideWithValue(p)],
           );
@@ -268,7 +290,7 @@ void main() {
     test(
       'never during a ride, a stop at a light included; it waits for the park',
       () {
-        run((async, c, p, o, v) {
+        run(before: noNewer, (async, c, p, o, v) {
           v.setVehicleState(VehicleState.riding);
           v.setSpeed(30);
           async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
@@ -1264,6 +1286,141 @@ void main() {
           async.elapse(const Duration(seconds: 10));
         },
       );
+    });
+
+    // 2026-12-14: a rider went beta.5 -> beta.6 -> beta.7 ... while newer
+    // betas were out. An offer was kept up to 20 h, and after installing it
+    // the twenty-hour rule still counted from the check the old build made.
+    group('staying on the newest', () {
+      List<Map<String, Object?>> top(int newest, {Set<int> unread = const {}}) => [
+            for (var n = newest; n > newest - 5; n--)
+              {
+                ...rel('0.6.0-beta.$n', 59950 + n, pre: true),
+                if (unread.contains(n)) ...{'release': null, 'release_failed': true},
+              },
+          ];
+      final checkedAt = noon.subtract(const Duration(hours: 2)).millisecondsSinceEpoch;
+
+      test('a newly installed build looks at the next automatic check, not 20 h after the old build looked', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        PrefsService.setInt(PrefsKeys.updateCheckedAt, checkedAt);
+        PrefsService.setInt(PrefsKeys.updateCheckedBuild, 59955);
+        run(
+          before: (p) => p
+            ..installedBuild = 59956
+            ..releases = top(12),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(p.checks, hasLength(1));
+            expect(s(c).release!.version, '0.6.0-beta.12');
+            expect(PrefsService.getInt(PrefsKeys.updateCheckedBuild, 0), 59956);
+          },
+        );
+      });
+
+      test('a build that never recorded which build looked (one before this rule) looks too', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        PrefsService.setInt(PrefsKeys.updateCheckedAt, checkedAt);
+        run(
+          before: (p) => p
+            ..installedBuild = 59956
+            ..releases = top(12),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(p.checks, hasLength(1));
+          },
+        );
+      });
+
+      test('the same build that looked lately waits for the twenty-hour rule', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        PrefsService.setInt(PrefsKeys.updateCheckedAt, checkedAt);
+        PrefsService.setInt(PrefsKeys.updateCheckedBuild, 59956);
+        run(
+          before: (p) => p
+            ..installedBuild = 59956
+            ..releases = top(12),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(p.checks, isEmpty);
+            expect(log('check').last, containsPair('held', 'recent'));
+          },
+        );
+      });
+
+      test('while an update waits, each hourly look asks, so a newer release replaces it', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        run(
+          before: (p) => p
+            ..installedBuild = 59955
+            ..releases = top(6),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(s(c).release!.version, '0.6.0-beta.6');
+            p.releases = top(9);
+            async.elapse(OtaNotifier.autoEvery);
+            expect(p.checks, hasLength(2));
+            expect(s(c).release!.version, '0.6.0-beta.9');
+            expect(p.checks.last, 'W/"mock-list"', reason: 'asked with the ETag: a "not modified" costs GitHub nothing');
+          },
+        );
+      });
+
+      test('with nothing waiting, the hourly look keeps to the twenty-hour rule', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        run(
+          before: (p) => p
+            ..installedBuild = 59960
+            ..releases = top(10),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(s(c).status, OtaStatus.upToDate);
+            async.elapse(OtaNotifier.autoEvery * 5);
+            expect(p.checks, hasLength(1));
+          },
+        );
+      });
+
+      test('a newer release that cannot be read: a waiting older offer moves up to the newest read, and the next look asks again', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        run(
+          before: (p) => p
+            ..installedBuild = 59955
+            ..releases = top(6),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(s(c).release!.version, '0.6.0-beta.6');
+            final at = s(c).checkedAtMs;
+            p.releases = top(22, unread: {22});
+            o.check();
+            async.flushMicrotasks();
+            expect(s(c).release!.version, '0.6.0-beta.21', reason: 'never kept at beta.6 while beta.21 reads');
+            expect(log('incomplete').last, {'unread': '0.6.0-beta.22', 'beta': true});
+            expect(s(c).checkedAtMs, at, reason: 'an incomplete answer is not a check the twenty-hour rule counts');
+            p.releases = top(22);
+            async.elapse(OtaNotifier.autoEvery);
+            expect(s(c).release!.version, '0.6.0-beta.22');
+            async.elapse(const Duration(seconds: 10));
+          },
+        );
+      });
+
+      test('with nothing offered, a look that could not read the newest offers nothing and asks again within the hour', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        run(
+          before: (p) => p
+            ..installedBuild = 59955
+            ..releases = top(22, unread: {22}),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(s(c).status, OtaStatus.upToDate);
+            p.releases = top(22);
+            async.elapse(OtaNotifier.autoEvery);
+            expect(p.checks, hasLength(2));
+            expect(s(c).release!.version, '0.6.0-beta.22');
+          },
+        );
+      });
     });
 
     // 2026-12-01 on the owner's scooter: beta.3's facts timed out, beta.2 was
