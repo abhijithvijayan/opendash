@@ -15,8 +15,7 @@ void main() {
     dir = Directory.systemTemp.createTempSync('a11y-grant');
     store = File('${dir.path}/enabled')..writeAsStringSync('');
     writes = File('${dir.path}/writes')..writeAsStringSync('');
-    File('${dir.path}/settings')
-      ..writeAsStringSync('''#!/bin/sh
+    File('${dir.path}/settings').writeAsStringSync('''#!/bin/sh
 # settings get|put|delete secure <key> [value]
 case "\$1" in
   get) if [ "\$3" = enabled_accessibility_services ]; then v=\$(cat "${store.path}"); [ -z "\$v" ] && echo null || echo "\$v"; else echo 1; fi ;;

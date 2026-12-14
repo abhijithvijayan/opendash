@@ -19,6 +19,7 @@ import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/crash_recovery.dart';
 import 'package:opendash/state/dash_island.dart';
+import 'package:opendash/state/low_memory.dart';
 import 'package:opendash/state/format_settings.dart';
 import 'package:opendash/state/island_guide.dart';
 import 'package:opendash/state/range_readout.dart';
@@ -2890,6 +2891,50 @@ void main() {
         async.flushMicrotasks();
         expect(c.read(vehicleProvider).notice, isNull);
         expect(_logged('ui', 'tap').last['target'], 'island-deration-ack');
+      });
+    });
+
+    // 2026-12-13/14, a Gen 3: an app in front took the head unit to 188 MB
+    // free and Android killed the dashboard. Said on the island, with Close.
+    test('low memory names the app on the island; Close at a stop closes it', () {
+      island((async, c, b, platform, v) {
+        open(async, c, auto);
+        b.confirm();
+        c.read(lowMemoryProvider.notifier).simulate(
+            const LowMemory(availableMb: 190, critical: false, culprit: 'app.intra', culpritLabel: 'Intra', culpritMb: 1200));
+        async.flushMicrotasks();
+        final att = b.sets.last['att']! as Map;
+        expect(att['kind'], DashIsland.memoryLowKind);
+        expect(att['title'], 'Memory low');
+        expect(att['body'], 'Intra is using 1.2 GB');
+        expect(att['action'], 'Close Intra');
+        b.emit('tap', {'id': 'action'});
+        async.flushMicrotasks();
+        expect(platform.closed, ['app.intra']);
+        expect(_logged('ui', 'tap').last['target'], 'island-memory-close');
+      });
+    });
+
+    test('low memory on the move: said, but no Close until a stop', () {
+      island((async, c, b, platform, v) {
+        ride(v);
+        open(async, c, auto);
+        c.read(lowMemoryProvider.notifier).simulate(
+            const LowMemory(availableMb: 190, critical: false, culprit: 'app.intra', culpritLabel: 'Intra', culpritMb: 1200));
+        async.flushMicrotasks();
+        final att = b.sets.last['att']! as Map;
+        expect(att['kind'], DashIsland.memoryLowKind);
+        expect(att.containsKey('action'), isFalse);
+      });
+    });
+
+    test('low memory with nothing to close and not critical: the island says nothing', () {
+      island((async, c, b, platform, v) {
+        open(async, c, auto);
+        b.confirm();
+        c.read(lowMemoryProvider.notifier).simulate(const LowMemory(availableMb: 220, critical: false));
+        async.flushMicrotasks();
+        expect((b.sets.last['att'] as Map?)?['kind'], isNot(DashIsland.memoryLowKind));
       });
     });
 

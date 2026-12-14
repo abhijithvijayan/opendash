@@ -7,6 +7,7 @@ import '../../state/crash_recovery.dart';
 import '../../state/error_state.dart';
 import '../../state/firmware_state.dart';
 import '../../state/greeting_state.dart';
+import '../../state/low_memory.dart';
 import '../../state/memory_guard.dart';
 import '../../state/overlay_state.dart';
 import '../../state/safety_screen.dart';
@@ -78,6 +79,17 @@ final shownMessageProvider = Provider<ToastData?>((ref) {
   }
   final toast = ref.watch(toastProvider);
   if (toast != null && (toast.type == ToastType.warning || toast.type == ToastType.error)) return toast;
+  // Memory running out: which app has it, and where to close it.
+  final low = ref.watch(lowMemoryProvider);
+  if (low != null && (low.culprit != null || low.critical)) {
+    return ToastData(
+      id: ToastOverlay.memoryLowId,
+      message: low.culprit != null ? 'Memory low · ${low.culpritLabel} ${LowMemory.sizeText(low.culpritMb!)}' : 'Memory low · ${low.freeText}',
+      detail: low.culprit != null ? 'close it in Apps' : null,
+      type: ToastType.warning,
+      duration: Duration.zero,
+    );
+  }
   if (ref.watch(standUpHintProvider)) {
     return const ToastData(
       id: ToastOverlay.standUpId,
@@ -129,6 +141,7 @@ class ToastOverlay extends ConsumerWidget {
   static const standUpDetail = 'lower the side stand to lock';
   static const standUpId = -4;
   static const greetingId = -5;
+  static const memoryLowId = -6;
 
   static String touchLostMessage(TouchLoss loss) => switch (loss) {
         TouchLoss.screenGone => 'The touchscreen stopped working',
@@ -142,6 +155,7 @@ class ToastOverlay extends ConsumerWidget {
         idleLockId => 'idle-lock-warning',
         standUpId => 'stand-up-hint',
         greetingId => 'greeting',
+        memoryLowId => 'memory-low',
         _ => 'toast',
       });
 

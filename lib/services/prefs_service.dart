@@ -29,6 +29,10 @@ abstract final class PrefsKeys {
   static const islandRecentApps = 'island.recentApps';
   static const appsRecentClosed = 'apps.recentClosed';
 
+  /// The system log's time of the newest kill of an OpenDash process
+  /// already logged (`exit_seen.dart`), in ms since the epoch.
+  static const exitSeenAt = 'app.exitSeenAt';
+
   /// The rider has opened the island's panel once: its "Tap for more" hint
   /// is not shown again.
   static const islandOpened = 'island.opened';

@@ -22,6 +22,7 @@ import '../../state/new_apps_state.dart';
 import '../../state/ota_state.dart';
 import '../../state/ota_shield_state.dart';
 import '../../state/outside_apps.dart';
+import '../../state/low_memory.dart';
 import '../../state/recent_apps.dart';
 import '../../state/remove_apps.dart';
 import '../../state/riding_lockout.dart';
@@ -491,6 +492,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
               ),
             ),
           ),
+          ..._memory(theme),
           const SizedBox(width: 20),
           _Button(
             key: const ValueKey('apps-sheet-close'),
@@ -504,6 +506,38 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
         ],
       ),
     );
+  }
+
+  /// The head unit's free memory, quietly; in warning while low, with the
+  /// app using most and its Close when that may be done now.
+  List<Widget> _memory(DashTheme theme) {
+    final low = ref.watch(lowMemoryProvider);
+    final free = low?.availableMb ?? switch (AnalyticsLogger.instance.context['free_ram_mb']) {
+      final int mb => mb,
+      _ => null,
+    };
+    if (free == null) return const [];
+    final notifier = ref.read(lowMemoryProvider.notifier);
+    return [
+      const SizedBox(width: 20),
+      Text(
+        '${LowMemory.sizeText(free)} free',
+        key: const ValueKey('apps-sheet-memory'),
+        style: low == null ? DashText.caption(20, color: theme.ash) : DashText.value(20, color: theme.warning),
+      ),
+      if (low?.culprit != null && notifier.canClose) ...[
+        const SizedBox(width: 12),
+        _Button(
+          key: const ValueKey('apps-sheet-memory-close'),
+          label: 'Close ${low!.culpritLabel!.length > 12 ? '${low.culpritLabel!.substring(0, 11)}…' : low.culpritLabel}',
+          icon: Icons.memory_rounded,
+          onTap: () {
+            uiTap('apps-memory-close');
+            unawaited(notifier.closeCulprit(from: 'apps'));
+          },
+        ),
+      ],
+    ];
   }
 
   Widget _recentRow(DashTheme theme, List<RecentApp> recent) {

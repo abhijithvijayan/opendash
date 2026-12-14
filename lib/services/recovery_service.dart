@@ -215,6 +215,26 @@ class RecoveryService {
     }
   }
 
+  /// Read-only: the system log's lines that name OpenDash (and so its
+  /// helper), for the kills of the last processes (`exit_seen.dart`). A
+  /// filtered dump of what is in the buffer, nothing cleared.
+  static const killLogCommand = r'logcat -d -b main,system,events -v epoch -e in\.abhijithvijayan\.opendash';
+
+  Future<String?> readKillLog() async {
+    if (executeAbsent) return null;
+    RecoveryClient? client;
+    try {
+      client = _clientFactory(host, port);
+      final r = await _execute(client, killLogCommand, const Duration(seconds: 15));
+      return r.ok ? r.message : null;
+    } catch (e) {
+      logEvent('app', 'killed_read', {'ok': false, 'error': e.runtimeType.toString()});
+      return null;
+    } finally {
+      await client?.shutdown();
+    }
+  }
+
   /// Read-only: every process's memory, for Diagnostics → Memory. It
   /// walks every process, so a few seconds; only on the rider's tap.
   static const meminfoCommand = 'dumpsys meminfo';
