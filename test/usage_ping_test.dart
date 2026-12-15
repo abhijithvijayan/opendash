@@ -618,6 +618,19 @@ void main() {
         expect(sent().map((p) => (p['new'], p['stock'])), [(true, '5.0.4'), (false, '5.0.5')]);
       });
 
+      test('the protections settling within the week correct the row; never back to unknown', () async {
+        var facts = {'fw_block': 'unknown', 'cell_fw': 'unknown'};
+        UsagePing.protectionRead = () => facts;
+        addTearDown(() => UsagePing.protectionRead = null);
+        await ping().sendIfDue();
+        facts = {'fw_block': 'locked', 'cell_fw': 'on'};
+        await ping().sendIfDue();
+        expect(sent().map((p) => (p['new'], p['fw_block'], p['cell_fw'])), [(true, 'unknown', 'unknown'), (false, 'locked', 'on')]);
+        facts = {'fw_block': 'unknown', 'cell_fw': 'unknown'};
+        await ping().sendIfDue();
+        expect(sent(), hasLength(2), reason: 'a restart\'s first moments never undo what is known');
+      });
+
       test('a theme change alone is no correction', () async {
         await ping().sendIfDue();
         container.read(storedThemeIdProvider.notifier).set('apex');

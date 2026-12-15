@@ -340,9 +340,15 @@ class UsagePing extends Notifier<bool> {
 
   /// Only where they run (the head unit): reading them elsewhere would
   /// start nothing, but says nothing either.
-  Map<String, String> _protection() => FirmwareBlockNotifier.watching
-      ? protectionFacts(ref.read(firmwareBlockProvider), ref.read(cellFirewallProvider))
-      : protectionFacts(null, null);
+  Map<String, String> _protection() =>
+      protectionRead?.call() ??
+      (FirmwareBlockNotifier.watching
+          ? protectionFacts(ref.read(firmwareBlockProvider), ref.read(cellFirewallProvider))
+          : protectionFacts(null, null));
+
+  /// Tests: the protections as the head unit would say them.
+  @visibleForTesting
+  static Map<String, String> Function()? protectionRead;
 
   /// After this week's ping: a correction when a [correctionKeys] field has
   /// changed since, and none of them has gone blank (a model not yet
@@ -361,7 +367,9 @@ class UsagePing extends Notifier<bool> {
       for (final k in correctionKeys)
         if (payload[k] != sent[k]) k,
     ];
-    if (changed.isEmpty || changed.any((k) => payload[k] == '' || payload[k] == 0)) {
+    // Never to blank, nor a protection back to unknown (a restart's first
+    // moments): what the first ping said stands until it is known again.
+    if (changed.isEmpty || changed.any((k) => payload[k] == '' || payload[k] == 0 || payload[k] == 'unknown')) {
       _schedule(lookAgainAfter);
       return;
     }
@@ -418,7 +426,9 @@ class UsagePing extends Notifier<bool> {
 /// the model and generation once known. Not the theme or the eMMC: they
 /// change more often than releases and would use up the corrections; a
 /// correction carries their current values all the same.
-const correctionKeys = ['app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'fw', 'patch'];
+// The protections too: a first ping sent before the block's first check
+// says unknown, and the week's row is put right once it settles.
+const correctionKeys = ['app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'fw', 'patch', 'fw_block', 'cell_fw'];
 
 Map<String, Object?> _facts(Map payload) => {for (final k in correctionKeys) k: payload[k]};
 
