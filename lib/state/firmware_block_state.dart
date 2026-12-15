@@ -38,9 +38,13 @@ enum FirmwareBlockStatus {
 
 @immutable
 class FirmwareBlockView {
-  const FirmwareBlockView({required this.on, required this.status});
+  const FirmwareBlockView({required this.on, required this.status, this.locked = false});
   final bool on;
   final FirmwareBlockStatus status;
+
+  /// Blocked and locked against Ola's rewrite; false where the head unit
+  /// cannot lock (the hourly check then puts a rewrite right).
+  final bool locked;
 }
 
 final firmwareBlockProvider = NotifierProvider<FirmwareBlockNotifier, FirmwareBlockView>(FirmwareBlockNotifier.new);
@@ -96,6 +100,17 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
 
     software.addListener(known);
     ref.onDispose(() => software.removeListener(known));
+    // Ola's update events, against the block: what it says when one is
+    // offered, and a download that starts while it should hold is a breach.
+    ref.listen(firmwareProvider.select((f) => f.notice?.kind), (_, kind) {
+      if (kind == null) return;
+      final s = state;
+      logEvent('firmware', 'block_seen', {'kind': kind, 'on': s.on, 'status': s.status.name, 'locked': s.locked});
+      if (s.on && s.status == FirmwareBlockStatus.blocked && kind == 'download_status') {
+        logEvent('firmware', 'block_breach', {'kind': kind, 'locked': s.locked});
+        unawaited(check(from: 'breach'));
+      }
+    });
     if (software.value != null) Future.microtask(() => check(from: 'start'));
     return initial;
   }
@@ -124,8 +139,8 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     }
   }
 
-  void _set(FirmwareBlockStatus s) {
-    if (ref.mounted) state = FirmwareBlockView(on: state.on, status: s);
+  void _set(FirmwareBlockStatus s, {bool locked = false}) {
+    if (ref.mounted) state = FirmwareBlockView(on: state.on, status: s, locked: locked);
   }
 
   Future<void> _check(List<String> paths, String from) async {
@@ -133,6 +148,9 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     if (!ref.mounted) return;
     if (read == null) return _set(FirmwareBlockStatus.unavailable);
     final data = read[0], vendor = read[1];
+    // No answer to lsattr at all: this head unit cannot read the lock, so
+    // it cannot set it either.
+    final canLock = read[2] != null || data == null;
     final locked = (read[2] ?? '').split(' ').first.contains('i');
     final saved = read[3] != null, absent = read[4] != null;
     final on = state.on;
@@ -143,13 +161,24 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
           'from': from,
           'data_copy': data != null,
           'locked': locked,
+          'can_lock': canLock,
           ...more,
         });
+    bool held() => updateInProgress(ref) || ref.read(ridingLockoutProvider);
 
     if (on) {
-      if (current != null && current.blocked && locked) {
-        _set(FirmwareBlockStatus.blocked);
-        return;
+      if (current != null && current.blocked) {
+        if (locked || !canLock) {
+          // Said at every start, so any log shows whether it holds.
+          if (from == 'start' || from == 'breach' || state.status != FirmwareBlockStatus.blocked) log('ok');
+          return _set(FirmwareBlockStatus.blocked, locked: locked);
+        }
+        // Blocked but the lock went: lock it again, nothing rewritten.
+        await runner([FirmwareBlock.lockCommand(paths)], name: 'firmware_block_lock', stopOnFail: false);
+        if (!ref.mounted) return;
+        final relocked = await _verify(paths, blocked: true);
+        log(relocked.ok ? 'relocked' : 'lock_failed');
+        return _set(FirmwareBlockStatus.blocked, locked: relocked.locked);
       }
       final source = data ?? vendor;
       final blocked = source == null ? null : ServicesConfig.blockedText(source);
@@ -157,40 +186,47 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
         log('unreadable');
         return _set(FirmwareBlockStatus.unreadable);
       }
-      if (updateInProgress(ref) || ref.read(ridingLockoutProvider)) {
+      if (held()) {
         log('waiting');
         return _set(FirmwareBlockStatus.waiting);
       }
-      // Kept before: this is a re-block (the lock went and the copy changed).
+      // Kept before: this is a re-block (the copy changed after the block).
       final again = saved || absent;
-      await runner(
-        FirmwareBlock.blockCommands(paths, dataExists: data != null, saved: again, blocked: blocked),
-        name: 'firmware_block',
-      );
+      if (data != null) await runner([FirmwareBlock.unlockCommand(paths)], name: 'firmware_block_unlock', stopOnFail: false);
       if (!ref.mounted) return;
-      final ok = await _verify(paths, blocked: true);
-      log(ok ? (again ? 'reapplied' : 'applied') : 'failed', {'was_download': current?.download, 'was_install': current?.install});
-      return _set(ok ? FirmwareBlockStatus.blocked : FirmwareBlockStatus.failed);
+      await runner(FirmwareBlock.blockCommands(paths, dataExists: data != null, saved: again, blocked: blocked), name: 'firmware_block');
+      if (!ref.mounted) return;
+      await runner([FirmwareBlock.lockCommand(paths)], name: 'firmware_block_lock', stopOnFail: false);
+      if (!ref.mounted) return;
+      final v = await _verify(paths, blocked: true);
+      log(v.ok ? (again ? 'reapplied' : 'applied') : 'failed', {'now_locked': v.locked, 'was_download': current?.download, 'was_install': current?.install});
+      return _set(v.ok ? FirmwareBlockStatus.blocked : FirmwareBlockStatus.failed, locked: v.locked);
     }
 
-    if (!saved && !absent && !locked) return _set(FirmwareBlockStatus.off);
-    if (updateInProgress(ref) || ref.read(ridingLockoutProvider)) {
+    if (!saved && !absent && !locked) {
+      if (from == 'start' && current != null && current.blocked) log('off_but_blocked');
+      return _set(FirmwareBlockStatus.off);
+    }
+    if (held()) {
       log('waiting');
       return _set(FirmwareBlockStatus.waiting);
     }
+    await runner([FirmwareBlock.unlockCommand(paths)], name: 'firmware_block_unlock', stopOnFail: false);
+    if (!ref.mounted) return;
     await runner(FirmwareBlock.releaseCommands(paths, saved: saved, absent: absent), name: 'firmware_block_release');
     if (!ref.mounted) return;
-    final ok = await _verify(paths, blocked: false);
-    log(ok ? 'released' : 'failed');
-    _set(ok ? FirmwareBlockStatus.off : FirmwareBlockStatus.failed);
+    final v = await _verify(paths, blocked: false);
+    log(v.ok ? 'released' : 'failed');
+    _set(v.ok ? FirmwareBlockStatus.off : FirmwareBlockStatus.failed);
   }
 
-  /// Read back: blocked and locked, or nothing of OpenDash's left.
-  Future<bool> _verify(List<String> paths, {required bool blocked}) async {
+  /// Read back. Blocked: both numbers at 101 (locked or not, which
+  /// [locked] says). Off: no lock and nothing of OpenDash's left.
+  Future<({bool ok, bool locked})> _verify(List<String> paths, {required bool blocked}) async {
     final read = await runner(FirmwareBlock.readCommands(paths), name: 'firmware_block_read', stopOnFail: false);
-    if (read == null) return false;
+    if (read == null) return (ok: false, locked: false);
     final locked = (read[2] ?? '').split(' ').first.contains('i');
-    if (blocked) return read[0] != null && (ServicesConfig.parse(read[0]!)?.blocked ?? false) && locked;
-    return !locked && read[3] == null && read[4] == null;
+    if (blocked) return (ok: read[0] != null && (ServicesConfig.parse(read[0]!)?.blocked ?? false), locked: locked);
+    return (ok: !locked && read[3] == null && read[4] == null, locked: locked);
   }
 }

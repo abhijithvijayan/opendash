@@ -8,6 +8,7 @@ import 'package:opendash/services/firmware_block.dart';
 import 'package:opendash/models/scooter_model.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/firmware_block_state.dart';
+import 'package:opendash/state/firmware_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/accepted_terms.dart';
@@ -138,12 +139,67 @@ void main() {
     });
   });
 
+  // Android 10's toybox has chattr, but no `chattr` link (api29 emulator,
+  // 2026-12-15). A head unit that cannot lock at all still gets the block,
+  // said as unlocked, and is not rewritten every hour for it.
+  test('a head unit that cannot lock: blocked all the same, not rewritten each hour', () {
+    fs.files[gen1] = _stock;
+    fs.canLock = false;
+    run(service: '4.6.14', (async, c) {
+      check(async, c);
+      final b = c.read(firmwareBlockProvider);
+      expect((b.status, b.locked), (FirmwareBlockStatus.blocked, false));
+      expect(ServicesConfig.parse(fs.files[gen1]!)!.blocked, isTrue);
+      final writes = fs.sent.where((s) => s.startsWith('mv ')).length;
+      async.elapse(FirmwareBlockNotifier.checkEvery * 3);
+      expect(fs.sent.where((s) => s.startsWith('mv ')).length, writes, reason: 'no rewrite while it holds');
+    });
+  });
+
+  test('blocked but the lock went: locked again, nothing rewritten', () {
+    fs.files[gen1] = _stock;
+    run(service: '4.6.14', (async, c) {
+      check(async, c);
+      fs.locked.clear();
+      final writes = fs.sent.where((s) => s.startsWith('mv ')).length;
+      check(async, c);
+      expect(fs.locked, {gen1});
+      expect(fs.sent.where((s) => s.startsWith('mv ')).length, writes);
+      expect(AnalyticsLogger.instance.recent('firmware', 'block').last['data'], containsPair('result', 'relocked'));
+    });
+  });
+
+  test('every start says whether it holds, so a log can tell', () {
+    fs.files[gen1] = _stock;
+    run(service: '4.6.14', (async, c) {
+      check(async, c);
+      c.read(firmwareBlockProvider.notifier).check(from: 'start');
+      async.flushMicrotasks();
+      expect(AnalyticsLogger.instance.recent('firmware', 'block').last['data'], allOf(containsPair('result', 'ok'), containsPair('locked', true)));
+    });
+  });
+
+  test("Ola's update offered: logged against the block; a download starting while it holds is a breach, checked at once", () {
+    fs.files[gen1] = _stock;
+    run(service: '4.6.14', (async, c) {
+      check(async, c);
+      c.read(firmwareProvider.notifier).onNotice({'kind': 'available', 'version': '4.7.1'});
+      async.flushMicrotasks();
+      expect(AnalyticsLogger.instance.recent('firmware', 'block_seen').last['data'], allOf(containsPair('kind', 'available'), containsPair('status', 'blocked')));
+      expect(AnalyticsLogger.instance.recent('firmware', 'block_breach'), isEmpty);
+      c.read(firmwareProvider.notifier).onNotice({'kind': 'download_status', 'state': 1, 'progress': 5});
+      async.flushMicrotasks();
+      expect(AnalyticsLogger.instance.recent('firmware', 'block_breach').single['data'], containsPair('locked', true));
+      expect(AnalyticsLogger.instance.recent('firmware', 'block').last['data'], containsPair('from', 'breach'));
+    });
+  });
+
   test('a file OpenDash does not understand is left alone', () {
     fs.files[gen1] = '{"config-name": "something-else"}';
     run(service: '4.6.14', (async, c) {
       check(async, c);
       expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.unreadable);
-      expect(fs.sent.where((s) => !s.startsWith('cat') && !s.startsWith('ls') && !s.startsWith('lsattr')), isEmpty);
+      expect(fs.sent.where((s) => !s.startsWith('cat') && !s.startsWith('ls') && !s.startsWith('toybox lsattr')), isEmpty);
     });
   });
 
