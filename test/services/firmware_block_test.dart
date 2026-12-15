@@ -68,15 +68,17 @@ void main() {
       expect(cmds, containsAllInOrder([
         startsWith('sh -c echo\${IFS}'),
         'mv /data/vendor/ola/config/som_service_config.json.opendash-new /data/vendor/ola/config/som_service_config.json',
-        'chattr +i /data/vendor/ola/config/som_service_config.json',
       ]));
+      expect(FirmwareBlock.lockCommand(paths), 'toybox chattr +i /data/vendor/ola/config/som_service_config.json',
+          reason: 'toybox by name: Android 10 has no chattr link');
+      expect(FirmwareBlock.unlockCommand(paths), 'toybox chattr -i /data/vendor/ola/config/som_service_config.json');
+      expect(cmds.where((c) => c.contains('chattr')), isEmpty, reason: 'the lock is sent apart, its failure tolerated');
     });
 
     test('block: an existing /data copy is kept beside it first, once', () {
       final cmds = FirmwareBlock.blockCommands(paths, dataExists: true, saved: false, blocked: '{}');
       expect(cmds, contains('cp -np /data/vendor/ola/config/som_service_config.json /data/vendor/ola/config/som_service_config.json.opendash-stock'),
           reason: '-n: a kept original is never overwritten, even if told it was not kept');
-      expect(cmds.first, 'chattr -i /data/vendor/ola/config/som_service_config.json', reason: 'a copy already locked is unlocked to be written');
       final again = FirmwareBlock.blockCommands(paths, dataExists: true, saved: true, blocked: '{}');
       expect(again.where((c) => c.contains('opendash-stock')), isEmpty, reason: 'the original is never overwritten by a blocked copy');
     });
@@ -90,11 +92,9 @@ void main() {
 
     test('release: unlocked, then the original back, or the copy OpenDash made removed', () {
       expect(FirmwareBlock.releaseCommands(paths, saved: true, absent: false), [
-        'chattr -i /data/vendor/ola/config/som_service_config.json',
         'mv /data/vendor/ola/config/som_service_config.json.opendash-stock /data/vendor/ola/config/som_service_config.json',
       ]);
       expect(FirmwareBlock.releaseCommands(paths, saved: false, absent: true), [
-        'chattr -i /data/vendor/ola/config/som_service_config.json',
         'rm /data/vendor/ola/config/som_service_config.json',
         'rm /data/vendor/ola/config/som_service_config.json.opendash-absent',
       ]);
@@ -103,7 +103,7 @@ void main() {
     // The Companion's review: a lock with nothing of OpenDash's beside it
     // (someone else's) once meant `rm`, which on a Gen 1 is Ola's own copy.
     test('a lock with nothing of OpenDash\'s beside it is only taken off, the file kept', () {
-      expect(FirmwareBlock.releaseCommands(paths, saved: false, absent: false), ['chattr -i /data/vendor/ola/config/som_service_config.json']);
+      expect(FirmwareBlock.releaseCommands(paths, saved: false, absent: false), isEmpty, reason: 'only the unlock, sent apart');
     });
 
     test('only the profiles\' own paths are ever used', () {

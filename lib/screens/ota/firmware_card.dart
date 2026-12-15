@@ -344,7 +344,9 @@ class _Block extends ConsumerWidget {
   const _Block();
 
   static String line(FirmwareBlockView b) => switch (b.status) {
-        FirmwareBlockStatus.blocked => 'Ola cannot install updates on this scooter, from the cloud or the phone app.',
+        FirmwareBlockStatus.blocked => b.locked
+            ? 'Ola cannot install updates on this scooter, from the cloud or the phone app.'
+            : 'Ola cannot install updates on this scooter. It cannot lock the setting here, so OpenDash checks it every hour.',
         FirmwareBlockStatus.off => 'Off. Ola can install updates by itself, and an update can remove OpenDash.',
         FirmwareBlockStatus.waiting => b.on ? 'Turns on once Ola\'s update stops and the scooter is parked.' : 'Turns off once the scooter is parked.',
         FirmwareBlockStatus.unreadable => 'The scooter\'s update settings are not ones OpenDash can read, so they are left as they are.',

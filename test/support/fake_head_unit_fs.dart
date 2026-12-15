@@ -9,10 +9,17 @@ class FakeHeadUnitFs {
   final dirs = <String>{};
   final sent = <String>[];
 
+  /// A head unit whose toybox has no chattr / lsattr.
+  bool canLock = true;
+
   /// What [run] answers: null for a command that failed.
   String? run(String cmd) {
     sent.add(cmd);
-    final a = cmd.split(' ');
+    var a = cmd.split(' ');
+    if (a.first == 'toybox') {
+      if (!canLock && (a[1] == 'chattr' || a[1] == 'lsattr')) return null;
+      a = a.sublist(1);
+    }
     switch (a.first) {
       case 'cat':
         return files[a[1]];
