@@ -14,7 +14,6 @@ const _motion = {
   PackWaiver.mustHaveInBannerReach,
   PackWaiver.stateWordForUnit,
   PackWaiver.artOwnFields,
-  PackWaiver.shrinksToFit,
   PackWaiver.keysToTheAppsHandle,
   PackWaiver.pickerRoom,
 };

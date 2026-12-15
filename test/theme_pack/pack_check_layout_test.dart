@@ -231,6 +231,21 @@ void main() {
   });
 
   group('text fits, and is big enough', () {
+    // SMART PARK (0.6.0-beta.28) is wider than the CHARGING packs were
+    // sized by; core draws it smaller to fit, as any text that is not free.
+    void modeSlot(Map<String, dynamic> j, int width) {
+      final badge = el(j, (e) => e['name'] == 'modeBadge');
+      badge['rect'] = [96, 240, width, 80];
+      ((badge['child'] as List)[0] as Map)['rect'] = [0, 0, width, 80];
+    }
+
+    passes('the mode slot narrower than SMART PARK, drawn smaller above the floor', (j) => modeSlot(j, 160));
+    refuses(
+      'the mode slot so narrow SMART PARK would go under the floor',
+      (j) => modeSlot(j, 120),
+      PackRule.textFit,
+      'mode.label',
+    );
     refuses(
       'the speed in too narrow a rect',
       (j) => bound(j, 'hero.text')['rect'] = [480, 300, 160, 180],
