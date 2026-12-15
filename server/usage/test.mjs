@@ -74,6 +74,20 @@ test('the eMMC is kept as sent; an app too old to send it still counts; anything
   }
 });
 
+test('the protections are kept as sent; an app too old to send them still counts; anything else is refused', async () => {
+  const ping = payload({ fw_block: 'locked', cell_fw: 'on' });
+  const row = await check(JSON.stringify({ ping, n: solve(ping, 22) }), NOW);
+  assert.deepEqual([row.fw_block, row.cell_fw], ['locked', 'on']);
+  const old = payload();
+  assert.deepEqual(Object.values(await check(JSON.stringify({ ping: old, n: solve(old, 22) }), NOW)).length > 0, true);
+  const oldRow = await check(JSON.stringify({ ping: old, n: solve(old, 22) }), NOW);
+  assert.deepEqual([oldRow.fw_block, oldRow.cell_fw], ['', '']);
+  for (const [k, bad] of [['fw_block', 'yes'], ['fw_block', 'locked; DROP'], ['cell_fw', 'enabled'], ['cell_fw', 1]]) {
+    const odd = payload({ [k]: bad });
+    assert.equal(await check(JSON.stringify({ ping: odd, n: solve(odd, 22) }), NOW), null, `${k}=${bad}`);
+  }
+});
+
 test('a ping without the stock service version is refused: it came from a phone, not a scooter', async () => {
   const phone = payload({ gen: '', model: '', moveos: '', stock: '', android: '16' });
   assert.equal(await check(JSON.stringify({ ping: phone, n: solve(phone, 22) }), NOW), null);

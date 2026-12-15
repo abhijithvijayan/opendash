@@ -1,3 +1,5 @@
+import 'package:opendash/state/cell_firewall_state.dart';
+import 'package:opendash/state/firmware_block_state.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -51,7 +53,13 @@ void main() {
           ),
           android: '10',
           wcode: 'c' * 32,
+          protection: protectionFacts(
+            const FirmwareBlockView(on: true, status: FirmwareBlockStatus.blocked, locked: true),
+            const CellFirewallView(on: true, status: CellFirewallStatus.applied),
+          ),
         );
+        expect(p, containsPair('fw_block', 'locked'));
+        expect(p, containsPair('cell_fw', 'on'));
         expect(p.keys.toSet(), {
           'wcode',
           'v',
@@ -67,6 +75,7 @@ void main() {
           'theme',
           ...hardwareKeys,
           ...storageKeys,
+          ...protectionKeys,
         });
         expect(p, containsPair('android', '10'));
         expect(p, containsPair('theme', 'classic'));
@@ -749,6 +758,40 @@ void main() {
           .toList(),
       ['User-Agent'],
     );
+  });
+
+  // Whether the firmware block and the mobile-data block hold across
+  // scooters (the owner, 2026-12-15): two coarse words, nothing that tells
+  // one scooter from another.
+  group('the protections', () {
+    test('the firmware block in one word: locked, unlocked where it cannot lock, or why not', () {
+      String fw(FirmwareBlockStatus s, {bool locked = false}) =>
+          protectionFacts(FirmwareBlockView(on: true, status: s, locked: locked), null)['fw_block']!;
+      expect(fw(FirmwareBlockStatus.blocked, locked: true), 'locked');
+      expect(fw(FirmwareBlockStatus.blocked), 'unlocked');
+      expect(fw(FirmwareBlockStatus.off), 'off');
+      expect(fw(FirmwareBlockStatus.waiting), 'waiting');
+      expect(fw(FirmwareBlockStatus.unreadable), 'unreadable');
+      expect(fw(FirmwareBlockStatus.unavailable), 'unavailable');
+      expect(fw(FirmwareBlockStatus.failed), 'failed');
+      expect(fw(FirmwareBlockStatus.unknown), 'unknown');
+    });
+
+    test('the mobile-data block in one word', () {
+      String cell(CellFirewallStatus s) => protectionFacts(null, CellFirewallView(on: true, status: s))['cell_fw']!;
+      expect(cell(CellFirewallStatus.applied), 'on');
+      expect(cell(CellFirewallStatus.off), 'off');
+      expect(cell(CellFirewallStatus.unavailable), 'unavailable');
+      expect(cell(CellFirewallStatus.unreachable), 'unavailable');
+      expect(cell(CellFirewallStatus.failed), 'failed');
+      expect(cell(CellFirewallStatus.applying), 'unknown');
+      expect(cell(CellFirewallStatus.unknown), 'unknown');
+    });
+
+    test('where neither runs (not a head unit): empty, as the server reads a field not sent', () {
+      expect(protectionFacts(null, null), {'fw_block': '', 'cell_fw': ''});
+      expect(protectionKeys, ['fw_block', 'cell_fw']);
+    });
   });
 }
 
