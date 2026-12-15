@@ -20,6 +20,7 @@ import '../services/platform_service.dart';
 import '../services/prefs_service.dart';
 import '../services/storage_wear.dart';
 import '../services/trusted_clock.dart';
+import 'catalog_state.dart' show builtInUpdateSourcesProvider;
 import 'gallery_state.dart' show galleryPackSpace;
 import 'pack_inbox.dart' show packStoreProvider;
 import 'pack_store.dart';
@@ -335,6 +336,25 @@ class UsagePing extends Notifier<bool> {
       storage: storage,
       wcode: wcode,
       protection: _protection(),
+      updSource: _updSource(),
+    );
+  }
+
+  /// The label for the source that last answered a check (updSourceLabel),
+  /// read from the same preference the check writes.
+  String _updSource() {
+    String? last;
+    try {
+      final m = jsonDecode(PrefsService.getString(PrefsKeys.updateSource, '{}'));
+      if (m is Map && m['last'] is String) last = m['last'] as String;
+    } on FormatException {
+      last = null;
+    }
+    final built = ref.read(builtInUpdateSourcesProvider);
+    return updSourceLabel(
+      last,
+      mirrorUrls: [for (final s in built) if (s.certSha256 == null && s.url != kGitHubApi) s.url],
+      ipUrls: [for (final s in built) if (s.certSha256 != null) s.url],
     );
   }
 
@@ -491,12 +511,17 @@ Map<String, Object?> usagePayload({
   StorageWear? storage,
   String wcode = '',
   Map<String, String> protection = const {},
+  String updSource = 'none',
 }) {
   final known = v.hhmisBacked;
   return {
     'v': 2,
     'week': week,
     'new': isNew,
+    // Which source last answered an update check (updSourceLabel): a short
+    // label, never an address, to see which path reaches a release over the
+    // scooter's mobile data.
+    'upd_src': updSource,
     // This install's random code for this week only (UsagePing.makeCode).
     if (wcode.isNotEmpty) 'wcode': wcode,
     'app': appVersion,
@@ -519,6 +544,22 @@ Map<String, Object?> usagePayload({
 
 /// The fields [protectionFacts] adds to the ping.
 const protectionKeys = ['fw_block', 'cell_fw'];
+
+/// A short label for the update source that last answered a check, for the
+/// ping's `upd_src`: 'gh' (GitHub, the single origin), 'mirror1'/'mirror2'…
+/// (the Nth Worker mirror) and 'ip1'/'ip2'… (the Nth pinned bare-IP mirror a
+/// build carries — its position in the build's list, never the address),
+/// 'cat' (a source the signed catalogue added), or 'none' (nothing has
+/// answered yet). The same on every scooter that reaches the same source:
+/// nothing tells one apart.
+String updSourceLabel(String? lastUrl, {List<String> mirrorUrls = const [], List<String> ipUrls = const []}) {
+  if (lastUrl == null || lastUrl.isEmpty) return 'none';
+  if (lastUrl == kGitHubApi) return 'gh';
+  final m = mirrorUrls.indexOf(lastUrl);
+  if (m >= 0) return 'mirror${m + 1}';
+  final i = ipUrls.indexOf(lastUrl);
+  return i >= 0 ? 'ip${i + 1}' : 'cat';
+}
 
 /// Whether the protections OpenDash keeps on hold, one word each, to see
 /// that they do across generations (the owner, 2026-12-15): the firmware

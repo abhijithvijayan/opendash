@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS pings (
   emmc_eol  TEXT   NOT NULL DEFAULT '', -- spare blocks: 1 normal, 2 warning, 3 urgent
   -- The protections OpenDash keeps on (0.6.0-beta.27 on), '' before.
   fw_block  TEXT   NOT NULL DEFAULT '', -- locked, unlocked, off, waiting, unreadable, unavailable, failed, unknown
-  cell_fw   TEXT   NOT NULL DEFAULT ''  -- on, off, unavailable, failed, unknown
+  cell_fw   TEXT   NOT NULL DEFAULT '', -- on, off, unavailable, failed, unknown
+  upd_src   TEXT   NOT NULL DEFAULT ''  -- update source that last answered: gh, mirror1..99, ip1..99, cat, none
 );
 CREATE UNIQUE INDEX IF NOT EXISTS pings_proof ON pings (proof);
 CREATE INDEX IF NOT EXISTS pings_week ON pings (week);

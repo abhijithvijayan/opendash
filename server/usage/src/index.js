@@ -68,6 +68,17 @@ export const PROTECTION = {
   cell_fw: /^(on|off|unavailable|failed|unknown)?$/,
 };
 
+// Which update source last answered a check (OpenDash 0.6.0-beta.29 on), to
+// see which path reaches a release over the scooter's restricted mobile data:
+// 'gh' (GitHub, the single origin), 'mirror1'..'mirror99' (the Nth Worker
+// mirror) and 'ip1'..'ip99' (the Nth pinned bare-IP mirror a build carries —
+// its position, never its address), 'cat' (a source the catalogue added) or
+// 'none' (nothing yet). The number is a build-list position, so more mirrors
+// or IPs need no schema change. Optional, '' when an older app does not send it.
+export const SOURCE = {
+  upd_src: /^(gh|mirror[1-9][0-9]?|ip[1-9][0-9]?|cat|none)?$/,
+};
+
 function text(v, pattern = TEXT) {
   return typeof v === 'string' && pattern.test(v) ? v : null;
 }
@@ -137,6 +148,7 @@ export async function check(raw, now) {
     ...Object.fromEntries(HARDWARE.map((k) => [k, b[k] === undefined ? '' : text(b[k], k === 'fw' ? LONG : TEXT)])),
     ...Object.fromEntries(Object.entries(STORAGE).map(([k, pattern]) => [k, b[k] === undefined ? '' : text(b[k], pattern)])),
     ...Object.fromEntries(Object.entries(PROTECTION).map(([k, pattern]) => [k, b[k] === undefined ? '' : text(b[k], pattern)])),
+    ...Object.fromEntries(Object.entries(SOURCE).map(([k, pattern]) => [k, b[k] === undefined ? '' : text(b[k], pattern)])),
   };
   // No stock service version: the app ran where there is no stock service,
   // a phone and not a scooter (apps before 0.3.3 sent these).
@@ -148,7 +160,7 @@ export async function check(raw, now) {
 
 // What a correction may change: everything the app reports, never the week,
 // `new`, the code, the country or when the row came in.
-const CHANGEABLE = ['app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'theme', ...HARDWARE, ...Object.keys(STORAGE), ...Object.keys(PROTECTION)];
+const CHANGEABLE = ['app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'theme', ...HARDWARE, ...Object.keys(STORAGE), ...Object.keys(PROTECTION), ...Object.keys(SOURCE)];
 
 // 409: nothing to do (a first ping sent again, or nothing changed);
 // 400: not this week; 403: this install has had its corrections this week.
@@ -395,6 +407,11 @@ async function stats(request, env) {
       // Whether the protections hold, by generation and software.
       protection: await all(
         `SELECT gen, moveos, fw_block, cell_fw, COUNT(*) AS n FROM pings WHERE ${latest} AND (fw_block != '' OR cell_fw != '') GROUP BY gen, moveos, fw_block, cell_fw ORDER BY n DESC`,
+      ),
+      // Which update source reaches releases, by generation and software:
+      // how often the bare-IP mirror is what answers over mobile data.
+      sources: await all(
+        `SELECT gen, moveos, upd_src, COUNT(*) AS n FROM pings WHERE ${latest} AND upd_src != '' GROUP BY gen, moveos, upd_src ORDER BY n DESC`,
       ),
       hardware: await all(
         `SELECT gen, ${HARDWARE.join(', ')}, COUNT(*) AS n FROM pings WHERE ${latest} GROUP BY gen, ${HARDWARE.join(', ')} ORDER BY n DESC`,
