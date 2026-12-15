@@ -604,15 +604,30 @@ class OtaNotifier extends Notifier<OtaData> {
   }
 
   /// The order a check asks [sources] in: [last], the one that answered
-  /// last time, first while it is still in the list, then the rest as listed.
+  /// last time, first while it is still in the list, then the rest as
+  /// listed. Off Wi-Fi ([preferPinned]) the pinned bare-IP sources lead:
+  /// named hosts stall on the scooter's mobile data and only a pinned IP
+  /// answers, so leading with GitHub there would cost a timeout each check.
+  /// [last] then leads only when it is itself pinned, so a last-good named
+  /// host from a Wi-Fi session is not floated ahead of the IP on mobile data.
   static List<UpdateSource> sourceOrder(
     List<UpdateSource> sources,
-    String? last,
-  ) {
-    final first = sources.where((s) => s.url == last);
-    return first.isEmpty
-        ? sources
-        : [first.first, ...sources.where((s) => s.url != last)];
+    String? last, {
+    bool preferPinned = false,
+  }) {
+    final leadPinned = preferPinned && sources.any((s) => s.certSha256 != null);
+    final ordered = leadPinned
+        ? [
+            ...sources.where((s) => s.certSha256 != null),
+            ...sources.where((s) => s.certSha256 == null),
+          ]
+        : sources;
+    final lead = ordered.where(
+      (s) => s.url == last && (!leadPinned || s.certSha256 != null),
+    );
+    return lead.isEmpty
+        ? ordered
+        : [lead.first, ...ordered.where((s) => s.url != lead.first.url)];
   }
 
   static String _listKey(List<UpdateSource> sources) =>
@@ -744,7 +759,11 @@ class OtaNotifier extends Notifier<OtaData> {
     final etags = _etags();
     Map<String, Object?> answer = const {'status': 0};
     UpdateSource? answeredBy;
-    for (final source in sourceOrder(sources.list, _lastSource(sources.list))) {
+    for (final source in sourceOrder(
+      sources.list,
+      _lastSource(sources.list),
+      preferPinned: !ref.read(vehicleProvider).wifiConnected,
+    )) {
       try {
         answer = await _platform.selfUpdateCheck(
           releasesRepo,

@@ -57,14 +57,24 @@ final catalogNoticesProvider = Provider<List<CatalogNotice>>((ref) {
   return ref.read(catalogProvider.notifier).notices;
 });
 
-/// The build's own update sources: [kUpdateSources], then [ipSource]
-/// (`UPDATE_IP_SOURCE`) when it reads as one pinned source.
+/// The build's own update sources: [kUpdateSources], then the pinned
+/// bare-IP mirror(s) from [ipSource] (`UPDATE_IP_SOURCE`, injected by the
+/// release workflow from a secret so the addresses are not in the repository).
+/// [ipSource] reads as one pinned source `{"url":…,"certSha256":…}` or a JSON
+/// array of them; only entries that carry a pin are kept (a bare IP is never
+/// trusted by name).
 List<UpdateSource> builtInUpdateSources({String ipSource = kUpdateIpSource}) {
   List<UpdateSource>? ip;
   if (ipSource.isNotEmpty) {
     try {
       final m = jsonDecode(ipSource);
-      if (m is Map && m['certSha256'] != null) ip = readUpdateSources([m]);
+      final parsed = m is List
+          ? readUpdateSources(m)
+          : m is Map && m['certSha256'] != null
+          ? readUpdateSources([m])
+          : null;
+      ip = parsed?.where((s) => s.certSha256 != null).toList();
+      if (ip != null && ip.isEmpty) ip = null;
     } on FormatException {
       ip = null;
     }

@@ -482,6 +482,37 @@ void main() {
         expect(builtInUpdateSources(ipSource: bad), hasLength(2), reason: bad);
       }
     });
+
+    test('UPDATE_IP_SOURCE: a JSON array carries several pinned mirrors; unpinned entries are dropped', () {
+      final a = 'aa' * 32, b = 'bb' * 32;
+      expect(
+        builtInUpdateSources(
+          ipSource: '[{"url":"https://198.51.100.7/gh","certSha256":"$a"},'
+              '{"url":"https://203.0.113.9/gh","certSha256":"$b"}]',
+        ),
+        <UpdateSource>[
+          UpdateSource(kGitHubApi),
+          UpdateSource(kMirrorBase),
+          UpdateSource('https://198.51.100.7/gh', certSha256: a),
+          UpdateSource('https://203.0.113.9/gh', certSha256: b),
+        ],
+      );
+      // a named (unpinned) entry in the array is not trusted as a bare-IP source
+      expect(
+        builtInUpdateSources(
+          ipSource: '[{"url":"https://198.51.100.7/gh","certSha256":"$a"},'
+              '{"url":"https://example.com/gh"}]',
+        ),
+        <UpdateSource>[
+          UpdateSource(kGitHubApi),
+          UpdateSource(kMirrorBase),
+          UpdateSource('https://198.51.100.7/gh', certSha256: a),
+        ],
+      );
+      // an array with nothing usable falls back to just the named sources
+      expect(builtInUpdateSources(ipSource: '[{"url":"https://198.51.100.7/gh"}]'), hasLength(2));
+      expect(builtInUpdateSources(ipSource: '[]'), hasLength(2));
+    });
   });
 
   group('update sources', () {
