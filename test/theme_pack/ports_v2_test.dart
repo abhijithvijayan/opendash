@@ -252,4 +252,16 @@ void main() {
     await d.settle();
     expect(find.text('SMART\nPARK'), findsOneWidget);
   });
+
+  // Smart park is none of the drive modes: no D beside SMART PARK.
+  testWidgets('the gear letter steps aside in smart park', (tester) async {
+    final d = await Dash.boot(tester, profiles.first, theme: theme('cockpit'));
+    d.vehicle.setVehicleState(VehicleState.ready);
+    await d.settle();
+    expect(find.text('D'), findsOneWidget);
+    d.vehicle.debugSetMotion(parkAssist: true);
+    await d.settle();
+    expect(find.text('D'), findsNothing);
+    expect(find.text('SMART PARK'), findsWidgets);
+  });
 }

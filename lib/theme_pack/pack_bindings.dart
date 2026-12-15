@@ -53,7 +53,7 @@ final packBindings = <String, PackBinding>{
   'power.shortWord': _t('REGEN', state: true, roles: ['charging']),
   'power.fraction': _f(),
   'power.limitedWord': _t('LIMITED', state: true),
-  'mode.label': _t('CHARGING'),
+  'mode.label': _t('SMART PARK'),
   'battery.soc': _t('99.9%', figure: true, state: true),
   'battery.value': _t('99.9', figure: true, state: true, roles: ['charging']),
   'battery.level': _f(),

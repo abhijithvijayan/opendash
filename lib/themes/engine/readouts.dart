@@ -551,9 +551,9 @@ const chargingModeLabel = 'CHARGING';
 /// know it by in settings.
 const parkAssistWord = 'SMART PARK';
 
-/// Smart park in the mode slot, no wider than [chargingModeLabel], which
-/// packs size that slot by (`pack_bindings.dart`).
-const parkAssistModeLabel = 'PARKING';
+/// Smart park in the mode slot, by the same name riders know: the widest
+/// the slot says, which packs size it by (`pack_bindings.dart`).
+const parkAssistModeLabel = 'SMART PARK';
 
 /// The charging screen, as core decides it.
 class ChargingView {
@@ -813,7 +813,10 @@ Reading heroReading(HeroView v, String field) => switch (field) {
       'stacked' => v.wordText == null ? const Reading('') : _word(v, v.wordText!.replaceFirst(' ', '\n')),
       // The gear: D while it drives, H on a hill hold; nothing parked, in
       // reverse or on a stale reading.
-      'gear' => Reading(v.stale || v.kind == HeroKind.park || v.kind == HeroKind.reverse ? '' : (v.kind == HeroKind.hold ? 'H' : 'D')),
+      // No D in smart park: it is none of the drive modes.
+      'gear' => Reading(v.stale || v.kind == HeroKind.park || v.kind == HeroKind.reverse || v.word == StateWord.parkAssist
+          ? ''
+          : (v.kind == HeroKind.hold ? 'H' : 'D')),
       _ => _unknown('hero', field),
     };
 

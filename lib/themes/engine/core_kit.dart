@@ -714,8 +714,7 @@ final modeViewProvider = Provider<ModeView>((ref) {
       changeable: false,
     );
   }
-  // Smart park is none of the drive modes (the scooter says "EASY PARK");
-  // the mode slot holds no more than CHARGING (`pack_bindings.dart`).
+  // Smart park is none of the drive modes (the scooter says "EASY PARK").
   if (v.assist) {
     return const ModeView(
       kind: ModeKind.parked,
