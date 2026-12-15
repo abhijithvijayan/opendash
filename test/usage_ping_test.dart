@@ -73,6 +73,7 @@ void main() {
           'stock',
           'android',
           'theme',
+          'upd_src',
           ...hardwareKeys,
           ...storageKeys,
           ...protectionKeys,
@@ -804,6 +805,25 @@ void main() {
     test('where neither runs (not a head unit): empty, as the server reads a field not sent', () {
       expect(protectionFacts(null, null), {'fw_block': '', 'cell_fw': ''});
       expect(protectionKeys, ['fw_block', 'cell_fw']);
+    });
+
+    test('upd_src: a short, generic label for the source that last answered, never an address', () {
+      const mirrors = ['https://m1.example/gh', 'https://m2.example/gh'];
+      const ips = ['https://198.51.100.7/gh', 'https://203.0.113.9/gh'];
+      String label(String? url) => updSourceLabel(url, mirrorUrls: mirrors, ipUrls: ips);
+      expect(label(null), 'none');
+      expect(label(''), 'none');
+      expect(label(kGitHubApi), 'gh');
+      // the single built-in Worker mirror is mirror1
+      expect(updSourceLabel(kMirrorBase, mirrorUrls: const [kMirrorBase], ipUrls: ips), 'mirror1');
+      expect(label('https://m1.example/gh'), 'mirror1');
+      expect(label('https://m2.example/gh'), 'mirror2');
+      expect(label('https://198.51.100.7/gh'), 'ip1');
+      expect(label('https://203.0.113.9/gh'), 'ip2');
+      // a catalogue-added source we do not carry ourselves
+      expect(label('https://extra.example.org'), 'cat');
+      // no address ever appears in the label
+      expect(label('https://198.51.100.7/gh'), isNot(contains('198')));
     });
   });
 }

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import worker, { check, isoWeek, leadingZeroBits, RATING_BITS, RATING_THEMES } from './src/index.js';
+import worker, { check, isoWeek, leadingZeroBits, RATING_BITS, RATING_THEMES, SOURCE } from './src/index.js';
 
 const NOW = Date.UTC(2026, 10, 25, 9);
 const payload = (o = {}) =>
@@ -86,6 +86,24 @@ test('the protections are kept as sent; an app too old to send them still counts
     const odd = payload({ [k]: bad });
     assert.equal(await check(JSON.stringify({ ping: odd, n: solve(odd, 22) }), NOW), null, `${k}=${bad}`);
   }
+});
+
+test('the update source label is a kind with a number (gh/mirrorN/ipN/cat/none); an address or anything else is refused', () => {
+  // The value matrix is the regex: cheap and exact, no proof-of-work needed.
+  for (const ok of ['', 'gh', 'mirror1', 'mirror12', 'ip1', 'ip9', 'ip42', 'cat', 'none']) {
+    assert.equal(SOURCE.upd_src.test(ok), true, `upd_src=${ok}`);
+  }
+  for (const bad of ['github', 'mirror', 'ip0', 'IP1', 'mirror0', 'ip100', 'gh1', 'https://198.51.100.7/gh', 'mirror; DROP', ' ip1']) {
+    assert.equal(SOURCE.upd_src.test(bad), false, `upd_src=${bad}`);
+  }
+});
+
+test('a sent update source is stored; an app too old to send one still counts', async () => {
+  const ping = payload({ upd_src: 'ip1' });
+  const row = await check(JSON.stringify({ ping, n: solve(ping, 22) }), NOW);
+  assert.equal(row.upd_src, 'ip1');
+  const old = payload();
+  assert.equal((await check(JSON.stringify({ ping: old, n: solve(old, 22) }), NOW)).upd_src, '');
 });
 
 test('a ping without the stock service version is refused: it came from a phone, not a scooter', async () => {
