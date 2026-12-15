@@ -173,6 +173,10 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-tenths', 'Battery tenths while charging are in Settings, General, and match the %.',
         kind: NoteKind.improved),
   ]),
+  '0.6.0-beta.29': ReleaseNotes('0.6.0-beta.29', [
+    ReleaseNote('smart-park-label', 'Smart park reads SMART PARK in the mode line, shrinking to fit when it must.',
+        kind: NoteKind.improved),
+  ]),
   '0.6.0-beta.28': ReleaseNotes('0.6.0-beta.28', [
     ReleaseNote('smart-park-mode', 'Smart park shows as Smart park, not as the mode you were in.',
         kind: NoteKind.fixed),
