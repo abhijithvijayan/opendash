@@ -109,6 +109,7 @@ fi
 flutter build apk --release --target-platform android-arm,android-arm64 \
   --build-number="$BUILD" --dart-define=GIT_SHA="$GIT_SHA" \
   --dart-define=USAGE_PING_URL="${USAGE_PING_URL:-}" \
+  --dart-define=UPDATE_IP_SOURCE="${UPDATE_IP_SOURCE:-}" \
   --dart-define=RELEASES_REPO="${RELEASES_REPO:-abhijithvijayan/opendash}" \
   --dart-define=COMPANION_REPO="${COMPANION_REPO:-abhijithvijayan/opendash-companion}" ${TRIAL_ARGS[@]+"${TRIAL_ARGS[@]}"}
 

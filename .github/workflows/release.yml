@@ -182,14 +182,17 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > android/key.properties
 
-      # USAGE_PING_URL: a secret (or a variable). It still ends up in every
+      # USAGE_PING_URL / UPDATE_IP_SOURCE: secrets. Each still ends up in every
       # APK; a secret keeps it out of the repository's settings page and the
-      # logs. Only this repository's releases send the usage ping; a fork's
-      # release workflow builds without it and counts nothing.
+      # logs. UPDATE_IP_SOURCE carries the bare-IP mirror address(es) and their
+      # certificate pins, which are kept out of the source so they are not
+      # trivially found and blocked; they are only in the built APK. Only this
+      # repository's releases get either; a fork's workflow builds without them.
       - name: Build and sign
         env:
           RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 || secrets.RELEASE_CERT_SHA256 }}
           USAGE_PING_URL: ${{ github.repository == 'abhijithvijayan/opendash' && (secrets.USAGE_PING_URL || vars.USAGE_PING_URL) || '' }}
+          UPDATE_IP_SOURCE: ${{ github.repository == 'abhijithvijayan/opendash' && secrets.UPDATE_IP_SOURCE || '' }}
           # Where this build looks for its own updates: the repository it is released from.
           RELEASES_REPO: ${{ github.repository }}
           # The companion app the QR code leads to; unset, this project's.

@@ -1663,6 +1663,21 @@ void main() {
       expect(OtaNotifier.sourceOrder([a, b, x], 'https://gone'), [a, b, x]);
     });
 
+    test('OpenDash.sourceOrder: off Wi-Fi the pinned bare-IP sources lead', () {
+      const a = UpdateSource('https://a'), b = UpdateSource('https://b');
+      const x = UpdateSource('https://x', certSha256: 'ff');
+      const y = UpdateSource('https://y', certSha256: 'ee');
+      // pinned (x) floats ahead of the named hosts, order otherwise kept
+      expect(OtaNotifier.sourceOrder([a, b, x], null, preferPinned: true), [x, a, b]);
+      expect(OtaNotifier.sourceOrder([a, x, b, y], null, preferPinned: true), [x, y, a, b]);
+      // a last-good named host is NOT floated on mobile data (it stalls there)
+      expect(OtaNotifier.sourceOrder([a, b, x], 'https://a', preferPinned: true), [x, a, b]);
+      // a last-good pinned host still leads among the pinned ones
+      expect(OtaNotifier.sourceOrder([a, x, y], 'https://y', preferPinned: true), [y, x, a]);
+      // no pinned source: unchanged from the Wi-Fi order
+      expect(OtaNotifier.sourceOrder([a, b], 'https://b', preferPinned: true), [b, a]);
+    });
+
     test('a pinned source from the catalogue: its pin goes with the check and with the download', () {
       final pin = 'ab' * 32;
       run(
