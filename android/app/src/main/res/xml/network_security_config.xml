@@ -2,6 +2,6 @@
 <network-security-config>
     <!-- The vendor diagnostic RPC is plaintext. Keep the exception local. -->
     <domain-config cleartextTrafficPermitted="true">
-        <domain>localhost</domain>
+        <domain includeSubdomains="false">localhost</domain>
     </domain-config>
 </network-security-config>
