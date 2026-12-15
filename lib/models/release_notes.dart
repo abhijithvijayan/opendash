@@ -173,6 +173,14 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-tenths', 'Battery tenths while charging are in Settings, General, and match the %.',
         kind: NoteKind.improved),
   ]),
+  '0.6.0-beta.28': ReleaseNotes('0.6.0-beta.28', [
+    ReleaseNote('smart-park-mode', 'Smart park shows as Smart park, not as the mode you were in.',
+        kind: NoteKind.fixed),
+    ReleaseNote('smart-park-reverse', 'Backing up in Smart park shows R, as reverse does.',
+        kind: NoteKind.fixed),
+    ReleaseNote('smart-park-cruise', 'Holding the button for Smart park or reverse no longer says Cruise can\'t turn on.',
+        kind: NoteKind.fixed),
+  ]),
   '0.6.0-beta.27': ReleaseNotes('0.6.0-beta.27', [
     ReleaseNote('firmware-block', 'Ola\'s firmware updates are kept off, so an update cannot remove OpenDash.',
         kind: NoteKind.added),
