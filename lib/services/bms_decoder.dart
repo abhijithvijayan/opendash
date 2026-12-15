@@ -109,6 +109,7 @@ class BmsState {
   bool _rightIndicator = false;
   bool _horn = false;
   bool _cruise = false;
+  bool _cruiseLong = false;
   bool _cruiseEngaged = false;
   int? _cruiseAvailability;
   bool _driveModeBtn = false;
@@ -128,6 +129,7 @@ class BmsState {
           rightIndicator: _rightIndicator,
           horn: _horn,
           cruise: _cruise,
+          cruiseLong: _cruiseLong,
           cruiseEngaged: _cruiseEngaged,
           cruiseAvailability: _cruiseAvailability,
           driveModeBtn: _driveModeBtn,
@@ -341,6 +343,7 @@ class BmsState {
         _liveInputsSeen = true;
         _beam = extractSignal(data, 0, 1) != 0;
         _cruise = extractSignal(data, 1, 1) != 0;
+        _cruiseLong = extractSignal(data, 6, 1) != 0;
         _leftIndicator = extractSignal(data, 2, 1) != 0;
         _rightIndicator = extractSignal(data, 3, 1) != 0;
         _horn = extractSignal(data, 4, 1) != 0;

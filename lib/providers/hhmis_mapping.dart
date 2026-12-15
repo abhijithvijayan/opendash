@@ -28,6 +28,7 @@ VehicleData applyHhmisUpdate(
     v = _applyOne(v, key, delta[key], onUnknown);
   }
   v = _settleState(v);
+  v = _parkAssistDirection(v);
   final kw = (power ?? HhmisPower()).update(
     delta,
     motorOn: v.vehicleState.motorOn,
@@ -155,6 +156,9 @@ VehicleData _applyOne(
       // or locked, and the strip read "0 km" (audit 2026-11-29).
       final o = _int(raw);
       return o == null || o < v.odometer ? v : v.copyWith(odometer: o);
+    case 'INT_VEHICLE_DIRECTION':
+      final d = _int(raw);
+      return d == null ? v : v.copyWith(movingForward: d != 0);
     case 'INT_VEHICLE_MOTOR_RPM':
       // Hundreds of rpm (HHMIS divides by 100 before
       // sending; HHMIC hands the same number to Kanzi). Kept raw here and
@@ -937,6 +941,10 @@ VehicleData _driveMode(VehicleData v, String? name) {
     // `MoveOs5Profile` turns that into this word before it gets here.
     case customRideModeName:
       return v.copyWith(customRideActive: true, reverse: false);
+    // Smart park: the remembered mode stays for after it (the scooter sends
+    // NORMAL then), and nothing shows it meanwhile (`parkAssist`).
+    case 'EASY PARK':
+      return v;
     default:
       return v;
   }
@@ -1007,7 +1015,7 @@ VehicleData _vehicleStateOf(VehicleData v, int? raw) {
       );
     // MoveOS 5: the scooter creeping forward or back under smart park. Stock
     // treats it as motor-on everywhere it used to test "motor on or reverse".
-    // Which way it is moving is another event, not read yet, so no reverse.
+    // Which way it moves is INT_VEHICLE_DIRECTION (`_parkAssistDirection`).
     case _stateParkAssist:
       return v.copyWith(
         vehicleState: VehicleState.ready,
@@ -1031,6 +1039,17 @@ VehicleData _vehicleStateOf(VehicleData v, int? raw) {
 }
 
 /// Motor-on splits into ready/riding by speed once the whole batch is in.
+/// Smart park backing up is shown as reverse, as stock's
+/// PARK_ASSIST_HANDLER 2. The direction counts only while the wheel turns
+/// (stock waits for 10 motor rpm; MoveOS 5's rpm arrives here in hundreds,
+/// so the speed stands in), and the last one held through a stop, so the
+/// dial does not flick R-0-R between nudges. Any state change clears it.
+VehicleData _parkAssistDirection(VehicleData v) {
+  final forward = v.movingForward;
+  if (!v.parkAssist || v.speed == 0 || forward == null || v.reverse == !forward) return v;
+  return v.copyWith(reverse: !forward);
+}
+
 VehicleData _settleState(VehicleData v) {
   var out = v;
   if (v.vehicleState == VehicleState.ready && v.speed > 0) {

@@ -77,8 +77,8 @@ final screenStateProvider = Provider<ScreenState>((ref) {
   final riderHold = ref.watch(riderProvider);
   if (!session.booted) return ScreenState.booting;
   if (session.asleep) return ScreenState.sleep;
-  final (charging, locked, vehicleState) = ref.watch(
-    vehicleProvider.select((v) => (v.isCharging, v.locked, v.vehicleState)),
+  final (charging, locked, vehicleState, parkAssist) = ref.watch(
+    vehicleProvider.select((v) => (v.isCharging, v.locked, v.vehicleState, v.parkAssist)),
   );
   // Locked wins over charging: a scooter plugged in and locked still
   // needs the passcode keypad to be reachable. Observed on the scooter
@@ -90,6 +90,10 @@ final screenStateProvider = Provider<ScreenState>((ref) {
   if (charging) return ScreenState.charging;
   // Riding as the lockout says, so a creeping scooter's 0-1-0 km/h does not
   // flip the dashboard between ready and riding every second.
+  // Smart park creeps in nudges of 1-3 km/h a second or two apart, longer
+  // than the lockout's settle: it flipped the dash 54 times in two minutes
+  // on a Gen 3. The lockout still gates touch.
+  if (parkAssist) return ScreenState.ready;
   return switch (vehicleState) {
     VehicleState.riding => ref.watch(ridingLockoutProvider) ? ScreenState.riding : ScreenState.ready,
     VehicleState.ready => ScreenState.ready,

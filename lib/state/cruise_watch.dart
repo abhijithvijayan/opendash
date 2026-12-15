@@ -13,12 +13,23 @@ class CruiseWatch {
 
   /// Returns a toast message when a press has gone [armWindowMs] without
   /// engaging (and the cooldown has passed), otherwise null.
+  ///
+  /// [otherUse]: the press is not asking for cruise. On MoveOS 5 the same
+  /// button held (with the brake) is smart park or reverse, and cruise
+  /// cannot hold a standstill anyway; a Gen 3 log had the toast after every
+  /// smart park on and off.
   String? onUpdate({
     required bool pressed,
     required bool engaged,
     int? availability,
+    bool otherUse = false,
     required int nowMs,
   }) {
+    if (otherUse) {
+      _pendingSinceMs = null;
+      _prevPressed = pressed;
+      return null;
+    }
     // While cruise is active a press means "turn it off" — never a failure.
     if (engaged) {
       _pendingSinceMs = null;

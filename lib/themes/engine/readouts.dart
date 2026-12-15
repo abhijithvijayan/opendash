@@ -547,6 +547,14 @@ enum ChargerKind { standard, boost, hyper }
 /// What `ModeView.label` says while the scooter is on the charger.
 const chargingModeLabel = 'CHARGING';
 
+/// Smart park (MoveOS 5 creep) where the state word goes, the name riders
+/// know it by in settings.
+const parkAssistWord = 'SMART PARK';
+
+/// Smart park in the mode slot, no wider than [chargingModeLabel], which
+/// packs size that slot by (`pack_bindings.dart`).
+const parkAssistModeLabel = 'PARKING';
+
 /// The charging screen, as core decides it.
 class ChargingView {
   const ChargingView({

@@ -100,6 +100,18 @@ final dashboard = <String, Extreme>{
     d.container.read(tempsAllProvider.notifier).toggle();
     d.container.read(tripShowsRideProvider.notifier).toggle();
   },
+  // Smart park (MoveOS 5): its word in the state word's place and its own
+  // label in the mode slot, then backing up as reverse.
+  'smart park creeping forward': (d) {
+    d.vehicle.setVehicleState(VehicleState.ready);
+    d.vehicle.debugSetMotion(parkAssist: true);
+    d.vehicle.setSpeed(3);
+  },
+  'smart park backing up': (d) {
+    d.vehicle.setVehicleState(VehicleState.ready);
+    d.vehicle.debugSetMotion(parkAssist: true, reverse: true);
+    d.vehicle.setSpeed(3);
+  },
   'stale data on the move': (d) {
     riding(d);
     d.vehicle.setSpeed(60);

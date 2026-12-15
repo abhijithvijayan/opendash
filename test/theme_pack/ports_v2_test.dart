@@ -250,6 +250,6 @@ void main() {
     d.vehicle.setVehicleState(VehicleState.ready);
     d.vehicle.debugSetMotion(parkAssist: true);
     await d.settle();
-    expect(find.text('PARK\nASSIST'), findsOneWidget);
+    expect(find.text('SMART\nPARK'), findsOneWidget);
   });
 }

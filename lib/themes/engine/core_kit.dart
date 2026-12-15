@@ -641,7 +641,7 @@ HeroView heroViewFor(VehicleData v, {required bool useMiles, int? peakKmh}) {
     );
   }
   final (StateWord? word, String? text) = switch (cruise) {
-    _ when v.parkAssist => (StateWord.parkAssist, 'PARK ASSIST'),
+    _ when v.parkAssist => (StateWord.parkAssist, parkAssistWord),
     final int set => (
       StateWord.cruise,
       'CRUISE ${toDisplayDistance(set, useMiles)}',
@@ -692,6 +692,7 @@ final modeViewProvider = Provider<ModeView>((ref) {
         mode: v.driveMode,
         charging: v.isCharging,
         reverse: v.reverse,
+        assist: v.parkAssist,
         motorOn: v.vehicleState.motorOn,
         custom: v.customRideActive,
         label: v.customRide.label,
@@ -710,6 +711,15 @@ final modeViewProvider = Provider<ModeView>((ref) {
     return const ModeView(
       kind: ModeKind.reverse,
       label: 'REVERSE',
+      changeable: false,
+    );
+  }
+  // Smart park is none of the drive modes (the scooter says "EASY PARK");
+  // the mode slot holds no more than CHARGING (`pack_bindings.dart`).
+  if (v.assist) {
+    return const ModeView(
+      kind: ModeKind.parked,
+      label: parkAssistModeLabel,
       changeable: false,
     );
   }
@@ -2523,10 +2533,10 @@ class _ClassicParts implements ClassicParts {
         rows.length + (hasCustomMode ? 1 : 0),
         ref.watch(alertBannerShiftProvider) + ref.watch(callBarShiftProvider),
       );
-      // Not in reverse: the scooter is in none of these modes then,
-      // and stock's single mode label reads REVERSE.
+      // Not in reverse or smart park: the scooter is in none of these modes
+      // then, and stock's single mode label reads REVERSE or EASY PARK.
       final motorOn = ref.watch(
-        vehicleProvider.select((v) => v.vehicleState.motorOn && !v.reverse),
+        vehicleProvider.select((v) => v.vehicleState.motorOn && !v.reverse && !v.parkAssist),
       );
       return AnimatedSwitcher(
         duration: DashMotion.normal,

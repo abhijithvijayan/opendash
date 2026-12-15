@@ -140,6 +140,41 @@ void main() {
       expect(apply({'INT_VEHICLE_SPEED': 3}, park).parkAssist, isTrue);
     });
 
+    // Gen 3 log 2026-12-15: smart park entered from Sport arrives as state 7
+    // with the word "EASY PARK"; stock HHMIC shows that word for the mode.
+    test('"EASY PARK" keeps the remembered mode for after smart park', () {
+      final sport = apply({'INT_VEHICLE_STATE': 4, 'STR_VEHICLE_DRIVE_MODE': 'SPORT'});
+      final park = apply({'INT_VEHICLE_STATE': 7, 'STR_VEHICLE_DRIVE_MODE': 'EASY PARK'}, sport);
+      expect(park.parkAssist, isTrue);
+      expect(park.driveMode, DriveMode.sport);
+      expect(apply({'INT_VEHICLE_STATE': 4, 'STR_VEHICLE_DRIVE_MODE': 'NORMAL'}, park).driveMode, DriveMode.normal);
+    });
+
+    // Stock HHMIC `updateVehicleDirection`: 0 is "REVERSE", 1 "FORWARD";
+    // `directionUpdate` draws it only while the motor turns.
+    test('smart park backing up is reverse, held through a stop, cleared by any state', () {
+      final park = apply({'INT_VEHICLE_STATE': 7});
+      final still = apply({'INT_VEHICLE_DIRECTION': 0}, park);
+      expect(still.movingForward, isFalse);
+      expect(still.reverse, isFalse, reason: 'the direction flips at a standstill: not read until moving');
+      final back = apply({'INT_VEHICLE_SPEED': 2}, still);
+      expect(back.reverse, isTrue);
+      final stopped = apply({'INT_VEHICLE_SPEED': 0, 'INT_VEHICLE_DIRECTION': 1}, back);
+      expect(stopped.reverse, isTrue, reason: 'no R-0-R between nudges');
+      final forward = apply({'INT_VEHICLE_SPEED': 1}, stopped);
+      expect(forward.reverse, isFalse);
+      final again = apply({'INT_VEHICLE_SPEED': 2, 'INT_VEHICLE_DIRECTION': 0}, forward);
+      expect(again.reverse, isTrue);
+      final out = apply({'INT_VEHICLE_STATE': 4}, again);
+      expect(out.reverse, isFalse);
+      expect(out.parkAssist, isFalse);
+    });
+
+    test('the direction outside smart park shows nothing', () {
+      final ready = apply({'INT_VEHICLE_STATE': 4});
+      expect(apply({'INT_VEHICLE_SPEED': 3, 'INT_VEHICLE_DIRECTION': 0}, ready).reverse, isFalse);
+    });
+
     test('speed alone promotes ready to riding and back', () {
       final ready = apply({'INT_VEHICLE_STATE': 4});
       final moving = apply({'INT_VEHICLE_SPEED': 20}, ready);

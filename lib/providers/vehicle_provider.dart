@@ -491,7 +491,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
     'INT_BOOST_HYPER_CHARGE_STATUS': 'hyper_charge_status',
     'INT_HILL_HOLD_STATUS': 'hill_hold',
     'INT_VEHICLE_TRUNK_STATUS': 'trunk_status',
-    // MoveOS 5: which value is reverse in park assist is not known yet.
+    // MoveOS 5: 0 backward, 1 forward; shown only in smart park.
     'INT_VEHICLE_DIRECTION': 'direction_change',
     // MoveOS 5: the phone app connected over BLE (1), and what else.
     'INT_BLE_CAPP_STATUS': 'ble_capp_status',
@@ -3975,6 +3975,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
         engaged:
             liveInputs.cruiseEngaged || state.cruiseMode == CruiseMode.active,
         availability: liveInputs.cruiseAvailability,
+        otherUse: liveInputs.cruiseLong || state.parkAssist || state.reverse || state.speed == 0,
         nowMs: AnalyticsLogger.instance.monoMicros ~/ 1000,
       );
       if (cruiseMsg != null) {
