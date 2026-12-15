@@ -24,6 +24,8 @@ import 'package:opendash/widgets/status_bar/status_bar.dart';
 import 'package:opendash/widgets/status_bar/status_icons.dart';
 import 'package:opendash/widgets/panel/trip_icons.dart';
 import 'package:opendash/state/active_theme.dart';
+import 'package:opendash/themes/engine/core_kit.dart' show modeViewProvider;
+import 'package:opendash/themes/engine/readouts.dart' show parkAssistModeLabel;
 
 import 'themes/host_test_themes.dart';
 import 'package:opendash/state/backup_controls.dart';
@@ -180,6 +182,16 @@ void main() {
         expect(builds, before, reason: 'speed, battery, power and temperature do not touch the accent');
         v.setVehicleState(VehicleState.ready);
         v.setDriveMode(DriveMode.sport);
+        expect(c.read(accentProvider), DashTheme.light.sport);
+        // Smart park entered from Sport is none of the modes (Gen 3 log
+        // 2026-12-15: Sport lit the whole manoeuvre); backing up is reverse.
+        v.debugSetMotion(parkAssist: true);
+        expect(c.read(accentProvider), DashTheme.light.parked);
+        expect(c.read(modeViewProvider).label, parkAssistModeLabel);
+        v.debugSetMotion(reverse: true);
+        expect(c.read(accentProvider), DashTheme.light.warning);
+        expect(c.read(modeViewProvider).label, 'REVERSE');
+        v.debugSetMotion(reverse: false, parkAssist: false);
         expect(c.read(accentProvider), DashTheme.light.sport);
         expect(
           DashColors.accentOf(isCharging: true, locked: false, vehicleState: VehicleState.ready, driveMode: DriveMode.eco, theme: DashTheme.dark),

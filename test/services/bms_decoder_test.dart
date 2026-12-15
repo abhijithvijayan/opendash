@@ -290,6 +290,15 @@ void main() {
     expect(li.driveModeBtn, isTrue);
   });
 
+  test('a held cruise button decodes apart from a press (0x6AC b6, Gen 3 DBC)', () {
+    final bms = BmsState();
+    // Cruise_mode b1 + Cruise_Mode_Long_Press b6 -> 0b1000010 = 0x42.
+    bms.feed(frame(0x6AC, [0x42, 0, 0, 0, 0, 0, 0, 0]));
+    expect((bms.liveInputs!.cruise, bms.liveInputs!.cruiseLong), (true, true));
+    bms.feed(frame(0x6AC, [0x02, 0, 0, 0, 0, 0, 0, 0]));
+    expect((bms.liveInputs!.cruise, bms.liveInputs!.cruiseLong), (true, false));
+  });
+
   test('motor electrical decodes from 0x223 (currents) and 0x224 (frequency)', () {
     final bms = BmsState();
     expect(BmsState.canIds, containsAll([0x223, 0x224]));

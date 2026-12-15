@@ -584,6 +584,7 @@ class LiveInputs {
     this.rightIndicator = false,
     this.horn = false,
     this.cruise = false,
+    this.cruiseLong = false,
     this.cruiseEngaged = false,
     this.cruiseAvailability,
     this.driveModeBtn = false,
@@ -601,6 +602,10 @@ class LiveInputs {
   final bool rightIndicator;
   final bool horn;
   final bool cruise;
+
+  /// 0x6AC `Cruise_Mode_Long_Press`: the cruise button held. On MoveOS 5 a
+  /// held press is smart park or reverse, not cruise.
+  final bool cruiseLong;
 
   /// 0x113 `Cruise_Control_Status`: cruise is actively holding speed.
   final bool cruiseEngaged;
@@ -626,6 +631,7 @@ class LiveInputs {
     rightIndicator,
     horn,
     cruise,
+    cruiseLong,
     cruiseEngaged,
     cruiseAvailability,
     driveModeBtn,
@@ -736,6 +742,7 @@ class VehicleData {
     this.chargeLimit = 100,
     this.reverse = false,
     this.parkAssist = false,
+    this.movingForward,
     this.sideStandAlertHeld = false,
     this.unplugToRideWarning = false,
     this.lockFailedWarning = false,
@@ -1045,10 +1052,15 @@ class VehicleData {
   final int chargeLimit;
   final bool reverse;
 
-  /// MoveOS 5 smart/easy park: the scooter creeps forward or back on its
-  /// own (`INT_VEHICLE_STATE` 7). Shown as its own wordmark; the creep
-  /// direction is a separate event not read yet.
+  /// MoveOS 5 smart park: the scooter creeps forward or back on its own
+  /// (`INT_VEHICLE_STATE` 7, drive mode word "EASY PARK"). None of the drive
+  /// modes: shown as SMART PARK, and creeping back as [reverse].
   final bool parkAssist;
+
+  /// `INT_VEHICLE_DIRECTION`, MoveOS 5: false while the wheel turns
+  /// backward (stock HHMIC `updateVehicleDirection`: 0 is "REVERSE"). It
+  /// flips at a standstill too, so it says something only while moving.
+  final bool? movingForward;
 
   /// The side stand alert waits out a short grace at a standstill
   /// (`AidlVehicleNotifier.standAlertGrace`): the stand reading arrives
@@ -1900,6 +1912,7 @@ class VehicleData {
     int? chargeLimit,
     bool? reverse,
     bool? parkAssist,
+    bool? movingForward,
     bool? sideStandAlertHeld,
     bool? unplugToRideWarning,
     bool? lockFailedWarning,
@@ -2108,6 +2121,7 @@ class VehicleData {
       chargeLimit: chargeLimit ?? this.chargeLimit,
       reverse: reverse ?? this.reverse,
       parkAssist: parkAssist ?? this.parkAssist,
+      movingForward: movingForward ?? this.movingForward,
       sideStandAlertHeld: sideStandAlertHeld ?? this.sideStandAlertHeld,
       unplugToRideWarning: unplugToRideWarning ?? this.unplugToRideWarning,
       lockFailedWarning: lockFailedWarning ?? this.lockFailedWarning,
@@ -2309,6 +2323,7 @@ class VehicleData {
     chargeLimit,
     reverse,
     parkAssist,
+    movingForward,
     sideStandAlertHeld,
     unplugToRideWarning,
     lockFailedWarning, handlebarFree, unlockFailedWarning, notice,

@@ -26,6 +26,7 @@ import 'apps_state.dart';
 import 'crash_recovery.dart';
 import 'format_settings.dart';
 import '../themes/engine/core_kit.dart' show socPrecise;
+import '../themes/engine/readouts.dart' show parkAssistModeLabel;
 import 'backup_controls.dart';
 import 'island_guide.dart';
 import 'low_memory.dart';
@@ -1031,7 +1032,7 @@ class DashIsland extends Notifier<IslandModel?> {
       'unit': !live || parked ? '' : v.isCharging ? '%' : speedShown ? speedUnit(useMiles) : '',
       // The drive mode, in words: the bar's colour alone did not say it.
       // Above the unit, where the row has room.
-      'mode': !live || parked || v.isCharging ? '' : v.reverse ? 'REVERSE' : v.driveMode.label,
+      'mode': !live || parked || v.isCharging ? '' : v.reverse ? 'REVERSE' : v.parkAssist ? parkAssistModeLabel : v.driveMode.label,
       // No figure before the scooter has sent one: a dashboard that had
       // just started showed "0%".
       'soc': live && v.socKnown && !v.isCharging ? soc : null,

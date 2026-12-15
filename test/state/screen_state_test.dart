@@ -57,6 +57,18 @@ void main() {
     expect(screen(), ScreenState.ready);
   });
 
+  // Gen 3 log 2026-12-15: smart park creeps in 1-3 km/h nudges, and the
+  // dash flipped ready/riding 54 times in two minutes.
+  test('smart park stays on the ready screen while it creeps', () {
+    v.setConnected(true);
+    v.setVehicleState(VehicleState.ready);
+    v.debugSetMotion(parkAssist: true);
+    v.setSpeed(3);
+    expect(screen(), ScreenState.ready);
+    v.debugSetMotion(parkAssist: false);
+    expect(screen(), ScreenState.riding);
+  });
+
   test('parked stays parked at zero speed', () {
     v.setConnected(true);
     v.setSpeed(0);

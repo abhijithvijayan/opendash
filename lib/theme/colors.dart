@@ -42,6 +42,7 @@ abstract final class DashColors {
         driveMode: v.driveMode,
         customRide: v.customRideActive,
         reverse: v.reverse,
+        parkAssist: v.parkAssist,
         cruise: v.cruiseMode == CruiseMode.active,
         theme: t,
       );
@@ -53,6 +54,7 @@ abstract final class DashColors {
     required DriveMode driveMode,
     bool customRide = false,
     bool reverse = false,
+    bool parkAssist = false,
     bool cruise = false,
     required DashTheme theme,
   }) {
@@ -61,6 +63,9 @@ abstract final class DashColors {
     // Reverse is none of the drive modes: the scooter reports "REVERSE" in
     // their place, and the mode remembered from before says nothing here.
     if (reverse) return theme.warning;
+    // Nor is smart park: the scooter sends "EASY PARK" for the mode, and the
+    // Sport it was entered from lit the whole manoeuvre.
+    if (parkAssist) return theme.parked;
     if (vehicleState == VehicleState.parked) return theme.parked;
     if (cruise) return theme.eco;
     if (customRide) return theme.diy;
@@ -87,8 +92,16 @@ final modeAccentProvider = Provider<Color>((ref) {
 final accentProvider = Provider<Color>((ref) {
   // Only these fields move the accent; the whole VehicleData changes at
   // 30Hz on a ride.
-  final (charging, locked, state, mode, custom, reverse, cruise) = ref.watch(vehicleProvider.select((v) =>
-      (v.isCharging, v.locked, v.vehicleState, v.driveMode, v.customRideActive, v.reverse, v.cruiseMode == CruiseMode.active)));
+  final (charging, locked, state, mode, custom, reverse, assist, cruise) = ref.watch(vehicleProvider.select((v) => (
+        v.isCharging,
+        v.locked,
+        v.vehicleState,
+        v.driveMode,
+        v.customRideActive,
+        v.reverse,
+        v.parkAssist,
+        v.cruiseMode == CruiseMode.active,
+      )));
   return DashColors.accentOf(
     isCharging: charging,
     locked: locked,
@@ -96,6 +109,7 @@ final accentProvider = Provider<Color>((ref) {
     driveMode: mode,
     customRide: custom,
     reverse: reverse,
+    parkAssist: assist,
     cruise: cruise,
     theme: ref.watch(uiThemeProvider),
   );

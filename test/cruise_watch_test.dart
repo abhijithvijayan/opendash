@@ -65,4 +65,18 @@ void main() {
     expect(w.onRefused(3, nowMs: 1000), isNull, reason: 'cooldown');
     expect(w.onRefused(3, nowMs: 6000), 'Cruise: speed out of range');
   });
+
+  // Gen 3 log 2026-12-15: "Cruise can't turn on" after every smart park on
+  // and off. The held cruise button is smart park or reverse there.
+  test('a press for something else (held, smart park, reverse, a stop) never toasts', () {
+    final w = CruiseWatch();
+    w.onUpdate(pressed: true, engaged: false, availability: 4, nowMs: 0);
+    expect(w.onUpdate(pressed: true, engaged: false, availability: 4, otherUse: true, nowMs: 800), isNull);
+    expect(w.onUpdate(pressed: true, engaged: false, availability: 4, nowMs: 1500), isNull);
+    expect(w.onUpdate(pressed: false, engaged: false, availability: 4, nowMs: 2000), isNull);
+    expect(w.onUpdate(pressed: true, engaged: false, availability: 4, otherUse: true, nowMs: 2100), isNull);
+    expect(w.onUpdate(pressed: true, engaged: false, availability: 4, nowMs: 2200), isNull,
+        reason: 'still the same press: no new edge');
+    expect(w.onUpdate(pressed: true, engaged: false, availability: 4, nowMs: 4000), isNull);
+  });
 }

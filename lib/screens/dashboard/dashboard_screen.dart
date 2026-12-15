@@ -178,7 +178,7 @@ class StateWordmark extends ConsumerWidget {
     )) {
       _ when stale => ('NO DATA', theme.warning, 20.0),
       (_, true, _, _) => ('REVERSE', theme.warning, 24.0),
-      (_, _, true, _) => ('PARK ASSIST', theme.normal, 20.0),
+      (_, _, true, _) => (parkAssistWord, theme.normal, 20.0),
       (final int set, _, _, _) => (
         'CRUISE ${toDisplayDistance(set, useMiles)}',
         theme.eco,
