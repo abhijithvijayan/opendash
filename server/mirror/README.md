@@ -56,3 +56,20 @@ SHA-256 in the catalogue entry (`{"url": "https://203.0.113.5/gh",
 update. It forwards `/gh/*` to the Worker (which then hands out asset links
 through the front door, `X-Mirror-Origin`), passes on nothing of the caller but
 `If-None-Match`, and logs nothing.
+
+### Carrying the IP in the build, not the catalogue
+
+The signed catalogue is public, so putting a bare IP in its `updateSources`
+publishes the address. Instead a build can carry the pinned source(s) baked in,
+from the `UPDATE_IP_SOURCE` build define — injected at release time from a
+GitHub **secret** of that name (both apps' `scripts/release.sh` and
+`.github/workflows/release.yml`, like `USAGE_PING_URL`), guarded to the
+canonical repo so forks build without it. The value is one entry
+`{"url": "https://<ip>/gh", "certSha256": "<64 hex>"}` or a JSON array of them
+for several mirrors; only entries with a pin are kept. It ends up only in the
+built APK, not the source or the public catalogue. Set it with
+`gh secret set UPDATE_IP_SOURCE` (never commit a real address or pin).
+
+Which source actually answered a check is reported, anonymously, by the weekly
+usage ping's `upd_src`: `gh`, `mirror1`.., `ip1`.. (by build-list position),
+`cat` or `none` — a kind with a number, never an address (`server/usage`).
