@@ -58,6 +58,16 @@ export const STORAGE = {
   emmc_eol: /^[1-3]?$/,
 };
 
+// The protections OpenDash keeps on (0.6.0-beta.27 on), to see that they
+// hold across generations: the firmware block (locked: thresholds at 101
+// and the file locked; unlocked: at 101 where the head unit cannot lock)
+// and the block on incoming mobile-data connections. Optional, '' when not
+// sent.
+export const PROTECTION = {
+  fw_block: /^(locked|unlocked|off|waiting|unreadable|unavailable|failed|unknown)?$/,
+  cell_fw: /^(on|off|unavailable|failed|unknown)?$/,
+};
+
 function text(v, pattern = TEXT) {
   return typeof v === 'string' && pattern.test(v) ? v : null;
 }
@@ -126,6 +136,7 @@ export async function check(raw, now) {
     // The firmware build name runs long; the end is the most specific part.
     ...Object.fromEntries(HARDWARE.map((k) => [k, b[k] === undefined ? '' : text(b[k], k === 'fw' ? LONG : TEXT)])),
     ...Object.fromEntries(Object.entries(STORAGE).map(([k, pattern]) => [k, b[k] === undefined ? '' : text(b[k], pattern)])),
+    ...Object.fromEntries(Object.entries(PROTECTION).map(([k, pattern]) => [k, b[k] === undefined ? '' : text(b[k], pattern)])),
   };
   // No stock service version: the app ran where there is no stock service,
   // a phone and not a scooter (apps before 0.3.3 sent these).
@@ -137,7 +148,7 @@ export async function check(raw, now) {
 
 // What a correction may change: everything the app reports, never the week,
 // `new`, the code, the country or when the row came in.
-const CHANGEABLE = ['app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'theme', ...HARDWARE, ...Object.keys(STORAGE)];
+const CHANGEABLE = ['app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'theme', ...HARDWARE, ...Object.keys(STORAGE), ...Object.keys(PROTECTION)];
 
 // 409: nothing to do (a first ping sent again, or nothing changed);
 // 400: not this week; 403: this install has had its corrections this week.
@@ -380,6 +391,10 @@ async function stats(request, env) {
       // Every scooter that sent its eMMC, by chip, age and wear.
       storage: await all(
         `SELECT gen, emmc_chip, emmc_year, emmc_life, emmc_eol, COUNT(*) AS n FROM pings WHERE ${latest} AND emmc_chip != '' GROUP BY gen, emmc_chip, emmc_year, emmc_life, emmc_eol ORDER BY n DESC`,
+      ),
+      // Whether the protections hold, by generation and software.
+      protection: await all(
+        `SELECT gen, moveos, fw_block, cell_fw, COUNT(*) AS n FROM pings WHERE ${latest} AND (fw_block != '' OR cell_fw != '') GROUP BY gen, moveos, fw_block, cell_fw ORDER BY n DESC`,
       ),
       hardware: await all(
         `SELECT gen, ${HARDWARE.join(', ')}, COUNT(*) AS n FROM pings WHERE ${latest} GROUP BY gen, ${HARDWARE.join(', ')} ORDER BY n DESC`,

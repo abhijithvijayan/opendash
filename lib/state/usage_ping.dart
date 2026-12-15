@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'cell_firewall_state.dart';
+import 'firmware_block_state.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -132,6 +134,7 @@ class UsagePing extends Notifier<bool> {
         device: device,
         storage: ref.read(storageWearProvider),
         wcode: week == null ? '' : _codeFor(week),
+        protection: _protection(),
       ),
     };
   }
@@ -331,8 +334,21 @@ class UsagePing extends Notifier<bool> {
       device: device,
       storage: storage,
       wcode: wcode,
+      protection: _protection(),
     );
   }
+
+  /// Only where they run (the head unit): reading them elsewhere would
+  /// start nothing, but says nothing either.
+  Map<String, String> _protection() =>
+      protectionRead?.call() ??
+      (FirmwareBlockNotifier.watching
+          ? protectionFacts(ref.read(firmwareBlockProvider), ref.read(cellFirewallProvider))
+          : protectionFacts(null, null));
+
+  /// Tests: the protections as the head unit would say them.
+  @visibleForTesting
+  static Map<String, String> Function()? protectionRead;
 
   /// After this week's ping: a correction when a [correctionKeys] field has
   /// changed since, and none of them has gone blank (a model not yet
@@ -351,7 +367,9 @@ class UsagePing extends Notifier<bool> {
       for (final k in correctionKeys)
         if (payload[k] != sent[k]) k,
     ];
-    if (changed.isEmpty || changed.any((k) => payload[k] == '' || payload[k] == 0)) {
+    // Never to blank, nor a protection back to unknown (a restart's first
+    // moments): what the first ping said stands until it is known again.
+    if (changed.isEmpty || changed.any((k) => payload[k] == '' || payload[k] == 0 || payload[k] == 'unknown')) {
       _schedule(lookAgainAfter);
       return;
     }
@@ -408,7 +426,9 @@ class UsagePing extends Notifier<bool> {
 /// the model and generation once known. Not the theme or the eMMC: they
 /// change more often than releases and would use up the corrections; a
 /// correction carries their current values all the same.
-const correctionKeys = ['app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'fw', 'patch'];
+// The protections too: a first ping sent before the block's first check
+// says unknown, and the week's row is put right once it settles.
+const correctionKeys = ['app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'fw', 'patch', 'fw_block', 'cell_fw'];
 
 Map<String, Object?> _facts(Map payload) => {for (final k in correctionKeys) k: payload[k]};
 
@@ -470,6 +490,7 @@ Map<String, Object?> usagePayload({
   Map<String, String> device = const {},
   StorageWear? storage,
   String wcode = '',
+  Map<String, String> protection = const {},
 }) {
   final known = v.hhmisBacked;
   return {
@@ -492,8 +513,36 @@ Map<String, Object?> usagePayload({
     'theme': theme,
     ...hardwareFacts(device),
     ...storageFacts(storage),
+    ...protection,
   };
 }
+
+/// The fields [protectionFacts] adds to the ping.
+const protectionKeys = ['fw_block', 'cell_fw'];
+
+/// Whether the protections OpenDash keeps on hold, one word each, to see
+/// that they do across generations (the owner, 2026-12-15): the firmware
+/// block (locked; unlocked where the head unit cannot lock; or why not)
+/// and the block on incoming mobile-data connections. '' where neither
+/// runs. The same on every scooter in the same state: nothing tells one
+/// apart.
+Map<String, String> protectionFacts(FirmwareBlockView? fw, CellFirewallView? cell) => {
+      'fw_block': fw == null
+          ? ''
+          : switch (fw.status) {
+              FirmwareBlockStatus.blocked => fw.locked ? 'locked' : 'unlocked',
+              final s => s.name,
+            },
+      'cell_fw': cell == null
+          ? ''
+          : switch (cell.status) {
+              CellFirewallStatus.applied => 'on',
+              CellFirewallStatus.off => 'off',
+              CellFirewallStatus.unavailable || CellFirewallStatus.unreachable => 'unavailable',
+              CellFirewallStatus.failed => 'failed',
+              CellFirewallStatus.applying || CellFirewallStatus.unknown => 'unknown',
+            },
+    };
 
 /// The fields [storageFacts] adds to the ping.
 const storageKeys = ['emmc_chip', 'emmc_year', 'emmc_life', 'emmc_eol'];

@@ -35,7 +35,10 @@ CREATE TABLE IF NOT EXISTS pings (
   emmc_chip TEXT   NOT NULL DEFAULT '', -- the chip's model, e.g. GX6BAB
   emmc_year TEXT   NOT NULL DEFAULT '', -- the year it was made
   emmc_life TEXT   NOT NULL DEFAULT '', -- worse life estimate: 1-10 tenths used, 11 past it
-  emmc_eol  TEXT   NOT NULL DEFAULT ''  -- spare blocks: 1 normal, 2 warning, 3 urgent
+  emmc_eol  TEXT   NOT NULL DEFAULT '', -- spare blocks: 1 normal, 2 warning, 3 urgent
+  -- The protections OpenDash keeps on (0.6.0-beta.27 on), '' before.
+  fw_block  TEXT   NOT NULL DEFAULT '', -- locked, unlocked, off, waiting, unreadable, unavailable, failed, unknown
+  cell_fw   TEXT   NOT NULL DEFAULT ''  -- on, off, unavailable, failed, unknown
 );
 CREATE UNIQUE INDEX IF NOT EXISTS pings_proof ON pings (proof);
 CREATE INDEX IF NOT EXISTS pings_week ON pings (week);

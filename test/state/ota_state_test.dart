@@ -991,6 +991,7 @@ void main() {
           'wcode',
           ...hardwareKeys,
           ...storageKeys,
+          ...protectionKeys,
         });
         o.setAuto(false);
         expect(published(p)['auto'], false);
