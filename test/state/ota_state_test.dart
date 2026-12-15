@@ -988,6 +988,7 @@ void main() {
           'stock',
           'android',
           'theme',
+          'upd_src',
           'wcode',
           ...hardwareKeys,
           ...storageKeys,
