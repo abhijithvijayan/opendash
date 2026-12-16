@@ -1,14 +1,19 @@
+import 'dart:async';
+
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
+import 'package:opendash/providers/vehicle_provider.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/firmware_block.dart';
 import 'package:opendash/models/scooter_model.dart';
 import 'package:opendash/services/prefs_service.dart';
+import 'package:opendash/services/recovery_service.dart';
 import 'package:opendash/state/firmware_block_state.dart';
 import 'package:opendash/state/firmware_state.dart';
+import 'package:opendash/state/riding_lockout.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/accepted_terms.dart';
@@ -219,6 +224,132 @@ void main() {
       FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async => null;
       check(async, c);
       expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.unavailable);
+    });
+  });
+
+  // The scooter as Kotlin tells of it: who it is first, the link after. The
+  // mock is never "disconnected", so only the real notifier shows this.
+  group('held at the start, done as soon as it may be', () {
+    void scooter(void Function(FakeAsync async, ProviderContainer c, void Function(Map<String, Object?>) send) body) {
+      RidingLockout.settle = RidingLockout.settleOnScooter;
+      addTearDown(() => RidingLockout.settle = Duration.zero);
+      fs.files[gen1] = _stock;
+      fakeAsync((async) {
+        final events = StreamController<dynamic>(sync: true);
+        final c = ProviderContainer(overrides: [
+          vehicleProvider.overrideWith(() => AidlVehicleNotifier(events: events.stream, invoke: (_, _) async => null)),
+        ]);
+        c.listen(firmwareBlockProvider, (_, _) {});
+        events.add({'_contract': {'version': '4.6.14', 'source': 'read', 'checked': true}});
+        async.flushMicrotasks();
+        body(async, c, events.add);
+        c.dispose();
+      });
+    }
+
+    FirmwareBlockStatus status(ProviderContainer c) => c.read(firmwareBlockProvider).status;
+    int reads() => fs.sent.where((s) => s == 'cat $gen1').length;
+
+    test('the scooter connects after it is known: blocked seconds later, not at the hourly check', () {
+      scooter((async, c, send) {
+        expect(status(c), FirmwareBlockStatus.waiting);
+        async.elapse(const Duration(milliseconds: 600));
+        send({'_connected': true, 'INT_VEHICLE_STATE': 0, 'INT_VEHICLE_SPEED': 0});
+        async.elapse(const Duration(seconds: 2));
+        expect(status(c), FirmwareBlockStatus.blocked);
+        expect(ServicesConfig.parse(fs.files[gen1]!)!.blocked, isTrue);
+        expect(fs.locked, {gen1});
+        final sent = fs.sent.length;
+        async.elapse(const Duration(seconds: 1));
+        expect(fs.sent, hasLength(sent));
+      });
+    });
+
+    test('started on the move: nothing written until it stops, then at once', () {
+      scooter((async, c, send) {
+        send({'_connected': true, 'INT_VEHICLE_STATE': 4, 'INT_VEHICLE_SPEED': 30});
+        for (var i = 0; i < 60; i++) {
+          async.elapse(const Duration(seconds: 1));
+          send({'INT_VEHICLE_SPEED': 30 + i % 2});
+        }
+        expect(status(c), FirmwareBlockStatus.waiting);
+        expect(fs.files[gen1], _stock);
+        expect(reads(), 1);
+        send({'INT_VEHICLE_SPEED': 0});
+        async.elapse(const Duration(seconds: 2));
+        expect(status(c), FirmwareBlockStatus.blocked);
+      });
+    });
+
+    test("Ola's download ends: blocked then", () {
+      scooter((async, c, send) {
+        c.read(firmwareProvider.notifier).onNotice({'kind': 'download_status', 'version': '5.1', 'progress': 10});
+        send({'_connected': true, 'INT_VEHICLE_STATE': 0, 'INT_VEHICLE_SPEED': 0});
+        async.elapse(const Duration(seconds: 2));
+        expect(status(c), FirmwareBlockStatus.waiting);
+        expect(fs.files[gen1], _stock);
+        c.read(firmwareProvider.notifier).onNotice({'kind': 'download_done', 'version': '5.1'});
+        async.flushMicrotasks();
+        expect(status(c), FirmwareBlockStatus.blocked);
+      });
+    });
+
+    test('a service that runs no commands is not asked again as the scooter stops and goes', () {
+      var asked = 0;
+      FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async {
+        asked++;
+        return null;
+      };
+      scooter((async, c, send) {
+        for (var i = 0; i < 10; i++) {
+          send({'_connected': true, 'INT_VEHICLE_STATE': 4, 'INT_VEHICLE_SPEED': i.isEven ? 0 : 20});
+          async.elapse(const Duration(seconds: 2));
+        }
+        expect(status(c), FirmwareBlockStatus.unavailable);
+        expect(asked, 1);
+      });
+    });
+  });
+
+  group('the diagnostics service does not answer at the start', () {
+    test('asked again each minute, so one that comes up late still gets the block', () {
+      fs.files[gen3Vendor] = _stock;
+      final answering = FirmwareBlockNotifier.runner;
+      FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async => null;
+      run((async, c) {
+        expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.unavailable);
+        async.elapse(const Duration(seconds: 90));
+        FirmwareBlockNotifier.runner = answering;
+        async.elapse(const Duration(seconds: 31));
+        expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.blocked);
+        expect(fs.locked, {gen3});
+      });
+    });
+
+    test('five times, then left to the hourly check', () {
+      var asked = 0;
+      FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async {
+        asked++;
+        return null;
+      };
+      run((async, c) {
+        async.elapse(const Duration(minutes: 59));
+        expect(asked, 1 + 5);
+      });
+    });
+
+    test('one that runs no commands at all is not asked again', () {
+      var asked = 0;
+      addTearDown(() => recoveryService.executeAbsent = false);
+      FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async {
+        asked++;
+        recoveryService.executeAbsent = true;
+        return null;
+      };
+      run((async, c) {
+        async.elapse(const Duration(minutes: 59));
+        expect(asked, 1);
+      });
     });
   });
 }

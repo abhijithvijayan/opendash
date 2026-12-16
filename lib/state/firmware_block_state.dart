@@ -23,13 +23,13 @@ enum FirmwareBlockStatus {
   off,
 
   /// Wanted, but held: Ola's update is downloading or installing, or the
-  /// scooter is moving. Done at the next check.
+  /// scooter is moving or not connected yet. Done as soon as that ends.
   waiting,
 
   /// The file is not one OpenDash understands: left alone.
   unreadable,
 
-  /// This scooter's diagnostics service runs no commands.
+  /// This scooter's diagnostics service runs no commands, or did not answer.
   unavailable,
 
   /// Commands were sent and the read-back did not show the result.
@@ -62,6 +62,11 @@ final firmwareBlockProvider = NotifierProvider<FirmwareBlockNotifier, FirmwareBl
 class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
   static const checkEvery = Duration(hours: 1);
 
+  /// A service that did not answer (not up yet at a boot) is asked again
+  /// this often, [answerTries] times, then at the hourly check.
+  static const answerAfter = Duration(minutes: 1);
+  static const answerTries = 5;
+
   /// Sends the commands; the answers, null for one that failed. Tests run a
   /// fake head unit.
   @visibleForTesting
@@ -84,6 +89,8 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
   static bool watching = false;
 
   Timer? _timer;
+  Timer? _answerTimer;
+  int _unanswered = 0;
   bool _busy = false;
 
   @override
@@ -91,7 +98,10 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     final initial = FirmwareBlockView(on: !PrefsService.getBool(PrefsKeys.firmwareBlockOff, false), status: FirmwareBlockStatus.unknown);
     if (!watching) return initial;
     _timer = Timer.periodic(checkEvery, (_) => unawaited(check(from: 'hourly')));
-    ref.onDispose(() => _timer?.cancel());
+    ref.onDispose(() {
+      _timer?.cancel();
+      _answerTimer?.cancel();
+    });
     // Once the software is known: its paths come from it.
     final software = ref.read(vehicleProvider.notifier).software;
     void known() {
@@ -111,8 +121,24 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
         unawaited(check(from: 'breach'));
       }
     });
+    // The start check is always held: the software is known before the
+    // service is bound, and the lockout holds until its speed is trusted.
+    // Left to the hourly check, a scooter used for less than an hour at a
+    // time would never get the block.
+    ref.listen(ridingLockoutProvider, (_, locked) {
+      if (!locked) _heldOver();
+    });
+    ref.listen(firmwareProvider.select((f) => f.installing || f.notice?.kind == 'download_status'), (_, busy) {
+      if (!busy) _heldOver();
+    });
     if (software.value != null) Future.microtask(() => check(from: 'start'));
     return initial;
+  }
+
+  /// What held a check is over. Only a held one: a service that runs no
+  /// commands is not asked again at every stop.
+  void _heldOver() {
+    if (state.status == FirmwareBlockStatus.waiting) unawaited(check(from: 'held'));
   }
 
   /// The rider's switch, after the passcode (the screen asks it).
@@ -146,7 +172,16 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
   Future<void> _check(List<String> paths, String from) async {
     final read = await runner(FirmwareBlock.readCommands(paths), name: 'firmware_block_read', stopOnFail: false);
     if (!ref.mounted) return;
-    if (read == null) return _set(FirmwareBlockStatus.unavailable);
+    _answerTimer?.cancel();
+    if (read == null) {
+      // Never one that said it runs no commands.
+      if (watching && !recoveryService.executeAbsent && _unanswered < answerTries) {
+        _unanswered++;
+        _answerTimer = Timer(answerAfter, () => unawaited(check(from: 'answer')));
+      }
+      return _set(FirmwareBlockStatus.unavailable);
+    }
+    _unanswered = 0;
     final data = read[0], vendor = read[1];
     // No answer to lsattr at all: this head unit cannot read the lock, so
     // it cannot set it either.
