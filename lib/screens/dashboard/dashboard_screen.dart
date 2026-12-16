@@ -117,13 +117,12 @@ class HostTelltales extends ConsumerWidget {
   }
 }
 
-/// The letter the dial shows in place of the speed: R whenever in reverse,
-/// and standing still P when parked (whatever the side stand is doing: it
+/// The letter the dial shows in place of the speed, standing still: never in
+/// reverse or backing up in smart park, where stock keeps the speed; P when parked (whatever the side stand is doing: it
 /// is the scooter's own state) or H when hill hold has it. Ready and not
 /// held keeps its 0, so a live throttle never looks like a dead one.
 DialMark? dialMarkFor(VehicleData v) {
-  if (v.reverse) return DialMark.reverse;
-  if (v.speed > 0) return null;
+  if (v.reverse || v.speed > 0) return null;
   if (v.vehicleState == VehicleState.parked) return DialMark.park;
   if (v.hillHoldActive) return DialMark.hillHold;
   return null;

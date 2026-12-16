@@ -186,6 +186,7 @@ class CoreKit implements ClusterKit {
               power: pw.fraction.abs().clamp(0.0, 1.0),
               regen: pw.regen,
               kind: h.kind,
+              reverse: h.backward,
               riding: h.dial > 0,
               entrance: t,
               ground: ground,
@@ -605,7 +606,7 @@ HeroView heroViewFor(VehicleData v, {required bool useMiles, int? peakKmh}) {
     speed: stale ? null : shown,
   );
   // A number or letter that stopped arriving must not look live, as
-  // Classic's dial: a P, R or H from stale data is no more true than a speed.
+  // Classic's dial: a P or H from stale data is no more true than a speed.
   if (stale) {
     return hero(
       kind: HeroKind.speed,
@@ -615,11 +616,13 @@ HeroView heroViewFor(VehicleData v, {required bool useMiles, int? peakKmh}) {
       wordText: 'NO DATA',
     );
   }
-  // Reverse is a safety state and wins over everything else.
+  // Going backward is a safety state and wins over everything else. The
+  // speed stays in its place, as stock keeps it in reverse and in smart park
+  // whichever way it creeps; the word and the warning colour say which way.
   if (v.reverse) {
     return hero(
-      kind: HeroKind.reverse,
-      text: 'R',
+      kind: HeroKind.speed,
+      text: '$shown',
       word: StateWord.reverse,
       wordText: 'REVERSE',
     );
@@ -707,18 +710,19 @@ final modeViewProvider = Provider<ModeView>((ref) {
       changeable: false,
     );
   }
-  if (v.reverse) {
-    return const ModeView(
-      kind: ModeKind.reverse,
-      label: 'REVERSE',
-      changeable: false,
-    );
-  }
-  // Smart park is none of the drive modes (the scooter says "EASY PARK").
+  // Smart park is none of the drive modes: the scooter says "EASY PARK"
+  // whichever way it creeps, and the state word says when that is back.
   if (v.assist) {
     return const ModeView(
       kind: ModeKind.parked,
       label: parkAssistModeLabel,
+      changeable: false,
+    );
+  }
+  if (v.reverse) {
+    return const ModeView(
+      kind: ModeKind.reverse,
+      label: 'REVERSE',
       changeable: false,
     );
   }
@@ -2466,6 +2470,7 @@ class _ClassicParts implements ClassicParts {
         useMiles: ref.watch(useMilesProvider),
         stale: ref.watch(vehicleProvider.select((v) => v.hhmisStale)),
         mark: ref.watch(vehicleProvider.select(dialMarkFor)),
+        backward: ref.watch(vehicleProvider.select((v) => v.reverse)),
         cruiseSet: ref.watch(
           vehicleProvider.select(
             (v) => v.cruiseMode == CruiseMode.active ? v.cruiseSetSpeed : null,

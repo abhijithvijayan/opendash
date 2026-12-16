@@ -190,6 +190,8 @@ void main() {
         expect(c.read(modeViewProvider).label, parkAssistModeLabel);
         v.debugSetMotion(reverse: true);
         expect(c.read(accentProvider), DashTheme.light.warning);
+        expect(c.read(modeViewProvider).label, parkAssistModeLabel, reason: 'stock says EASY PARK both ways');
+        v.debugSetMotion(parkAssist: false);
         expect(c.read(modeViewProvider).label, 'REVERSE');
         v.debugSetMotion(reverse: false, parkAssist: false);
         expect(c.read(accentProvider), DashTheme.light.sport);

@@ -53,6 +53,7 @@ class ArtInput {
     required this.power,
     required this.regen,
     required this.kind,
+    this.reverse = false,
     required this.riding,
     this.entrance = 1,
     this.ground,
@@ -73,6 +74,9 @@ class ArtInput {
   final bool regen;
   final HeroKind kind;
 
+  /// Going backward ([HeroView.backward]).
+  final bool reverse;
+
   /// Moving: the ambient motion calms to a steady gauge, and a mode
   /// change plays short and dim. Motion pulls the eye hardest from the
   /// edge of vision, where a rider has the dash.
@@ -87,7 +91,6 @@ class ArtInput {
   final BackgroundSpec? ground;
 
   bool get light => palette.isLight;
-  bool get reverse => kind == HeroKind.reverse;
 
   /// The ground's colour at [at] on the 1280x768 canvas, for a veil that
   /// matches it, whichever way its gradient runs.

@@ -253,6 +253,29 @@ void main() {
     expect(find.text('SMART\nPARK'), findsOneWidget);
   });
 
+  // A rider on Ribbon saw a bare R all the way back into the spot. Stock
+  // keeps the speed, and no theme may say the way by colour alone.
+  for (final id in const [
+    'apex', 'blades', 'chrono', 'cockpit', 'ember', 'nocturne', 'paper', 'pulse', 'ribbon', 'segment', 'terrain', //
+  ]) {
+    testWidgets('$id going back shows the speed and REVERSE', (tester) async {
+      final d = await Dash.boot(tester, profiles.first, theme: theme(id));
+      d.vehicle.setVehicleState(VehicleState.ready);
+      for (final smartPark in [false, true]) {
+        d.vehicle.debugSetMotion(parkAssist: smartPark, reverse: true);
+        for (final speed in [0, 3]) {
+          d.vehicle.setSpeed(speed);
+          await d.settle();
+          final at = '${smartPark ? 'smart park' : 'reverse'}, $speed km/h';
+          expect(find.text('$speed'), findsWidgets, reason: at);
+          expect(find.text('R'), findsNothing, reason: at);
+          expect(find.text('REVERSE'), findsWidgets, reason: at);
+        }
+      }
+      expect(find.textContaining(RegExp(r'^SMART.PARK$')), findsWidgets, reason: 'the mode slot');
+    });
+  }
+
   // Smart park is none of the drive modes: no D beside SMART PARK.
   testWidgets('the gear letter steps aside in smart park', (tester) async {
     final d = await Dash.boot(tester, profiles.first, theme: theme('cockpit'));

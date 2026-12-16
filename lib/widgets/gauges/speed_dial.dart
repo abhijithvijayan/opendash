@@ -20,9 +20,6 @@ enum DialMark {
   /// Parked: the throttle does nothing.
   park('P'),
 
-  /// Reverse. The scooter moves, so the speed stays, small, underneath.
-  reverse('R'),
-
   /// Stopped and held by hill hold, throttle live.
   hillHold('H');
 
@@ -43,6 +40,7 @@ class SpeedDial extends StatefulWidget {
     this.useMiles = false,
     this.stale = false,
     this.mark,
+    this.backward = false,
     this.cruiseSet,
     required this.scaleMax,
     this.arcGlass = 0,
@@ -67,6 +65,10 @@ class SpeedDial extends StatefulWidget {
 
   /// A letter in place of the number; null shows the speed.
   final DialMark? mark;
+
+  /// The wheel turns backward, in reverse or smart park: the number takes
+  /// the warning colour.
+  final bool backward;
 
   /// The speed cruise control is holding, in km/h, marked on the arc while
   /// it is active: above or below it is read at a glance, and the number
@@ -252,6 +254,8 @@ extension on _SpeedDialState {
             style: DashText.speed.copyWith(
               color: widget.stale
                   ? theme.ash
+                  : widget.backward
+                  ? theme.warning
                   : widget.cruiseSet != null
                   ? theme.eco
                   : theme.bone,
@@ -274,7 +278,6 @@ extension on _SpeedDialState {
             style: DashText.speed.copyWith(
               color: switch (mark) {
                 DialMark.park => theme.ash,
-                DialMark.reverse => theme.warning,
                 DialMark.hillHold => accent,
               },
               shadows: widget.wallpaper
@@ -293,11 +296,7 @@ extension on _SpeedDialState {
         // A unit under a letter that is not a speed would be wrong; the
         // line keeps its height so nothing moves when the number returns.
         Text(
-          switch (mark) {
-            null => unit,
-            DialMark.reverse => '$shown $unit',
-            _ => ' ',
-          },
+          mark == null ? unit : ' ',
           key: const ValueKey('speed-unit'),
           style:
               // Bone, not the caption grey: over the dial's glow the grey

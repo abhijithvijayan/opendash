@@ -182,7 +182,7 @@ void main() {
     expect(find.descendant(of: find.byType(SpeedDial), matching: find.text('km/h')), findsOneWidget);
   });
 
-  testWidgets('the dial shows P, H and R where a 0 would say nothing, and the speed the moment it moves', (tester) async {
+  testWidgets('the dial shows P and H where a 0 would say nothing, the speed in reverse, and the speed the moment it moves', (tester) async {
     await pumpApp(tester);
     final v = container.read(vehicleProvider.notifier);
     Finder inDial(String text) => find.descendant(of: find.byType(SpeedDial), matching: find.text(text));
@@ -212,19 +212,35 @@ void main() {
     v.setSpeed(0);
     v.activateReverse();
     await settle();
-    expect(inDial('R'), findsOneWidget);
-    expect(inDial('0 km/h'), findsOneWidget, reason: 'the scooter moves in reverse, so the speed stays, small, underneath');
+    expect(inDial('R'), findsNothing);
+    expect(inDial('0'), findsOneWidget, reason: 'the speed stays in reverse, as in stock');
+    expect(find.text('REVERSE'), findsOneWidget);
     expect(find.byKey(const ValueKey('mode-ladder')), findsNothing, reason: 'reverse is none of the drive modes');
-    expect(container.read(accentProvider), container.read(uiThemeProvider).warning, reason: 'the arc and the ring go with the R');
+    expect(container.read(accentProvider), container.read(uiThemeProvider).warning, reason: 'the arc and the ring go with the word');
     v.setSpeed(3);
     await settle();
-    expect(inDial('R'), findsOneWidget, reason: 'reverse keeps its letter while it moves');
-    expect(inDial('3 km/h'), findsOneWidget);
+    expect(inDial('3'), findsOneWidget);
+    expect(inDial('km/h'), findsOneWidget);
     expect(find.byKey(const ValueKey('mode-ladder')), findsNothing);
     v.setSpeed(0);
     v.activateReverse();
     await settle();
     expect(inDial('0'), findsOneWidget, reason: 'the mock goes back to where reverse was entered from: ready');
+
+    // Smart park backing up: the speed stays, as in stock.
+    v.debugSetMotion(parkAssist: true, reverse: true);
+    v.setSpeed(3);
+    await settle();
+    expect(inDial('R'), findsNothing);
+    expect(inDial('3'), findsOneWidget);
+    expect(inDial('km/h'), findsOneWidget);
+    expect(find.text('REVERSE'), findsOneWidget, reason: 'the word and the colour say which way');
+    final numeral = tester.widget<Text>(find.byKey(const ValueKey('speed-numeral')));
+    expect(numeral.style!.color, container.read(uiThemeProvider).warning);
+    v.setSpeed(0);
+    await settle();
+    expect(inDial('0'), findsOneWidget);
+    expect(find.text('REVERSE'), findsOneWidget);
   });
 
   testWidgets('cruise: green dial and number, the set speed marked, the mode row still in its own colour', (tester) async {
