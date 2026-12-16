@@ -392,6 +392,7 @@ class RecoveryService {
     try {
       client = _clientFactory(host, port);
       var failed = false;
+      String? why;
       for (final c in commands) {
         if (failed && stopOnFail) {
           out.add(null);
@@ -399,13 +400,18 @@ class RecoveryService {
         }
         final r = await _execute(client, c, timeout);
         out.add(r.ok ? r.message : null);
-        if (!r.ok) failed = true;
+        if (!r.ok) {
+          failed = true;
+          why ??= r.message;
+        }
       }
       logEvent('recovery', 'action', {
         'name': name,
         'success': !failed,
         'took_ms': (AnalyticsLogger.instance.monoMicros - start) ~/ 1000,
         if (failed) 'failed_step': out.indexOf(null),
+        // A read's missing files are its answer, not a fault to explain.
+        if (failed && stopOnFail) 'status_msg': why!.length > 200 ? why.substring(0, 200) : why,
       });
       return out;
     } catch (e) {

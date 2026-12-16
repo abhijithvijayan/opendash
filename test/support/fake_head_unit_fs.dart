@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 /// A head unit's files as the diagnostics service would change them: the
 /// firmware block's commands run here, word for word, so a test checks what
 /// the commands do, not which strings were sent.
@@ -11,6 +9,12 @@ class FakeHeadUnitFs {
 
   /// A head unit whose toybox has no chattr / lsattr.
   bool canLock = true;
+
+  /// A head unit where the edit cannot be made.
+  bool failSed = false;
+
+  /// One where the edited copy cannot be put in place of the file.
+  bool failMv = false;
 
   /// What [run] answers: null for a command that failed.
   String? run(String cmd) {
@@ -38,27 +42,44 @@ class FakeHeadUnitFs {
         a[1] == '+i' ? locked.add(a[2]) : locked.remove(a[2]);
         return '';
       case 'cp':
-        final noClobber = a[1].contains('n');
-        if (!files.containsKey(a[2])) return null;
-        if (noClobber && files.containsKey(a[3])) return '';
-        if (locked.contains(a[3])) return null;
-        files[a[3]] = files[a[2]]!;
+        final noClobber = a[1].startsWith('-') && a[1].contains('n');
+        final from = a[a.length - 2], to = a.last;
+        if (!files.containsKey(from)) return null;
+        if (noClobber && files.containsKey(to)) return '';
+        if (locked.contains(to)) return null;
+        files[to] = files[from]!;
         return '';
       case 'chmod':
         return files.containsKey(a[2]) ? '' : null;
       case 'mv':
-        if (!files.containsKey(a[1]) || locked.contains(a[1]) || locked.contains(a[2])) return null;
+        if (failMv || !files.containsKey(a[1]) || locked.contains(a[1]) || locked.contains(a[2])) return null;
         files[a[2]] = files.remove(a[1])!;
         return '';
       case 'rm':
+        if (a[1] == '-f') {
+          if (locked.contains(a[2])) return null;
+          files.remove(a[2]);
+          return '';
+        }
         if (!files.containsKey(a[1]) || locked.contains(a[1])) return null;
         files.remove(a[1]);
         return '';
-      case 'sh':
-        final m = RegExp(r'^sh -c echo\$\{IFS\}([A-Za-z0-9+/=]+)\|base64\$\{IFS\}-d>(\S+)$').firstMatch(cmd);
-        if (m == null || locked.contains(m[2])) return null;
-        files[m[2]!] = utf8.decode(base64.decode(m[1]!));
+      case 'sed':
+        // toybox sed -i -E -e <s///> -e <s///> file: the real ones were run
+        // on Android 10 and 13 (2026-12-16).
+        final f = a.last;
+        if (failSed || a[1] != '-i' || a[2] != '-E' || !files.containsKey(f) || locked.contains(f)) return null;
+        var text = files[f]!;
+        for (var i = 3; i < a.length - 1; i += 2) {
+          final m = RegExp(r'^s/(.+)/\\1(\d+)/$').firstMatch(a[i + 1]);
+          if (a[i] != '-e' || m == null) return null;
+          text = text.split('\n').map((l) => l.replaceFirstMapped(RegExp(m[1]!), (x) => '${x[1]}${m[2]}')).join('\n');
+        }
+        files[f] = text;
         return '';
+      case 'sh':
+        // No scooter lets a shell write there (Gen 3 log, 2026-12-16).
+        return null;
     }
     return null;
   }

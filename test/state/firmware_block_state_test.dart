@@ -93,6 +93,51 @@ void main() {
     });
   });
 
+  group('the write fails', () {
+    void failed(void Function() how) {
+      fs.files[gen1] = _stock;
+      fs.locked.add(gen1);
+      fs.files['$gen1.opendash-stock'] = _stock;
+      how();
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.failed);
+        expect(fs.files[gen1], _stock, reason: "Ola's file is as it was");
+        expect(fs.files.containsKey('$gen1.opendash-new'), isFalse, reason: 'no half-made copy left');
+      });
+    }
+
+    test("the edit: Ola's file untouched, and a lock an earlier beta left on it comes off", () {
+      failed(() => fs.failSed = true);
+      expect(fs.locked, isEmpty);
+      expect(AnalyticsLogger.instance.recent('firmware', 'block').last['data'], containsPair('at', 'edit'));
+    });
+
+    test("never locks Ola's own values", () {
+      fs.files[gen1] = _stock;
+      fs.failMv = true;
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.failed);
+        expect(fs.files[gen1], _stock);
+        expect(fs.locked, isEmpty);
+      });
+    });
+
+    // What beta.27 to beta.29 left on every scooter that tried.
+    test('a file an earlier beta locked at stock values is blocked by the next check', () {
+      fs.files[gen1] = _stock;
+      fs.files['$gen1.opendash-stock'] = _stock;
+      fs.locked.add(gen1);
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.blocked);
+        expect(ServicesConfig.parse(fs.files[gen1]!)!.blocked, isTrue);
+        expect(fs.locked, {gen1});
+      });
+    });
+  });
+
   test('already blocked and locked: nothing is written', () {
     fs.files[gen3Vendor] = _stock;
     run((async, c) {

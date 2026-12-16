@@ -43,51 +43,68 @@ void main() {
     });
   });
 
-  group('the blocked copy', () {
-    test('only the two numbers change, everything else byte for byte', () {
-      final b = ServicesConfig.blockedText(stock)!;
-      expect(b, stock.replaceFirst('"ota_download_threshold_soc": 30', '"ota_download_threshold_soc": 101').replaceFirst('"ota_install_threshold_soc": 50', '"ota_install_threshold_soc": 101'));
-      final c = ServicesConfig.parse(b)!;
-      expect((c.download, c.install, c.blocked), (101, 101, true));
-      expect((jsonDecode(b) as Map)['otam']['ota_charger_download_threshold_soc'], 10, reason: 'the charger thresholds are left');
+  group('the edited copy is held to the original before it is used', () {
+    String raised(String t) => t
+        .replaceFirst('"ota_download_threshold_soc": 30', '"ota_download_threshold_soc": 101')
+        .replaceFirst('"ota_install_threshold_soc": 50', '"ota_install_threshold_soc": 101');
+
+    test('the two numbers raised and nothing else', () {
+      expect(ServicesConfig.onlyBlocked(stock, raised(stock)), isTrue);
+      expect((jsonDecode(raised(stock)) as Map)['otam']['ota_charger_download_threshold_soc'], 10, reason: 'the charger thresholds are left');
     });
 
-    test('a file that cannot be read is never written', () {
-      expect(ServicesConfig.blockedText('{}'), isNull);
+    test('refused: unchanged, half done, cut short, or anything else changed', () {
+      expect(ServicesConfig.onlyBlocked(stock, stock), isFalse);
+      expect(ServicesConfig.onlyBlocked(stock, stock.replaceFirst('"ota_download_threshold_soc": 30', '"ota_download_threshold_soc": 101')), isFalse);
+      expect(ServicesConfig.onlyBlocked(stock, raised(stock).substring(0, 120)), isFalse);
+      expect(ServicesConfig.onlyBlocked(stock, ''), isFalse);
+      expect(ServicesConfig.onlyBlocked(stock, raised(stock).replaceFirst('{"timer": 10}', '{"timer": 11}')), isFalse);
+    });
+
+    test('an original that cannot be read is never edited', () {
+      expect(ServicesConfig.onlyBlocked('{}', raised(stock)), isFalse);
     });
   });
 
   group('commands', () {
     const paths = ['/data/vendor/ola/config/som_service_config.json', '/vendor/etc/ola/config/som_service_config.json'];
 
-    test('block: a missing /data copy is made from /vendor, marked, then edited and locked', () {
-      final cmds = FirmwareBlock.blockCommands(paths, dataExists: false, saved: false, blocked: ServicesConfig.blockedText(stock)!);
-      expect(cmds.first, 'mkdir -p /data/vendor/ola/config');
-      expect(cmds, contains('touch /data/vendor/ola/config/som_service_config.json.opendash-absent'));
-      expect(cmds.where((c) => c.startsWith('cp ')), isEmpty, reason: 'nothing to keep: the marker says there was no copy');
-      expect(cmds, containsAllInOrder([
-        startsWith('sh -c echo\${IFS}'),
-        'mv /data/vendor/ola/config/som_service_config.json.opendash-new /data/vendor/ola/config/som_service_config.json',
-      ]));
-      expect(FirmwareBlock.lockCommand(paths), 'toybox chattr +i /data/vendor/ola/config/som_service_config.json',
-          reason: 'toybox by name: Android 10 has no chattr link');
-      expect(FirmwareBlock.unlockCommand(paths), 'toybox chattr -i /data/vendor/ola/config/som_service_config.json');
-      expect(cmds.where((c) => c.contains('chattr')), isEmpty, reason: 'the lock is sent apart, its failure tolerated');
+    const data = '/data/vendor/ola/config/som_service_config.json';
+
+    test('block: a missing /data copy is made from /vendor, marked, edited, then swapped in', () {
+      final cmds = FirmwareBlock.editCommands(paths, dataExists: false, saved: false);
+      expect(cmds.take(3), ['mkdir -p /data/vendor/ola/config', 'touch $data.opendash-absent', 'cp /vendor/etc/ola/config/som_service_config.json $data.opendash-new']);
+      expect(FirmwareBlock.swapCommands(paths), ['chmod 777 $data.opendash-new', 'mv $data.opendash-new $data']);
+      expect(FirmwareBlock.lockCommand(paths), 'toybox chattr +i $data', reason: 'toybox by name: Android 10 has no chattr link');
+      expect(FirmwareBlock.unlockCommand(paths), 'toybox chattr -i $data');
     });
 
     test('block: an existing /data copy is kept beside it first, once', () {
-      final cmds = FirmwareBlock.blockCommands(paths, dataExists: true, saved: false, blocked: '{}');
-      expect(cmds, contains('cp -np /data/vendor/ola/config/som_service_config.json /data/vendor/ola/config/som_service_config.json.opendash-stock'),
-          reason: '-n: a kept original is never overwritten, even if told it was not kept');
-      final again = FirmwareBlock.blockCommands(paths, dataExists: true, saved: true, blocked: '{}');
-      expect(again.where((c) => c.contains('opendash-stock')), isEmpty, reason: 'the original is never overwritten by a blocked copy');
+      final cmds = FirmwareBlock.editCommands(paths, dataExists: true, saved: false);
+      expect(cmds.first, 'cp -np $data $data.opendash-stock', reason: '-n: a kept original is never overwritten, even if told it was not kept');
+      expect(cmds[1], 'cp $data $data.opendash-new');
+      expect(FirmwareBlock.editCommands(paths, dataExists: true, saved: true).where((c) => c.contains('opendash-stock')), isEmpty,
+          reason: 'the original is never overwritten by a blocked copy');
     });
 
-    test('the content goes as base64 only: no quote, no space, no shell word in it', () {
-      final cmds = FirmwareBlock.blockCommands(paths, dataExists: true, saved: true, blocked: "a'b; rm -rf / \$(x)");
-      final write = cmds.firstWhere((c) => c.startsWith('sh -c'));
-      expect(write.contains(' ', 'sh -c '.length), isFalse);
-      expect(RegExp(r"^sh -c echo\$\{IFS\}[A-Za-z0-9+/=]+\|base64\$\{IFS\}-d>/data/vendor/ola/config/som_service_config\.json\.opendash-new$").hasMatch(write), isTrue, reason: write);
+    // A shell writing the file failed on every scooter that tried, Gen 1 to
+    // 3, while cp worked (Gen 3 log and the usage stats, 2026-12-16).
+    test('no shell anywhere: only file tools, each argument without a space', () {
+      for (final c in [
+        ...FirmwareBlock.editCommands(paths, dataExists: true, saved: false),
+        ...FirmwareBlock.editCommands(paths, dataExists: false, saved: false),
+        ...FirmwareBlock.swapCommands(paths),
+        ...FirmwareBlock.readCommands(paths),
+      ]) {
+        expect(c.split(' ').first, isIn(['mkdir', 'cp', 'touch', 'toybox', 'chmod', 'mv', 'cat', 'ls']), reason: c);
+        expect(c, isNot(matches(RegExp(r'[|;<>`]|IFS'))), reason: c);
+      }
+      expect(FirmwareBlock.editCommands(paths, dataExists: true, saved: true).last.split(' '), [
+        'toybox', 'sed', '-i', '-E',
+        '-e', r's/("ota_download_threshold_soc"[^0-9]*)[0-9]+/\1101/',
+        '-e', r's/("ota_install_threshold_soc"[^0-9]*)[0-9]+/\1101/',
+        '$data.opendash-new',
+      ]);
     });
 
     test('release: unlocked, then the original back, or the copy OpenDash made removed', () {
@@ -107,7 +124,8 @@ void main() {
     });
 
     test('only the profiles\' own paths are ever used', () {
-      expect(() => FirmwareBlock.blockCommands(const ['/data/x.json', '/vendor/x.json'], dataExists: true, saved: true, blocked: '{}'), throwsArgumentError);
+      expect(() => FirmwareBlock.editCommands(const ['/data/x.json', '/vendor/x.json'], dataExists: true, saved: true), throwsArgumentError);
+      expect(() => FirmwareBlock.swapCommands(const ['/data/x.json', '/vendor/x.json']), throwsArgumentError);
       expect(() => FirmwareBlock.releaseCommands(const ['/sdcard/x', '/v'], saved: true, absent: false), throwsArgumentError);
     });
   });
