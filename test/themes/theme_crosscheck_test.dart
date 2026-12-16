@@ -75,7 +75,7 @@ void stale(ProviderContainer c, bool on) {
 void main() {
   setUpAll(loadDashFonts);
 
-  // A, and Classic's state word: a P, R or H from data that stopped
+  // A, and Classic's state word: a P or H from data that stopped
   // arriving looked live on Apex, and Classic said PARKED under a "—".
   group('stale data never looks live', () {
     for (final (name, setup) in [

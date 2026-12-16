@@ -1,4 +1,4 @@
-// Renders the dashboard in smart park (MoveOS 5), entered from Sport, as
+// Renders the dashboard in reverse and smart park (MoveOS 5), entered from Sport, as
 // PNG files, night and day. Skipped unless given a folder:
 //
 //   flutter test test/tools/render_smart_park_test.dart --dart-define=OUT=path/to/folder
@@ -29,6 +29,10 @@ void main() {
     'sport-ready': (d) {},
     'smart-park-forward': (d) {
       d.vehicle.debugSetMotion(parkAssist: true);
+      d.vehicle.setSpeed(2);
+    },
+    'reverse': (d) {
+      d.vehicle.debugSetMotion(reverse: true);
       d.vehicle.setSpeed(2);
     },
     'smart-park-backing': (d) {

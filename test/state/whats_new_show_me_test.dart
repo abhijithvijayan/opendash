@@ -62,6 +62,7 @@ List<String>? target(
   'v060-themes' => ['theme-library-body', 'theme-family-classic'],
   // 0.6.0-beta.30
   'firmware-write' => ['fw-block'],
+  'reverse-speed' => null,
   'guide-060' => null,
   // 0.6.0
   'v060-apps' => ['apps-sheet'],

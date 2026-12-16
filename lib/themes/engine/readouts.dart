@@ -7,7 +7,7 @@ import '../../theme/dash_theme.dart';
 /// is stale, what is unknown (null, drawn as a dash, never a false 0), which
 /// word a state goes by. A theme only draws these.
 
-enum HeroKind { speed, park, reverse, hold }
+enum HeroKind { speed, park, hold }
 
 /// The state word under or beside the speed.
 enum StateWord { reverse, parkAssist, cruise, hillHold, ready, parked, noData }
@@ -27,10 +27,11 @@ class HeroView {
   final HeroKind kind;
 
   /// The speed in the rider's unit as a number, whatever letter [text]
-  /// shows (reverse still moves); null while stale.
+  /// shows; null while stale.
   final int? speed;
 
-  /// The speed in the rider's unit, or P, R or H; a dash when stale.
+  /// The speed in the rider's unit, or P or H; a dash when stale. Going
+  /// [backward] it is still the speed.
   final String text;
   final String unit;
   final bool stale;
@@ -38,12 +39,15 @@ class HeroView {
   final String? wordText;
 
   /// 0..1 of [dialMax]: where a speed dial's needle sits, whatever letter
-  /// [text] shows (reverse still moves). 0 while stale.
+  /// [text] shows. 0 while stale.
   final double dial;
 
   /// The dial's full scale in the rider's unit, from the fastest this
   /// scooter has gone (never a model's number): label the ticks from it.
   final int dialMax;
+
+  /// The wheel turns backward, in reverse or in smart park.
+  bool get backward => word == StateWord.reverse;
 
   @override
   bool operator ==(Object other) =>
@@ -803,7 +807,7 @@ Reading _word(HeroView v, String text) => switch (v.word) {
     };
 
 Reading heroReading(HeroView v, String field) => switch (field) {
-      'text' => Reading(v.text, level: v.kind == HeroKind.reverse ? Level.warning : Level.normal, dim: v.stale && v.kind != HeroKind.reverse),
+      'text' => Reading(v.text, level: v.backward ? Level.warning : Level.normal, dim: v.stale && !v.backward),
       'speed' => v.speed == null ? const Reading(_dash, dim: true) : Reading('${v.speed}'),
       'unit' => Reading(v.unit),
       'word' => Reading(v.wordText ?? '', level: v.word == StateWord.reverse || v.word == StateWord.noData ? Level.warning : Level.normal),
@@ -814,7 +818,7 @@ Reading heroReading(HeroView v, String field) => switch (field) {
       // The gear: D while it drives, H on a hill hold; nothing parked, in
       // reverse or on a stale reading.
       // No D in smart park: it is none of the drive modes.
-      'gear' => Reading(v.stale || v.kind == HeroKind.park || v.kind == HeroKind.reverse || v.word == StateWord.parkAssist
+      'gear' => Reading(v.stale || v.kind == HeroKind.park || v.backward || v.word == StateWord.parkAssist
           ? ''
           : (v.kind == HeroKind.hold ? 'H' : 'D')),
       _ => _unknown('hero', field),

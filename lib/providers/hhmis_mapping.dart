@@ -1016,11 +1016,13 @@ VehicleData _vehicleStateOf(VehicleData v, int? raw) {
     // MoveOS 5: the scooter creeping forward or back under smart park. Stock
     // treats it as motor-on everywhere it used to test "motor on or reverse".
     // Which way it moves is INT_VEHICLE_DIRECTION (`_parkAssistDirection`).
+    // The state is sent about ten times a second, not on change only: a
+    // repeat keeps that way, and only coming from another state clears it.
     case _stateParkAssist:
       return v.copyWith(
         vehicleState: VehicleState.ready,
         lockState: 0,
-        reverse: false,
+        reverse: v.parkAssist && v.reverse,
         alarmActive: false,
       );
     case _stateCharging:
@@ -1038,18 +1040,18 @@ VehicleData _vehicleStateOf(VehicleData v, int? raw) {
   }
 }
 
-/// Motor-on splits into ready/riding by speed once the whole batch is in.
 /// Smart park backing up is shown as reverse, as stock's
 /// PARK_ASSIST_HANDLER 2. The direction counts only while the wheel turns
 /// (stock waits for 10 motor rpm; MoveOS 5's rpm arrives here in hundreds,
 /// so the speed stands in), and the last one held through a stop, so the
-/// dial does not flick R-0-R between nudges. Any state change clears it.
+/// word does not flick between nudges. Another state clears it.
 VehicleData _parkAssistDirection(VehicleData v) {
   final forward = v.movingForward;
   if (!v.parkAssist || v.speed == 0 || forward == null || v.reverse == !forward) return v;
   return v.copyWith(reverse: !forward);
 }
 
+/// Motor-on splits into ready/riding by speed once the whole batch is in.
 VehicleData _settleState(VehicleData v) {
   var out = v;
   if (v.vehicleState == VehicleState.ready && v.speed > 0) {

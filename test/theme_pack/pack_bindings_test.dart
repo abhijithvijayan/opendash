@@ -17,6 +17,7 @@ const fields = <String, String>{
   'HeroView.text': 'hero.text',
   'HeroView.unit': 'hero.unit, and hero.caption where no state word takes its place',
   'HeroView.stale': 'core colours the readout',
+  'HeroView.backward': 'core colours the readout, and hero.word says REVERSE',
   'HeroView.word': 'drives hero.word',
   'HeroView.wordText': 'hero.word, hero.caption and hero.stacked (on two lines)',
   'HeroView.dial': 'hero.dial',

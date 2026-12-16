@@ -127,13 +127,13 @@ void main() {
     expect(faded, isEmpty);
   });
 
-  testWidgets('reverse shows R; hill hold shows H', (tester) async {
+  testWidgets('reverse shows the speed; hill hold shows H', (tester) async {
     final c = await boot(tester);
     c.read(vehicleProvider.notifier)
       ..setVehicleState(VehicleState.ready)
       ..activateReverse();
     await settle(tester);
-    expect(text('apex-hero'), 'R');
+    expect(text('apex-hero'), '0');
     c.read(vehicleProvider.notifier)
       ..activateReverse()
       ..setHillHold(true);

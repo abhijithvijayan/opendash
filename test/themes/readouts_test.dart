@@ -171,17 +171,36 @@ void main() {
   });
 
   group('the readouts PR #16 asked for', () {
-    test('the speed as a number, beside the letter: reverse still moves it, stale has none', () {
+    test('the speed as a number, beside the letter: reverse keeps it, stale has none', () {
       const moving = VehicleData(speed: 37, vehicleState: VehicleState.ready, hhmisConnected: true);
       expect(heroViewFor(moving, useMiles: false).speed, 37);
       final back = heroViewFor(moving.copyWith(reverse: true, speed: 4), useMiles: false);
-      expect((back.text, back.speed), ('R', 4));
+      expect((back.text, back.speed), ('4', 4));
       final parked = heroViewFor(const VehicleData(vehicleState: VehicleState.parked, hhmisConnected: true), useMiles: false);
       expect((parked.text, parked.speed), ('P', 0));
       expect(heroViewFor(moving.copyWith(hhmisStale: true), useMiles: false).speed, isNull);
       expect(heroViewFor(const VehicleData(speed: 100, hhmisConnected: true), useMiles: true).speed, 62);
       expect(heroReading(heroViewFor(moving, useMiles: false), 'speed').text, '37');
       expect(heroReading(heroViewFor(moving.copyWith(hhmisStale: true), useMiles: false), 'speed').dim, isTrue);
+    });
+
+    // Stock writes the speed in drive, reverse and smart park alike; a rider
+    // backing up saw an R where the speed was (2026-12-16).
+    test('the speed stays in reverse and in smart park both ways; going back says REVERSE', () {
+      const creep = VehicleData(speed: 3, vehicleState: VehicleState.riding, hhmisConnected: true, parkAssist: true);
+      final forward = heroViewFor(creep, useMiles: false);
+      expect((forward.kind, forward.text, forward.wordText, forward.backward), (HeroKind.speed, '3', parkAssistWord, false));
+      final back = heroViewFor(creep.copyWith(reverse: true), useMiles: false);
+      expect((back.kind, back.text, back.wordText, back.backward), (HeroKind.speed, '3', 'REVERSE', true));
+      expect(heroReading(back, 'text').level, Level.warning);
+      expect(heroReading(back, 'gear').text, '');
+      final stopped = heroViewFor(
+        creep.copyWith(reverse: true, speed: 0, vehicleState: VehicleState.ready, hillHoldActive: true),
+        useMiles: false,
+      );
+      expect((stopped.text, stopped.wordText), ('0', 'REVERSE'));
+      final reverse = heroViewFor(creep.copyWith(parkAssist: false, reverse: true), useMiles: false);
+      expect((reverse.kind, reverse.text, reverse.backward), (HeroKind.speed, '3', true));
     });
 
     test('media: a phone connected, and whether the app gives a position', () {
