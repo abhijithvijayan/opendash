@@ -20,7 +20,7 @@ void main(List<String> args) {
     for (final n in notes.items) {
       final only = switch (n.needs) {
         null => '',
-        NoteNeed.customRide || NoteNeed.lowBatteryAck => ' (MoveOS 5)',
+        NoteNeed.customRide => ' (MoveOS 5)',
       };
       stdout.writeln('${n.kind.word}  ${n.text}$only\n');
     }

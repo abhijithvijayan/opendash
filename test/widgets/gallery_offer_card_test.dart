@@ -31,4 +31,10 @@ void main() {
   testWidgets('themes the rider never had are new', (t) async {
     expect(await title(t, seen: 'classic,apex'), '2 new themes in the gallery');
   });
+
+  testWidgets('a mixed batch counts and names only the ones the rider never had', (t) async {
+    expect(await title(t, seen: 'classic,apex,pulse'), 'A new theme in the gallery');
+    expect(find.textContaining('ember'), findsOneWidget);
+    expect(find.textContaining('pulse'), findsNothing);
+  });
 }

@@ -153,16 +153,19 @@ class GalleryOfferCard extends ConsumerWidget {
     final p = ref.watch(uiThemeProvider);
     final offer = ref.read(galleryOfferProvider.notifier);
     final index = ref.watch(galleryProvider.select((v) => v.index));
-    final names = [for (final id in batch) index?.byId(id)?.name ?? id];
     // A rider from 0.5 had these as themes of OpenDash's own: to them they
     // are not new, they moved (upgrade from 0.5.0 on api29_test, 2026-12-12).
     final had = PrefsService.getString(PrefsKeys.themeSeen, '').split(',').toSet();
-    final moved = batch.every(had.contains);
+    // Among new ones they are left to the list itself, never counted as new.
+    final fresh = [for (final id in batch) if (!had.contains(id)) id];
+    final moved = fresh.isEmpty;
+    final told = moved ? batch : fresh;
+    final names = [for (final id in told) index?.byId(id)?.name ?? id];
     final title = moved
-        ? (batch.length == 1 ? '${names.first} is in the gallery now' : '${batch.length} of your themes are in the gallery now')
-        : batch.length == 1
+        ? (told.length == 1 ? '${names.first} is in the gallery now' : '${told.length} of your themes are in the gallery now')
+        : told.length == 1
             ? 'A new theme in the gallery'
-            : '${batch.length} new themes in the gallery';
+            : '${told.length} new themes in the gallery';
     final list = names.length == 1
         ? names.first
         : names.length == 2

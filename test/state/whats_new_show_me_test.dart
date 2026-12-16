@@ -51,217 +51,22 @@ List<String>? target(
   // The Wi-Fi rows' top (the name, on the head unit, is right above).
   'connectivity' => ['wifi-panel'],
   'fixes' => null,
-  // 0.5.0-beta.1
-  'hotspot' => ['shade-hotspot'],
-  'memory' => ['diag-memory'],
-  'low-battery-ack' => null,
-  'apex' => theme == 'apex' ? null : ['apex-hero'],
-  'apps' => ['apps-sheet'],
-  'passcode' => null,
-  // 0.5.0-beta.2
-  'low-battery-card' => null,
-  'quieter' => null,
-  'passcode-screen' => null,
-  'dialogs' => null,
-  'buttons' => null,
-  // 0.5.0-beta.3
-  // On stable the new ones are not listed; on Classic, Apex still is.
-  'new-themes' =>
-    theme == 'apex' ? null : ['theme-list-top', 'theme-family-classic'],
-  'theme-cards' || 'theme-trying' || 'entrance' => null,
-  // 0.5.0-beta.4: the helper's lines lead to nothing on OpenDash's own screens.
-  'helper' || 'recovery' || 'updating' || 'landscape' || 'boot-key' => null,
-  // 0.5.0-beta.5: these lines lead to no single destination.
-  'helper-updates' ||
-  'island' ||
-  'diagnostics' ||
-  'style-preview' ||
-  'prompts' ||
-  'trunk-key' => null,
-  // 0.5.0-beta.6: these lines lead to no single destination.
-  'companion-restart' ||
-  'helper-more' ||
-  'helper-update' ||
-  'update-retry' => null,
-  // 0.5.0-beta.7: these lines lead to no single destination.
-  'lock-phone' ||
-  'diagnostics-available' ||
-  'side-stand-caption' ||
-  'text-floor' => null,
-  // 0.5.0-beta.8: these lines lead to no single destination.
-  'island-controls' || 'island-more' || 'lock-progress' => null,
-  // 0.6.0-beta.1: these lines lead to no single destination.
-  'touch-diagnostics' ||
-  'quick-controls-centered' ||
-  'touch-failure-toast' ||
-  'touch-event-tracing' => null,
-  // 0.6.0-beta.2: these lines lead to no single destination.
-  'diagnostics-island' ||
-  'diagnostics-tuck' ||
-  'diagnostics-latch' ||
-  'diagnostics-untuck' => null,
-  'island-position' ||
-  'island-idle-tab' ||
-  'island-ride-panel' ||
-  'island-dashboard' ||
-  'island-hill-hold' => null,
-  // 0.6.0-beta.4
-  'trip-this-ride' ||
-  'temps-follow' ||
-  'charging-modes' ||
-  'phone-update' => null,
-  // The trip page is off the battery page: the readout is in the strip.
-  'battery-aside' =>
-    theme == 'apex'
-        ? ['apex-battery-aside']
-        : theme == 'classic'
-        ? ['battery-aside']
-        : null,
-  'warned-apps' => ['apps-sheet'],
-  'lock-stable' => ['quick-shade'],
-  'appearance' => ['appearance'],
-  'storage' => ['diag-storage'],
+  // 0.5.0
   'theme-guide' => ['theme-guide-title'],
-  'stable-themes' => ['theme-family-cockpit'],
   'helper-setup' => ['helper-status'],
-  // 0.6.0-beta.5
-  'island-pulls' ||
-  'per-rider' ||
-  'tyre-alerts' ||
-  'motor-sound' ||
-  'notices' => null,
-  'diy-rename' => ['custom-ride-card'],
-  'apps-sheet' => ['apps-sheet'],
-  // 0.6.0-beta.6
-  'settings-regrouped' ||
-  'island-hold' ||
-  'true-range-basis' ||
-  'chime-level' ||
-  'hazard-confirm' ||
-  'shortcut-lock' => null,
-  'dash-tour' => ['theme-guide-title'],
-  // 0.6.0-beta.7
-  'status-messages' ||
-  'lock-in-park' ||
-  'chime-real' ||
-  'handlebar-lock' ||
-  'download-why' ||
-  'new-rider' => null,
-  'apps-everywhere' => ['apps-sheet'],
-  // 0.6.0-beta.8
-  'island-shift-park' ||
-  'shortcut-lock-default' ||
-  'charging-look' ||
-  'charging-ways-in' ||
-  'ring-light' ||
-  'restart-my-scooter' => null,
-  // 0.6.0-beta.9: none has a Show me.
-  'update-card' ||
-  'update-wifi-nudge' ||
-  'charging-tenth' ||
-  'backup-controls' ||
-  'chime-slider' ||
-  'wifi-page' ||
-  'apps-over-android' => null,
-  'store-needs-you' => ['apps-sheet'],
-  // 0.6.0-beta.10: none has a Show me.
-  'themes-from-phone' ||
-  'bt-dot' ||
-  'true-range-rider' ||
-  'keys-on-the-move' ||
-  'slider-steps' ||
-  'settings-crash' => null,
-  // 0.6.0-beta.11: none has a Show me.
-  'theme-updates' ||
-  'theme-update-try' ||
-  'theme-back-to-built-in' ||
-  'cockpit-pack' ||
-  'cockpit-charge-light' => null,
-  // 0.6.0-beta.12: none has a Show me.
-  'apps-front-window' ||
-  'theme-handoff-restart' ||
-  'auto-theme-restored' ||
-  'theme-recovery' => null,
-  // 0.6.0-beta.13: none has a Show me.
-  'themes-carry-over' ||
-  'theme-choices' ||
-  'remove-gallery-theme' ||
-  'classic-fallback' => null,
-  // 0.6.0-beta.14: none has a Show me.
-  'classic-offline' => null,
-  // 0.6.0-beta.15: none has a Show me.
-  'dim-beam-telltale' ||
-  'charging-decimal-style' ||
-  'theme-handoff-result' => null,
-  // 0.6.0-beta.16
-  'themes-library' =>
-    theme == 'apex' ? null : ['theme-library-body', 'theme-family-classic'],
-  'theme-preview-artwork' || 'theme-preview-return' => null,
-  // 0.6.0-beta.19: none has a Show me.
-  'live-pin-connection' ||
-  'theme-ratings' ||
-  'photo-first-wallpaper' ||
-  'wallpaper-riding' ||
-  'wallpaper-glass' ||
-  'wallpaper-restore' => null,
-  // 0.6.0-beta.20: none has a Show me.
-  'wallpaper-pack-preview' || 'wallpaper-core-controls' => null,
-  // 0.6.0-beta.21: neither wallpaper note has a Show me.
-  'wallpaper-auto-choice' || 'wallpaper-local-glass' => null,
-  // 0.6.0-beta.22: none has a Show me.
-  'picture-sets' ||
-  'photo-labels' ||
-  'tenths-everywhere' ||
-  'apps-themes-info' ||
-  'shortcut-display' ||
-  'pin-hold-clear' ||
-  'apps-over-settings' => null,
-  // 0.6.0-beta.23: none has a Show me.
-  'settings-search' ||
-  'diag-overview' ||
-  'diag-cells' ||
-  'diag-switch-test' ||
-  'diag-faults' ||
-  'diag-system' => null,
-  // 0.6.0-beta.24: none has a Show me.
-  'battery-figures' ||
-  'battery-temps-rides' ||
-  'pack-plain' ||
-  'system-memory-storage' ||
-  'overview-heat' ||
-  'live-lights' => null,
-  // 0.6.0-beta.25: no Show me.
-  'update-newest' => null,
-  // 0.6.0-beta.28: no Show me.
-  'smart-park-mode' => null,
-  'smart-park-reverse' => null,
-  'smart-park-cruise' => null,
-  // 0.6.0-beta.29: no Show me.
-  'smart-park-label' => null,
-  'firmware-block' => null,
-  'cell-firewall' => null,
-  'ota-shield-retired' => null,
-  // 0.6.0-beta.27: no Show me.
-  'helper-shown-on' => null,
-  'helper-turn-on' => null,
-  // 0.6.0-beta.26: no Show me.
-  'memory-low' => null,
-  'firefox-focus' => null,
-  'two-part-messages' => null,
-  'close-all' => null,
-  'helper-repair' => null,
-  'unlock-minute' => null,
-  'locking-now' => null,
-  // 0.6.0, for beta riders.
-  'v060-quick' => ['quick-shade'],
+  'hotspot' => ['shade-hotspot'],
+  'appearance' => ['appearance'],
+  'memory' => ['diag-memory'],
+  'storage' => ['diag-storage'],
+  // 0.5.0 has a themes line under the same id as 0.6.0's.
   'v060-themes' => ['theme-library-body', 'theme-family-classic'],
+  // 0.6.0
   'v060-apps' => ['apps-sheet'],
+  'v060-firmware' => ['fw-block'],
+  'v060-safety' => null,
+  'v060-settings' => ['settings-search'],
+  'v060-diagnostics' => ['diag-overview'],
   'v060-lock' => ['shortcut-key-choice'],
-  'v060-photo' || 'v060-charging-photo' || 'v060-tenths' => null,
-  // 0.6.0-beta.18 and .17: neither line has a Show me.
-  'companion-theme-inbox' ||
-  'classic-system-removal' ||
-  'waze-ride-allowlist' => null,
   _ => throw StateError('no Show me audit entry for "$id"'),
 };
 
@@ -303,73 +108,11 @@ void main() {
   });
 
   // Each version's own notes, as a rider updating to it sees them.
-  const versions = [
-    '0.4.0',
-    '0.5.0-beta.1',
-    '0.5.0-beta.2',
-    '0.5.0-beta.3',
-    '0.5.0-beta.4',
-    '0.5.0-beta.5',
-    '0.5.0-beta.6',
-    '0.5.0-beta.7',
-    '0.5.0-beta.8',
-    '0.5.0',
-    '0.6.0-beta.1',
-    '0.6.0-beta.2',
-    '0.6.0-beta.3',
-    '0.6.0-beta.4',
-    '0.6.0-beta.5',
-    '0.6.0-beta.6',
-    '0.6.0-beta.7',
-    '0.6.0-beta.8',
-    '0.6.0-beta.9',
-    '0.6.0-beta.10',
-    '0.6.0-beta.11',
-    '0.6.0-beta.12',
-    '0.6.0-beta.13',
-    '0.6.0-beta.14',
-    '0.6.0-beta.15',
-    '0.6.0-beta.16',
-    '0.6.0-beta.17',
-    '0.6.0-beta.18',
-    '0.6.0-beta.19',
-    '0.6.0-beta.20',
-    '0.6.0-beta.21',
-    '0.6.0-beta.22',
-    '0.6.0-beta.23',
-    '0.6.0-beta.24',
-    '0.6.0-beta.25',
-    '0.6.0-beta.26',
-    '0.6.0-beta.27',
-    '0.6.0-beta.28',
-    '0.6.0-beta.29',
-    '0.6.0',
-  ];
+  const versions = ['0.4.0', '0.5.0', '0.6.0'];
 
   String previousNotesVersion(String version) => switch (version) {
     '0.5.0' => '0.4.0',
-    // Beta riders see their preceding release, including after the guide began.
-    '0.6.0-beta.9' => '0.6.0-beta.8',
-    '0.6.0-beta.10' => '0.6.0-beta.9',
-    '0.6.0-beta.11' => '0.6.0-beta.10',
-    '0.6.0-beta.12' => '0.6.0-beta.11',
-    '0.6.0-beta.13' => '0.6.0-beta.12',
-    '0.6.0-beta.14' => '0.6.0-beta.13',
-    '0.6.0-beta.15' => '0.6.0-beta.14',
-    '0.6.0-beta.16' => '0.6.0-beta.15',
-    '0.6.0-beta.17' => '0.6.0-beta.16',
-    '0.6.0-beta.18' => '0.6.0-beta.17',
-    '0.6.0-beta.19' => '0.6.0-beta.18',
-    '0.6.0-beta.20' => '0.6.0-beta.19',
-    '0.6.0-beta.21' => '0.6.0-beta.20',
-    '0.6.0-beta.22' => '0.6.0-beta.21',
-    '0.6.0-beta.23' => '0.6.0-beta.22',
-    '0.6.0-beta.24' => '0.6.0-beta.23',
-    '0.6.0-beta.25' => '0.6.0-beta.24',
-    '0.6.0-beta.26' => '0.6.0-beta.25',
-    '0.6.0-beta.27' => '0.6.0-beta.26',
-    '0.6.0-beta.28' => '0.6.0-beta.27',
-    '0.6.0-beta.29' => '0.6.0-beta.28',
+    // A rider from 0.5 gets the guide (its own tests): a beta rider here.
     '0.6.0' => '0.6.0-beta.29',
     _ => '0',
   };
@@ -406,8 +149,6 @@ void main() {
             whatsNewVersion = version;
             SharedPreferences.setMockInitialValues({
               ...acceptedTerms,
-              // From 0.6.0-beta.9 a rider who saw no 0.6 notes gets the guide
-              // (its own tests): here a beta rider coming from the beta before.
               PrefsKeys.whatsNewSeen: previousNotesVersion(version),
               PrefsKeys.usagePingCounted: true,
               // A 0.4.0 rider could already have tried Classic and Apex.

@@ -112,7 +112,7 @@ Minimal, the dashboard you know: a round speed dial, the drive modes beside it a
 
 ### More themes
 
-Every other theme lives in the [OpenDash theme gallery](https://github.com/abhijithvijayan/opendash-themes#themes), with pictures of each: Apex, Cockpit, Pulse, Ember, Blades, Ribbon, Terrain, Wild Mood, Paper, Chrono, Segment and Nocturne, by their authors. Browse and get them on the scooter in **Settings → Display → More themes**, or from [OpenDash Companion](#with-your-phone-recommended). Anyone can make one: the gallery's guide starts from an empty folder.
+Every other theme lives in the [OpenDash theme gallery](https://github.com/abhijithvijayan/opendash-themes#themes), with pictures of each: Apex, Cockpit, Pulse, Ember, Blades, Ribbon, Terrain, Wild Mood, Paper, Chrono, Segment and Nocturne, by their authors. Browse and get them on the scooter in **Settings → Display → Themes**, or from [OpenDash Companion](#with-your-phone-recommended). Anyone can make one: the gallery's guide starts from an empty folder.
 
 New themes can arrive between updates, from OpenDash's signed list of apps and themes.
 

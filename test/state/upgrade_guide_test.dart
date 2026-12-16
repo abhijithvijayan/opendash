@@ -9,7 +9,10 @@ import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/apps_state.dart';
+import 'package:opendash/state/gallery_state.dart';
+import 'package:opendash/state/crash_recovery.dart';
 import 'package:opendash/state/island_guide.dart';
+import 'package:opendash/state/ota_state.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/whats_new.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -165,6 +168,54 @@ void main() {
     await tester.tap(find.byKey(ValueKey('whats-new-show-$i')));
     await tester.pump(const Duration(milliseconds: 600));
     expect(c.read(themeLibraryOpenProvider), isTrue);
+  });
+
+  testWidgets('Diagnostics and Ola\'s updates: each Show me opens on what its page says', (tester) async {
+    final c = await boot(tester, seen: '0.5.0');
+    for (final (show, key) in [(ShowMe.diagnostics, 'diag-overview'), (ShowMe.firmware, 'fw-block')]) {
+      c.read(whatsNewListProvider.notifier).open(via: 'list');
+      await tester.pump(const Duration(milliseconds: 600));
+      final i = upgradeGuide.items.indexWhere((n) => n.showMe == show);
+      c.read(guidePageProvider.notifier).set(i);
+      await tester.pump();
+      await tester.tap(k('whats-new-show-$i'));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(k(key).hitTestable(), findsOneWidget, reason: '$show');
+      c.read(diagnosticsOpenProvider.notifier).close();
+      c.read(otaScreenOpenProvider.notifier).close();
+      await tester.pump(const Duration(seconds: 1));
+    }
+  });
+
+  // The guide has a page for the gallery; its card right after asked again
+  // (upgrade from 0.4.0 on api29_test, 2026-12-16).
+  testWidgets('closing or skipping the guide answers the gallery card, and its dot stays', (tester) async {
+    final c = await boot(tester, seen: '0.4.0');
+    PrefsService.setString(PrefsKeys.galleryBatch, 'paper,chrono');
+    PrefsService.setBool(PrefsKeys.galleryDot, true);
+    c
+      ..invalidate(galleryOfferProvider)
+      ..invalidate(galleryDotProvider);
+    expect(c.read(galleryOfferProvider), ['paper', 'chrono']);
+    c.read(whatsNewPendingProvider.notifier).dismiss();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(c.read(galleryOfferProvider), isEmpty);
+    expect(PrefsService.getString(PrefsKeys.galleryBatch, ''), '');
+    expect(c.read(galleryDotProvider), isTrue);
+  });
+
+  testWidgets('Settings, General, Guides: the guide again, from its first page, for any rider', (tester) async {
+    final c = await boot(tester, seen: upgradeGuideFirst);
+    expect(c.read(whatsNewPendingProvider), isNull);
+    c.read(guidePageProvider.notifier).set(4);
+    c.read(whatsNewListProvider.notifier).openGuide();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(text(tester, 'whats-new-heading'), "What's new in 0.6");
+    expect(text(tester, 'whats-new-guide-page'), '1 of ${upgradeGuide.items.length}');
+    await tester.tap(k('whats-new-close'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(k('whats-new-guide'), findsNothing);
   });
 
   testWidgets('a rider who had a 0.6 beta gets the usual notes, not the guide', (tester) async {
