@@ -129,7 +129,7 @@ const upgradeGuide = ReleaseNotes('0.6.0-guide', guide: true, [
       kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
   ReleaseNote('g-updates', "OpenDash's updates, and Ola's",
       detail: 'OpenDash downloads its own on Wi-Fi and waits in one card until you install. '
-          "Ola's firmware updates are kept off, so one cannot remove OpenDash.",
+          "Ola's firmware updates are kept off, where your scooter allows it, so OpenDash stays.",
       kind: NoteKind.improved, showMe: ShowMe.firmware),
   ReleaseNote('g-safety', 'Safety you can see',
       detail: 'Tyre pressure warnings. Shift to Park when the motor is on over an app that is not for riding. '
@@ -172,7 +172,7 @@ const releaseNotes = <String, ReleaseNotes>{
         kind: NoteKind.added, showMe: ShowMe.themeList),
     ReleaseNote('v060-apps', 'Apps opens over any app: pull the island down, or swipe up on the dash.',
         kind: NoteKind.added, showMe: ShowMe.apps),
-    ReleaseNote('v060-firmware', "Ola's firmware updates are kept off, so one cannot remove OpenDash.",
+    ReleaseNote('v060-firmware', "Ola's firmware updates are kept off, where your scooter allows it, so OpenDash stays.",
         kind: NoteKind.added, showMe: ShowMe.firmware),
     ReleaseNote('v060-safety', 'Tyre pressure warnings, and Shift to Park over an app that is not for riding.',
         kind: NoteKind.added),
