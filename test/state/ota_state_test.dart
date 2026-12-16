@@ -1647,6 +1647,33 @@ void main() {
       });
     });
 
+    // A rider's log on mobile data said only that every source failed: not
+    // that the mirror was asked, nor what stopped it (2026-12-16).
+    test('each source asked is logged with how far it got, by kind and never by address', () {
+      run(
+        before: (p) => p
+          ..baseStatus[kGitHubApi] = 0
+          ..checkFailure = {
+            'error': 'SocketTimeoutException',
+            'trace': <Object?, Object?>{'stage': 'body', 'bytes': 16384, 'took_ms': 12480},
+          },
+        (async, c, p, o, v) {
+          o.check();
+          async.flushMicrotasks();
+          final asked = log('source');
+          expect(asked, hasLength(2));
+          expect(asked.first, containsPair('source', 'gh'));
+          expect(asked.first, containsPair('status', 0));
+          expect(asked.first, containsPair('error', 'SocketTimeoutException'));
+          expect((asked.first['stage'], asked.first['bytes'], asked.first['took_ms']), ('body', 16384, 12480));
+          expect(asked.last, containsPair('source', 'mirror1'));
+          expect(asked.last, containsPair('status', 200));
+          expect('$asked', isNot(anyOf(contains('http'), contains('workers.dev'))));
+          async.elapse(const Duration(seconds: 10));
+        },
+      );
+    });
+
     test('a changed list forgets which one answered last', () {
       PrefsService.setString(PrefsKeys.updateSource, jsonEncode({'list': 'another list', 'last': kMirrorBase}));
       run((async, c, p, o, v) {

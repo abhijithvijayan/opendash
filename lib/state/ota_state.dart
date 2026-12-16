@@ -776,6 +776,16 @@ class OtaNotifier extends Notifier<OtaData> {
         answer = const {'status': 0};
       }
       if (!ref.mounted) return;
+      // Each source, answered or not: on mobile data only the last outcome
+      // was said, so a log could not tell what stopped the mirror.
+      logEvent('selfupdate', 'source', {
+        'source': updSourceIn(source.url, ref.read(builtInUpdateSourcesProvider)),
+        'status': answer['status'],
+        'wifi': ref.read(vehicleProvider).wifiConnected,
+        if (answer['error'] is String) 'error': answer['error'],
+        if (answer['trace'] case final Map<Object?, Object?> t)
+          for (final k in const ['stage', 'bytes', 'took_ms']) k: t[k],
+      });
       if (state.beta != beta) break;
       if (answer['status'] == 200 || answer['status'] == 304) {
         answeredBy = source;

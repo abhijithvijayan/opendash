@@ -755,6 +755,9 @@ class MockPlatformService implements PlatformService {
     return a;
   }
 
+  /// What a source that did not answer says of how far it got.
+  Map<String, Object?>? checkFailure;
+
   @override
   Future<Map<String, Object?>> selfUpdateCheck(
     String repo, {
@@ -778,6 +781,7 @@ class MockPlatformService implements PlatformService {
     if (checkStatus != 200 || release == null) {
       return {
         'status': release == null && checkStatus == 200 ? 404 : checkStatus,
+        ...?checkFailure,
       };
     }
     return {'status': 200, 'etag': 'W/"mock"', ...release!};

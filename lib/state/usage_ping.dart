@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'active_theme.dart';
 
 import '../constants.dart';
+import '../models/catalog_format.dart' show UpdateSource;
 import '../models/scooter_model.dart';
 import '../models/vehicle_data.dart';
 import '../providers/mock_provider.dart';
@@ -350,12 +351,7 @@ class UsagePing extends Notifier<bool> {
     } on FormatException {
       last = null;
     }
-    final built = ref.read(builtInUpdateSourcesProvider);
-    return updSourceLabel(
-      last,
-      mirrorUrls: [for (final s in built) if (s.certSha256 == null && s.url != kGitHubApi) s.url],
-      ipUrls: [for (final s in built) if (s.certSha256 != null) s.url],
-    );
+    return updSourceIn(last, ref.read(builtInUpdateSourcesProvider));
   }
 
   /// Only where they run (the head unit): reading them elsewhere would
@@ -560,6 +556,13 @@ String updSourceLabel(String? lastUrl, {List<String> mirrorUrls = const [], List
   final i = ipUrls.indexOf(lastUrl);
   return i >= 0 ? 'ip${i + 1}' : 'cat';
 }
+
+/// [updSourceLabel] of [url] among the sources this build carries.
+String updSourceIn(String? url, List<UpdateSource> built) => updSourceLabel(
+      url,
+      mirrorUrls: [for (final s in built) if (s.certSha256 == null && s.url != kGitHubApi) s.url],
+      ipUrls: [for (final s in built) if (s.certSha256 != null) s.url],
+    );
 
 /// Whether the protections OpenDash keeps on hold, one word each, to see
 /// that they do across generations (the owner, 2026-12-15): the firmware

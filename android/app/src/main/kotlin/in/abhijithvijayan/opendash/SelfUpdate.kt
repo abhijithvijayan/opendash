@@ -75,25 +75,31 @@ object SelfUpdate {
 
     /// [certSha256]: the source is pinned to that certificate
     /// ([PinnedSource.client]), for its question and its release file alike.
-    fun check(repo: String, etag: String?, beta: Boolean = false, base: String = GITHUB_API, certSha256: String? = null): Map<String, Any?> = try {
-        val request = if (beta) listRequest(repo, etag, base) else latestRequest(repo, etag, base)
-        val client = if (certSha256.isNullOrEmpty()) Net.quick else PinnedSource.client(Net.quick, certSha256)
-        client.newCall(request).execute().use { response ->
-            if (response.code != 200) return@use mapOf<String, Any?>("status" to response.code)
-            val body = response.body!!.string()
-            if (beta) {
-                val list = JSONArray(body)
-                val releases = (0 until list.length())
-                    .map { list.getJSONObject(it) }
-                    .filter { !it.optBoolean("draft") }
-                    .map { describe(it, client) }
-                mapOf<String, Any?>("status" to 200, "etag" to response.header("ETag"), "releases" to releases)
-            } else {
-                mapOf<String, Any?>("status" to 200, "etag" to response.header("ETag")) + describe(JSONObject(body), client)
+    ///
+    /// `trace` says how far the question itself got ([FetchTrace]), for the log.
+    fun check(repo: String, etag: String?, beta: Boolean = false, base: String = GITHUB_API, certSha256: String? = null): Map<String, Any?> {
+        val trace = FetchTrace()
+        return try {
+            val request = if (beta) listRequest(repo, etag, base) else latestRequest(repo, etag, base)
+            val client = if (certSha256.isNullOrEmpty()) Net.quick else PinnedSource.client(Net.quick, certSha256)
+            trace.on(client).newCall(request).execute().use { response ->
+                if (response.code != 200) return@use mapOf<String, Any?>("status" to response.code, "trace" to trace.facts())
+                val body = trace.text(response)
+                val facts = trace.facts()
+                if (beta) {
+                    val list = JSONArray(body)
+                    val releases = (0 until list.length())
+                        .map { list.getJSONObject(it) }
+                        .filter { !it.optBoolean("draft") }
+                        .map { describe(it, client) }
+                    mapOf<String, Any?>("status" to 200, "etag" to response.header("ETag"), "releases" to releases, "trace" to facts)
+                } else {
+                    mapOf<String, Any?>("status" to 200, "etag" to response.header("ETag"), "trace" to facts) + describe(JSONObject(body), client)
+                }
             }
+        } catch (e: Exception) {
+            mapOf<String, Any?>("status" to 0, "error" to e.javaClass.simpleName, "trace" to trace.facts())
         }
-    } catch (e: Exception) {
-        mapOf<String, Any?>("status" to 0, "error" to e.javaClass.simpleName)
     }
 
     private fun describe(release: JSONObject, client: okhttp3.OkHttpClient): Map<String, Any?> {

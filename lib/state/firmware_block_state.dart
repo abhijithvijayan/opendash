@@ -216,8 +216,7 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
         return _set(FirmwareBlockStatus.blocked, locked: relocked.locked);
       }
       final source = data ?? vendor;
-      final blocked = source == null ? null : ServicesConfig.blockedText(source);
-      if (blocked == null) {
+      if (source == null || ServicesConfig.parse(source) == null) {
         log('unreadable');
         return _set(FirmwareBlockStatus.unreadable);
       }
@@ -227,13 +226,42 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
       }
       // Kept before: this is a re-block (the copy changed after the block).
       final again = saved || absent;
+      // The copy is made and read back first: Ola's file is untouched, and
+      // still locked if it was, until a right one is there to replace it.
+      final edit = await runner(FirmwareBlock.editCommands(paths, dataExists: data != null, saved: again), name: 'firmware_block_edit');
+      if (!ref.mounted) return;
+      final made = edit != null && !edit.contains(null);
+      final edited = !made ? null : (await runner([FirmwareBlock.readEditedCommand(paths)], name: 'firmware_block_edited'))?.first;
+      if (!ref.mounted) return;
+      if (edited == null || !ServicesConfig.onlyBlocked(source, edited)) {
+        await runner([FirmwareBlock.dropEditedCommand(paths)], name: 'firmware_block_drop', stopOnFail: false);
+        if (!ref.mounted) return;
+        // beta.27 to beta.29 locked Ola's own values when their write failed.
+        if (locked) await runner([FirmwareBlock.unlockCommand(paths)], name: 'firmware_block_unlock', stopOnFail: false);
+        if (!ref.mounted) return;
+        log('failed', {'at': edited == null ? 'edit' : 'edited', 'was_download': current?.download, 'was_install': current?.install});
+        return _set(FirmwareBlockStatus.failed);
+      }
+      // The edit took a moment: a ride or an update may have begun in it.
+      if (held()) {
+        await runner([FirmwareBlock.dropEditedCommand(paths)], name: 'firmware_block_drop', stopOnFail: false);
+        if (!ref.mounted) return;
+        log('waiting');
+        return _set(FirmwareBlockStatus.waiting);
+      }
       if (data != null) await runner([FirmwareBlock.unlockCommand(paths)], name: 'firmware_block_unlock', stopOnFail: false);
       if (!ref.mounted) return;
-      await runner(FirmwareBlock.blockCommands(paths, dataExists: data != null, saved: again, blocked: blocked), name: 'firmware_block');
+      await runner(FirmwareBlock.swapCommands(paths), name: 'firmware_block');
       if (!ref.mounted) return;
-      await runner([FirmwareBlock.lockCommand(paths)], name: 'firmware_block_lock', stopOnFail: false);
+      // Locked only once it reads as blocked: a lock on Ola's own values
+      // protects nothing and keeps the file from being put right.
+      var v = await _verify(paths, blocked: true);
       if (!ref.mounted) return;
-      final v = await _verify(paths, blocked: true);
+      if (v.ok) {
+        await runner([FirmwareBlock.lockCommand(paths)], name: 'firmware_block_lock', stopOnFail: false);
+        if (!ref.mounted) return;
+        v = await _verify(paths, blocked: true);
+      }
       log(v.ok ? (again ? 'reapplied' : 'applied') : 'failed', {'now_locked': v.locked, 'was_download': current?.download, 'was_install': current?.install});
       return _set(v.ok ? FirmwareBlockStatus.blocked : FirmwareBlockStatus.failed, locked: v.locked);
     }

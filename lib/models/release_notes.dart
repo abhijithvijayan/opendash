@@ -183,6 +183,11 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-lock', 'Lock works only in Park, and needs a second tap.',
         kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
   ]),
+  '0.6.0-beta.30': ReleaseNotes('0.6.0-beta.30', [
+    ReleaseNote('firmware-write', "Ola's firmware updates are now really kept off: the block did not take before.",
+        kind: NoteKind.fixed, showMe: ShowMe.firmware),
+    ReleaseNote('guide-060', 'A page for each big change in 0.6, in Settings, General, Guides.', kind: NoteKind.added),
+  ]),
   '0.5.0': ReleaseNotes('0.5.0', [
     ReleaseNote('v060-themes', 'Try Cockpit, Pulse, Ember, Blades, Ribbon and Terrain in Settings → Display.',
         kind: NoteKind.added, showMe: ShowMe.themes),
