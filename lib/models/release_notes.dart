@@ -183,7 +183,7 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-lock', 'Lock works only in Park, and needs a second tap.',
         kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
   ]),
-  '0.6.0-beta.31': ReleaseNotes('0.6.0-beta.31', [
+  '0.6.0-beta.30': ReleaseNotes('0.6.0-beta.30', [
     ReleaseNote('firmware-write', "The block on Ola's firmware updates: it did not take before. Check it in Updates.",
         kind: NoteKind.fixed, showMe: ShowMe.firmware),
     ReleaseNote('guide-060', 'A page for each big change in 0.6, in Settings, General, Guides.', kind: NoteKind.added),
