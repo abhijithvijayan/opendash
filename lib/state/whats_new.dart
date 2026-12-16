@@ -14,6 +14,7 @@ import 'alert_state.dart';
 import 'apps_state.dart';
 import 'control_panel.dart';
 import 'crash_recovery.dart';
+import 'gallery_state.dart' show galleryOfferProvider;
 import 'greeting_state.dart';
 import 'helper_status.dart';
 import 'island_guide.dart';
@@ -104,9 +105,13 @@ class WhatsNew extends Notifier<ReleaseNotes?> {
   /// that was not tried is answered "Not now" (its dot on Settings → Display).
   void seen() {
     ref.read(whatsNewVisitProvider.notifier).clear();
-    if (state == null) return;
+    final notes = state;
+    if (notes == null) return;
     PrefsService.setString(PrefsKeys.whatsNewSeen, whatsNewVersion);
     state = null;
+    // The guide has a page for the gallery: its card right after would ask
+    // again (upgrade from 0.4.0, 2026-12-16). Its dot stays.
+    if (notes.guide) ref.read(galleryOfferProvider.notifier).answered('guide');
     ref.read(themeOfferProvider.notifier).notNow();
   }
 }
@@ -138,7 +143,6 @@ List<ReleaseNote> linesFor(ReleaseNotes notes, List<String> offered, ScooterCapa
         if (switch (n.needs) {
           null => true,
           NoteNeed.customRide => scooter.customRide,
-          NoteNeed.lowBatteryAck => scooter.lowBatteryAck,
         })
           n,
     ];
@@ -190,6 +194,8 @@ String? showMeLabel(ReleaseNote n, ShowMeHere here) => switch (n.showMe) {
       ShowMe.quickControls => here.skin.host.quickControls == QuickControlsPull.rightEdge ? null : 'Show me',
       ShowMe.connectivity => 'Show me',
       ShowMe.appearance => 'Show me',
+      ShowMe.diagnostics => 'Show me',
+      ShowMe.firmware => 'Show me',
       ShowMe.memory => 'Show me',
       ShowMe.storage => 'Show me',
       ShowMe.apps => 'Show me',
@@ -334,6 +340,16 @@ class WhatsNewList extends Notifier<ReleaseNotes?> {
     state = notes;
   }
 
+  /// The guide to 0.6 again, or for a rider who never got it (a fresh
+  /// install, a beta), from Settings → General → Guides.
+  void openGuide() {
+    if (!_canOpen) return;
+    ref.read(whatsNewVisitProvider.notifier).clear();
+    ref.read(guidePageProvider.notifier).set(0);
+    logEvent('whats_new', 'shown', {'version': upgradeGuide.version, 'via': 'guides'});
+    state = upgradeGuide;
+  }
+
   /// Back from a Show me, where the rider left it.
   void reopen() {
     final notes = ref.read(whatsNewVisitProvider)?.notes;
@@ -421,6 +437,11 @@ void runShowMe(Ref ref, ShowMe? showMe, {String? theme}) {
       settings(SettingsSection.connectivity);
     case ShowMe.appearance:
       settings(SettingsSection.display);
+    case ShowMe.diagnostics:
+      ref.read(diagTabProvider.notifier).set(DiagTab.overview);
+      ref.read(diagnosticsOpenProvider.notifier).open();
+    case ShowMe.firmware:
+      ref.read(otaScreenOpenProvider.notifier).open(firmwareFirst: true);
     case ShowMe.memory:
       ref.read(diagSystemFocusProvider.notifier).set(SystemFocus.memory);
       ref.read(diagTabProvider.notifier).set(DiagTab.system);

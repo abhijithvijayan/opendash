@@ -119,6 +119,7 @@ const settingsIndex = <SettingsEntry>[
   SettingsEntry('Battery decimal', SettingsSection.general, 'Units & formats',
       about: 'Show tenths of a percent, like 84.7%, wherever the battery is shown.', words: 'charge'),
   SettingsEntry('Dashboard tour', SettingsSection.general, 'Guides', words: 'help tutorial intro replay'),
+  SettingsEntry('What changed in 0.6', SettingsSection.general, 'Guides', words: 'help upgrade new features replay'),
   SettingsEntry('Island guide', SettingsSection.general, 'Guides', words: 'help tutorial replay'),
   SettingsEntry('Tips', SettingsSection.general, 'Guides',
       about: 'Now and then at a stop, one line about a swipe or a hold. One a day at most.', words: 'hints help'),

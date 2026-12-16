@@ -1683,11 +1683,15 @@ class OtaScreenOpen extends Notifier<bool> {
   bool _helperFirst = false;
   bool get helperFirst => _helperFirst;
 
-  void open({bool helperFirst = false}) {
+  bool _firmwareFirst = false;
+  bool get firmwareFirst => _firmwareFirst;
+
+  void open({bool helperFirst = false, bool firmwareFirst = false}) {
     final v = ref.read(vehicleProvider);
     if (ref.read(ridingLockoutProvider) || v.locked) return;
     closeAllOverlays(ref, self: otaScreenOpenProvider, keepSettings: true);
     _helperFirst = helperFirst;
+    _firmwareFirst = firmwareFirst;
     state = true;
     ref.read(firmwareProvider.notifier).screenOpened();
     ref.read(otaProvider.notifier).markSeen();

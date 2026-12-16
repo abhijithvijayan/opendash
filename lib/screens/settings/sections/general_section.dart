@@ -13,6 +13,7 @@ import '../../../state/settings_state.dart';
 import '../../../state/shortcut_key.dart';
 import '../../../state/control_panel.dart' show ShortcutLock;
 import '../../../state/theme_offer.dart';
+import '../../../state/whats_new.dart';
 import '../../../state/toast_state.dart';
 import '../../../theme/colors.dart';
 import '../../../theme/typography.dart';
@@ -93,6 +94,12 @@ class GeneralSection extends ConsumerWidget {
             ref.read(settingsScreenOpenProvider.notifier).close();
             ref.read(themeGuideProvider.notifier).replay();
           },
+        ),
+        _GuideRow(
+          key: const ValueKey('upgrade-guide-replay'),
+          title: 'What changed in 0.6',
+          caption: 'A short page for each big change, with a Show me.',
+          onTap: ref.read(whatsNewListProvider.notifier).openGuide,
         ),
         const _IslandGuideRow(),
         ToggleRow(
