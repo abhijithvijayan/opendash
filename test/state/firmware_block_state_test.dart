@@ -10,6 +10,7 @@ import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/firmware_block.dart';
 import 'package:opendash/models/scooter_model.dart';
 import 'package:opendash/services/prefs_service.dart';
+import 'package:opendash/services/recovery_service.dart';
 import 'package:opendash/state/firmware_block_state.dart';
 import 'package:opendash/state/firmware_state.dart';
 import 'package:opendash/state/riding_lockout.dart';
@@ -305,6 +306,48 @@ void main() {
           async.elapse(const Duration(seconds: 2));
         }
         expect(status(c), FirmwareBlockStatus.unavailable);
+        expect(asked, 1);
+      });
+    });
+  });
+
+  group('the diagnostics service does not answer at the start', () {
+    test('asked again each minute, so one that comes up late still gets the block', () {
+      fs.files[gen3Vendor] = _stock;
+      final answering = FirmwareBlockNotifier.runner;
+      FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async => null;
+      run((async, c) {
+        expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.unavailable);
+        async.elapse(const Duration(seconds: 90));
+        FirmwareBlockNotifier.runner = answering;
+        async.elapse(const Duration(seconds: 31));
+        expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.blocked);
+        expect(fs.locked, {gen3});
+      });
+    });
+
+    test('five times, then left to the hourly check', () {
+      var asked = 0;
+      FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async {
+        asked++;
+        return null;
+      };
+      run((async, c) {
+        async.elapse(const Duration(minutes: 59));
+        expect(asked, 1 + 5);
+      });
+    });
+
+    test('one that runs no commands at all is not asked again', () {
+      var asked = 0;
+      addTearDown(() => recoveryService.executeAbsent = false);
+      FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async {
+        asked++;
+        recoveryService.executeAbsent = true;
+        return null;
+      };
+      run((async, c) {
+        async.elapse(const Duration(minutes: 59));
         expect(asked, 1);
       });
     });
