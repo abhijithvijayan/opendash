@@ -23,7 +23,7 @@ enum FirmwareBlockStatus {
   off,
 
   /// Wanted, but held: Ola's update is downloading or installing, or the
-  /// scooter is moving. Done at the next check.
+  /// scooter is moving or not connected yet. Done as soon as that ends.
   waiting,
 
   /// The file is not one OpenDash understands: left alone.
@@ -111,8 +111,24 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
         unawaited(check(from: 'breach'));
       }
     });
+    // The start check is always held: the software is known before the
+    // service is bound, and the lockout holds until its speed is trusted.
+    // Left to the hourly check, a scooter used for less than an hour at a
+    // time would never get the block.
+    ref.listen(ridingLockoutProvider, (_, locked) {
+      if (!locked) _heldOver();
+    });
+    ref.listen(firmwareProvider.select((f) => f.installing || f.notice?.kind == 'download_status'), (_, busy) {
+      if (!busy) _heldOver();
+    });
     if (software.value != null) Future.microtask(() => check(from: 'start'));
     return initial;
+  }
+
+  /// What held a check is over. Only a held one: a service that runs no
+  /// commands is not asked again at every stop.
+  void _heldOver() {
+    if (state.status == FirmwareBlockStatus.waiting) unawaited(check(from: 'held'));
   }
 
   /// The rider's switch, after the passcode (the screen asks it).
