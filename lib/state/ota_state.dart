@@ -22,6 +22,7 @@ import 'catalog_state.dart';
 import 'companion_setup.dart';
 import 'firmware_state.dart';
 import 'helper_status.dart';
+import 'link_update.dart';
 import 'passcode_gate.dart';
 import 'presence_hold.dart';
 import 'prompt_surface.dart';
@@ -1602,10 +1603,15 @@ class OtaNotifier extends Notifier<OtaData> {
     final withHelper =
         helper.installed >= 0 &&
         !PrefsService.getBool(PrefsKeys.helperRefused, false);
+    // OpenDash Link is a part of OpenDash too: one that is downloaded and
+    // checked (`link_update.dart`) goes in the same confirmation, where
+    // Android can install the two together; otherwise its own card follows.
+    final linkPath = ref.read(linkUpdateProvider.notifier).readyPath;
     logEvent('selfupdate', 'install_start', {
       'from': _installed,
       'to': release.build,
       'helper': withHelper,
+      'link': linkPath != null,
     });
     await AnalyticsLogger.instance.flush();
     state = state.copyWith(
@@ -1616,6 +1622,7 @@ class OtaNotifier extends Notifier<OtaData> {
       path,
       release.build,
       withHelper: withHelper,
+      linkPath: linkPath,
     );
     if (!ref.mounted) return;
     if (error == null) {

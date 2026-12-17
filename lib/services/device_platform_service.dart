@@ -384,6 +384,7 @@ class DevicePlatformService implements PlatformService {
     bool beta = false,
     required String base,
     String? cert,
+    String? file,
   }) async => _typed(
     await _invoke<Map<Object?, Object?>>('selfUpdateCheck', {
       'repo': repo,
@@ -391,8 +392,28 @@ class DevicePlatformService implements PlatformService {
       'beta': beta,
       'base': base,
       'cert': cert,
+      'file': file,
     }),
   );
+
+  @override
+  Future<String?> linkUpdateDownload(String url, {String? cert}) =>
+      _invoke<String>('linkUpdateDownload', {'url': url, 'cert': cert});
+
+  @override
+  Future<int> linkInstalledVersion() async =>
+      await _invoke<int>('linkInstalledVersion') ?? -1;
+
+  @override
+  Future<String> linkInstall(String filePath) async =>
+      await _invoke<String>('linkInstall', filePath) ?? 'failed';
+
+  @override
+  Future<bool?> linkConsent() => _invoke<bool>('linkConsent');
+
+  @override
+  Future<bool> linkAskConsent() async =>
+      await _invoke<bool>('linkAskConsent') ?? false;
 
   @override
   Future<({int status, String? etag, String? body})> fetchText(
@@ -465,10 +486,12 @@ class DevicePlatformService implements PlatformService {
     String filePath,
     int build, {
     bool withHelper = false,
+    String? linkPath,
   }) => _invoke<String>('selfUpdateInstall', {
     'path': filePath,
     'build': build,
     'helper': withHelper,
+    'link': linkPath,
   });
 
   @override

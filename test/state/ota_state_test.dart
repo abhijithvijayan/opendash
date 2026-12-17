@@ -567,7 +567,7 @@ void main() {
           passcode(async, c);
           expect(p.selfInstalls.single, (MockPlatformService.updatePath, 120));
           expect(s(c).status, OtaStatus.installing);
-          expect(log('install_start').single, {'from': 100, 'to': 120, 'helper': false});
+          expect(log('install_start').single, {'from': 100, 'to': 120, 'helper': false, 'link': false});
           expect(p.selfInstallsWithHelper.single, isFalse, reason: 'no helper installed: offered, not brought along');
           expect(p.record, {'from': 100, 'to': 120, 'starts': 0});
           // Nothing closes the screen while Android has it.

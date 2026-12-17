@@ -1,5 +1,6 @@
 package `in`.abhijithvijayan.opendash
 
+import `in`.abhijithvijayan.opendash.link.LinkContract
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -25,6 +26,10 @@ import java.util.zip.ZipFile
 object SelfUpdate {
     const val RELEASE_FILE = "opendash-release.json"
     const val APK_FILE = "opendash-update.apk"
+
+    /// OpenDash Link's release file and where its download is kept.
+    const val LINK_RELEASE_FILE = "link-release.json"
+    const val LINK_APK_FILE = "opendash-link.apk"
     /// Dart picks the part for the rider (`riderNotes`); this only bounds the channel.
     private const val NOTES_CAP = 8000
 
@@ -77,7 +82,17 @@ object SelfUpdate {
     /// ([PinnedSource.client]), for its question and its release file alike.
     ///
     /// `trace` says how far the question itself got ([FetchTrace]), for the log.
-    fun check(repo: String, etag: String?, beta: Boolean = false, base: String = GITHUB_API, certSha256: String? = null): Map<String, Any?> {
+    ///
+    /// [releaseFile]: the asset that describes the release. OpenDash Link's
+    /// releases are read the same way, by their own file ([LINK_RELEASE_FILE]).
+    fun check(
+        repo: String,
+        etag: String?,
+        beta: Boolean = false,
+        base: String = GITHUB_API,
+        certSha256: String? = null,
+        releaseFile: String = RELEASE_FILE,
+    ): Map<String, Any?> {
         val trace = FetchTrace()
         return try {
             val request = if (beta) listRequest(repo, etag, base) else latestRequest(repo, etag, base)
@@ -91,10 +106,10 @@ object SelfUpdate {
                     val releases = (0 until list.length())
                         .map { list.getJSONObject(it) }
                         .filter { !it.optBoolean("draft") }
-                        .map { describe(it, client) }
+                        .map { describe(it, client, releaseFile) }
                     mapOf<String, Any?>("status" to 200, "etag" to response.header("ETag"), "releases" to releases, "trace" to facts)
                 } else {
-                    mapOf<String, Any?>("status" to 200, "etag" to response.header("ETag"), "trace" to facts) + describe(JSONObject(body), client)
+                    mapOf<String, Any?>("status" to 200, "etag" to response.header("ETag"), "trace" to facts) + describe(JSONObject(body), client, releaseFile)
                 }
             }
         } catch (e: Exception) {
@@ -102,11 +117,11 @@ object SelfUpdate {
         }
     }
 
-    private fun describe(release: JSONObject, client: okhttp3.OkHttpClient): Map<String, Any?> {
+    private fun describe(release: JSONObject, client: okhttp3.OkHttpClient, releaseFile: String): Map<String, Any?> {
         val assets = release.optJSONArray("assets")
         val byName = HashMap<String, JSONObject>()
         if (assets != null) for (i in 0 until assets.length()) assets.getJSONObject(i).let { byName[it.optString("name")] = it }
-        val facts = byName[RELEASE_FILE]?.optString("browser_download_url").orEmpty()
+        val facts = byName[releaseFile]?.optString("browser_download_url").orEmpty()
         val text = if (facts.isEmpty()) null else fetchText(facts, client)
         val apkName = try {
             JSONObject(text ?: "{}").optString("apk")
@@ -155,7 +170,12 @@ object SelfUpdate {
     /// confirms there.
     /// The record of the pending update is written first: the process does
     /// not survive a successful install to write it afterwards.
-    fun install(context: Context, apk: File, toBuild: Long, withHelper: Boolean = false): String? = try {
+    ///
+    /// [link]: a newer OpenDash Link, downloaded and checked by Dart
+    /// (`lib/state/link_update.dart`), to go in the same confirmation. Like the
+    /// helper it rides along only on Android 11+, never costs the rider the
+    /// OpenDash update, and is offered by itself afterwards when it could not.
+    fun install(context: Context, apk: File, toBuild: Long, withHelper: Boolean = false, link: File? = null): String? = try {
         UpdateRecord.pending(context, from = UpdateRecord.installedBuild(context), to = toBuild)
         // The helper tells the rider the dashboard is updating while it is
         // gone, not that it stopped (confirmation, install and restart).
@@ -165,16 +185,18 @@ object SelfUpdate {
         // supported API 29 image drops the child links at commit. Keep its
         // established app update path; the restarted app then offers the
         // helper through the normal, explicit install flow.
-        val helper = if (withHelper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) newerBundledHelper(context, apk) else null
-        if (helper == null) installOne(installer, context, apk)
+        val pairs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        val helper = if (withHelper && pairs) newerBundledHelper(context, apk) else null
+        val withLink = link?.takeIf { pairs && it.isFile }
+        if (helper == null && withLink == null) installOne(installer, context, apk)
         else try {
-            installTogether(installer, context, apk, helper)
+            installTogether(installer, context, apk, helper, withLink)
         } catch (e: Exception) {
             // The helper must never cost the rider the OpenDash update.
             Analytics.log("selfupdate", "multi_package_failed", mapOf("error" to e.javaClass.simpleName))
             installOne(installer, context, apk)
         } finally {
-            helper.delete()
+            helper?.delete()
         }
         null
     } catch (e: Exception) {
@@ -215,13 +237,15 @@ object SelfUpdate {
     }
 
     /// Android 11+ commits both child packages with one system confirmation.
-    private fun installTogether(installer: PackageInstaller, context: Context, app: File, helper: File) {
+    /// [helper] and [link] ride along with [app]; at least one of them is there.
+    private fun installTogether(installer: PackageInstaller, context: Context, app: File, helper: File?, link: File?) {
         val parentParams = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setMultiPackage()
         }
         val parent = installer.createSession(parentParams)
         var appSession = -1
         var helperSession = -1
+        var linkSession = -1
         var committed = false
         try {
             installer.openSession(parent).use { session ->
@@ -231,23 +255,41 @@ object SelfUpdate {
                 appSession = installer.createSession(appParams)
                 session.addChildSessionId(appSession)
 
-                val helperParams = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                    setAppPackageName(HelperContract.HELPER)
+                if (helper != null) {
+                    val helperParams = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                        setAppPackageName(HelperContract.HELPER)
+                    }
+                    helperSession = installer.createSession(helperParams)
+                    session.addChildSessionId(helperSession)
                 }
-                helperSession = installer.createSession(helperParams)
-                session.addChildSessionId(helperSession)
+                if (link != null) {
+                    val linkParams = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                        setAppPackageName(LinkContract.ENGINE)
+                    }
+                    linkSession = installer.createSession(linkParams)
+                    session.addChildSessionId(linkSession)
+                }
 
                 installer.openSession(appSession).use { write(it, "opendash", app) }
-                installer.openSession(helperSession).use { write(it, "helper", helper) }
+                if (helper != null) installer.openSession(helperSession).use { write(it, "helper", helper) }
+                if (link != null) installer.openSession(linkSession).use { write(it, "link", link) }
                 session.commit(resultSender(context, parent, retryAlone = app).intentSender)
             }
             committed = true
-            Analytics.log("selfupdate", "multi_package", mapOf("helper_version" to context.packageManager.getPackageArchiveInfo(helper.path, 0)?.longVersionCode))
+            Analytics.log(
+                "selfupdate",
+                "multi_package",
+                mapOf(
+                    "helper_version" to helper?.let { context.packageManager.getPackageArchiveInfo(it.path, 0)?.longVersionCode },
+                    "link_version" to link?.let { context.packageManager.getPackageArchiveInfo(it.path, 0)?.longVersionCode },
+                ),
+            )
         } finally {
             if (!committed) {
                 runCatching { installer.abandonSession(parent) }
                 if (appSession >= 0) runCatching { installer.abandonSession(appSession) }
                 if (helperSession >= 0) runCatching { installer.abandonSession(helperSession) }
+                if (linkSession >= 0) runCatching { installer.abandonSession(linkSession) }
             }
         }
     }

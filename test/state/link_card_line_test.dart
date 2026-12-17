@@ -5,10 +5,12 @@ import 'package:opendash/state/link_state.dart';
 void main() {
   const on = LinkState(enabled: true, up: true, hasConfig: true);
 
-  test('a link that is on with no engine app says so, and where to get it', () {
+  test('a link that is on with no engine app says so', () {
     final line = LinkCard.line(on, engine: false);
-    expect(line, contains('OpenDash Link app is not on this scooter'));
-    expect(line, contains('Apps'));
+    expect(line, contains('OpenDash Link'));
+    expect(line, contains('not on this scooter'));
+    // It is a part of OpenDash, offered by OpenDash: never sent to Apps for it.
+    expect(line, isNot(contains('Apps')));
   });
 
   test('the engine being there, or not yet known, changes nothing', () {

@@ -1,5 +1,6 @@
 package `in`.abhijithvijayan.opendash
 
+import `in`.abhijithvijayan.opendash.link.LinkContract
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -223,8 +224,10 @@ class PlatformPlugin private constructor(
                 val beta = call.argument<Boolean>("beta") == true
                 val base = call.argument<String>("base") ?: SelfUpdate.GITHUB_API
                 val cert = call.argument<String>("cert")
+                // Only the two release files OpenDash reads.
+                val file = if (call.argument<String>("file") == SelfUpdate.LINK_RELEASE_FILE) SelfUpdate.LINK_RELEASE_FILE else SelfUpdate.RELEASE_FILE
                 Thread {
-                    val answer = SelfUpdate.check(repo, etag, beta, base, cert)
+                    val answer = SelfUpdate.check(repo, etag, beta, base, cert, file)
                     activity.runOnUiThread { result.success(answer) }
                 }.start()
             }
@@ -264,6 +267,11 @@ class PlatformPlugin private constructor(
                 }.start()
             }
             "selfUpdateDownload" -> downloadDirect(call.argument<String>("url")!!, SelfUpdate.APK_FILE, result, call.argument<String>("cert"))
+            "linkUpdateDownload" -> downloadDirect(call.argument<String>("url")!!, SelfUpdate.LINK_APK_FILE, result, call.argument<String>("cert"))
+            "linkInstalledVersion" -> result.success(LinkInstall.installedVersion(activity.applicationContext))
+            "linkInstall" -> LinkInstall.install(activity.applicationContext, File(call.arguments as String)) { result.success(it) }
+            "linkConsent" -> result.success(LinkEngineBridge.consent)
+            "linkAskConsent" -> result.success(LinkEngineBridge.askConsent(activity.applicationContext))
             "downloadProgress" -> result.success(downloadProgress(call.arguments as String))
             "fileSha256" -> {
                 val file = File(call.arguments as String)
@@ -284,8 +292,9 @@ class PlatformPlugin private constructor(
                 val file = File(call.argument<String>("path")!!)
                 val to = (call.argument<Number>("build")!!).toLong()
                 val withHelper = call.argument<Boolean>("helper") == true
+                val link = call.argument<String>("link")?.let(::File)
                 Thread {
-                    val error = SelfUpdate.install(activity.applicationContext, file, to, withHelper)
+                    val error = SelfUpdate.install(activity.applicationContext, file, to, withHelper, link)
                     activity.runOnUiThread { result.success(error) }
                 }.start()
             }
@@ -1043,7 +1052,9 @@ class PlatformPlugin private constructor(
 
     private fun launchableApps(): List<Map<String, Any?>>? = try {
         val pm = activity.packageManager
-        val own = setOf(activity.packageName, HelperContract.HELPER)
+        // OpenDash's own parts are not apps to list: the helper, and the link
+        // engine (which has no launcher entry, but may be an older one that did).
+        val own = setOf(activity.packageName, HelperContract.HELPER, LinkContract.ENGINE)
         val packages = linkedSetOf<String>()
         for (category in listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_HOME)) {
             pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(category), 0)

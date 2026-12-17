@@ -4,8 +4,10 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/analytics_logger.dart';
+import '../services/mock_platform_service.dart';
 import '../services/platform_provider.dart';
 import '../services/prefs_service.dart';
+import '../services/recovery_service.dart';
 import 'companion_setup.dart';
 import 'link_offer.dart';
 
@@ -15,6 +17,12 @@ import 'link_offer.dart';
 /// the card is opened, since the rider may have just added or removed it.
 final linkEngineInstalledProvider = FutureProvider.autoDispose<bool>(
   (ref) => ref.read(platformServiceProvider).linkEngineInstalled(),
+);
+
+/// Whether the engine holds Android's VPN consent, as it last told OpenDash;
+/// null while it has not (it says so once the link is started).
+final linkConsentProvider = FutureProvider.autoDispose<bool?>(
+  (ref) => ref.read(platformServiceProvider).linkConsent(),
 );
 
 /// What the dashboard has decided about the over-the-air update link.
@@ -198,12 +206,56 @@ class LinkNotifier extends Notifier<LinkState> {
     if (want == state.up) return;
     final platform = ref.read(platformServiceProvider);
     if (want) {
-      platform.linkStart(jsonEncode(_config!.toJson()));
-      logEvent('link', 'start', {'rotation': _config!.rotationId});
+      final config = _config!;
+      logEvent('link', 'start', {'rotation': config.rotationId});
+      unawaited(_start(config));
     } else {
       platform.linkStop();
       logEvent('link', 'stop', {});
     }
     state = state.copyWith(up: want);
+  }
+
+  /// The engine cannot open its tunnel without Android's VPN consent. The
+  /// rider gave theirs by having the link on (the Updates card says a VPN is
+  /// set up), so it is switched on for the engine the way OpenDash's other
+  /// accesses are, through the scooter's own service, before the start is
+  /// sent. Where that cannot be done (no engine, a service that does not
+  /// run commands) the engine raises Android's own dialog instead.
+  Future<void> _start(LinkConfig config) async {
+    final platform = ref.read(platformServiceProvider);
+    var installed = false;
+    try {
+      installed = await platform.linkEngineInstalled();
+    } catch (_) {}
+    if (installed) {
+      final sent = platform is MockPlatformService
+          ? platform.grant('vpn')
+          : recoveryService.executeAbsent
+          ? false
+          : await recoveryService.grantAccess('vpn');
+      logEvent('link', 'consent_grant', {'sent': sent});
+    } else {
+      // Nobody to start: the update card and the bell ask for the engine.
+      logEvent('link', 'no_engine', {});
+    }
+    // Turned off, or another config, while that ran.
+    if (!ref.mounted || !state.up || _config?.rotationId != config.rotationId) return;
+    await platform.linkStart(jsonEncode(config.toJson()));
+  }
+
+  /// OpenDash Link was just installed or updated: Android stopped the old
+  /// one, so the start is sent again to the one that is there now.
+  void engineChanged() {
+    logEvent('link', 'engine_changed', {});
+    state = state.copyWith(up: false);
+    _apply();
+  }
+
+  /// The rider's "Allow" on the Updates card, for a scooter where the
+  /// consent could not be switched on for them: Android's own dialog.
+  Future<void> askConsent() async {
+    final asked = await ref.read(platformServiceProvider).linkAskConsent();
+    logEvent('link', 'consent_dialog', {'asked': asked});
   }
 }

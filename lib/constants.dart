@@ -29,6 +29,13 @@ const kUpdateIpSource = String.fromEnvironment('UPDATE_IP_SOURCE');
 /// secret): a fork or a local build counts nothing, anywhere.
 const usagePingUrl = String.fromEnvironment('USAGE_PING_URL');
 const ownPackage = 'in.abhijithvijayan.opendash';
+
+/// OpenDash Link, the separate engine app that carries the over-the-air
+/// update link (`LinkContract.ENGINE` in Kotlin). A part of OpenDash, like
+/// the helper; closed source, so only its signed APKs are published, as the
+/// releases of [linkReleasesRepo].
+const linkEnginePackage = '$ownPackage.link';
+const linkReleasesRepo = String.fromEnvironment('LINK_RELEASES_REPO', defaultValue: 'abhijithvijayan/opendash-link-releases');
 const issuesUrl = '$repoUrl/issues';
 
 /// The phone app that installs, updates and removes OpenDash, and sends it

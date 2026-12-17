@@ -15,6 +15,7 @@ import 'storage_wear_state.dart';
 import 'terms.dart';
 import 'theme_offer.dart';
 import 'theme_states.dart';
+import 'link_update.dart';
 import 'update_offer.dart';
 import 'whats_new.dart';
 
@@ -110,7 +111,7 @@ final promptWantsProvider = Provider.family<bool, DashPrompt>((ref, p) => switch
       DashPrompt.themeGuide => ref.watch(themeGuideProvider) != null,
       DashPrompt.flaggedApp => ref.watch(flaggedPromptProvider.select((a) => a.isNotEmpty)) && ref.watch(homeCalmProvider),
       DashPrompt.storageWarning => ref.watch(storageWarningProvider) != null && ref.watch(homeCalmProvider),
-      DashPrompt.update => ref.watch(updateCardProvider) != null,
+      DashPrompt.update => ref.watch(updateCardProvider) != null || ref.watch(linkUpdateCardProvider) != null,
       DashPrompt.notice => ref.watch(noticeWantedProvider) != null,
       DashPrompt.whatsNew => ref.watch(whatsNewCardProvider) != null || ref.watch(whatsNewReturnProvider) != null,
       DashPrompt.updateNudge => ref.watch(updateNudgeCardProvider) != null,

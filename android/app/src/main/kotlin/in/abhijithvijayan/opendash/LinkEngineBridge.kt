@@ -36,15 +36,52 @@ object LinkEngineBridge {
     var state: String = LinkContract.STATE_OFF
         private set
 
+    /// Whether the engine holds Android's VPN consent, as it last said; null
+    /// until it has said (not bound yet, or an engine older than contract 2).
+    var consent: Boolean? = null
+        private set
+
+    /// A consent dialog was asked for before the engine was connected.
+    private var wantConsent = false
+
     private val inbox = Messenger(Handler(Looper.getMainLooper()) { msg ->
         when (msg.what) {
             LinkContract.MSG_WELCOME -> {
-                Analytics.log("link", "engine", mapOf("event" to "welcome", "version" to msg.data.getInt(LinkContract.K_VERSION)))
+                if (msg.data.containsKey(LinkContract.K_CONSENT)) consent = msg.data.getBoolean(LinkContract.K_CONSENT)
+                Analytics.log(
+                    "link",
+                    "engine",
+                    mapOf(
+                        "event" to "welcome",
+                        "version" to msg.data.getInt(LinkContract.K_VERSION),
+                        "build" to msg.data.getInt(LinkContract.K_ENGINE, 0),
+                        "consent" to consent,
+                    ),
+                )
                 flush()
             }
             LinkContract.MSG_STATUS -> {
-                state = msg.data.getString(LinkContract.K_STATE) ?: LinkContract.STATE_OFF
-                Analytics.log("link", "engine", mapOf("event" to "status", "state" to state))
+                val next = msg.data.getString(LinkContract.K_STATE) ?: LinkContract.STATE_OFF
+                val had = consent
+                if (msg.data.containsKey(LinkContract.K_CONSENT)) consent = msg.data.getBoolean(LinkContract.K_CONSENT)
+                // The engine restates its state often; only a change is news.
+                if (next != state || had != consent) {
+                    Analytics.log("link", "engine", mapOf("event" to "status", "state" to next, "consent" to consent))
+                }
+                state = next
+            }
+            // What the engine did, in its own words: it keeps no log of its
+            // own. Never a key, a token or the scooter's tunnel address
+            // (LinkContract.MSG_EVENT); the logger caps the text.
+            LinkContract.MSG_EVENT -> {
+                Analytics.log(
+                    "link",
+                    "engine",
+                    mapOf(
+                        "event" to (msg.data.getString(LinkContract.K_EVENT) ?: "?"),
+                        "detail" to msg.data.getString(LinkContract.K_DETAIL).orEmpty(),
+                    ),
+                )
             }
         }
         true
@@ -60,6 +97,7 @@ object LinkEngineBridge {
         override fun onServiceDisconnected(name: ComponentName) {
             service = null
             state = LinkContract.STATE_OFF
+            consent = null
             // Android rebinds a still-wanted service; nothing to do but note it.
             Analytics.log("link", "engine", mapOf("event" to "disconnected"))
         }
@@ -98,7 +136,20 @@ object LinkEngineBridge {
         if (service != null) send(LinkContract.MSG_STOP, Bundle.EMPTY)
         unbind()
         state = LinkContract.STATE_OFF
+        consent = null
+        wantConsent = false
         Analytics.log("link", "stop", emptyMap())
+    }
+
+    /// Asks the engine to raise Android's VPN consent dialog, for a rider whose
+    /// consent could not be switched on any other way. Only while the link is
+    /// wanted: it is the engine's dialog, and a stopped engine is let go of.
+    fun askConsent(context: Context): Boolean {
+        app = context.applicationContext
+        if (!wantUp || !ensureBound()) return false
+        wantConsent = true
+        flush()
+        return true
     }
 
     private fun ensureBound(): Boolean {
@@ -130,6 +181,11 @@ object LinkEngineBridge {
     /// Send what Dart last asked for, now that the engine is connected.
     private fun flush() {
         if (service == null) return
+        if (wantConsent) {
+            wantConsent = false
+            send(LinkContract.MSG_CONSENT, Bundle.EMPTY)
+            Analytics.log("link", "consent_asked", emptyMap())
+        }
         if (wantUp) {
             val cfg = wantConfig ?: return
             send(LinkContract.MSG_START, Bundle().apply { putString(LinkContract.K_CONFIG, cfg) })

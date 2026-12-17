@@ -24,7 +24,8 @@ package `in`.abhijithvijayan.opendash.link
 object LinkContract {
     /// Raised with every change to this file's meaning. Each side says its own
     /// ([K_VERSION]) and uses only what both know.
-    const val VERSION = 1
+    /// 2: [MSG_CONSENT], [MSG_EVENT], [K_CONSENT], [K_ENGINE], [K_DETAIL].
+    const val VERSION = 2
 
     const val OPENDASH = "in.abhijithvijayan.opendash"
 
@@ -48,17 +49,57 @@ object LinkContract {
     /// Take the link down and stay down.
     const val MSG_STOP = 3
 
+    /// Since 2. Raise Android's VPN consent if the rider has not given it yet
+    /// (the engine shows the system dialog; nothing else can). The answer
+    /// comes back as a [MSG_STATUS] carrying [K_CONSENT].
+    const val MSG_CONSENT = 4
+
     // engine -> OpenDash.
+
+    /// The engine's contract [K_VERSION]; since 2 also its own build
+    /// ([K_ENGINE], its versionCode) and whether it holds VPN consent
+    /// ([K_CONSENT]).
     const val MSG_WELCOME = 101
 
     /// The engine's lifecycle state under [K_STATE], one of [STATE_OFF],
     /// [STATE_CONNECTING], [STATE_UP], [STATE_BACKOFF]. Informational only:
     /// OpenDash logs it and may show it in Diagnostics; it changes no rule.
+    /// Since 2 it also carries [K_CONSENT].
     const val MSG_STATUS = 102
+
+    /// Since 2. Something worth a line in OpenDash's log happened in the
+    /// engine: [K_EVENT] is one of the `EVENT_` names, [K_DETAIL] a short
+    /// human-readable reason. The engine keeps no log file of its own, so this
+    /// is the record of what it did. Informational only, like [MSG_STATUS];
+    /// never carries a key, a token or the device's tunnel address.
+    const val MSG_EVENT = 103
 
     const val K_VERSION = "version"
     const val K_CONFIG = "config"
     const val K_STATE = "state"
+    const val K_CONSENT = "consent"
+    const val K_ENGINE = "engine"
+    const val K_EVENT = "event"
+    const val K_DETAIL = "detail"
+
+    /// A start was asked without VPN consent; the consent dialog was raised.
+    const val EVENT_CONSENT_NEEDED = "consent_needed"
+
+    /// The config could not be read, or was the kill switch (no endpoints).
+    const val EVENT_CONFIG_REJECTED = "config_rejected"
+
+    /// Where the WARP identity for this start came from: detail is `handoff`,
+    /// `cache`, or `register` / `enrol` when the engine had to ask Cloudflare.
+    const val EVENT_IDENTITY = "identity"
+
+    /// Registration or MASQUE key enrolment with Cloudflare failed.
+    const val EVENT_REGISTER_FAILED = "register_failed"
+
+    /// The tunnel is carrying traffic.
+    const val EVENT_UP = "up"
+
+    /// The tunnel failed or dropped; detail says why. A backed-off retry follows.
+    const val EVENT_DOWN = "down"
 
     const val STATE_OFF = "off"
     const val STATE_CONNECTING = "connecting"

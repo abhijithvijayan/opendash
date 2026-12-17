@@ -344,6 +344,9 @@ class MockPlatformService implements PlatformService {
   /// reaches Android's own pages.
   bool grantsRefused = false;
 
+  /// Each access switched on through [grant], in order.
+  final granted = <String>[];
+
   /// What `Access.grant` would do on the head unit, by access name.
   bool grant(String access) {
     if (grantsRefused) return false;
@@ -362,7 +365,10 @@ class MockPlatformService implements PlatformService {
         islandBackOn = true;
       case 'hotspot':
         writeSettings = true;
+      case 'vpn':
+        linkConsentNow = true;
     }
+    granted.add(access);
     return true;
   }
 
@@ -765,7 +771,14 @@ class MockPlatformService implements PlatformService {
     bool beta = false,
     required String base,
     String? cert,
+    String? file,
   }) async {
+    if (file == PlatformService.linkReleaseFile) {
+      linkChecks.add(base);
+      final status = linkCheckStatus[base] ?? (linkRelease == null ? 404 : 200);
+      if (status != 200) return {'status': status};
+      return {'status': 200, ...linkRelease!};
+    }
     checks.add(etag);
     checkBeta.add(beta);
     checkBases.add(base);
@@ -814,9 +827,11 @@ class MockPlatformService implements PlatformService {
     String filePath,
     int build, {
     bool withHelper = false,
+    String? linkPath,
   }) async {
     selfInstalls.add((filePath, build));
     selfInstallsWithHelper.add(withHelper);
+    selfInstallsWithLink.add(linkPath);
     if (installError != null) return installError;
     record = {'from': installedBuild, 'to': build, 'starts': 0};
     return null;
@@ -1051,4 +1066,66 @@ class MockPlatformService implements PlatformService {
 
   @override
   Future<bool> linkEngineInstalled() async => linkEngine;
+
+  // ---- OpenDash Link's own releases (lib/state/link_update.dart) ---------
+
+  /// The engine's build on the mock scooter; -1 with [linkEngine] off.
+  int linkBuild = 1;
+
+  /// What the sources answer about OpenDash Link's newest release (the
+  /// platform's answer map: `release` json text, `apk_url`, `apk_size`), or
+  /// null for none; [linkCheckStatus] overrides the status per source.
+  Map<String, Object?>? linkRelease;
+  final linkCheckStatus = <String, int>{};
+  final linkChecks = <String>[];
+
+  /// The path a link download lands at, null for one that fails.
+  String? linkDownloadPath = '/mock/apks/${PlatformService.linkUpdateFile}';
+  final linkDownloads = <String>[];
+
+  /// What Android's installer answers, and the files handed to it. An
+  /// `installed` answer puts [linkInstallsTo] on the mock scooter.
+  String linkInstallResult = 'installed';
+  int linkInstallsTo = 0;
+  final linkInstalls = <String>[];
+
+  /// The link APK each OpenDash update took along, null for none.
+  final selfInstallsWithLink = <String?>[];
+
+  bool? linkConsentNow;
+  int linkConsentAsks = 0;
+
+  static Map<String, Object?> fakeLinkRelease({required int build, String version = '9.9.9', String sha256 = 'c0ffee'}) => {
+    'release': '{"version":"$version","build":$build,"apk":"opendash-link-$version.apk","sha256":"$sha256","min_build":0}',
+    'apk_url': 'https://example.invalid/opendash-link-$version.apk',
+    'apk_size': 1000,
+  };
+
+  @override
+  Future<String?> linkUpdateDownload(String url, {String? cert}) async {
+    linkDownloads.add(url);
+    return linkDownloadPath;
+  }
+
+  @override
+  Future<int> linkInstalledVersion() async => linkEngine ? linkBuild : -1;
+
+  @override
+  Future<String> linkInstall(String filePath) async {
+    linkInstalls.add(filePath);
+    if (linkInstallResult == 'installed') {
+      linkEngine = true;
+      linkBuild = linkInstallsTo;
+    }
+    return linkInstallResult;
+  }
+
+  @override
+  Future<bool?> linkConsent() async => linkConsentNow;
+
+  @override
+  Future<bool> linkAskConsent() async {
+    linkConsentAsks++;
+    return true;
+  }
 }
