@@ -531,6 +531,10 @@ abstract class PlatformService {
   Future<void> linkStart(String configJson);
 
   Future<void> linkStop();
+
+  /// Whether the separate link engine app (OpenDash Link) is installed and
+  /// signed like OpenDash, so it can be asked to carry the link at all.
+  Future<bool> linkEngineInstalled();
 }
 
 /// Runs a platform call and logs `platform.call` with its outcome. The

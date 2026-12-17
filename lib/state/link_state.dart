@@ -9,6 +9,14 @@ import '../services/prefs_service.dart';
 import 'companion_setup.dart';
 import 'link_offer.dart';
 
+/// Whether the separate engine app (OpenDash Link, from Apps) is on the
+/// scooter. Without it a start is asked of nobody: the toggle can be on and
+/// set up with nothing carrying the link, so the card says so. Asked each time
+/// the card is opened, since the rider may have just added or removed it.
+final linkEngineInstalledProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.read(platformServiceProvider).linkEngineInstalled(),
+);
+
 /// What the dashboard has decided about the over-the-air update link.
 class LinkState {
   const LinkState({

@@ -382,6 +382,7 @@ class PlatformPlugin private constructor(
                 LinkEngineBridge.start(activity.applicationContext, call.arguments as String)
                 result.success(true)
             }
+            "linkEngineInstalled" -> result.success(LinkEngineBridge.installed(activity.applicationContext))
             "linkStop" -> {
                 LinkEngineBridge.stop(activity.applicationContext)
                 result.success(true)
