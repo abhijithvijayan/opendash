@@ -33,6 +33,17 @@ abstract final class PrefsKeys {
   /// default (`firmware_block_state.dart`).
   static const firmwareBlockOff = 'firmware.blockOff';
 
+  /// The over-the-air update link (`lib/state/link_state.dart`). [linkEnabled]
+  /// is the rider's on/off, default on; the companion's handoff sets it on a
+  /// first install, the scooter's Settings → Updates overrides after, and
+  /// [linkRiderSet] records that override so a later handoff does not undo it.
+  /// [linkConfig] is the last usable config the companion handed over, kept so
+  /// the link can come up after a reboot without waiting for a fresh handoff;
+  /// written only when it changes (eMMC wear).
+  static const linkEnabled = 'link.enabled';
+  static const linkRiderSet = 'link.riderSet';
+  static const linkConfig = 'link.config';
+
   /// The system log's time of the newest kill of an OpenDash process
   /// already logged (`exit_seen.dart`), in ms since the epoch.
   static const exitSeenAt = 'app.exitSeenAt';

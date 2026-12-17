@@ -23,6 +23,17 @@ class LinkConfig {
   /// False is the kill switch: config given, but no endpoints to use.
   bool get usable => endpoints.isNotEmpty;
 
+  /// The `config` shape again, for caching it and for handing it to the engine
+  /// (`linkStart`). Round-trips through [fromJson].
+  Map<String, Object?> toJson() => {
+        'v': 1,
+        'rotationId': rotationId,
+        'ttlSec': ttlSec,
+        'transport': transport,
+        'endpoints': endpoints,
+        if (params.isNotEmpty) 'params': params,
+      };
+
   static LinkConfig? fromJson(Object? v) {
     if (v is! Map) return null;
     final rotationId = v['rotationId'];

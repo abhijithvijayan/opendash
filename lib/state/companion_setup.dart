@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/analytics_logger.dart';
 import '../services/platform_provider.dart';
+import 'link_state.dart';
 import 'prompt_surface.dart';
 import 'riding_lockout.dart';
 import 'screen_state.dart';
@@ -34,7 +35,7 @@ class SetupCover {
 final companionSetupProvider = NotifierProvider<CompanionSetup, SetupCover?>(CompanionSetup.new);
 
 class CompanionSetup extends Notifier<SetupCover?> {
-  static const files = {'terms', 'channel', 'theme'};
+  static const files = {'terms', 'channel', 'theme', 'link'};
   static const lookEvery = Duration(milliseconds: 250);
   static const skipAfter = Duration(seconds: 8);
   static const giveUpAfter = Duration(seconds: 15);
@@ -109,6 +110,7 @@ class CompanionSetup extends Notifier<SetupCover?> {
       await Future.wait([
         ref.read(termsPendingProvider.notifier).look(),
         ref.read(themeHandoffProvider.notifier).look(),
+        ref.read(linkStateProvider.notifier).look(),
       ]);
     } catch (_) {
     } finally {
