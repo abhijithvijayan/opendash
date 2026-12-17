@@ -617,6 +617,10 @@ class DevicePlatformService implements PlatformService {
   Future<void> linkStop() => _invoke<bool>('linkStop');
 
   @override
+  Future<bool> linkEngineInstalled() async =>
+      await _invoke<bool>('linkEngineInstalled') ?? false;
+
+  @override
   Future<String?> companionChannelPending() =>
       _invoke<String>('companionChannelPending');
 

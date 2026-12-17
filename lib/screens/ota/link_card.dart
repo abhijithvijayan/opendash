@@ -16,8 +16,11 @@ import '../settings/widgets.dart';
 class LinkCard extends ConsumerWidget {
   const LinkCard({super.key});
 
-  static String line(LinkState s) {
+  /// [engine] is whether the OpenDash Link app is installed; null while that
+  /// is still being asked.
+  static String line(LinkState s, {bool? engine}) {
     if (!s.enabled) return 'Off. OpenDash updates only over the normal network.';
+    if (engine == false) return 'On, but the OpenDash Link app is not on this scooter. Add it in Apps.';
     if (!s.hasConfig) return 'On. Waiting for its setup from the companion app.';
     return s.up
         ? 'On. The link is set up and used when the normal path cannot reach an update.'
@@ -28,6 +31,7 @@ class LinkCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(linkStateProvider);
     final n = ref.read(linkStateProvider.notifier);
+    final engine = ref.watch(linkEngineInstalledProvider).asData?.value;
     return Container(
       key: const ValueKey('link-card'),
       width: double.infinity,
@@ -58,7 +62,7 @@ class LinkCard extends ConsumerWidget {
             },
           ),
           const SizedBox(height: 8),
-          Text(line(s), key: const ValueKey('link-line'), style: DashText.caption(DashType.floor)),
+          Text(line(s, engine: engine), key: const ValueKey('link-line'), style: DashText.caption(DashType.floor)),
         ],
       ),
     );

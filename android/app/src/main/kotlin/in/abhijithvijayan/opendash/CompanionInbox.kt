@@ -14,6 +14,11 @@ object CompanionInbox {
     private const val MAX_THEME_BYTES = 1024
     private const val MAX_NOTICES_BYTES = 16 * 1024
 
+    /// The link config carries the split tunnel's routes (`params.allowedIps`):
+    /// a few dozen to a couple of hundred address ranges, so more than the
+    /// small hand-offs.
+    private const val MAX_LINK_BYTES = 16 * 1024
+
     /// The inbox is writable from any adb shell: an APK it names is copied
     /// only when it is no larger than any OpenDash release could be, and
     /// leaves room on the data partition for everything else.
@@ -100,9 +105,10 @@ object CompanionInbox {
     private fun linkPendingFile(context: Context): File? = root(context)?.let { File(it, "link-pending.json") }
 
     /// The over-the-air update-link config the companion left; read once, then
-    /// cleared. Small: a rotation id, a ttl, a short endpoint list and params.
+    /// cleared. A rotation id, a ttl, a short endpoint list and params (the
+    /// routes are the bulk of it).
     fun linkPending(context: Context): String? = try {
-        linkPendingFile(context)?.takeIf { it.isFile && it.length() <= MAX_THEME_BYTES }?.readText()
+        linkPendingFile(context)?.takeIf { it.isFile && it.length() <= MAX_LINK_BYTES }?.readText()
     } catch (_: Exception) {
         null
     }

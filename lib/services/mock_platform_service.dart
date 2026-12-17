@@ -1045,4 +1045,10 @@ class MockPlatformService implements PlatformService {
 
   @override
   Future<void> linkStop() async => linkStops++;
+
+  /// Whether the mock scooter has the link engine app.
+  bool linkEngine = true;
+
+  @override
+  Future<bool> linkEngineInstalled() async => linkEngine;
 }

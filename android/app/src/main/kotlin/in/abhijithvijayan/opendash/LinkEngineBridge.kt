@@ -65,6 +65,17 @@ object LinkEngineBridge {
         }
     }
 
+    /// Whether the engine app is on this scooter and signed like OpenDash: the
+    /// only engine the signature permission lets OpenDash bind. An app that
+    /// merely carries the engine's package name does not count.
+    fun installed(context: Context): Boolean = try {
+        val pm = context.packageManager
+        pm.getPackageInfo(LinkContract.ENGINE, 0)
+        pm.checkSignatures(context.packageName, LinkContract.ENGINE) == android.content.pm.PackageManager.SIGNATURE_MATCH
+    } catch (_: Exception) {
+        false
+    }
+
     /// Bring the link up with [configJson] (the `config` shape of
     /// `link-pending.json`). Idempotent: a repeated identical config is relayed
     /// again only because the engine treats it as a no-op.
@@ -118,7 +129,7 @@ object LinkEngineBridge {
 
     /// Send what Dart last asked for, now that the engine is connected.
     private fun flush() {
-        val svc = service ?: return
+        if (service == null) return
         if (wantUp) {
             val cfg = wantConfig ?: return
             send(LinkContract.MSG_START, Bundle().apply { putString(LinkContract.K_CONFIG, cfg) })
@@ -126,8 +137,6 @@ object LinkEngineBridge {
         } else {
             send(LinkContract.MSG_STOP, Bundle.EMPTY)
         }
-        // keep svc referenced for clarity
-        if (svc !== service) return
     }
 
     private fun send(what: Int, data: Bundle) {
