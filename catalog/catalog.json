@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "issued": 16,
+  "issued": 17,
   "apps": [
     {
       "id": "android-auto",
@@ -195,23 +195,6 @@
       },
       "passcode": true,
       "note": "Termux's GitHub builds: every asset is named \"…github-debug…\" and all are signed with the project's shared test key, so the asset is named here. The universal APK runs on any head unit; one that is 64-bit, as a Gen 1 is (`ro.product.cpu.abilist` = arm64-v8a,armeabi-v7a,armeabi), gets the arm64-v8a APK instead, a third of the size. Behind the passcode: it is a shell on the head unit."
-    },
-    {
-      "id": "link",
-      "name": "Update Link",
-      "shortName": "Link",
-      "appName": "OpenDash Link",
-      "package": "in.abhijithvijayan.opendash.link",
-      "description": "Lets OpenDash fetch updates over the scooter's own mobile data",
-      "releaseUrl": "https://github.com/abhijithvijayan/opendash-link-releases/releases",
-      "signer": "25f012a33b86ab2365b480b594998a131fa8e0edc3768c9e258440f98d4ba7ee",
-      "license": "Proprietary",
-      "asset": "opendash-link-[0-9a-z.-]+-armeabi-v7a\\.apk",
-      "abiAssets": {
-        "arm64-v8a": "opendash-link-[0-9a-z.-]+-arm64-v8a\\.apk"
-      },
-      "minOpenDash": 59981,
-      "note": "OpenDash Link, the project's own engine app for Settings -> Updates -> Over-the-air updates: a VpnService that carries update traffic over Cloudflare WARP (MASQUE) when the carrier blocks the normal path. Not open source: its releases repo holds signed APKs only. Signed with OpenDash's own release key (this signer), which the signature permission between the two requires; read with `apksigner verify --print-certs` on 2026-12-17. One APK per ABI, as LocalSend: the 32-bit one runs on any head unit, a 64-bit one gets its own. minOpenDash is the first build that can drive it (0.6.0-beta.31)."
     },
     {
       "id": "ota-shield",

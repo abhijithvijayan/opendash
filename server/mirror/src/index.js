@@ -5,7 +5,12 @@
 // What makes a moved source safe is in the apps: an APK installs only if it is
 // signed with the release key.
 
-export const REPOS = new Set(['abhijithvijayan/opendash', 'abhijithvijayan/opendash-companion']);
+export const REPOS = new Set([
+  'abhijithvijayan/opendash',
+  'abhijithvijayan/opendash-companion',
+  // OpenDash Link's signed APKs (binaries only; its source is not public).
+  'abhijithvijayan/opendash-link-releases',
+]);
 const API_TTL = 600;
 const ASSET_TTL = 86400;
 

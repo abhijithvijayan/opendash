@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'card_actions.dart';
+import '../../state/link_update.dart';
 import '../../state/ota_state.dart';
 import '../../state/prompt_turn.dart';
 import '../../state/settings_state.dart';
@@ -22,10 +23,53 @@ class UpdateCard extends ConsumerWidget {
       '${fromPhone ? 'It is checked and ready.' : 'It is downloaded and checked.'} '
       'OpenDash closes for a few seconds while Android installs it. Not now keeps it in Settings, Updates.';
 
+  /// OpenDash Link, the engine of the over-the-air update link, is a part
+  /// of OpenDash: its update is put to the rider on this same card, when no
+  /// update of OpenDash itself is waiting (that one goes first, and takes a
+  /// ready Link along where Android can install the two together).
+  static String linkTitle(LinkUpdateData link) => link.fresh
+      ? 'OpenDash Link ${link.release!.version} is ready to add'
+      : 'OpenDash Link ${link.release!.version} is ready to install';
+
+  static const linkBody = 'It is downloaded and checked. It lets OpenDash get updates over the scooter\'s own mobile data. '
+      'Android asks you to confirm. Not now keeps it in Settings, Updates.';
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final release = ref.watch(updateCardProvider);
-    if (release == null || ref.watch(promptTurnProvider) != DashPrompt.update) return const SizedBox.shrink();
+    if (ref.watch(promptTurnProvider) != DashPrompt.update) return const SizedBox.shrink();
+    if (release == null) {
+      final link = ref.watch(linkUpdateCardProvider);
+      if (link == null) return const SizedBox.shrink();
+      final p = ref.watch(uiThemeProvider);
+      final offer = ref.read(linkUpdateOfferProvider.notifier);
+      final build = link.release!.build;
+      return Positioned(
+        left: 240,
+        right: 240,
+        top: 150,
+        child: Container(
+          key: const ValueKey('update-card'),
+          padding: const EdgeInsets.all(28),
+          decoration: DashModal.card(palette: p),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(linkTitle(link), key: const ValueKey('update-title'), style: DashText.value(30, color: p.bone)),
+              const SizedBox(height: 10),
+              Text(linkBody, style: DashText.caption(22, color: p.bone)),
+              const SizedBox(height: 20),
+              CardActions(
+                log: {'build': build, 'from': 'link'},
+                links: [(id: 'update-later', label: 'Not now', onTap: () => offer.later(build))],
+                primary: (id: 'update-install', label: 'Install now', onTap: () => offer.install(build)),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final fromPhone = ref.watch(otaProvider.select((o) => o.fromPhone));
     final p = ref.watch(uiThemeProvider);
     final offer = ref.read(updateOfferProvider.notifier);

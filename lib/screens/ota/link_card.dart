@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/analytics_logger.dart';
 import '../../state/link_state.dart';
+import '../../state/link_update.dart';
 import '../../theme/colors.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
@@ -20,11 +21,41 @@ class LinkCard extends ConsumerWidget {
   /// is still being asked.
   static String line(LinkState s, {bool? engine}) {
     if (!s.enabled) return 'Off. OpenDash updates only over the normal network.';
-    if (engine == false) return 'On, but the OpenDash Link app is not on this scooter. Add it in Apps.';
+    if (engine == false) return 'On, but OpenDash Link, the part that carries it, is not on this scooter yet.';
     if (!s.hasConfig) return 'On. Waiting for its setup from the companion app.';
     return s.up
         ? 'On. The link is set up and used when the normal path cannot reach an update.'
         : 'On and set up. Used only when the normal path cannot reach an update.';
+  }
+
+  /// Where OpenDash Link itself stands (the engine app: a part of OpenDash,
+  /// found, downloaded and offered by OpenDash, never from Apps), with the
+  /// one thing the rider can do about it; null when there is nothing to say.
+  static ({String text, String? action, String? id})? engineLine(LinkUpdateData u, {bool? consent}) {
+    final release = u.release;
+    final name = release == null ? 'OpenDash Link' : 'OpenDash Link ${release.version}';
+    switch (u.status) {
+      case LinkUpdateStatus.available:
+        return (
+          text: u.fresh
+              ? '$name can be added. It downloads by itself on Wi-Fi.'
+              : '$name is out. It downloads by itself on Wi-Fi.',
+          action: 'Download',
+          id: 'link-download',
+        );
+      case LinkUpdateStatus.downloading:
+        return (text: 'Downloading $name · ${u.progress}%', action: null, id: null);
+      case LinkUpdateStatus.ready:
+        return (text: '$name is downloaded and checked. Android will ask you to confirm.', action: u.fresh ? 'Add' : 'Install', id: 'link-install');
+      case LinkUpdateStatus.installing:
+        return (text: 'Installing $name…', action: null, id: null);
+      case LinkUpdateStatus.failed:
+        return (text: '$name: ${u.error}.', action: 'Try again', id: 'link-retry');
+      case LinkUpdateStatus.idle:
+        if (u.fresh) return (text: 'OpenDash looks for OpenDash Link and offers it here.', action: u.checking ? null : 'Look now', id: 'link-check');
+        if (consent == false) return (text: 'Android\'s VPN permission is still needed.', action: 'Allow', id: 'link-consent');
+        return null;
+    }
   }
 
   @override
@@ -32,6 +63,10 @@ class LinkCard extends ConsumerWidget {
     final s = ref.watch(linkStateProvider);
     final n = ref.read(linkStateProvider.notifier);
     final engine = ref.watch(linkEngineInstalledProvider).asData?.value;
+    final update = ref.watch(linkUpdateProvider);
+    final un = ref.read(linkUpdateProvider.notifier);
+    final consent = ref.watch(linkConsentProvider).asData?.value;
+    final about = s.enabled ? engineLine(update, consent: consent) : null;
     return Container(
       key: const ValueKey('link-card'),
       width: double.infinity,
@@ -63,6 +98,30 @@ class LinkCard extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           Text(line(s, engine: engine), key: const ValueKey('link-line'), style: DashText.caption(DashType.floor)),
+          if (about != null) ...[
+            const SizedBox(height: 8),
+            Text(about.text, key: const ValueKey('link-engine-line'), style: DashText.caption(DashType.floor, color: DashColors.bone)),
+            if (about.action != null)
+              TextButtonLink(
+                about.action!,
+                key: ValueKey(about.id!),
+                onTap: () {
+                  uiTap(about.id!);
+                  switch (about.id) {
+                    case 'link-download':
+                      un.startDownload();
+                    case 'link-install':
+                      un.startInstall();
+                    case 'link-retry':
+                      un.retry();
+                    case 'link-check':
+                      un.check();
+                    case 'link-consent':
+                      n.askConsent();
+                  }
+                },
+              ),
+          ],
         ],
       ),
     );

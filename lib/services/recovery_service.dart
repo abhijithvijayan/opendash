@@ -80,8 +80,9 @@ class RecoveryService {
   static const _package = 'in.abhijithvijayan.opendash';
 
   /// The commands that switch on OpenDash's own Android accesses, by
-  /// `Access` name. Like everything this service sends, a fixed list: each
-  /// one changes a setting for OpenDash's package only.
+  /// `Access` name (and `vpn`, for the link engine). Like everything this
+  /// service sends, a fixed list: each one changes a setting for OpenDash's
+  /// own packages only (OpenDash, its helper, its link engine).
   static final accessGrants = {
     'overlay': 'appops set $_package SYSTEM_ALERT_WINDOW allow',
     'install': 'appops set $_package REQUEST_INSTALL_PACKAGES allow',
@@ -94,6 +95,10 @@ class RecoveryService {
     // [a11yOn].
     'back': a11yOn('$_package/$_package.IslandBackService', 'IslandBackService'),
     'helper': a11yOn('$_package.helper/$_package.helper.HelperService', 'HelperService'),
+    // Android's VPN consent for OpenDash Link, the engine of the
+    // over-the-air update link: what its consent dialog would switch on,
+    // for the rider who has the link on (lib/state/link_state.dart).
+    'vpn': 'appops set $_package.link ACTIVATE_VPN allow',
   };
 
   /// Puts an accessibility service on Android's list, beside what is there

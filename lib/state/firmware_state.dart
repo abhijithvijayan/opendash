@@ -10,6 +10,7 @@ import '../services/analytics_logger.dart';
 import '../services/prefs_service.dart';
 import '../services/trusted_clock.dart';
 import 'crash_recovery.dart';
+import 'link_update.dart';
 import 'ota_state.dart';
 import 'passcode_gate.dart';
 import 'prompt_surface.dart';
@@ -260,7 +261,9 @@ final firmwareProvider = NotifierProvider<FirmwareNotifier, FirmwareState>(Firmw
 final bellProvider = Provider<bool>((ref) {
   final firmware = ref.watch(firmwareProvider.select((f) => f.bell));
   final own = ref.watch(otaProvider.select((o) => o.bell));
-  return firmware || own || ref.watch(vehicleProvider.select((v) => v.hasNotification));
+  // OpenDash Link is a part of OpenDash: its update rings the same bell.
+  final link = ref.watch(linkUpdateProvider.select((l) => l.bell));
+  return firmware || own || link || ref.watch(vehicleProvider.select((v) => v.hasNotification));
 });
 
 /// Scooter firmware control: the soft layer (the stock auto-download

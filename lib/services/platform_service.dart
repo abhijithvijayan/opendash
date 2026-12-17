@@ -359,7 +359,34 @@ abstract class PlatformService {
     bool beta = false,
     required String base,
     String? cert,
+    String? file,
   });
+
+  /// The release file of OpenDash Link's releases, for [selfUpdateCheck]'s
+  /// `file`; without one the question is about OpenDash's own.
+  static const linkReleaseFile = 'link-release.json';
+
+  /// Downloads OpenDash Link's APK to its own file ([linkUpdateFile]), as
+  /// [selfUpdateDownload] does OpenDash's.
+  Future<String?> linkUpdateDownload(String url, {String? cert});
+  static const linkUpdateFile = 'opendash-link.apk';
+
+  /// The build of the OpenDash Link on this scooter, or -1 when there is
+  /// none signed like OpenDash.
+  Future<int> linkInstalledVersion();
+
+  /// Hands a downloaded, checked OpenDash Link to Android's installer and
+  /// its confirmation screen. `installed`, `cancelled`, `failed`, `waiting`
+  /// (Android never answered) or `busy`.
+  Future<String> linkInstall(String filePath);
+
+  /// Whether the engine holds Android's VPN consent, as it last said; null
+  /// while it has not said.
+  Future<bool?> linkConsent();
+
+  /// Asks the engine to raise Android's VPN consent dialog. False when the
+  /// link is not wanted or the engine could not be reached.
+  Future<bool> linkAskConsent();
 
   /// GETs the text at [url], with `If-None-Match: etag` when given. `status`
   /// is the HTTP status, or 0 for no answer or a body over 1 MB; `body` is
@@ -410,6 +437,7 @@ abstract class PlatformService {
     String filePath,
     int build, {
     bool withHelper = false,
+    String? linkPath,
   });
 
   /// The update handed to the installer and not yet seen to run: `from`,

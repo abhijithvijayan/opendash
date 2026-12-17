@@ -55,6 +55,7 @@ void main() {
       platform.linkPending = _offer(enabled: true, config: _config());
       await notifier().look();
 
+      await pumpEventQueue();
       expect(platform.linkStarts, hasLength(1));
       final sent = jsonDecode(platform.linkStarts.single) as Map;
       expect(sent['rotationId'], 'cfg-7');
@@ -96,6 +97,7 @@ void main() {
       await notifier().look();
       platform.linkPending = _offer(enabled: true, config: _config());
       await notifier().look();
+      await pumpEventQueue();
       expect(platform.linkStarts, hasLength(1));
       expect(platform.linkStops, 0);
     });
@@ -161,6 +163,7 @@ void main() {
 
       // Turning it back on uses the cached config.
       notifier().setEnabled(true);
+      await pumpEventQueue();
       expect(platform.linkStarts, hasLength(1));
       expect(state().up, isTrue);
     });
@@ -175,6 +178,7 @@ void main() {
       // Reading the provider builds it; build() schedules the apply.
       container.read(linkStateProvider);
       await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(platform.linkStarts, hasLength(1));
       expect(state().up, isTrue);
     });
