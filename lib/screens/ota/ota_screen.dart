@@ -20,6 +20,7 @@ import '../../widgets/overlays/call_overlay.dart';
 import '../settings/widgets.dart';
 import 'firmware_card.dart';
 import 'helper_card.dart';
+import 'link_card.dart';
 import '../../theme/tokens.dart';
 
 /// Settings → Updates. OpenDash itself, OpenDash Helper (`HelperCard`) and
@@ -74,6 +75,8 @@ class _Body extends ConsumerWidget {
                         if (firmwareFirst) ...const [FirmwareCard(), SizedBox(height: 16)],
                         if (helperFirst) ...const [HelperCard(), SizedBox(height: 16)],
                         const _OpenDashCard(),
+                        const SizedBox(height: 16),
+                        const LinkCard(),
                         const SizedBox(height: 16),
                         if (helper && !helperFirst) ...const [HelperCard(), SizedBox(height: 16)],
                         if (!firmwareFirst) const FirmwareCard(),

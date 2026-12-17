@@ -602,6 +602,21 @@ class DevicePlatformService implements PlatformService {
       _invoke<String>('companionHandoffTake');
 
   @override
+  Future<String?> companionLinkPending() =>
+      _invoke<String>('companionLinkPending');
+
+  @override
+  Future<void> companionLinkPendingClear() =>
+      _invoke<bool>('companionLinkPendingClear');
+
+  @override
+  Future<void> linkStart(String configJson) =>
+      _invoke<bool>('linkStart', configJson);
+
+  @override
+  Future<void> linkStop() => _invoke<bool>('linkStop');
+
+  @override
   Future<String?> companionChannelPending() =>
       _invoke<String>('companionChannelPending');
 

@@ -516,6 +516,21 @@ abstract class PlatformService {
   /// Which inbox files the phone said, on the start intent, it writes just
   /// after this start (`terms,channel,theme`); once, null when it said none.
   Future<String?> companionHandoffTake();
+
+  /// The over-the-air update link config the companion left
+  /// (`link-pending.json`), as it wrote it; read once, then cleared.
+  Future<String?> companionLinkPending();
+
+  Future<void> companionLinkPendingClear();
+
+  /// Asks the separate link engine app to bring the update link up with
+  /// [configJson] (the `config` shape of `link-pending.json`), or to take it
+  /// down. Dart owns every rule about when; the engine only moves packets and
+  /// never holds a policy of its own. A failure is swallowed by the channel
+  /// (returns null), like every other `_invoke`.
+  Future<void> linkStart(String configJson);
+
+  Future<void> linkStop();
 }
 
 /// Runs a platform call and logs `platform.call` with its outcome. The

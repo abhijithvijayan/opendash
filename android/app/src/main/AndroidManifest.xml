@@ -7,6 +7,14 @@
         android:name="in.abhijithvijayan.opendash.permission.HELPER"
         android:protectionLevel="signature" />
     <uses-permission android:name="in.abhijithvijayan.opendash.permission.HELPER" />
+    <!-- The separate OpenDash Link engine app's service is guarded by this
+         signature permission: only an app signed like OpenDash may bind it,
+         and OpenDash binds only an engine signed like itself (LinkContract,
+         LinkEngineBridge.kt). Defined here, the always-present app. -->
+    <permission
+        android:name="in.abhijithvijayan.opendash.permission.LINK"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="in.abhijithvijayan.opendash.permission.LINK" />
     <!-- Which app is in front, for the island's way back (granted by the
          rider on Android's "Usage access" page; without it nothing changes). -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
@@ -207,6 +215,8 @@
         <package android:name="com.termux" />
         <!-- OpenDash Helper: bound by name, installed and checked (HelperBridge.kt). -->
         <package android:name="in.abhijithvijayan.opendash.helper" />
+        <!-- OpenDash Link engine: bound by name for the update link (LinkEngineBridge.kt). -->
+        <package android:name="in.abhijithvijayan.opendash.link" />
         <!-- Stock software whose versions the log records (scooter survey). -->
         <package android:name="com.android.hmiserverapp" />
         <package android:name="com.olaelectric.hmiclient" />

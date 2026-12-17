@@ -370,6 +370,22 @@ class PlatformPlugin private constructor(
                     activity.runOnUiThread { result.success(ok) }
                 }.start()
             }
+            "companionLinkPending" -> Thread {
+                val json = CompanionInbox.linkPending(activity.applicationContext)
+                activity.runOnUiThread { result.success(json) }
+            }.start()
+            "companionLinkPendingClear" -> Thread {
+                val ok = CompanionInbox.linkPendingClear(activity.applicationContext)
+                activity.runOnUiThread { result.success(ok) }
+            }.start()
+            "linkStart" -> {
+                LinkEngineBridge.start(activity.applicationContext, call.arguments as String)
+                result.success(true)
+            }
+            "linkStop" -> {
+                LinkEngineBridge.stop(activity.applicationContext)
+                result.success(true)
+            }
             "companionHandoffTake" -> result.success(CompanionQuery.takeHandoff())
             "updateRecord" -> result.success(updateRecord())
             "uiAlive" -> {

@@ -140,7 +140,7 @@ const settingsIndex = <SettingsEntry>[
       about: 'Your theme, brightness, sounds, units, shortcut key and tips go back to how OpenDash came.', words: 'default factory'),
   // Help & updates
   SettingsEntry('Updates ›', SettingsSection.help, 'Updates',
-      about: "OpenDash, OpenDash Helper and the scooter's own software.", words: 'upgrade new version firmware ota download'),
+      about: "OpenDash, OpenDash Helper and the scooter's own software.", words: 'upgrade new version firmware ota download over-the-air link vpn mobile data'),
   SettingsEntry('Wake display', SettingsSection.help, 'Fix the screen',
       about: 'Wakes the screen and turns the screensaver off until the next restart.', words: 'dark black'),
   SettingsEntry('Restart stock dashboard', SettingsSection.help, 'Fix the screen',

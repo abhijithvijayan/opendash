@@ -1,0 +1,145 @@
+package `in`.abhijithvijayan.opendash
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import android.os.RemoteException
+import `in`.abhijithvijayan.opendash.link.LinkContract
+
+/// OpenDash's end of the link to the separate OpenDash Link engine app
+/// (package [LinkContract.ENGINE]), which owns the VpnService and the tunnel.
+///
+/// Dart decides everything about *when* the link runs
+/// (`lib/state/link_state.dart`) and reaches here through the platform channel
+/// (`linkStart` / `linkStop` in [PlatformPlugin]). This bridge only relays that
+/// to the engine over a signature-guarded [Messenger], and relays the engine's
+/// lifecycle state back to the analytics log. It holds no policy: with no
+/// engine installed, a start simply does nothing and is logged.
+object LinkEngineBridge {
+    private val main = Handler(Looper.getMainLooper())
+    private var app: Context? = null
+    private var service: Messenger? = null
+    private var bound = false
+
+    /// The last thing Dart asked for, replayed once the engine connects.
+    private var wantConfig: String? = null
+    private var wantUp = false
+
+    /// The engine's last reported state, for the log and Diagnostics.
+    var state: String = LinkContract.STATE_OFF
+        private set
+
+    private val inbox = Messenger(Handler(Looper.getMainLooper()) { msg ->
+        when (msg.what) {
+            LinkContract.MSG_WELCOME -> {
+                Analytics.log("link", "engine", mapOf("event" to "welcome", "version" to msg.data.getInt(LinkContract.K_VERSION)))
+                flush()
+            }
+            LinkContract.MSG_STATUS -> {
+                state = msg.data.getString(LinkContract.K_STATE) ?: LinkContract.STATE_OFF
+                Analytics.log("link", "engine", mapOf("event" to "status", "state" to state))
+            }
+        }
+        true
+    })
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            service = Messenger(binder)
+            send(LinkContract.MSG_HELLO, Bundle().apply { putInt(LinkContract.K_VERSION, LinkContract.VERSION) })
+            flush()
+        }
+
+        override fun onServiceDisconnected(name: ComponentName) {
+            service = null
+            state = LinkContract.STATE_OFF
+            // Android rebinds a still-wanted service; nothing to do but note it.
+            Analytics.log("link", "engine", mapOf("event" to "disconnected"))
+        }
+    }
+
+    /// Bring the link up with [configJson] (the `config` shape of
+    /// `link-pending.json`). Idempotent: a repeated identical config is relayed
+    /// again only because the engine treats it as a no-op.
+    fun start(context: Context, configJson: String) {
+        app = context.applicationContext
+        wantConfig = configJson
+        wantUp = true
+        if (!ensureBound()) {
+            Analytics.log("link", "start", mapOf("bound" to false))
+            return
+        }
+        flush()
+    }
+
+    /// Take the link down and let go of the engine.
+    fun stop(context: Context) {
+        app = context.applicationContext
+        wantUp = false
+        wantConfig = null
+        if (service != null) send(LinkContract.MSG_STOP, Bundle.EMPTY)
+        unbind()
+        state = LinkContract.STATE_OFF
+        Analytics.log("link", "stop", emptyMap())
+    }
+
+    private fun ensureBound(): Boolean {
+        if (bound) return true
+        val ctx = app ?: return false
+        return try {
+            val intent = Intent().apply {
+                component = ComponentName(LinkContract.ENGINE, LinkContract.SERVICE)
+            }
+            bound = ctx.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+            if (!bound) ctx.unbindService(connection)
+            bound
+        } catch (_: Exception) {
+            bound = false
+            false
+        }
+    }
+
+    private fun unbind() {
+        if (!bound) return
+        try {
+            app?.unbindService(connection)
+        } catch (_: Exception) {
+        }
+        bound = false
+        service = null
+    }
+
+    /// Send what Dart last asked for, now that the engine is connected.
+    private fun flush() {
+        val svc = service ?: return
+        if (wantUp) {
+            val cfg = wantConfig ?: return
+            send(LinkContract.MSG_START, Bundle().apply { putString(LinkContract.K_CONFIG, cfg) })
+            Analytics.log("link", "start", mapOf("bound" to true))
+        } else {
+            send(LinkContract.MSG_STOP, Bundle.EMPTY)
+        }
+        // keep svc referenced for clarity
+        if (svc !== service) return
+    }
+
+    private fun send(what: Int, data: Bundle) {
+        val svc = service ?: return
+        val msg = Message.obtain(null, what).apply {
+            this.data = data
+            replyTo = inbox
+        }
+        try {
+            svc.send(msg)
+        } catch (_: RemoteException) {
+            service = null
+        }
+    }
+}

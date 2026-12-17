@@ -1022,4 +1022,27 @@ class MockPlatformService implements PlatformService {
     channelPendingCleared++;
     channelPending = null;
   }
+
+  String? linkPending;
+  int linkPendingCleared = 0;
+
+  /// The config of each `linkStart`, in order, and a tally of `linkStop`s, so
+  /// a test can see exactly what the notifier asked of the engine.
+  final linkStarts = <String>[];
+  int linkStops = 0;
+
+  @override
+  Future<String?> companionLinkPending() async => linkPending;
+
+  @override
+  Future<void> companionLinkPendingClear() async {
+    linkPendingCleared++;
+    linkPending = null;
+  }
+
+  @override
+  Future<void> linkStart(String configJson) async => linkStarts.add(configJson);
+
+  @override
+  Future<void> linkStop() async => linkStops++;
 }
