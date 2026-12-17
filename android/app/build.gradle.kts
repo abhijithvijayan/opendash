@@ -55,6 +55,9 @@ android {
 
     // What OpenDash and OpenDash Helper say to each other (HelperBridge.kt).
     sourceSets["main"].kotlin.srcDir("../helper-contract")
+    // What OpenDash and the OpenDash Link engine say to each other
+    // (LinkEngineBridge.kt), plus the pure link lifecycle state machine.
+    sourceSets["main"].kotlin.srcDir("../link-contract")
     // The island's window and look, drawn by OpenDash or by the helper.
     sourceSets["main"].kotlin.srcDir("../island")
 

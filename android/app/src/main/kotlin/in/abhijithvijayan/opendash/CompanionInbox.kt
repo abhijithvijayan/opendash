@@ -97,6 +97,22 @@ object CompanionInbox {
         false
     }
 
+    private fun linkPendingFile(context: Context): File? = root(context)?.let { File(it, "link-pending.json") }
+
+    /// The over-the-air update-link config the companion left; read once, then
+    /// cleared. Small: a rotation id, a ttl, a short endpoint list and params.
+    fun linkPending(context: Context): String? = try {
+        linkPendingFile(context)?.takeIf { it.isFile && it.length() <= MAX_THEME_BYTES }?.readText()
+    } catch (_: Exception) {
+        null
+    }
+
+    fun linkPendingClear(context: Context): Boolean = try {
+        linkPendingFile(context)?.let { !it.exists() || it.delete() } ?: false
+    } catch (_: Exception) {
+        false
+    }
+
     private fun noticesPendingFile(context: Context): File? = root(context)?.let { File(it, "notices-pending.json") }
 
     /// The notice ids the rider handled in the companion app; read once, then cleared.
