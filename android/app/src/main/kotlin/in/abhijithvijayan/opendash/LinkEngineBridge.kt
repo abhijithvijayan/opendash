@@ -91,7 +91,8 @@ object LinkEngineBridge {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             service = Messenger(binder)
             send(LinkContract.MSG_HELLO, Bundle().apply { putInt(LinkContract.K_VERSION, LinkContract.VERSION) })
-            flush()
+            // What Dart asked for goes once the engine has answered (its
+            // WELCOME): sent here as well, every start reached it twice.
         }
 
         override fun onServiceDisconnected(name: ComponentName) {

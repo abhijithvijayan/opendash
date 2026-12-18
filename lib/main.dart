@@ -126,6 +126,8 @@ import 'state/low_memory.dart';
 import 'state/memory_guard.dart';
 import 'widgets/overlays/firmware_overlays.dart';
 import 'state/firmware_state.dart';
+import 'state/link_state.dart';
+import 'state/link_update.dart';
 import 'state/ota_state.dart';
 import 'services/build_info.dart';
 import 'widgets/overlays/access_prompt_overlay.dart';
@@ -1155,6 +1157,12 @@ class _Root extends ConsumerWidget {
     // Its own update check, and what the companion phone app sends, run from
     // start-up, not from the first screen that shows the bell.
     ref.listen(otaProvider, (_, _) {});
+    // The over-the-air update link, and the look for its engine app: from
+    // start-up too. Left to the first screen that reads them, a locked
+    // scooter had no link until the rider unlocked it (seen on an emulator,
+    // 2026-12-18), which is when it is least needed.
+    ref.listen(linkStateProvider, (_, _) {});
+    ref.listen(linkUpdateProvider, (_, _) {});
     // The list of apps: the kept copy at start, then the published one.
     ref.listen(catalogProvider, (_, _) {});
     // The gallery's index: kept at start, then the published one; new

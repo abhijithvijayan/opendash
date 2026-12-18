@@ -85,6 +85,9 @@ object LinkContract {
     /// A start was asked without VPN consent; the consent dialog was raised.
     const val EVENT_CONSENT_NEEDED = "consent_needed"
 
+    /// Since 2. The rider gave VPN consent; the start that waited is carried out.
+    const val EVENT_CONSENT_GIVEN = "consent_given"
+
     /// The config could not be read, or was the kill switch (no endpoints).
     const val EVENT_CONFIG_REJECTED = "config_rejected"
 
