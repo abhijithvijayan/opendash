@@ -43,7 +43,7 @@ class _Scooter extends MockPlatformService {
   int got = 0;
 
   @override
-  Future<String?> linkUpdateDownload(String url, {String? cert}) => hold?.future ?? super.linkUpdateDownload(url, cert: cert);
+  Future<String?> partDownload(String url, {required String id, String? cert}) => hold?.future ?? super.partDownload(url, id: id, cert: cert);
 
   @override
   int downloadProgress(String filename) => filename == PlatformService.linkUpdateFile ? got : super.downloadProgress(filename);
@@ -175,7 +175,7 @@ void main() {
     await shot('05-home-card-first');
 
     // ---- 6. "Install now": the passcode comes first.
-    c.read(linkUpdateOfferProvider.notifier).install(1);
+    c.read(partUpdateOfferProvider.notifier).install('link', 1);
     await settle();
     await shot('06-passcode');
 

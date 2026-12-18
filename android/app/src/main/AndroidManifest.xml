@@ -142,8 +142,9 @@
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
         <!-- The bundled OpenDash Helper's install session (HelperBridge.kt). -->
         <receiver android:name=".HelperInstallReceiver" android:exported="false" />
-        <!-- OpenDash Link's install session (LinkInstall.kt). -->
-        <receiver android:name=".LinkInstallReceiver" android:exported="false" />
+        <!-- The install session of one of OpenDash's parts, such as OpenDash
+             Link (PartInstall.kt). -->
+        <receiver android:name=".PartInstallReceiver" android:exported="false" />
         <receiver android:name=".PackageReplacedReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>

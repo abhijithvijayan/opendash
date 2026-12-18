@@ -1162,7 +1162,7 @@ class _Root extends ConsumerWidget {
     // scooter had no link until the rider unlocked it (seen on an emulator,
     // 2026-12-18), which is when it is least needed.
     ref.listen(linkStateProvider, (_, _) {});
-    ref.listen(linkUpdateProvider, (_, _) {});
+    ref.listen(partsWatchProvider, (_, _) {});
     // The list of apps: the kept copy at start, then the published one.
     ref.listen(catalogProvider, (_, _) {});
     // The gallery's index: kept at start, then the published one; new

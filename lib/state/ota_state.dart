@@ -1608,12 +1608,13 @@ class OtaNotifier extends Notifier<OtaData> {
     // OpenDash Link is a part of OpenDash too: one that is downloaded and
     // checked (`link_update.dart`) goes in the same confirmation, where
     // Android can install the two together; otherwise its own card follows.
-    final linkPath = ref.read(linkUpdateProvider.notifier).readyPath;
+    final parts = readyParts(ref);
     logEvent('selfupdate', 'install_start', {
       'from': _installed,
       'to': release.build,
       'helper': withHelper,
-      'link': linkPath != null,
+      'link': parts.containsKey(linkEnginePackage),
+      if (parts.keys.any((p) => p != linkEnginePackage)) 'parts': parts.length,
     });
     await AnalyticsLogger.instance.flush();
     state = state.copyWith(
@@ -1624,7 +1625,7 @@ class OtaNotifier extends Notifier<OtaData> {
       path,
       release.build,
       withHelper: withHelper,
-      linkPath: linkPath,
+      parts: parts,
     );
     if (!ref.mounted) return;
     if (error == null) {
