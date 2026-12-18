@@ -46,7 +46,7 @@ class LinkCard extends ConsumerWidget {
       case LinkUpdateStatus.downloading:
         return (text: 'Downloading $name · ${u.progress}%', action: null, id: null);
       case LinkUpdateStatus.ready:
-        return (text: '$name is downloaded and checked. Android will ask you to confirm.', action: u.fresh ? 'Add' : 'Install', id: 'link-install');
+        return (text: '$name is downloaded and checked. Android will ask you to confirm.', action: 'Install', id: 'link-install');
       case LinkUpdateStatus.installing:
         return (text: 'Installing $name…', action: null, id: null);
       case LinkUpdateStatus.failed:
@@ -81,7 +81,7 @@ class LinkCard extends ConsumerWidget {
           Text('Over-the-air updates', style: DashText.title(24)),
           const SizedBox(height: 6),
           Text(
-            'Fetch OpenDash updates over the scooter’s own data when Wi-Fi isn’t enough. Scoped to updates; shows Android’s VPN consent the first time.',
+            'Fetch OpenDash updates over the scooter’s own data when Wi-Fi isn’t enough. It runs as a VPN that carries only updates; Android shows a key while it is on.',
             style: DashText.caption(DashType.floor),
           ),
           const SizedBox(height: 16),
@@ -101,11 +101,14 @@ class LinkCard extends ConsumerWidget {
           if (about != null) ...[
             const SizedBox(height: 8),
             Text(about.text, key: const ValueKey('link-engine-line'), style: DashText.caption(DashType.floor, color: DashColors.bone)),
-            if (about.action != null)
-              TextButtonLink(
-                about.action!,
-                key: ValueKey(about.id!),
-                onTap: () {
+            if (about.action != null) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: PrimaryButton(
+                  about.action!,
+                  key: ValueKey(about.id!),
+                  onTap: () {
                   uiTap(about.id!);
                   switch (about.id) {
                     case 'link-download':
@@ -119,8 +122,10 @@ class LinkCard extends ConsumerWidget {
                     case 'link-consent':
                       n.askConsent();
                   }
-                },
+                  },
+                ),
               ),
+            ],
           ],
         ],
       ),

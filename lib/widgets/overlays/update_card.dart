@@ -27,12 +27,12 @@ class UpdateCard extends ConsumerWidget {
   /// of OpenDash: its update is put to the rider on this same card, when no
   /// update of OpenDash itself is waiting (that one goes first, and takes a
   /// ready Link along where Android can install the two together).
-  static String linkTitle(LinkUpdateData link) => link.fresh
-      ? 'OpenDash Link ${link.release!.version} is ready to add'
-      : 'OpenDash Link ${link.release!.version} is ready to install';
+  static String linkTitle(LinkUpdateData link) => 'OpenDash Link ${link.release!.version} is ready to install';
 
-  static const linkBody = 'It is downloaded and checked. It lets OpenDash get updates over the scooter\'s own mobile data. '
-      'Android asks you to confirm. Not now keeps it in Settings, Updates.';
+  /// A first install says what the thing is; an update only that it is one.
+  static String linkBody(LinkUpdateData link) =>
+      '${link.fresh ? 'It lets OpenDash get its updates over the scooter\'s own mobile data.' : 'An update to the part that carries over-the-air updates.'} '
+      'It is downloaded and checked; Android asks you to confirm. Not now keeps it in Settings, Updates.';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -58,7 +58,7 @@ class UpdateCard extends ConsumerWidget {
             children: [
               Text(linkTitle(link), key: const ValueKey('update-title'), style: DashText.value(30, color: p.bone)),
               const SizedBox(height: 10),
-              Text(linkBody, style: DashText.caption(22, color: p.bone)),
+              Text(linkBody(link), style: DashText.caption(22, color: p.bone)),
               const SizedBox(height: 20),
               CardActions(
                 log: {'build': build, 'from': 'link'},
