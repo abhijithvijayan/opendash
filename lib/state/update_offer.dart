@@ -5,6 +5,7 @@ import '../providers/mock_provider.dart';
 import '../services/analytics_logger.dart';
 import '../services/prefs_service.dart';
 import '../services/trusted_clock.dart';
+import 'link_state.dart';
 import 'link_update.dart';
 import 'ota_state.dart';
 import 'screen_state.dart';
@@ -100,6 +101,15 @@ class UpdateNudge extends Notifier<int> {
 
   /// [answer]: `wifi` or `later`. Either keeps the card away for
   /// [staleNudgeQuiet]; once Wi-Fi joins the check runs by itself.
+  /// The same card asking for Wi-Fi so over-the-air updates can be set up
+  /// ([linkNudgeCardProvider]); the same quiet follows.
+  void answeredForLink(String answer) {
+    logEvent('link', 'wifi_card', {'answer': answer});
+    final now = TrustedClock.now().millisecondsSinceEpoch;
+    PrefsService.setInt(PrefsKeys.updateNudgeLater, now);
+    state = now;
+  }
+
   void answered(String answer, int days) {
     logEvent('selfupdate', 'stale_card', {'days': days, 'answer': answer});
     final now = TrustedClock.now().millisecondsSinceEpoch;
@@ -107,6 +117,53 @@ class UpdateNudge extends Notifier<int> {
     state = now;
   }
 }
+
+/// Whether over-the-air updates are on but cannot set themselves up where the
+/// scooter is: the link's config or its engine app (OpenDash Link) is still
+/// missing, this build could fetch them, and the scooter is on mobile data
+/// with no link, where nothing answers. A minute of Wi-Fi does it, once.
+///
+/// Not when the engine is already downloaded and waiting (its own card asks),
+/// and not in a build that cannot ask for the config itself (the companion
+/// sets that one up).
+bool linkSetupNeedsWifi({
+  required bool enabled,
+  required bool canFetch,
+  required bool wifi,
+  required bool up,
+  required bool hasConfig,
+  required bool engineMissing,
+  required bool engineReady,
+}) {
+  if (!enabled || !canFetch || wifi || up) return false;
+  if (engineMissing && engineReady) return false;
+  return !hasConfig || engineMissing;
+}
+
+/// [linkSetupNeedsWifi] at a calm stop in Park on our own home screen, on
+/// the same card and the same quiet as the stale-check one: answered, either
+/// stays away for [staleNudgeQuiet], and the stale-check card goes first.
+final linkNudgeCardProvider = Provider<bool>((ref) {
+  if (ref.watch(screenStateProvider) != ScreenState.parked || !ref.watch(homeCalmProvider)) return false;
+  if (ref.watch(updateNudgeCardProvider) != null) return false;
+  final link = ref.watch(linkStateProvider);
+  final engine = ref.watch(linkUpdateProvider);
+  if (!linkSetupNeedsWifi(
+    enabled: link.enabled,
+    canFetch: LinkNotifier.canFetch,
+    wifi: ref.watch(vehicleProvider.select((v) => v.wifiConnected)),
+    up: link.up && link.hasConfig && !engine.fresh,
+    hasConfig: link.hasConfig,
+    engineMissing: engine.fresh,
+    engineReady: engine.status == LinkUpdateStatus.ready,
+  )) {
+    return false;
+  }
+  if (!TrustedClock.trusted) return true;
+  final laterMs = ref.watch(updateNudgeProvider);
+  final nowMs = TrustedClock.now().millisecondsSinceEpoch;
+  return !(laterMs > 0 && nowMs >= laterMs && nowMs - laterMs < staleNudgeQuiet.inMilliseconds);
+});
 
 /// [staleCheckDays] at a calm stop in Park on our own home screen. Decided
 /// again at every change of screen, so the days are counted at each stop.

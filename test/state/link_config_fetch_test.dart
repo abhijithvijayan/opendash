@@ -13,6 +13,8 @@ import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/services/trusted_clock.dart';
 import 'package:opendash/state/link_state.dart';
+import 'package:opendash/state/update_offer.dart';
+import 'package:opendash/widgets/overlays/update_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/accepted_terms.dart';
@@ -200,6 +202,36 @@ void main() {
       expect(p.linkStops, greaterThan(0));
       expect(log('config_fetch').last, {'because': 'timer', 'ok': true, 'kill': true});
       expect(PrefsService.getString(PrefsKeys.linkConfig, ''), isEmpty);
+    });
+  });
+
+  group('the card that asks for Wi-Fi so it can be set up', () {
+    bool needs({bool enabled = true, bool canFetch = true, bool wifi = false, bool up = false, bool hasConfig = false, bool engineMissing = false, bool engineReady = false}) =>
+        linkSetupNeedsWifi(enabled: enabled, canFetch: canFetch, wifi: wifi, up: up, hasConfig: hasConfig, engineMissing: engineMissing, engineReady: engineReady);
+
+    test('on mobile data with no config, or no engine app, it asks', () {
+      expect(needs(), isTrue);
+      expect(needs(hasConfig: true, engineMissing: true), isTrue);
+    });
+
+    test('not on Wi-Fi (it sets itself up there), not with the link up, not with it off', () {
+      expect(needs(wifi: true), isFalse);
+      expect(needs(up: true), isFalse);
+      expect(needs(enabled: false), isFalse);
+    });
+
+    test('not when nothing is missing, nor when the engine is downloaded and its own card asks', () {
+      expect(needs(hasConfig: true), isFalse);
+      expect(needs(hasConfig: true, engineMissing: true, engineReady: true), isFalse);
+    });
+
+    test('not in a build that cannot ask for the config: the companion sets that one up', () {
+      expect(needs(canFetch: false), isFalse);
+    });
+
+    test('its words fit the card', () {
+      expect(UpdateNudgeCard.linkTitle.length, lessThanOrEqualTo(UpdateNudgeCard.title(10).length + 8));
+      expect(UpdateNudgeCard.linkBody, contains('Wi-Fi'));
     });
   });
 

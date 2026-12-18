@@ -110,12 +110,19 @@ class UpdateNudgeCard extends ConsumerWidget {
   static String title(int days) => "OpenDash hasn't checked for updates in $days days";
   static const body = 'Join Wi-Fi for a minute so it can look.';
 
+  /// Over-the-air updates are on but not set up yet, and cannot be where the
+  /// scooter is (`linkNudgeCardProvider`): the same ask, once.
+  static const linkTitle = 'Over-the-air updates need Wi-Fi once';
+  static const linkBody = 'Join Wi-Fi for a minute so OpenDash can set them up. After that, updates come over mobile data.';
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final days = ref.watch(updateNudgeCardProvider);
-    if (days == null || ref.watch(promptTurnProvider) != DashPrompt.updateNudge) return const SizedBox.shrink();
+    final forLink = days == null && ref.watch(linkNudgeCardProvider);
+    if ((days == null && !forLink) || ref.watch(promptTurnProvider) != DashPrompt.updateNudge) return const SizedBox.shrink();
     final p = ref.watch(uiThemeProvider);
     final nudge = ref.read(updateNudgeProvider.notifier);
+    void answer(String a) => forLink ? nudge.answeredForLink(a) : nudge.answered(a, days!);
 
     return Positioned(
       left: 240,
@@ -129,18 +136,18 @@ class UpdateNudgeCard extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(title(days), key: const ValueKey('update-nudge-title'), style: DashText.value(30, color: p.bone)),
+            Text(forLink ? linkTitle : title(days!), key: const ValueKey('update-nudge-title'), style: DashText.value(30, color: p.bone)),
             const SizedBox(height: 10),
-            Text(body, key: const ValueKey('update-nudge-body'), style: DashText.caption(22, color: p.bone)),
+            Text(forLink ? linkBody : body, key: const ValueKey('update-nudge-body'), style: DashText.caption(22, color: p.bone)),
             const SizedBox(height: 20),
             CardActions(
-              log: {'days': days},
-              links: [(id: 'update-nudge-later', label: 'Not now', onTap: () => nudge.answered('later', days))],
+              log: forLink ? const {'for': 'link'} : {'days': days},
+              links: [(id: 'update-nudge-later', label: 'Not now', onTap: () => answer('later'))],
               primary: (
                 id: 'update-nudge-wifi',
                 label: 'Wi-Fi',
                 onTap: () {
-                  nudge.answered('wifi', days);
+                  answer('wifi');
                   // Where the quick shade's Wi-Fi long press goes.
                   ref.read(settingsScreenOpenProvider.notifier).openAt(SettingsSection.connectivity);
                 },
