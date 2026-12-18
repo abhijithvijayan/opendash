@@ -94,7 +94,7 @@ List<CatalogPart> partsFor({required List<CatalogPart> builtIn, required List<Ca
 
 final partsProvider = Provider<List<CatalogPart>>((ref) {
   ref.watch(catalogProvider);
-  return partsFor(builtIn: builtInParts, listed: ref.read(catalogProvider.notifier).doc.parts, build: BuildInfo.number);
+  return partsFor(builtIn: builtInParts, listed: ref.read(catalogProvider.notifier).parts, build: BuildInfo.number);
 });
 
 /// One part by id, or null when this dashboard does not look after it.

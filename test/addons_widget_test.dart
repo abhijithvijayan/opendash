@@ -234,4 +234,8 @@ class _Catalog extends CatalogNotifier {
   // And the packs it withdraws.
   @override
   List<CatalogWithdrawnPack> get withdrawnPacks => const [];
+
+  // The parts watch asks which parts the list names as the app starts.
+  @override
+  List<CatalogPart> get parts => const [];
 }

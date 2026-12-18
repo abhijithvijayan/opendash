@@ -237,6 +237,9 @@ class CatalogNotifier extends Notifier<List<CatalogApp>> {
   /// The catalogue in use.
   CatalogDoc get doc => _held ?? _bundled;
 
+  /// The parts of OpenDash the catalogue in use names (`part_update.dart`).
+  List<CatalogPart> get parts => (_held ?? _bundled).parts;
+
   /// Installed packs the catalogue in use takes off.
   List<CatalogWithdrawnPack> get withdrawnPacks => doc.withdrawnPacks;
 
