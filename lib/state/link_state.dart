@@ -1,13 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../constants.dart';
+import '../providers/mock_provider.dart';
 import '../services/analytics_logger.dart';
 import '../services/mock_platform_service.dart';
 import '../services/platform_provider.dart';
 import '../services/prefs_service.dart';
 import '../services/recovery_service.dart';
+import '../services/trusted_clock.dart';
 import 'companion_setup.dart';
 import 'link_offer.dart';
 
@@ -73,6 +78,46 @@ class LinkNotifier extends Notifier<LinkState> {
   static const lookEvery = Duration(seconds: 5);
   static const lookFor = Duration(minutes: 3);
 
+  // ---- the config, fetched by the dashboard itself ------------------------
+  //
+  // The link's config (the edge to dial, the tunnel's routes) lives on the
+  // link's control plane. The companion fetches it on the phone and hands it
+  // over with an install; a scooter updated by itself never got one, and sat
+  // at "waiting for its setup" with the engine installed (a rider's log,
+  // 2026-12-18). So the dashboard asks for it too: only while the rider has
+  // the link on, only in a build that carries the control plane's address and
+  // key, and only where an answer can come (Wi-Fi, or the link itself).
+
+  /// A while after start, so it does not compete with the first frames.
+  static const fetchAfterStart = Duration(seconds: 20);
+
+  /// How often the timer looks at whether a fetch is due.
+  static const fetchLookEvery = Duration(minutes: 15);
+
+  /// A config in hand is asked for again this often: how a new rotation, new
+  /// routes or the kill switch reach a scooter that never meets the phone.
+  static const refreshEvery = Duration(hours: 12);
+
+  /// After an attempt that got no usable answer, not again before this.
+  static const fetchRetryAfter = Duration(minutes: 10);
+
+  /// The control plane's address and key; tests set it.
+  static ({String base, String key})? debugControl;
+
+  static ({String base, String key})? get _control {
+    final d = debugControl;
+    if (d != null) return d;
+    if (linkControlBase.isEmpty || linkControlKey.isEmpty) return null;
+    return (base: linkControlBase, key: linkControlKey);
+  }
+
+  /// This build can ask the control plane itself.
+  static bool get canFetch => _control != null;
+
+  Timer? _fetchTimer;
+  bool _fetching = false;
+  DateTime? _lastAttempt;
+
   Timer? _timer;
   bool _busy = false;
 
@@ -90,7 +135,20 @@ class LinkNotifier extends Notifier<LinkState> {
     _config = _loadConfig();
 
     if (PrefsService.ready) {
-      ref.onDispose(() => _timer?.cancel());
+      ref.onDispose(() {
+        _timer?.cancel();
+        _fetchTimer?.cancel();
+      });
+      if (canFetch) {
+        _fetchTimer = Timer(fetchAfterStart, () {
+          unawaited(fetchConfig(because: 'start'));
+          _fetchTimer = Timer.periodic(fetchLookEvery, (_) => unawaited(fetchConfig(because: 'timer')));
+        });
+        // Wi-Fi joined: the moment an answer can come.
+        ref.listen(vehicleProvider.select((v) => v.wifiConnected), (was, wifi) {
+          if (wifi && was == false) unawaited(fetchConfig(because: 'wifi'));
+        });
+      }
       // The phone writes its file just before or just after it starts
       // OpenDash, like the terms and the theme: looked for a while.
       _timer = Timer.periodic(lookEvery, (t) {
@@ -115,6 +173,115 @@ class LinkNotifier extends Notifier<LinkState> {
       return LinkConfig.fromJson(jsonDecode(raw));
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Whether a fetch is due: none in hand, or the one in hand is older than
+  /// [refreshEvery] (by a clock that can be trusted; under one that cannot,
+  /// a config in hand is kept as it is).
+  bool _due() {
+    if (!(_config?.usable ?? false)) return true;
+    if (!TrustedClock.trusted) return false;
+    final at = PrefsService.getInt(PrefsKeys.linkConfigAt, 0);
+    final age = TrustedClock.now().millisecondsSinceEpoch - at;
+    return at <= 0 || age < 0 || age >= refreshEvery.inMilliseconds;
+  }
+
+  String _deviceId() {
+    var id = PrefsService.getString(PrefsKeys.linkDeviceId, '');
+    if (id.isEmpty) {
+      final r = Random.secure();
+      id = [for (var i = 0; i < 16; i++) r.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+      PrefsService.setString(PrefsKeys.linkDeviceId, id);
+    }
+    return id;
+  }
+
+  /// The request the control plane answers: a random id of this install, a
+  /// nonce and the time, signed with the build's key (HMAC-SHA256, lowercase
+  /// hex, over `v1\n<id>\n<nonce>\n<ts>`, as the companion signs its own).
+  /// Nothing about the rider or the scooter is in it.
+  static String sessionRequest({required String deviceId, required String key, required String nonce, required int ts}) {
+    final mac = Hmac(sha256, utf8.encode(key)).convert(utf8.encode('v1\n$deviceId\n$nonce\n$ts')).toString();
+    return jsonEncode({'v': 1, 'deviceId': deviceId, 'nonce': nonce, 'ts': ts, 'mac': mac});
+  }
+
+  /// Asks the control plane for the config, when the link is on, this build
+  /// can ask, one is due and an answer can come. [force]: the rider asked
+  /// (the Updates card), so only "on" and "can ask" hold it back.
+  ///
+  /// A usable answer is kept and the link brought up with it; an answer with
+  /// no endpoints is the kill switch, as from the companion: the config is
+  /// dropped and the link taken down. Anything else changes nothing.
+  Future<void> fetchConfig({required String because, bool force = false}) async {
+    final control = _control;
+    if (control == null || !ref.mounted || _fetching || !state.enabled) return;
+    if (!force) {
+      if (!_due()) return;
+      // Where nothing answers (mobile data without the link), do not ask.
+      if (!ref.read(vehicleProvider).wifiConnected && !state.up) return;
+    }
+    // The control plane refuses a request whose time is far from its own.
+    if (!TrustedClock.trusted) {
+      logEvent('link', 'config_fetch', {'because': because, 'held': 'clock'});
+      return;
+    }
+    final now = TrustedClock.now();
+    final last = _lastAttempt;
+    if (!force && last != null && !now.isBefore(last) && now.difference(last) < fetchRetryAfter) return;
+    _fetching = true;
+    _lastAttempt = now;
+    try {
+      final r = Random.secure();
+      final nonce = [for (var i = 0; i < 12; i++) r.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+      final body = sessionRequest(
+        deviceId: _deviceId(),
+        key: control.key,
+        nonce: nonce,
+        ts: TrustedClock.now().millisecondsSinceEpoch,
+      );
+      final base = control.base.endsWith('/') ? control.base.substring(0, control.base.length - 1) : control.base;
+      ({int status, String? body}) answer;
+      try {
+        answer = await ref.read(platformServiceProvider).linkConfigPost('$base/v1/session', body);
+      } catch (_) {
+        answer = (status: 0, body: null);
+      }
+      if (!ref.mounted) return;
+      LinkConfig? config;
+      if (answer.status == 200 && answer.body != null) {
+        try {
+          config = LinkConfig.fromJson(jsonDecode(answer.body!));
+        } on FormatException {
+          config = null;
+        }
+      }
+      if (config == null) {
+        logEvent('link', 'config_fetch', {'because': because, 'ok': false, 'status': answer.status});
+        return;
+      }
+      PrefsService.setInt(PrefsKeys.linkConfigAt, TrustedClock.now().millisecondsSinceEpoch);
+      // The rider turned it off while the answer came.
+      if (!state.enabled) return;
+      if (config.usable) {
+        final changed = config.rotationId != _config?.rotationId;
+        _storeConfig(config);
+        logEvent('link', 'config_fetch', {
+          'because': because,
+          'ok': true,
+          'rotation': config.rotationId,
+          'endpoints': config.endpoints.length,
+          'changed': changed,
+        });
+        // A new rotation while the link is up: the engine is given it.
+        if (changed && state.up) state = state.copyWith(up: false);
+      } else {
+        _clearConfig();
+        logEvent('link', 'config_fetch', {'because': because, 'ok': true, 'kill': true});
+      }
+      _apply();
+    } finally {
+      _fetching = false;
     }
   }
 
@@ -196,6 +363,7 @@ class LinkNotifier extends Notifier<LinkState> {
     state = state.copyWith(enabled: on);
     logEvent('link', 'toggle', {'enabled': on});
     _apply();
+    if (on) unawaited(fetchConfig(because: 'toggle', force: !(_config?.usable ?? false)));
   }
 
   /// Ask the engine for the state the rules now call for, but only when it

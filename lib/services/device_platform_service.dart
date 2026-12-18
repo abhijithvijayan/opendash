@@ -409,6 +409,14 @@ class DevicePlatformService implements PlatformService {
       await _invoke<String>('linkInstall', filePath) ?? 'failed';
 
   @override
+  Future<({int status, String? body})> linkConfigPost(String url, String body) async {
+    final answer = await _invoke<Map<Object?, Object?>>('linkConfigPost', {'url': url, 'body': body});
+    final status = answer?['status'];
+    final text = answer?['body'];
+    return (status: status is int ? status : 0, body: text is String ? text : null);
+  }
+
+  @override
   Future<bool?> linkConsent() => _invoke<bool>('linkConsent');
 
   @override

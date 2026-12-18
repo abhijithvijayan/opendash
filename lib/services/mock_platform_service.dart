@@ -1092,6 +1092,16 @@ class MockPlatformService implements PlatformService {
   /// The link APK each OpenDash update took along, null for none.
   final selfInstallsWithLink = <String?>[];
 
+  /// What the link's control plane answers, and each request made of it.
+  ({int status, String? body}) linkConfigAnswer = (status: 0, body: null);
+  final linkConfigPosts = <({String url, String body})>[];
+
+  @override
+  Future<({int status, String? body})> linkConfigPost(String url, String body) async {
+    linkConfigPosts.add((url: url, body: body));
+    return linkConfigAnswer;
+  }
+
   bool? linkConsentNow;
   int linkConsentAsks = 0;
 

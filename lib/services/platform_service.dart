@@ -380,6 +380,10 @@ abstract class PlatformService {
   /// (Android never answered) or `busy`.
   Future<String> linkInstall(String filePath);
 
+  /// POSTs [body] (JSON) to the link's control plane at [url]. `status` is
+  /// the HTTP status, or 0 for no answer; `body` is there on a 200.
+  Future<({int status, String? body})> linkConfigPost(String url, String body);
+
   /// Whether the engine holds Android's VPN consent, as it last said; null
   /// while it has not said.
   Future<bool?> linkConsent();

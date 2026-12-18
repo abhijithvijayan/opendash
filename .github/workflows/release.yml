@@ -193,6 +193,13 @@ jobs:
           RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 || secrets.RELEASE_CERT_SHA256 }}
           USAGE_PING_URL: ${{ github.repository == 'abhijithvijayan/opendash' && (secrets.USAGE_PING_URL || vars.USAGE_PING_URL) || '' }}
           UPDATE_IP_SOURCE: ${{ github.repository == 'abhijithvijayan/opendash' && secrets.UPDATE_IP_SOURCE || '' }}
+          # Over-the-air updates: the link's control plane, and the key this
+          # build signs its request for the link's config with (one of that
+          # Worker's LINK_KEYS_EXTRA). Only this repository's releases get
+          # them; a fork's build asks nobody and takes the config from the
+          # companion alone.
+          LINK_BASE: ${{ github.repository == 'abhijithvijayan/opendash' && vars.LINK_BASE || '' }}
+          LINK_KEY: ${{ github.repository == 'abhijithvijayan/opendash' && secrets.LINK_KEY || '' }}
           # Where this build looks for its own updates: the repository it is released from.
           RELEASES_REPO: ${{ github.repository }}
           # The companion app the QR code leads to; unset, this project's.
