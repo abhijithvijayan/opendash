@@ -5,6 +5,7 @@ import '../providers/mock_provider.dart';
 import '../services/analytics_logger.dart';
 import '../services/prefs_service.dart';
 import '../services/trusted_clock.dart';
+import 'link_update.dart';
 import 'ota_state.dart';
 import 'screen_state.dart';
 import 'whats_new.dart';
@@ -52,6 +53,9 @@ final updateCardProvider = Provider<OtaRelease?>((ref) {
   if (ota.status != OtaStatus.ready || release == null || !ota.offered) return null;
   if (ref.watch(updateOfferProvider) == release.build) return null;
   if (ref.watch(screenStateProvider) != ScreenState.parked) return null;
+  // OpenDash Link is coming down too: a few seconds more and the two go to
+  // Android together, instead of the rider being asked twice.
+  if (ref.watch(linkUpdateProvider.select((l) => l.status == LinkUpdateStatus.downloading))) return null;
   return ref.watch(homeCalmProvider) ? release : null;
 });
 

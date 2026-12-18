@@ -188,10 +188,53 @@ void main() {
         expect(p.linkChecks, isEmpty);
         expect(log('check').single, {'held': 'riding'});
         v.setVehicleState(VehicleState.parked);
-        async.elapse(LinkUpdateNotifier.bootDelay + const Duration(seconds: 1));
+        async.elapse(LinkUpdateNotifier.bootDelay + const Duration(seconds: 5));
         expect(p.linkChecks, isNotEmpty);
-        expect(s(c).status, LinkUpdateStatus.available);
+        // On Wi-Fi it also comes down by itself.
+        expect(s(c).status, LinkUpdateStatus.ready);
+      }, wifi: true);
+    });
+
+    test('off Wi-Fi with the link down it does not look by itself: nothing would answer', () {
+      run((async, c, p, n, v) {
+        async.elapse(LinkUpdateNotifier.bootDelay + const Duration(seconds: 5));
+        expect(p.linkChecks, isEmpty);
+        expect(log('check').single, {'held': 'no-wifi'});
+        // The rider's Look now still tries.
+        n.check();
+        async.flushMicrotasks();
+        expect(p.linkChecks, isNotEmpty);
+        // And joining Wi-Fi looks at once.
+        p.linkChecks.clear();
+        v.setWifi(true);
+        async.elapse(LinkUpdateNotifier.wifiSettle + const Duration(seconds: 5));
+        expect(p.linkChecks, isNotEmpty);
       });
+    });
+  });
+
+  group('with an OpenDash update found', () {
+    test('OpenDash Link is looked for and downloaded at once, so both are ready together', () {
+      run((async, c, p, n, v) {
+        // Well before its own first look.
+        expect(p.linkChecks, isEmpty);
+        c.read(otaProvider.notifier).check();
+        async.elapse(const Duration(seconds: 10));
+        expect(c.read(otaProvider).release, isNotNull);
+        expect(p.linkChecks, isNotEmpty);
+        expect(log('check_start').single, {'because': 'opendash-update'});
+        expect(s(c).status, LinkUpdateStatus.ready);
+        expect(n.readyPath, path);
+      }, wifi: true);
+    });
+
+    test('it looks by itself a minute after start', () {
+      expect(LinkUpdateNotifier.bootDelay, lessThanOrEqualTo(const Duration(minutes: 2)));
+    });
+
+    test('the Updates line says it is looking', () {
+      expect(LinkCard.engineLine(const LinkUpdateData(checking: true))!.text, contains('Looking'));
+      expect(LinkCard.engineLine(const LinkUpdateData(checking: true))!.action, isNull);
     });
   });
 
