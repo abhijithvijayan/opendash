@@ -35,6 +35,13 @@ const ownPackage = 'in.abhijithvijayan.opendash';
 /// the helper; closed source, so only its signed APKs are published, as the
 /// releases of [linkReleasesRepo].
 const linkEnginePackage = '$ownPackage.link';
+/// The link's control plane, and the key this build signs its request for
+/// the link's config with (`LinkNotifier.fetchConfig`). Both come from the
+/// release build (`--dart-define=LINK_BASE`, `LINK_KEY`, a repository
+/// variable and secret): a fork or a local build has neither, asks nobody,
+/// and gets the config only from the companion.
+const linkControlBase = String.fromEnvironment('LINK_BASE');
+const linkControlKey = String.fromEnvironment('LINK_KEY');
 const linkReleasesRepo = String.fromEnvironment('LINK_RELEASES_REPO', defaultValue: 'abhijithvijayan/opendash-link-releases');
 const issuesUrl = '$repoUrl/issues';
 

@@ -131,6 +131,8 @@ abstract final class RiderPrefs {
     PrefsKeys.linkEnabled,
     PrefsKeys.linkRiderSet,
     PrefsKeys.linkConfig,
+    PrefsKeys.linkConfigAt,
+    PrefsKeys.linkDeviceId,
     PrefsKeys.exitSeenAt,
     PrefsKeys.projectionMusicAsked,
     PrefsKeys.appInstalledTag,

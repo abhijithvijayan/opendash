@@ -258,6 +258,14 @@ class PlatformPlugin private constructor(
                     activity.runOnUiThread { result.success(status) }
                 }.start()
             }
+            "linkConfigPost" -> {
+                val url = call.argument<String>("url")!!
+                val body = call.argument<String>("body")!!
+                Thread {
+                    val answer = LinkConfigFetch.post(url, body)
+                    activity.runOnUiThread { result.success(answer) }
+                }.start()
+            }
             "usagePingStaged" -> {
                 val url = call.argument<String>("url")!!
                 val body = call.argument<String>("body")!!

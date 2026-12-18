@@ -44,6 +44,14 @@ abstract final class PrefsKeys {
   static const linkRiderSet = 'link.riderSet';
   static const linkConfig = 'link.config';
 
+  /// [linkConfigAt]: when the config was last fetched from the control plane
+  /// by this dashboard (trusted clock, ms), so it is asked again only now and
+  /// then. [linkDeviceId]: a random id made once for this install, sent with
+  /// that request so it can be told from a replay; it says nothing of the
+  /// rider or the scooter and is used for nothing else.
+  static const linkConfigAt = 'link.configAt';
+  static const linkDeviceId = 'link.deviceId';
+
   /// The system log's time of the newest kill of an OpenDash process
   /// already logged (`exit_seen.dart`), in ms since the epoch.
   static const exitSeenAt = 'app.exitSeenAt';

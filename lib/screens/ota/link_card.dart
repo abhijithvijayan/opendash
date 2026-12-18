@@ -22,7 +22,13 @@ class LinkCard extends ConsumerWidget {
   static String line(LinkState s, {bool? engine}) {
     if (!s.enabled) return 'Off. OpenDash updates only over the normal network.';
     if (engine == false) return 'On, but OpenDash Link, the part that carries it, is not on this scooter yet.';
-    if (!s.hasConfig) return 'On. Waiting for its setup from the companion app.';
+    // A build that can ask for its setup itself gets it on Wi-Fi; one that
+    // cannot (a fork, a local build) gets it only from the companion.
+    if (!s.hasConfig) {
+      return LinkNotifier.canFetch
+          ? 'On. It gets its setup by itself the next time the scooter is on Wi-Fi.'
+          : 'On. Waiting for its setup from the companion app.';
+    }
     return s.up
         ? 'On. The link is set up and used when the normal path cannot reach an update.'
         : 'On and set up. Used only when the normal path cannot reach an update.';
