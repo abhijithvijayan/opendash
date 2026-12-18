@@ -867,6 +867,8 @@ class OtaNotifier extends Notifier<OtaData> {
             'version': release.version,
             'build': release.build,
           });
+      // Its other part comes with it: see LinkUpdateNotifier.check.
+      unawaited(ref.read(linkUpdateProvider.notifier).check(auto: true, because: 'opendash-update'));
           _path = null;
           state = state.copyWith(
             status: OtaStatus.available,

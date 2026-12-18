@@ -108,7 +108,11 @@ final linkUpdateProvider = NotifierProvider<LinkUpdateNotifier, LinkUpdateData>(
 ///   one also goes along with an OpenDash update (`OtaNotifier._handOver`);
 /// - every step is logged under `link_update`.
 class LinkUpdateNotifier extends Notifier<LinkUpdateData> {
-  static const bootDelay = Duration(minutes: 12);
+  /// Soon after start: a scooter that has just been updated should be offered
+  /// its missing part at once, as it is the helper (which needs no download).
+  /// A rider's log of 2026-12-18 showed the first look coming six minutes
+  /// after the update, and only because Wi-Fi happened to rejoin.
+  static const bootDelay = Duration(minutes: 1);
   static const checkEvery = Duration(hours: 20);
   static const wifiSettle = Duration(seconds: 45);
   static const progressEvery = Duration(milliseconds: 500);
@@ -139,6 +143,10 @@ class LinkUpdateNotifier extends Notifier<LinkUpdateData> {
         _timer?.cancel();
         _timer = Timer(wifiSettle, () => check(auto: true));
       }
+    });
+    // The link came up: now the sources answer on mobile data too.
+    ref.listen(linkStateProvider.select((s) => s.up), (was, up) {
+      if (up && was == false) check(auto: true);
     });
     // Turned on: look now. Turned off: nothing is offered any more.
     ref.listen(linkStateProvider.select((s) => s.enabled), (was, on) {
@@ -189,7 +197,14 @@ class LinkUpdateNotifier extends Notifier<LinkUpdateData> {
 
   /// Asks the sources for the newest release. [auto]: by a timer; held
   /// while riding, and it schedules the next one.
-  Future<void> check({bool auto = false}) async {
+  ///
+  /// [because]: asked by something else than the timer or the rider.
+  /// `opendash-update`: OpenDash has just found an update of its own
+  /// (`OtaNotifier`), so the scooter is on a network that answers: OpenDash
+  /// Link is looked for then too, so the two are ready together and go to
+  /// Android in one confirmation where it can install both.
+  Future<void> check({bool auto = false, String? because}) async {
+    if (because != null && state.status != LinkUpdateStatus.idle) return;
     if (auto) {
       _timer?.cancel();
       _timer = Timer(checkEvery, () => check(auto: true));
@@ -199,6 +214,14 @@ class LinkUpdateNotifier extends Notifier<LinkUpdateData> {
       return;
     }
     if (state.checking || state.status == LinkUpdateStatus.downloading || state.status == LinkUpdateStatus.installing) return;
+    // Off Wi-Fi, with the link itself not up, nothing answers on the networks
+    // this is for (a rider's log of 2026-12-18: every source timed out on
+    // mobile data, 45 seconds a look): a look by itself waits for Wi-Fi, or
+    // for the link. The rider's "Look now" still tries.
+    if (auto && !ref.read(vehicleProvider).wifiConnected && !ref.read(linkStateProvider).up) {
+      logEvent('link_update', 'check', {'held': 'no-wifi'});
+      return;
+    }
     if (auto && !_notRiding()) {
       logEvent('link_update', 'check', {'held': 'riding'});
       _timer?.cancel();
@@ -206,6 +229,7 @@ class LinkUpdateNotifier extends Notifier<LinkUpdateData> {
       return;
     }
     state = state.copyWith(checking: true);
+    if (because != null) logEvent('link_update', 'check_start', {'because': because});
     final installed = await refreshInstalled();
     if (!ref.mounted) return;
 

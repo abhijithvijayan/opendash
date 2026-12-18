@@ -52,7 +52,9 @@ class LinkCard extends ConsumerWidget {
       case LinkUpdateStatus.failed:
         return (text: '$name: ${u.error}.', action: 'Try again', id: 'link-retry');
       case LinkUpdateStatus.idle:
-        if (u.fresh) return (text: 'OpenDash looks for OpenDash Link and offers it here.', action: u.checking ? null : 'Look now', id: 'link-check');
+        // Off Wi-Fi the sources can take most of a minute to give up.
+        if (u.checking) return (text: 'Looking for OpenDash Link…', action: null, id: null);
+        if (u.fresh) return (text: 'OpenDash looks for OpenDash Link and offers it here.', action: 'Look now', id: 'link-check');
         if (consent == false) return (text: 'Android\'s VPN permission is still needed.', action: 'Allow', id: 'link-consent');
         return null;
     }
