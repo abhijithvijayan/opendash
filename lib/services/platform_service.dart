@@ -366,19 +366,21 @@ abstract class PlatformService {
   /// `file`; without one the question is about OpenDash's own.
   static const linkReleaseFile = 'link-release.json';
 
-  /// Downloads OpenDash Link's APK to its own file ([linkUpdateFile]), as
-  /// [selfUpdateDownload] does OpenDash's.
-  Future<String?> linkUpdateDownload(String url, {String? cert});
-  static const linkUpdateFile = 'opendash-link.apk';
+  /// Downloads the APK of one of OpenDash's parts ([id], `CatalogPart.id`)
+  /// to that part's own file ([partFile]), as [selfUpdateDownload] does
+  /// OpenDash's.
+  Future<String?> partDownload(String url, {required String id, String? cert});
+  static String partFile(String id) => 'opendash-part-$id.apk';
+  static const linkUpdateFile = 'opendash-part-link.apk';
 
-  /// The build of the OpenDash Link on this scooter, or -1 when there is
+  /// The build of the part [package] on this scooter, or -1 when there is
   /// none signed like OpenDash.
-  Future<int> linkInstalledVersion();
+  Future<int> partInstalledVersion(String package);
 
-  /// Hands a downloaded, checked OpenDash Link to Android's installer and
-  /// its confirmation screen. `installed`, `cancelled`, `failed`, `waiting`
+  /// Hands a downloaded, checked part to Android's installer and its
+  /// confirmation screen. `installed`, `cancelled`, `failed`, `waiting`
   /// (Android never answered) or `busy`.
-  Future<String> linkInstall(String filePath);
+  Future<String> partInstall(String filePath, String package);
 
   /// POSTs [body] (JSON) to the link's control plane at [url]. `status` is
   /// the HTTP status, or 0 for no answer; `body` is there on a 200.
@@ -441,7 +443,7 @@ abstract class PlatformService {
     String filePath,
     int build, {
     bool withHelper = false,
-    String? linkPath,
+    Map<String, String> parts = const {},
   });
 
   /// The update handed to the installer and not yet seen to run: `from`,

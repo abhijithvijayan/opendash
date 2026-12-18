@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'card_actions.dart';
+import '../../models/catalog_format.dart';
 import '../../state/link_update.dart';
 import '../../state/ota_state.dart';
 import '../../state/prompt_turn.dart';
@@ -23,15 +24,16 @@ class UpdateCard extends ConsumerWidget {
       '${fromPhone ? 'It is checked and ready.' : 'It is downloaded and checked.'} '
       'OpenDash closes for a few seconds while Android installs it. Not now keeps it in Settings, Updates.';
 
-  /// OpenDash Link, the engine of the over-the-air update link, is a part
-  /// of OpenDash: its update is put to the rider on this same card, when no
-  /// update of OpenDash itself is waiting (that one goes first, and takes a
-  /// ready Link along where Android can install the two together).
-  static String linkTitle(LinkUpdateData link) => 'OpenDash Link ${link.release!.version} is ready to install';
+  /// A part of OpenDash that is an app of its own (OpenDash Link, the engine
+  /// of over-the-air updates): its install or update is put to the rider on
+  /// this same card, when no update of OpenDash itself is waiting (that one
+  /// goes first, and takes a ready part along where Android can install the
+  /// two together).
+  static String partTitle(CatalogPart part, PartUpdateData data) => '${part.name} ${data.release!.version} is ready to install';
 
-  /// A first install says what the thing is; an update only that it is one.
-  static String linkBody(LinkUpdateData link) =>
-      '${link.fresh ? 'It lets OpenDash get its updates over the scooter\'s own mobile data.' : 'An update to the part that carries over-the-air updates.'} '
+  /// A first install says what the thing is for; an update only that it is one.
+  static String partBody(CatalogPart part, PartUpdateData data) =>
+      '${data.fresh ? (part.why.isEmpty ? 'It is a part of OpenDash.' : part.why) : 'An update to a part of OpenDash.'} '
       'It is downloaded and checked; Android asks you to confirm. Not now keeps it in Settings, Updates.';
 
   @override
@@ -39,11 +41,12 @@ class UpdateCard extends ConsumerWidget {
     final release = ref.watch(updateCardProvider);
     if (ref.watch(promptTurnProvider) != DashPrompt.update) return const SizedBox.shrink();
     if (release == null) {
-      final link = ref.watch(linkUpdateCardProvider);
-      if (link == null) return const SizedBox.shrink();
+      final due = ref.watch(partUpdateCardProvider);
+      if (due == null) return const SizedBox.shrink();
       final p = ref.watch(uiThemeProvider);
-      final offer = ref.read(linkUpdateOfferProvider.notifier);
-      final build = link.release!.build;
+      final offer = ref.read(partUpdateOfferProvider.notifier);
+      final (:part, :data) = due;
+      final build = data.release!.build;
       return Positioned(
         left: 240,
         right: 240,
@@ -56,14 +59,14 @@ class UpdateCard extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(linkTitle(link), key: const ValueKey('update-title'), style: DashText.value(30, color: p.bone)),
+              Text(partTitle(part, data), key: const ValueKey('update-title'), style: DashText.value(30, color: p.bone)),
               const SizedBox(height: 10),
-              Text(linkBody(link), style: DashText.caption(22, color: p.bone)),
+              Text(partBody(part, data), style: DashText.caption(22, color: p.bone)),
               const SizedBox(height: 20),
               CardActions(
-                log: {'build': build, 'from': 'link'},
-                links: [(id: 'update-later', label: 'Not now', onTap: () => offer.later(build))],
-                primary: (id: 'update-install', label: 'Install now', onTap: () => offer.install(build)),
+                log: {'build': build, 'from': part.id},
+                links: [(id: 'update-later', label: 'Not now', onTap: () => offer.later(part.id, build))],
+                primary: (id: 'update-install', label: 'Install now', onTap: () => offer.install(part.id, build)),
               ),
             ],
           ),

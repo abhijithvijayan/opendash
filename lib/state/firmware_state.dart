@@ -261,8 +261,8 @@ final firmwareProvider = NotifierProvider<FirmwareNotifier, FirmwareState>(Firmw
 final bellProvider = Provider<bool>((ref) {
   final firmware = ref.watch(firmwareProvider.select((f) => f.bell));
   final own = ref.watch(otaProvider.select((o) => o.bell));
-  // OpenDash Link is a part of OpenDash: its update rings the same bell.
-  final link = ref.watch(linkUpdateProvider.select((l) => l.bell));
+  // OpenDash's parts (OpenDash Link) are OpenDash: they ring the same bell.
+  final link = ref.watch(partsBellProvider);
   return firmware || own || link || ref.watch(vehicleProvider.select((v) => v.hasNotification));
 });
 

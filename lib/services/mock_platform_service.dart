@@ -779,6 +779,12 @@ class MockPlatformService implements PlatformService {
       if (status != 200) return {'status': status};
       return {'status': 200, ...linkRelease!};
     }
+    // Another part's release file: what a test set for it, by file name.
+    if (file != null) {
+      partChecks.add(file);
+      final release = partReleases[file];
+      return release == null ? {'status': 404} : {'status': 200, ...release};
+    }
     checks.add(etag);
     checkBeta.add(beta);
     checkBases.add(base);
@@ -827,11 +833,12 @@ class MockPlatformService implements PlatformService {
     String filePath,
     int build, {
     bool withHelper = false,
-    String? linkPath,
+    Map<String, String> parts = const {},
   }) async {
     selfInstalls.add((filePath, build));
     selfInstallsWithHelper.add(withHelper);
-    selfInstallsWithLink.add(linkPath);
+    selfInstallsWithLink.add(parts[linkEnginePackage]);
+    selfInstallsWithParts.add(parts);
     if (installError != null) return installError;
     record = {'from': installedBuild, 'to': build, 'starts': 0};
     return null;
@@ -1111,17 +1118,38 @@ class MockPlatformService implements PlatformService {
     'apk_size': 1000,
   };
 
+  /// The other parts of OpenDash (`CatalogPart`), by release file and by
+  /// package: what the sources answer, the builds on the mock scooter, and
+  /// what was downloaded and handed to Android.
+  final partReleases = <String, Map<String, Object?>>{};
+  final partChecks = <String>[];
+  final partBuilds = <String, int>{};
+  final partDownloads = <String>[];
+  final partInstalls = <(String path, String package)>[];
+  final selfInstallsWithParts = <Map<String, String>>[];
+
   @override
-  Future<String?> linkUpdateDownload(String url, {String? cert}) async {
-    linkDownloads.add(url);
-    return linkDownloadPath;
+  Future<String?> partDownload(String url, {required String id, String? cert}) async {
+    if (id == 'link') {
+      linkDownloads.add(url);
+      return linkDownloadPath;
+    }
+    partDownloads.add(id);
+    return '/mock/apks/${PlatformService.partFile(id)}';
   }
 
   @override
-  Future<int> linkInstalledVersion() async => linkEngine ? linkBuild : -1;
+  Future<int> partInstalledVersion(String package) async =>
+      package == linkEnginePackage ? (linkEngine ? linkBuild : -1) : (partBuilds[package] ?? -1);
 
   @override
-  Future<String> linkInstall(String filePath) async {
+  Future<String> partInstall(String filePath, String package) async {
+    if (package != linkEnginePackage) {
+      partInstalls.add((filePath, package));
+      final info = apkInfos[filePath];
+      if (info != null) partBuilds[package] = info.versionCode;
+      return 'installed';
+    }
     linkInstalls.add(filePath);
     if (linkInstallResult == 'installed') {
       linkEngine = true;

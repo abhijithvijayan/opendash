@@ -67,6 +67,19 @@ void main() {
     }
   });
 
+  test("every part reads, is OpenDash's own package, and is pinned to OpenDash's release key", () {
+    final raw = (jsonDecode(json) as Map)['parts'] as List? ?? const [];
+    expect(doc!.parts.length, raw.length, reason: 'an entry that does not read is dropped: fix it, do not ship it');
+    expect(doc.parts.map((p) => p.id), contains('link'));
+    for (final part in doc.parts) {
+      expect(part.package, startsWith('in.abhijithvijayan.opendash.'), reason: part.id);
+      expect(part.signer, '25f012a33b86ab2365b480b594998a131fa8e0edc3768c9e258440f98d4ba7ee', reason: '${part.id}: the dashboard installs only what is signed like itself');
+      expect(part.name, isNotEmpty);
+      // A part is never an app in Apps.
+      expect(entries.any((e) => e['package'] == part.package), isFalse, reason: part.id);
+    }
+  });
+
   test('outside apps keep their rules', () {
     expect(outsideProblems(doc!), isEmpty);
   });

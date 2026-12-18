@@ -367,16 +367,16 @@ void main() {
     test('ready: the card is due at a stop in Park until answered, and again at the next stop', () {
       run((async, c, p, n, v) {
         toReady(async, n);
-        final offer = c.read(linkUpdateOfferProvider.notifier);
-        c.listen(linkUpdateOfferProvider, (_, _) {});
+        final offer = c.read(partUpdateOfferProvider.notifier);
+        c.listen(partUpdateOfferProvider, (_, _) {});
         expect(s(c).status, LinkUpdateStatus.ready);
-        offer.later(5);
-        expect(c.read(linkUpdateOfferProvider), 5);
+        offer.later('link', 5);
+        expect(offer.answered('link', 5), isTrue);
         expect(log('card').single, {'build': 5, 'answer': 'later'});
         // Leaving Park brings it back for the next stop.
         v.setVehicleState(VehicleState.riding);
         async.flushMicrotasks();
-        expect(c.read(linkUpdateOfferProvider), isNull);
+        expect(c.read(partUpdateOfferProvider), isEmpty);
       });
     });
 
@@ -384,10 +384,11 @@ void main() {
       final release = OtaRelease.fromCheck(MockPlatformService.fakeLinkRelease(build: 5, version: '0.5'))!;
       final update = LinkUpdateData(status: LinkUpdateStatus.ready, release: release, installed: 3);
       final first = LinkUpdateData(status: LinkUpdateStatus.ready, release: release);
-      expect(UpdateCard.linkTitle(update), 'OpenDash Link 0.5 is ready to install');
-      expect(UpdateCard.linkTitle(first), 'OpenDash Link 0.5 is ready to install');
-      expect(UpdateCard.linkBody(first), contains("over the scooter's own mobile data"));
-      expect(UpdateCard.linkBody(update), contains('An update'));
+      final link = builtInParts.single;
+      expect(UpdateCard.partTitle(link, update), 'OpenDash Link 0.5 is ready to install');
+      expect(UpdateCard.partTitle(link, first), 'OpenDash Link 0.5 is ready to install');
+      expect(UpdateCard.partBody(link, first), contains("over the scooter's own mobile data"));
+      expect(UpdateCard.partBody(link, update), contains('An update'));
       expect(LinkCard.engineLine(update)!.action, 'Install');
       expect(LinkCard.engineLine(first)!.action, 'Install');
     });

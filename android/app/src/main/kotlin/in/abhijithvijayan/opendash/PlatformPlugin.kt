@@ -224,8 +224,8 @@ class PlatformPlugin private constructor(
                 val beta = call.argument<Boolean>("beta") == true
                 val base = call.argument<String>("base") ?: SelfUpdate.GITHUB_API
                 val cert = call.argument<String>("cert")
-                // Only the two release files OpenDash reads.
-                val file = if (call.argument<String>("file") == SelfUpdate.LINK_RELEASE_FILE) SelfUpdate.LINK_RELEASE_FILE else SelfUpdate.RELEASE_FILE
+                // OpenDash's own release file, or a part's: a plain file name.
+                val file = call.argument<String>("file")?.takeIf { SelfUpdate.isReleaseFile(it) } ?: SelfUpdate.RELEASE_FILE
                 Thread {
                     val answer = SelfUpdate.check(repo, etag, beta, base, cert, file)
                     activity.runOnUiThread { result.success(answer) }
@@ -275,9 +275,17 @@ class PlatformPlugin private constructor(
                 }.start()
             }
             "selfUpdateDownload" -> downloadDirect(call.argument<String>("url")!!, SelfUpdate.APK_FILE, result, call.argument<String>("cert"))
-            "linkUpdateDownload" -> downloadDirect(call.argument<String>("url")!!, SelfUpdate.LINK_APK_FILE, result, call.argument<String>("cert"))
-            "linkInstalledVersion" -> result.success(LinkInstall.installedVersion(activity.applicationContext))
-            "linkInstall" -> LinkInstall.install(activity.applicationContext, File(call.arguments as String)) { result.success(it) }
+            "partDownload" -> {
+                val id = call.argument<String>("id").orEmpty()
+                if (!SelfUpdate.isPartId(id)) result.success(null)
+                else downloadDirect(call.argument<String>("url")!!, SelfUpdate.partFile(id), result, call.argument<String>("cert"))
+            }
+            "partInstalledVersion" -> result.success(PartInstall.installedVersion(activity.applicationContext, call.arguments as String))
+            "partInstall" -> PartInstall.install(
+                activity.applicationContext,
+                File(call.argument<String>("path")!!),
+                call.argument<String>("package")!!,
+            ) { result.success(it) }
             "linkConsent" -> result.success(LinkEngineBridge.consent)
             "linkAskConsent" -> result.success(LinkEngineBridge.askConsent(activity.applicationContext))
             "downloadProgress" -> result.success(downloadProgress(call.arguments as String))
@@ -300,9 +308,9 @@ class PlatformPlugin private constructor(
                 val file = File(call.argument<String>("path")!!)
                 val to = (call.argument<Number>("build")!!).toLong()
                 val withHelper = call.argument<Boolean>("helper") == true
-                val link = call.argument<String>("link")?.let(::File)
+                val parts = call.argument<Map<String, String>>("parts").orEmpty().map { (pkg, path) -> pkg to File(path) }
                 Thread {
-                    val error = SelfUpdate.install(activity.applicationContext, file, to, withHelper, link)
+                    val error = SelfUpdate.install(activity.applicationContext, file, to, withHelper, parts)
                     activity.runOnUiThread { result.success(error) }
                 }.start()
             }
@@ -1060,15 +1068,16 @@ class PlatformPlugin private constructor(
 
     private fun launchableApps(): List<Map<String, Any?>>? = try {
         val pm = activity.packageManager
-        // OpenDash's own parts are not apps to list: the helper, and the link
-        // engine (which has no launcher entry, but may be an older one that did).
+        // OpenDash's own parts are not apps to list: the helper, the link
+        // engine, and any other app under OpenDash's package signed like it.
         val own = setOf(activity.packageName, HelperContract.HELPER, LinkContract.ENGINE)
+        val isOwnPart = { pkg: String -> PartInstall.isPart(activity, pkg) && PartInstall.signedLikeUs(activity, pkg) }
         val packages = linkedSetOf<String>()
         for (category in listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_HOME)) {
             pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(category), 0)
                 .mapTo(packages) { it.activityInfo.packageName }
         }
-        packages.filter { it !in own }.mapNotNull { name ->
+        packages.filter { it !in own && !isOwnPart(it) }.mapNotNull { name ->
             try {
                 val info = pm.getPackageInfo(name, SIGNER_FLAGS)
                 val app = info.applicationInfo ?: return@mapNotNull null

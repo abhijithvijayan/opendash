@@ -397,16 +397,16 @@ class DevicePlatformService implements PlatformService {
   );
 
   @override
-  Future<String?> linkUpdateDownload(String url, {String? cert}) =>
-      _invoke<String>('linkUpdateDownload', {'url': url, 'cert': cert});
+  Future<String?> partDownload(String url, {required String id, String? cert}) =>
+      _invoke<String>('partDownload', {'url': url, 'id': id, 'cert': cert});
 
   @override
-  Future<int> linkInstalledVersion() async =>
-      await _invoke<int>('linkInstalledVersion') ?? -1;
+  Future<int> partInstalledVersion(String package) async =>
+      await _invoke<int>('partInstalledVersion', package) ?? -1;
 
   @override
-  Future<String> linkInstall(String filePath) async =>
-      await _invoke<String>('linkInstall', filePath) ?? 'failed';
+  Future<String> partInstall(String filePath, String package) async =>
+      await _invoke<String>('partInstall', {'path': filePath, 'package': package}) ?? 'failed';
 
   @override
   Future<({int status, String? body})> linkConfigPost(String url, String body) async {
@@ -494,12 +494,12 @@ class DevicePlatformService implements PlatformService {
     String filePath,
     int build, {
     bool withHelper = false,
-    String? linkPath,
+    Map<String, String> parts = const {},
   }) => _invoke<String>('selfUpdateInstall', {
     'path': filePath,
     'build': build,
     'helper': withHelper,
-    'link': linkPath,
+    'parts': parts,
   });
 
   @override

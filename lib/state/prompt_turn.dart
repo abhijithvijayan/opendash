@@ -111,7 +111,7 @@ final promptWantsProvider = Provider.family<bool, DashPrompt>((ref, p) => switch
       DashPrompt.themeGuide => ref.watch(themeGuideProvider) != null,
       DashPrompt.flaggedApp => ref.watch(flaggedPromptProvider.select((a) => a.isNotEmpty)) && ref.watch(homeCalmProvider),
       DashPrompt.storageWarning => ref.watch(storageWarningProvider) != null && ref.watch(homeCalmProvider),
-      DashPrompt.update => ref.watch(updateCardProvider) != null || ref.watch(linkUpdateCardProvider) != null,
+      DashPrompt.update => ref.watch(updateCardProvider) != null || ref.watch(partUpdateCardProvider) != null,
       DashPrompt.notice => ref.watch(noticeWantedProvider) != null,
       DashPrompt.whatsNew => ref.watch(whatsNewCardProvider) != null || ref.watch(whatsNewReturnProvider) != null,
       DashPrompt.updateNudge => ref.watch(updateNudgeCardProvider) != null || ref.watch(linkNudgeCardProvider),
