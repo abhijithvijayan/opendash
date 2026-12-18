@@ -342,9 +342,11 @@ void main() {
       final update = LinkUpdateData(status: LinkUpdateStatus.ready, release: release, installed: 3);
       final first = LinkUpdateData(status: LinkUpdateStatus.ready, release: release);
       expect(UpdateCard.linkTitle(update), 'OpenDash Link 0.5 is ready to install');
-      expect(UpdateCard.linkTitle(first), 'OpenDash Link 0.5 is ready to add');
+      expect(UpdateCard.linkTitle(first), 'OpenDash Link 0.5 is ready to install');
+      expect(UpdateCard.linkBody(first), contains("over the scooter's own mobile data"));
+      expect(UpdateCard.linkBody(update), contains('An update'));
       expect(LinkCard.engineLine(update)!.action, 'Install');
-      expect(LinkCard.engineLine(first)!.action, 'Add');
+      expect(LinkCard.engineLine(first)!.action, 'Install');
     });
 
     test('the Updates line follows each state', () {
