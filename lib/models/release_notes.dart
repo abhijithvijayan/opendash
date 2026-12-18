@@ -183,7 +183,9 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-lock', 'Lock works only in Park, and needs a second tap.',
         kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
   ]),
-  '0.6.0-beta.30': ReleaseNotes('0.6.0-beta.30', [
+  '0.6.0-beta.31': ReleaseNotes('0.6.0-beta.31', [
+    ReleaseNote('ota-link', "Updates can arrive over the scooter's mobile data. See Over-the-air updates in Updates.",
+        kind: NoteKind.added),
     ReleaseNote('firmware-write', "The block on Ola's firmware updates: it did not take before. Check it in Updates.",
         kind: NoteKind.fixed, showMe: ShowMe.firmware),
     ReleaseNote('reverse-speed', 'Reverse and smart park show your speed, not an R.', kind: NoteKind.fixed),
