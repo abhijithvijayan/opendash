@@ -69,4 +69,15 @@ class FlowProbeTest {
         assertEquals("http", FlowProbe.measure("gh", "https://example.invalid/x", 1024, clock()) { Fake(code = 404) }["end"])
         assertEquals("eof", FlowProbe.measure("pages", "https://example.invalid/x", 4096, clock()) { Fake(code = 200, body = { ByteArrayInputStream(ByteArray(900)) }) }["end"])
     }
+
+    @Test
+    fun aSmallAnswerIsTakenWholeOrNotAtAll() {
+        val body = """{"version":"0.6.0-beta.36","build":59986}"""
+        assertEquals(body, FlowProbe.small("https://example.invalid/x", 512) { Fake(code = 200, body = { ByteArrayInputStream(body.toByteArray()) }) })
+        // Too long, not found, or cut off on the way: nothing.
+        assertEquals(null, FlowProbe.small("https://example.invalid/x", 16) { Fake(code = 200, body = { ByteArrayInputStream(body.toByteArray()) }) })
+        assertEquals(null, FlowProbe.small("https://example.invalid/x", 512) { Fake(code = 404, body = { ByteArrayInputStream(body.toByteArray()) }) })
+        assertEquals(null, FlowProbe.small("https://example.invalid/x", 512) { Fake(onConnect = { throw SocketTimeoutException("x") }) })
+    }
 }
+

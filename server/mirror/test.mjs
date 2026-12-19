@@ -208,3 +208,43 @@ test('the IP front door forwards the theme gallery too', async () => {
   await h({ method: 'GET', url: '/themes/v1/index.json', headers: {} }, r);
   assert.equal(seen[0], 'https://up.example/themes/v1/index.json');
 });
+
+test('the newest release in a few bytes: version and build, stable unless beta is asked for', async () => {
+  const list = [
+    { ...release('v0.6.0-beta.36'), prerelease: true },
+    { ...release('v0.6.0-beta.35'), prerelease: true, draft: true },
+    release('v0.5.0'),
+  ];
+  upstream = (url) => {
+    if (url.endsWith('/releases/latest')) return new Response(JSON.stringify(release('v0.5.0')), { status: 200 });
+    if (url.startsWith('https://api.github.com/')) return new Response(JSON.stringify(list), { status: 200 });
+    const tag = decodeURIComponent(url.split('/download/')[1].split('/')[0]);
+    const facts = { 'v0.6.0-beta.36': { version: '0.6.0-beta.36', build: 59986 }, 'v0.5.0': { version: '0.5.0', build: 50000 } }[tag];
+    return facts ? new Response(JSON.stringify({ ...facts, apk: 'x.apk', sha256: 'ab'.repeat(32) }), { status: 200 }) : new Response('', { status: 404 });
+  };
+  const stable = await get('/gh/newest/abhijithvijayan/opendash');
+  assert.equal(stable.status, 200);
+  const text = await stable.text();
+  assert.deepEqual(JSON.parse(text), { version: '0.5.0', build: 50000 });
+  // What it is for: it fits in the first packet of an answer.
+  assert.ok(text.length < 100, text);
+  assert.equal(calls[0].url, 'https://api.github.com/repos/abhijithvijayan/opendash/releases/latest');
+  assert.equal(calls[1].url, 'https://github.com/abhijithvijayan/opendash/releases/download/v0.5.0/opendash-release.json');
+  const beta = await get('/gh/newest/abhijithvijayan/opendash?beta=1');
+  assert.deepEqual(await beta.json(), { version: '0.6.0-beta.36', build: 59986 });
+  assert.equal((await get('/gh/newest/someone/else')).status, 404);
+});
+
+test('the newest release: a release file that is not what it should be is refused, GitHub refusing is 502', async () => {
+  upstream = (url) =>
+    url.startsWith('https://api.github.com/')
+      ? new Response(JSON.stringify(release('v0.6.0')), { status: 200 })
+      : new Response(JSON.stringify({ version: '<script>', build: 'many' }), { status: 200 });
+  assert.equal((await get('/gh/newest/abhijithvijayan/opendash')).status, 502);
+  store.clear();
+  upstream = () => new Response('rate limited', { status: 403 });
+  assert.equal((await get('/gh/newest/abhijithvijayan/opendash')).status, 502);
+  store.clear();
+  upstream = () => new Response(JSON.stringify([]), { status: 200 });
+  assert.equal((await get('/gh/newest/abhijithvijayan/opendash?beta=1')).status, 404);
+});

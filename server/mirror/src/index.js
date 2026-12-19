@@ -97,6 +97,39 @@ async function asset(repo, tag, name) {
   return new Response(up.body, { headers });
 }
 
+// The newest release in as few bytes as say it: its version and build, and
+// nothing else. On a scooter's own mobile data the first part of an answer
+// arrives and the rest never does (measured: about 1.3 KB of a download, then
+// nothing), so the full release answer above, at 30 KB, is lost there while
+// this one fits. It lets a scooter know an update exists and ask its rider
+// for Wi-Fi; the update itself still needs Wi-Fi or the companion.
+export async function newest(env, ctx, repo, beta) {
+  // Stable is GitHub's own "latest" (the newest ten can all be betas); with
+  // beta, the newest of the list, which is whichever kind came last.
+  const up = await upstreamJson(`https://api.github.com/repos/${repo}/${beta ? 'releases?per_page=10' : 'releases/latest'}`, env, ctx);
+  if (up.status === 502) return new Response('upstream unavailable', { status: 502 });
+  if (up.status === 404) return notFound();
+  const parsed = JSON.parse(up.text);
+  const release = Array.isArray(parsed) ? parsed.find((r) => !r.draft) : parsed;
+  const file = (release?.assets ?? []).find((a) => /-release\.json$/.test(a.name));
+  if (!file) return notFound();
+  const res = await asset(repo, release.tag_name, file.name);
+  if (res.status !== 200) return new Response('upstream unavailable', { status: 502 });
+  let facts;
+  try {
+    facts = JSON.parse(await res.text());
+  } catch {
+    return new Response('upstream unavailable', { status: 502 });
+  }
+  const build = Number(facts.build);
+  if (!Number.isInteger(build) || build < 1 || typeof facts.version !== 'string' || !/^[0-9A-Za-z.+-]{1,40}$/.test(facts.version)) {
+    return new Response('upstream unavailable', { status: 502 });
+  }
+  return new Response(JSON.stringify({ version: facts.version, build }), {
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  });
+}
+
 // The signed catalogue, from GitHub Pages: on the scooter's mobile data Pages
 // is as unreachable as the API, and the catalogue is what names a new source.
 // Its Ed25519 signature is checked by the apps, so any host may carry it.
@@ -166,6 +199,8 @@ export default {
     const url = new URL(request.url);
     let m = url.pathname.match(/^\/gh\/repos\/([^/]+\/[^/]+)\/(releases(?:\/latest)?)$/);
     if (m) return REPOS.has(m[1]) ? api(request, env, ctx, m[1], m[2], url) : notFound();
+    m = url.pathname.match(/^\/gh\/newest\/([^/]+\/[^/]+)$/);
+    if (m) return REPOS.has(m[1]) ? newest(env, ctx, m[1], url.searchParams.get('beta') === '1') : notFound();
     m = url.pathname.match(/^\/gh\/asset\/([^/]+\/[^/]+)\/([^/]+)\/([^/]+)$/);
     if (m) return REPOS.has(m[1]) ? asset(m[1], decodeURIComponent(m[2]), decodeURIComponent(m[3])) : notFound();
     m = url.pathname.match(/^\/catalog\/v1\/([^/]+)$/);

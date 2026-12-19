@@ -236,6 +236,7 @@ abstract final class RiderPrefs {
     PrefsKeys.usagePing,
     PrefsKeys.usagePingWeek,
     PrefsKeys.flowProbeAt,
+    PrefsKeys.updateHintAt,
     PrefsKeys.usagePingCounted,
     PrefsKeys.usagePingPreparingSeen,
     PrefsKeys.usagePingWeekCode,

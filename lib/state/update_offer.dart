@@ -1,3 +1,4 @@
+import 'update_hint.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/vehicle_data.dart';
@@ -110,6 +111,14 @@ class UpdateNudge extends Notifier<int> {
     state = now;
   }
 
+  /// The same card naming a newer version ([updateHintCardProvider]).
+  void answeredForHint(String answer, String version) {
+    logEvent('selfupdate', 'hint_card', {'version': version, 'answer': answer});
+    final now = TrustedClock.now().millisecondsSinceEpoch;
+    PrefsService.setInt(PrefsKeys.updateNudgeLater, now);
+    state = now;
+  }
+
   void answered(String answer, int days) {
     logEvent('selfupdate', 'stale_card', {'days': days, 'answer': answer});
     final now = TrustedClock.now().millisecondsSinceEpoch;
@@ -163,6 +172,22 @@ final linkNudgeCardProvider = Provider<bool>((ref) {
   final laterMs = ref.watch(updateNudgeProvider);
   final nowMs = TrustedClock.now().millisecondsSinceEpoch;
   return !(laterMs > 0 && nowMs >= laterMs && nowMs - laterMs < staleNudgeQuiet.inMilliseconds);
+});
+
+/// A newer OpenDash is known to exist, learnt on mobile data where it cannot
+/// be fetched ([updateHintProvider]): the version to name on the card that
+/// asks for Wi-Fi, at a calm stop in Park on our own home screen, unless the
+/// rider answered that card in the last [staleNudgeQuiet]. Before the other
+/// two reasons for the same card: this one is a fact, not a guess.
+final updateHintCardProvider = Provider<String?>((ref) {
+  final version = ref.watch(updateHintProvider);
+  if (version == null) return null;
+  if (ref.watch(screenStateProvider) != ScreenState.parked || !ref.watch(homeCalmProvider)) return null;
+  if (ref.watch(vehicleProvider.select((v) => v.wifiConnected))) return null;
+  final laterMs = ref.watch(updateNudgeProvider);
+  final nowMs = TrustedClock.now().millisecondsSinceEpoch;
+  if (laterMs > 0 && nowMs >= laterMs && nowMs - laterMs < staleNudgeQuiet.inMilliseconds) return null;
+  return version;
 });
 
 /// [staleCheckDays] at a calm stop in Park on our own home screen. Decided

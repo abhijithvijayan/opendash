@@ -583,6 +583,11 @@ abstract class PlatformService {
   /// (`src`, `end`, `status`, `bytes`, `ms`, ...), or null when the scooter is
   /// not on mobile data alone (Wi-Fi, no SIM, the link up) and off a scooter.
   Future<List<Map<String, Object?>>?> flowProbe(List<String> names, List<String> urls, int cap);
+
+  /// The body of a GET of [url] when it answers 200 with no more than [cap]
+  /// bytes, else null (`FlowProbe.small`). For the mirror's few-byte "newest
+  /// release": all that gets through on a scooter's mobile data.
+  Future<String?> smallGet(String url, int cap);
 }
 
 /// Runs a platform call and logs `platform.call` with its outcome. The
