@@ -11,6 +11,7 @@ import 'package:opendash/theme_pack/pack_format.dart';
 import 'package:opendash/themes/engine/art/motion_art.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/pack/pack_theme.dart';
+import 'package:opendash/themes/registry.dart';
 
 import '../conformance/support.dart';
 import '../theme_pack/fixture_packs.dart';
@@ -270,6 +271,38 @@ void main() {
         expect(tester.widget<WallpaperGlass>(plate(unit)).strength, closeTo(0.3, 0.01));
         await tester.pumpWidget(const SizedBox());
       }
+    },
+  );
+
+  testWidgets(
+    "Classic's charging screen over a picture backs its text with the strongest glass",
+    (tester) async {
+      final d = await Dash.boot(
+        tester,
+        profiles.first,
+        theme: classicTheme,
+        overrides: [
+          groundProvider.overrideWith(
+            (ref) => const ImageBackground('/no-such-file/sky.png'),
+          ),
+        ],
+      );
+      d.vehicle.setCharging(true);
+      await d.settle();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      // No check measured this face over the picture, and its captions are
+      // dim: at 0.7 they were lost over a bright photo.
+      final plates = tester.widgetList<WallpaperGlass>(
+        find.descendant(
+          of: find.byWidgetPredicate(
+            (w) => w.key is ValueKey && '${(w.key! as ValueKey).value}'.startsWith('auto-scrim-'),
+          ),
+          matching: find.byType(WallpaperGlass),
+        ),
+      );
+      expect(plates, isNotEmpty);
+      expect(plates.map((p) => p.strength).toSet(), {PackCore.scrimMax});
     },
   );
 
