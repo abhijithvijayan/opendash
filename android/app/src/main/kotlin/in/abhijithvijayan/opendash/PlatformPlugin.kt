@@ -408,6 +408,21 @@ class PlatformPlugin private constructor(
                 result.success(true)
             }
             "linkEngineInstalled" -> result.success(LinkEngineBridge.installed(activity.applicationContext))
+            "flowProbe" -> {
+                val names = call.argument<List<String>>("names").orEmpty()
+                val urls = call.argument<List<String>>("urls").orEmpty()
+                val cap = (call.argument<Int>("cap") ?: 0).coerceIn(1024, 512 * 1024)
+                // Only https, and never more than a handful.
+                val targets = names.zip(urls).filter { it.second.startsWith("https://") }.take(4)
+                Thread {
+                    val r = try {
+                        FlowProbe.run(activity.applicationContext, targets, cap)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    activity.runOnUiThread { result.success(r) }
+                }.start()
+            }
             "linkReach" -> result.success(LinkReach.read(activity.applicationContext))
             "linkReachClear" -> {
                 // A link that stays up across the week's turn makes no new

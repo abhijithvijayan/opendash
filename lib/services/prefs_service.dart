@@ -410,6 +410,10 @@ abstract final class PrefsKeys {
   /// and what the server has for it (JSON, replaced when the week ends).
   static const usagePing = 'usagePing';
   static const usagePingWeek = 'usagePingWeek';
+
+  /// `flowProbeAt`: when (ms) the scooter last measured how much of a
+  /// download gets through on its mobile data (`lib/state/flow_probe.dart`).
+  static const flowProbeAt = 'flowProbeAt';
   static const usagePingCounted = 'usagePingCounted';
   static const usagePingPreparingSeen = 'usagePingPreparingSeen';
   static const usagePingWeekCode = 'usagePingWeekCode';

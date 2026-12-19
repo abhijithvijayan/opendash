@@ -576,6 +576,13 @@ abstract class PlatformService {
   Future<String> linkReach();
 
   Future<void> linkReachClear();
+
+  /// Measures how much of a download gets through on mobile data alone
+  /// before it stalls (`FlowProbe.kt`): the first [cap] bytes of each of
+  /// [urls], named [names] in the log. One map per source it measured
+  /// (`src`, `end`, `status`, `bytes`, `ms`, ...), or null when the scooter is
+  /// not on mobile data alone (Wi-Fi, no SIM, the link up) and off a scooter.
+  Future<List<Map<String, Object?>>?> flowProbe(List<String> names, List<String> urls, int cap);
 }
 
 /// Runs a platform call and logs `platform.call` with its outcome. The

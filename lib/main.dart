@@ -69,6 +69,7 @@ import 'state/bus_log_state.dart';
 import 'state/dash_island.dart';
 import 'state/app_surface.dart';
 import 'state/dash_snapshot.dart';
+import 'state/flow_probe.dart';
 import 'state/usage_ping.dart';
 import 'state/alert_state.dart';
 import 'state/access_state.dart';
@@ -1163,6 +1164,9 @@ class _Root extends ConsumerWidget {
     // 2026-12-18), which is when it is least needed.
     ref.listen(linkStateProvider, (_, _) {});
     ref.listen(partsWatchProvider, (_, _) {});
+    // What gets through on the scooter's own mobile data, measured once a
+    // day when it is there alone (flow_probe.dart).
+    ref.listen(flowProbeProvider, (_, _) {});
     // The list of apps: the kept copy at start, then the published one.
     ref.listen(catalogProvider, (_, _) {});
     // The gallery's index: kept at start, then the published one; new

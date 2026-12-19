@@ -80,5 +80,20 @@ class LinkReachTest {
         // A link that was only ever on Wi-Fi and dropped when it went is not a failure on mobile data.
         assertEquals("wifi", run(Triple(0L, "up", "udp 162.159.198.1:443 on wifi"), Triple(10_000L, "down", "mobile: connection lost: timeout")))
     }
+
+    @Test
+    fun aTunnelStartedAgainForANewNetworkEndsTheTrialWithNoVerdict() {
+        // Up on mobile data for 20 s, then Wi-Fi came back: neither held nor failed.
+        assertEquals(
+            "wifi",
+            run(
+                Triple(0L, "up", "udp 162.159.198.1:443 on wifi"),
+                Triple(60_000L, "up", "tcp 162.159.198.2:443 on mobile"),
+                Triple(80_000L, "retry", "network changed: wifi"),
+                Triple(82_000L, "up", "udp 162.159.198.1:443 on wifi"),
+                readAt = 900_000,
+            ),
+        )
+    }
 }
 
