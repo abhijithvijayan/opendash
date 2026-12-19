@@ -66,12 +66,8 @@ class _ChargingFaceState extends ConsumerState<ChargingScreen> {
         if (mounted) ref.read(chargingFaceKeysProvider.notifier).set(const {});
       });
       // The rider's picture under Classic's charging face too, each group of
-      // its text on glass as strong as the dash's strongest.
+      // its text on glass.
       if (ground is ImageBackground) {
-        final strongest = ground.scrims.fold<double>(
-          0,
-          (m, s) => s.opacity > m ? s.opacity : m,
-        );
         return GlassScope(
           child: Stack(
             children: [
@@ -82,11 +78,13 @@ class _ChargingFaceState extends ConsumerState<ChargingScreen> {
                     bytes: ground.bytes,
                     ink: ground.ink,
                     scrims: [
-                      // Never under 0.7: its captions are dimmer than the
-                      // dash's readings the check measured.
+                      // The strongest glass there is: no check measured
+                      // this face over the picture, and its captions are
+                      // dimmer than the dash's readings. At 0.7 they were
+                      // lost over a bright photo.
                       ScrimRegion(
                         const Rect.fromLTRB(0, StatusBar.height, 1280, 768),
-                        strongest < 0.7 ? 0.7 : strongest,
+                        PackCore.scrimMax,
                         id: autoScrim,
                       ),
                     ],

@@ -5,6 +5,9 @@
 //   flutter test test/tools/render_pack_test.dart \
 //     --dart-define=PACK=path/to/theme.odtheme --dart-define=OUT=path/to/folder
 //
+// --dart-define=ONLY=<pattern> draws only the renders whose file name matches;
+// --dart-define=CORE_CHARGING=true also draws core's charging screen for a pack with none of its own.
+//
 // The gallery's CI adds --dart-define=GALLERY=true: the pack is read as one
 // a verified gallery index lists (it may take the id of a built-in theme
 // that moved to the gallery, as the scooter allows for such a pack).
@@ -33,6 +36,10 @@ import '../conformance/support.dart';
 const _pack = String.fromEnvironment('PACK');
 const _out = String.fromEnvironment('OUT');
 const _gallery = bool.fromEnvironment('GALLERY');
+
+/// A pattern the file name of a render must match (`1280x768-night-riding`): for a quick look at a few.
+const _only = String.fromEnvironment('ONLY');
+const _coreCharging = bool.fromEnvironment('CORE_CHARGING');
 
 /// The scenes a pack is checked in (`PackScene`), and the extremes.
 final scenes = <String, (String face, void Function(Dash))>{
@@ -116,7 +123,9 @@ void main() {
   for (final profile in profiles) {
     for (final palette in pack.palettes) {
       for (final MapEntry(key: name, value: (face, scene)) in scenes.entries) {
-        if (face == 'charging' && pack.charging == null) continue;
+        // A pack with no charging face is charged on core's, over its ground: drawn only when asked.
+        if (face == 'charging' && pack.charging == null && !_coreCharging) continue;
+        if (_only.isNotEmpty && !RegExp(_only).hasMatch(_file('${profile.name} ${palette.id} $name'))) continue;
         testWidgets('${profile.name}, ${palette.id}: $name', (tester) async {
           final t = await installed(tester);
           final d = await Dash.boot(tester, profile, theme: t);
