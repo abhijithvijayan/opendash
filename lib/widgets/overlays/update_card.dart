@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'card_actions.dart';
 import '../../models/catalog_format.dart';
+import '../../state/catalog_state.dart';
+import '../../state/qr_card.dart';
+import '../follow_codes.dart';
 import '../../state/link_update.dart';
 import '../../state/ota_state.dart';
 import '../../state/prompt_turn.dart';
@@ -121,6 +124,7 @@ class UpdateNudgeCard extends ConsumerWidget {
   /// A newer OpenDash is known to exist (`updateHintCardProvider`): learnt
   /// on mobile data, where it cannot be fetched.
   static String hintTitle(String version) => 'OpenDash $version is out';
+  static const communityLine = 'New versions are announced in the OpenDash community.';
   static const hintBody = "Join Wi-Fi or a phone's hotspot to get it. It cannot arrive over the scooter's mobile data.";
 
   @override
@@ -131,6 +135,9 @@ class UpdateNudgeCard extends ConsumerWidget {
     if ((hint == null && days == null && !forLink) || ref.watch(promptTurnProvider) != DashPrompt.updateNudge) return const SizedBox.shrink();
     final p = ref.watch(uiThemeProvider);
     final nudge = ref.read(updateNudgeProvider.notifier);
+    // Where new versions are announced, for a scooter that cannot look
+    // itself: one line and the code a tap away, where the list names one.
+    final community = forLink ? null : ref.watch(followLinksProvider)[kCommunityLink];
     void answer(String a) => hint != null
         ? nudge.answeredForHint(a, hint)
         : forLink
@@ -168,6 +175,10 @@ class UpdateNudgeCard extends ConsumerWidget {
               key: const ValueKey('update-nudge-body'),
               style: DashText.caption(22, color: p.bone),
             ),
+            if (community != null) ...[
+              const SizedBox(height: 10),
+              Text(UpdateNudgeCard.communityLine, key: const ValueKey('update-nudge-community'), style: DashText.caption(20, color: p.ash)),
+            ],
             const SizedBox(height: 20),
             CardActions(
               log: hint != null
@@ -175,7 +186,15 @@ class UpdateNudgeCard extends ConsumerWidget {
                   : forLink
                   ? const {'for': 'link'}
                   : {'days': days},
-              links: [(id: 'update-nudge-later', label: 'Not now', onTap: () => answer('later'))],
+              links: [
+                if (community != null)
+                  (
+                    id: 'update-nudge-code',
+                    label: 'Show code',
+                    onTap: () => ref.read(qrCardProvider.notifier).show(FollowCodes.communityCard(community), from: 'update-nudge'),
+                  ),
+                (id: 'update-nudge-later', label: 'Not now', onTap: () => answer('later')),
+              ],
               primary: (
                 id: 'update-nudge-wifi',
                 label: 'Wi-Fi',

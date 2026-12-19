@@ -225,7 +225,9 @@ void main() {
     });
 
     test('the build carries the project\'s two pages for when the catalogue names none', () {
-      expect(kDefaultFollowLinks.keys.toSet(), kFollowLinkNames.toSet());
+      // Every place but the community: only the catalogue names that one.
+      expect(kDefaultFollowLinks.keys.toSet(), kFollowLinkNames.toSet()..remove(kCommunityLink));
+      expect(kFollowLinkNames.first, kCommunityLink, reason: 'the community comes first where it is named');
       expect(readLinks(kDefaultFollowLinks), kDefaultFollowLinks);
     });
   });

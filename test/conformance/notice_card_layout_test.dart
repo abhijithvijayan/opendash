@@ -131,17 +131,28 @@ void main() {
             await open(d);
             await d.settle();
             expect(tester.takeException(), isNull);
+            final shownNames = d.container.read(followLinksProvider).keys.toList();
             final ids = [
-              for (final n in kFollowLinkNames) ...['follow-$from-$n-code', 'follow-$from-$n-label'],
-              if (from == 'whats_new') 'whats-new-follow-text' else ...['about-follow-title', 'about-follow-text'],
+              // One code at a time in About (the first the list names) with
+              // a chip per place; What's new is one line.
+              if (from == 'whats_new')
+                'whats-new-follow-text'
+              else ...[
+                'follow-$from-${shownNames.first}-code',
+                for (final n in shownNames) 'follow-$from-$n-label',
+                'follow-$from-title',
+                'follow-$from-blurb',
+                'about-follow-title',
+                'about-follow-text',
+              ],
             ];
             for (final id in ids) {
               expect(d.rect(id), isNotNull, reason: id);
             }
             expect(d.overlaps(ids), isEmpty);
             expect(d.offCanvas(ids), isEmpty);
-            for (final n in kFollowLinkNames) {
-              final r = d.rect('follow-$from-$n-code')!;
+            if (from == 'about') {
+              final r = d.rect('follow-$from-${shownNames.first}-code')!;
               expect(r.width, greaterThanOrEqualTo(120 - 0.5), reason: 'scans from the glass');
               expect(r.bottom, lessThanOrEqualTo(768), reason: 'on screen without scrolling further');
             }

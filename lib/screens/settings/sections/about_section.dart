@@ -13,6 +13,8 @@ import '../../../theme/colors.dart';
 import '../../../theme/tokens.dart';
 import '../../../theme/typography.dart';
 import '../../../widgets/follow_codes.dart';
+import '../../../models/catalog_format.dart';
+import '../../../state/catalog_state.dart';
 import '../widgets.dart';
 
 class AboutSection extends ConsumerStatefulWidget {
@@ -100,12 +102,16 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 32),
-          Text('Follow updates', key: const ValueKey('about-follow-title'), style: DashText.title(26)),
+          Text(
+            ref.watch(followLinksProvider).containsKey(kCommunityLink) ? 'Join the community' : 'Follow updates',
+            key: const ValueKey('about-follow-title'),
+            style: DashText.title(26),
+          ),
           const SizedBox(height: 8),
           SizedBox(
             width: 560,
             child: Text(
-              'OpenDash is free and open source, built by a small community. Scan a code with your phone camera for new features, fixes and ride videos.',
+              'OpenDash is free and open source, built by a small community. Scan the code with your phone camera.',
               key: const ValueKey('about-follow-text'),
               style: DashText.caption(20, color: DashColors.bone),
               textAlign: TextAlign.center,
