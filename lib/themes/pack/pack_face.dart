@@ -210,20 +210,7 @@ class _Interpreter {
       child: draw(e, s),
     );
     child = _entrance(e, child);
-    final scrim = theme.scrims[e.path] ?? 0;
-    if (scrim > 0 && _scrimShows(e, s)) {
-      final inner = child;
-      // Around what the element draws, not its whole slot: a short reading
-      // in a slot sized for the longest kept a long plate.
-      child = look(
-        (l) => FittedGlass(
-          plateKey: ValueKey('wallpaper-glass-${packElementKey(e)}'),
-          tint: l.p.ink,
-          strength: scrim,
-          child: inner,
-        ),
-      );
-    }
+    child = _glassed(e, s, child);
     child = _when(e, child);
     final absolute = rect.shift(s.offset);
     // The charging face too: core's banner comes down over it as over the dash.
@@ -252,6 +239,57 @@ class _Interpreter {
       );
     }
     return Positioned.fromRect(rect: rect, child: child);
+  }
+
+  /// The least glass any reading of this face needs over its picture; 0
+  /// when none needs any.
+  late final double _lightestGlass = () {
+    var least = 0.0;
+    void walk(List<PackElement> list) {
+      for (final x in list) {
+        if (x is PackReadout || x is PackLabel) {
+          final v = theme.scrims[x.path] ?? 0;
+          if (v > 0 && (least == 0 || v < least)) least = v;
+        }
+        switch (x) {
+          case PackGroup(:final children):
+            walk(children);
+          case PackControl():
+            walk(x.child);
+            walk(x.childOpen);
+            walk(x.figure);
+            walk(x.reset);
+          case PackPages(:final pages):
+            pages.forEach(walk);
+          default:
+        }
+      }
+    }
+
+    walk(elements);
+    return least;
+  }();
+
+  /// [child] over the glass the check found [e] needs over a picture.
+  Widget _glassed(PackElement e, _Scope s, Widget child) {
+    var scrim = theme.scrims[e.path] ?? 0;
+    // A reading that holds over the picture by its halo, among readings on
+    // glass, read as one the glass was forgotten under: on the dash every
+    // reading gets a plate once one needs it, at the lightest any needs.
+    if (scrim <= 0 && _dash && !slot && (e is PackReadout || e is PackLabel)) {
+      scrim = _lightestGlass;
+    }
+    if (scrim <= 0 || !_scrimShows(e, s)) return child;
+    // Around what the element draws, not its whole slot: a short reading
+    // in a slot sized for the longest kept a long plate.
+    return look(
+      (l) => FittedGlass(
+        plateKey: ValueKey('wallpaper-glass-${packElementKey(e)}'),
+        tint: l.p.ink,
+        strength: scrim,
+        child: child,
+      ),
+    );
   }
 
   /// A bundled pack's element is found by its own name, as its theme's
@@ -1303,7 +1341,8 @@ class _Interpreter {
                       top: x.rect.top - b.top,
                       width: width,
                       height: x.rect.height,
-                      child: SizedBox(key: _key(x), child: draw(x, at)),
+                      // A trip in a row keeps its glass over a picture.
+                      child: _glassed(x, at, SizedBox(key: _key(x), child: draw(x, at))),
                     ),
                 ],
               ),

@@ -1,8 +1,13 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/state/ground.dart';
+import 'package:opendash/state/pack_registry.dart';
+import 'package:opendash/theme_pack/pack_format.dart';
 import 'package:opendash/themes/engine/art/motion_art.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/pack/pack_theme.dart';
@@ -203,6 +208,70 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'over a picture every reading takes the lightest glass any reading needs, a trip laid in a row too',
+    (tester) async {
+      // The fixture's trip, laid in a row as the gallery's themes lay theirs.
+      final json =
+          jsonDecode(File('test/theme_pack/fixtures/full.odtheme').readAsStringSync())
+              as Map<String, dynamic>;
+      final trip = ((json['dash'] as Map)['elements'] as List).firstWhere(
+        (e) => e['kind'] == 'control' && e['name'] == 'trip',
+      ) as Map<String, dynamic>;
+      trip['style'] = {'flow': 'left'};
+      trip['reset'] = [
+        {'kind': 'glyph', 'name': 'reset', 'rect': [0, 0, 28, 28], 'color': 'ash'},
+      ];
+      final rowed = parsePack(utf8.encode(jsonEncode(json))).pack!;
+      final readouts = (rowed.dash as PackElements).elements.whereType<PackReadout>();
+      final hero = readouts.firstWhere((e) => e.bind == 'hero.text');
+      final unit = readouts.firstWhere((e) => e.bind == 'hero.unit');
+      final figure =
+          (rowed.dash as PackElements).elements
+                  .whereType<PackControl>()
+                  .firstWhere((e) => e.name == 'trip')
+                  .figure
+                  .single
+              as PackReadout;
+      Finder plate(PackElement e) =>
+          find.byKey(ValueKey('wallpaper-glass-${packElementKey(e)}'));
+      for (final scrims in [
+        {hero.path: 0.6, figure.path: 0.3},
+        <String, double>{},
+      ]) {
+        final theme = PackRegistry.fromPack(
+          'pack:local/${rowed.id}',
+          rowed,
+          {for (final a in rowed.assets.keys) a: '/no-such-file/$a.png'},
+          scrims,
+        )!;
+        await Dash.boot(
+          tester,
+          profiles.first,
+          theme: theme,
+          overrides: [
+            groundProvider.overrideWith(
+              (ref) => const ImageBackground('/no-such-file/sky.png'),
+            ),
+          ],
+        );
+        if (scrims.isEmpty) {
+          // A picture no reading needs glass over keeps all of them bare.
+          for (final e in [hero, unit, figure]) {
+            expect(plate(e), findsNothing);
+          }
+          continue;
+        }
+        expect(tester.widget<WallpaperGlass>(plate(hero)).strength, closeTo(0.6, 0.01));
+        // The trip's figure, drawn in the row, on the glass the check found.
+        expect(tester.widget<WallpaperGlass>(plate(figure)).strength, closeTo(0.3, 0.01));
+        // The unit holds by its halo: it takes the lightest glass beside it.
+        expect(tester.widget<WallpaperGlass>(plate(unit)).strength, closeTo(0.3, 0.01));
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
 
   group('a pack with core\'s options from PR #16', () {
     final strip = fixtureTheme('strip.odtheme');
