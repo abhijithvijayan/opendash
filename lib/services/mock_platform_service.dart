@@ -1074,6 +1074,19 @@ class MockPlatformService implements PlatformService {
   @override
   Future<bool> linkEngineInstalled() async => linkEngine;
 
+  /// What the mock scooter's link has reached, and how often it was cleared.
+  String linkReached = '';
+  int linkReachClears = 0;
+
+  @override
+  Future<String> linkReach() async => linkReached;
+
+  @override
+  Future<void> linkReachClear() async {
+    linkReachClears++;
+    linkReached = '';
+  }
+
   // ---- OpenDash Link's own releases (lib/state/link_update.dart) ---------
 
   /// The engine's build on the mock scooter; -1 with [linkEngine] off.

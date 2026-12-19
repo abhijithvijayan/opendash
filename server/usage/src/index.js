@@ -77,6 +77,14 @@ export const PROTECTION = {
 // or IPs need no schema change. Optional, '' when an older app does not send it.
 export const SOURCE = {
   upd_src: /^(gh|mirror[1-9][0-9]?|ip[1-9][0-9]?|cat|none)?$/,
+  // How far over-the-air updates got this week (OpenDash 0.6.0-beta.34 on),
+  // the furthest of: 'off' (switched off), 'none' (on, never connected),
+  // 'wifi' (connected, only ever on Wi-Fi), 'm-fail' (tried on the scooter's
+  // mobile data and never connected there), and connected on mobile data:
+  // 'm-udp' (the usual port), 'm-port' (another port), 'm-tcp' (over TCP),
+  // 'm-up' (an engine too old to say which). It only moves forward within a
+  // week, so it costs a row at most a few corrections. '' when not sent.
+  link: /^(off|none|wifi|m-fail|m-up|m-udp|m-port|m-tcp)?$/,
 };
 
 function text(v, pattern = TEXT) {
@@ -412,6 +420,11 @@ async function stats(request, env) {
       // how often the bare-IP mirror is what answers over mobile data.
       sources: await all(
         `SELECT gen, moveos, upd_src, COUNT(*) AS n FROM pings WHERE ${latest} AND upd_src != '' GROUP BY gen, moveos, upd_src ORDER BY n DESC`,
+      ),
+      // Whether over-the-air updates connect over the scooter's own mobile
+      // data, and how, by generation and software.
+      link: await all(
+        `SELECT gen, moveos, link, COUNT(*) AS n FROM pings WHERE ${latest} AND link != '' GROUP BY gen, moveos, link ORDER BY n DESC`,
       ),
       hardware: await all(
         `SELECT gen, ${HARDWARE.join(', ')}, COUNT(*) AS n FROM pings WHERE ${latest} GROUP BY gen, ${HARDWARE.join(', ')} ORDER BY n DESC`,

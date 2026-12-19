@@ -200,7 +200,12 @@ class UsagePing extends Notifier<bool> {
       return;
     }
     final week = isoWeek(TrustedClock.now());
-    if (_weekCode() case final v? when v['week'] != week) PrefsService.remove(PrefsKeys.usagePingWeekCode);
+    if (_weekCode() case final v? when v['week'] != week) {
+      PrefsService.remove(PrefsKeys.usagePingWeekCode);
+      // How far the link got is a week's fact too: the new week starts over.
+      await _platform.linkReachClear();
+      if (!ref.mounted) return;
+    }
     _sending = true;
     if (PrefsService.getString(PrefsKeys.usagePingWeek, '') == week) {
       try {
@@ -338,6 +343,7 @@ class UsagePing extends Notifier<bool> {
       wcode: wcode,
       protection: _protection(),
       updSource: _updSource(),
+      link: linkReachLabel(await _platform.linkReach(), enabled: PrefsService.getBool(PrefsKeys.linkEnabled, true)),
     );
   }
 
@@ -444,7 +450,20 @@ class UsagePing extends Notifier<bool> {
 /// correction carries their current values all the same.
 // The protections too: a first ping sent before the block's first check
 // says unknown, and the week's row is put right once it settles.
-const correctionKeys = ['app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'fw', 'patch', 'fw_block', 'cell_fw'];
+// And how far over-the-air updates got: it only moves forward in a week
+// (Wi-Fi, then mobile data failing or working), a few steps at most, and the
+// step onto mobile data is the one the count is for.
+const correctionKeys = ['app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'fw', 'patch', 'fw_block', 'cell_fw', 'link'];
+
+/// The ping's `link`: what the link reached this week when it reached
+/// anything (`LinkReach.kt`: 'wifi', 'm-fail', 'm-up', 'm-udp', 'm-port',
+/// 'm-tcp'), else whether it is switched on at all ('none') or not ('off').
+/// Anything else from the platform is not sent.
+String linkReachLabel(String reached, {required bool enabled}) {
+  const known = {'wifi', 'm-fail', 'm-up', 'm-udp', 'm-port', 'm-tcp'};
+  if (known.contains(reached)) return reached;
+  return enabled ? 'none' : 'off';
+}
 
 Map<String, Object?> _facts(Map payload) => {for (final k in correctionKeys) k: payload[k]};
 
@@ -508,6 +527,7 @@ Map<String, Object?> usagePayload({
   String wcode = '',
   Map<String, String> protection = const {},
   String updSource = 'none',
+  String link = '',
 }) {
   final known = v.hhmisBacked;
   return {
@@ -518,6 +538,10 @@ Map<String, Object?> usagePayload({
     // label, never an address, to see which path reaches a release over the
     // scooter's mobile data.
     'upd_src': updSource,
+    // How far over-the-air updates got this week (linkReachLabel): whether
+    // they connect on the scooter's own mobile data and by which way, in one
+    // word. Never an address or a network's name.
+    if (link.isNotEmpty) 'link': link,
     // This install's random code for this week only (UsagePing.makeCode).
     if (wcode.isNotEmpty) 'wcode': wcode,
     'app': appVersion,

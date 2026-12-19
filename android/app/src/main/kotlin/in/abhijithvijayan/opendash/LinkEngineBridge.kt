@@ -74,6 +74,9 @@ object LinkEngineBridge {
             // own. Never a key, a token or the scooter's tunnel address
             // (LinkContract.MSG_EVENT); the logger caps the text.
             LinkContract.MSG_EVENT -> {
+                app?.let {
+                    LinkReach.note(it, msg.data.getString(LinkContract.K_EVENT).orEmpty(), msg.data.getString(LinkContract.K_DETAIL).orEmpty())
+                }
                 Analytics.log(
                     "link",
                     "engine",

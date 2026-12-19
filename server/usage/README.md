@@ -100,8 +100,9 @@ npx wrangler d1 execute opendash-usage --remote --file schema.sql
 # Each later migrations-000N-*.sql once, in order, before deploying the
 # Worker that writes its columns (0005: the theme in use; 0006: the eMMC;
 # 0007: the week code, corrections and correction_proofs; 0008: theme ratings;
-# 0009: the protections; 0010: the update source that last answered, upd_src).
-# Existing database: npx wrangler d1 execute opendash-usage --remote --file migrations-0010-upd-src.sql
+# 0009: the protections; 0010: the update source that last answered, upd_src;
+# 0011: how far over-the-air updates got in the week, link).
+# Existing database: npx wrangler d1 execute opendash-usage --remote --file migrations-0011-link.sql
 npx wrangler secret put STATS_TOKEN --name "$USAGE_WORKER"   # any long random string; keep it, it cannot be read back
 npx wrangler deploy --name "$USAGE_WORKER" --var VIA:v2
 ```

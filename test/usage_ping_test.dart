@@ -632,6 +632,41 @@ void main() {
         expect(sent(), hasLength(2), reason: 'a restart\'s first moments never undo what is known');
       });
 
+      test('the link getting further within the week corrects the row, a step at a time; the new week starts over', () async {
+        await ping().sendIfDue();
+        platform.linkReached = 'wifi';
+        await ping().sendIfDue();
+        platform.linkReached = 'm-fail';
+        await ping().sendIfDue();
+        await ping().sendIfDue();
+        expect(sent().map((p) => (p['new'], p['link'])), [(true, 'none'), (false, 'wifi'), (false, 'm-fail')]);
+        expect(pingEvents().last['changed'], ['link']);
+        expect(platform.linkReachClears, 0);
+        // Next week: what the link reached is forgotten with the week's code.
+        TrustedClock.wall = () => DateTime(2026, 12, 2, 9);
+        await ping().sendIfDue();
+        expect(platform.linkReachClears, 1);
+        expect(sent().last, containsPair('link', 'none'));
+        expect(sent().last, containsPair('week', '2026-W49'));
+      });
+
+      test('the link in one word: what it reached, else whether it is on at all', () {
+        for (final r in ['wifi', 'm-fail', 'm-up', 'm-udp', 'm-port', 'm-tcp']) {
+          expect(linkReachLabel(r, enabled: true), r);
+          expect(linkReachLabel(r, enabled: false), r, reason: 'what it reached this week stands after it is switched off');
+        }
+        expect(linkReachLabel('', enabled: true), 'none');
+        expect(linkReachLabel('', enabled: false), 'off');
+        // Nothing the platform might say but these words is ever sent.
+        expect(linkReachLabel('udp 162.159.198.1:443 on mobile', enabled: true), 'none');
+      });
+
+      test('switched off, the count says so', () async {
+        PrefsService.setBool(PrefsKeys.linkEnabled, false);
+        await ping().sendIfDue();
+        expect(sent().single, containsPair('link', 'off'));
+      });
+
       test('a theme change alone is no correction', () async {
         await ping().sendIfDue();
         container.read(storedThemeIdProvider.notifier).set('apex');
