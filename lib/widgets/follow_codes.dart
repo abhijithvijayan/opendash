@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/analytics_logger.dart';
 import '../state/catalog_state.dart';
+import '../theme/colors.dart';
 import '../theme/tokens.dart';
 import '../theme/typography.dart';
 import '../state/qr_card.dart';
@@ -156,11 +157,11 @@ class _FollowCodesState extends ConsumerState<FollowCodes> {
                     decoration: BoxDecoration(
                       color: other == name ? widget.text : null,
                       border: Border.all(color: other == name ? widget.text : widget.muted),
-                      borderRadius: BorderRadius.circular(28),
+                      borderRadius: BorderRadius.circular(DashRadius.button),
                     ),
                     child: Text(
                       FollowCodes.label(other),
-                      style: DashText.value(20, color: other == name ? const Color(0xFF05070A) : widget.text),
+                      style: DashText.value(20, color: other == name ? DashColors.ink : widget.text),
                     ),
                   ),
                 ),
