@@ -44,4 +44,41 @@ class LinkReachTest {
         assertEquals("m-tcp", LinkReach.further("m-tcp", "m-udp"))
         assertEquals("m-fail", LinkReach.further("m-fail", "wifi"))
     }
+
+    private fun run(vararg events: Triple<Long, String, String>, readAt: Long? = null): String {
+        var k = LinkReach.Kept()
+        for ((at, event, detail) in events) k = LinkReach.step(k, event, detail, mobileOnly = false, now = at)
+        return (if (readAt != null) LinkReach.settle(k, readAt) else k).reach
+    }
+
+    @Test
+    fun aConnectionOnMobileDataCountsOnlyOnceItHasHeld() {
+        val up = Triple(0L, "up", "tcp 162.159.198.2:443 on mobile")
+        // Just up: not yet.
+        assertEquals("", run(up, readAt = 30_000))
+        // Still up two minutes on: it held.
+        assertEquals("m-tcp", run(up, readAt = LinkReach.HOLD_MS))
+        // Lost 37 s later, as on the scooter: it never held, a failure on mobile data.
+        assertEquals("m-fail", run(up, Triple(37_000L, "down", "mobile: edge read: http2: client connection lost"), readAt = 600_000))
+        // Lost after it had held: it stands.
+        assertEquals("m-tcp", run(up, Triple(300_000L, "down", "mobile: connection lost: timeout")))
+    }
+
+    @Test
+    fun wifiThenAFailedTrialThenOneThatHolds() {
+        assertEquals(
+            "m-udp",
+            run(
+                Triple(0L, "up", "udp 162.159.198.1:443 on wifi"),
+                Triple(10_000L, "down", "mobile: connection lost: timeout"),
+                Triple(60_000L, "up", "tcp 162.159.198.2:443 on mobile"),
+                Triple(90_000L, "down", "mobile: edge read: http2: client connection lost"),
+                Triple(200_000L, "up", "udp 162.159.198.1:443 on mobile"),
+                readAt = 400_000,
+            ),
+        )
+        // A link that was only ever on Wi-Fi and dropped when it went is not a failure on mobile data.
+        assertEquals("wifi", run(Triple(0L, "up", "udp 162.159.198.1:443 on wifi"), Triple(10_000L, "down", "mobile: connection lost: timeout")))
+    }
 }
+

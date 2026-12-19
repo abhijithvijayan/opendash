@@ -60,7 +60,7 @@ List<String>? target(
   'storage' => ['diag-storage'],
   // 0.5.0 has a themes line under the same id as 0.6.0's.
   'v060-themes' => ['theme-library-body', 'theme-family-classic'],
-  // 0.6.0-beta.33
+  // 0.6.0-beta.34
   'ota-link' => null,
   'firmware-write' => ['fw-block'],
   'reverse-speed' => null,
@@ -113,12 +113,12 @@ void main() {
   });
 
   // Each version's own notes, as a rider updating to it sees them.
-  const versions = ['0.4.0', '0.5.0', '0.6.0-beta.33', '0.6.0'];
+  const versions = ['0.4.0', '0.5.0', '0.6.0-beta.34', '0.6.0'];
 
   String previousNotesVersion(String version) => switch (version) {
     '0.5.0' => '0.4.0',
     // A rider from 0.5 gets the guide (its own tests): a beta rider here.
-    '0.6.0-beta.33' || '0.6.0' => '0.6.0-beta.29',
+    '0.6.0-beta.34' || '0.6.0' => '0.6.0-beta.29',
     _ => '0',
   };
 

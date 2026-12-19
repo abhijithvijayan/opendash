@@ -58,26 +58,73 @@ object LinkReach {
     /// The further of what is kept and [next].
     fun further(kept: String, next: String): String = if (rank(next) > rank(kept)) next else kept
 
-    fun note(context: Context, event: String, detail: String) {
-        val next = of(event, detail, mobileOnly(context)) ?: return
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val kept = prefs.getString(KEY, "").orEmpty()
-        val now = further(kept, next)
-        if (now != kept) {
-            prefs.edit().putString(KEY, now).apply()
-            Analytics.log("link", "reach", mapOf("reach" to now))
+    /// A link that connects on mobile data and is gone again within this
+    /// long carried nothing worth the name (seen on a scooter: up over TCP,
+    /// lost 37 s later with no answer from the edge): it counts as held only
+    /// once it has stayed up this long.
+    const val HOLD_MS = 120_000L
+
+    /// What is kept: the word, and a connection on mobile data still on
+    /// trial with when it came up.
+    data class Kept(val reach: String = "", val trial: String = "", val trialAt: Long = 0)
+
+    /// [kept] after [event] at [now] (elapsed time). Pure, for the tests.
+    fun step(kept: Kept, event: String, detail: String, mobileOnly: Boolean, now: Long): Kept {
+        var k = settle(kept, now)
+        val next = of(event, detail, mobileOnly)
+        if (event == "down" && k.trial.isNotEmpty()) {
+            // Lost while on trial: it did not hold, which on mobile data is a failure there.
+            k = k.copy(reach = further(k.reach, MOBILE_FAILED), trial = "", trialAt = 0)
+        }
+        if (next == null) return k
+        return if (rank(next) == 3) {
+            if (rank(k.reach) == 3 || k.trial.isNotEmpty()) k else k.copy(trial = next, trialAt = now)
+        } else {
+            k.copy(reach = further(k.reach, next))
         }
     }
 
-    fun read(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "").orEmpty()
+    /// A trial that has lasted [HOLD_MS] is kept.
+    fun settle(kept: Kept, now: Long): Kept =
+        if (kept.trial.isNotEmpty() && now - kept.trialAt >= HOLD_MS) Kept(further(kept.reach, kept.trial)) else kept
+
+    private const val KEY_TRIAL = "trial"
+    private const val KEY_TRIAL_AT = "trialAt"
+
+    private fun load(context: Context): Kept {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val at = p.getLong(KEY_TRIAL_AT, 0)
+        // Elapsed time starts over with a restart of the head unit: a trial
+        // from before one is dropped, never kept on a clock that jumped back.
+        val trial = if (at > android.os.SystemClock.elapsedRealtime()) "" else p.getString(KEY_TRIAL, "").orEmpty()
+        return Kept(p.getString(KEY, "").orEmpty(), trial, if (trial.isEmpty()) 0 else at)
+    }
+
+    private fun save(context: Context, was: Kept, now: Kept) {
+        if (now == was) return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY, now.reach).putString(KEY_TRIAL, now.trial).putLong(KEY_TRIAL_AT, now.trialAt).apply()
+        if (now.reach != was.reach) Analytics.log("link", "reach", mapOf("reach" to now.reach))
+    }
+
+    fun note(context: Context, event: String, detail: String) {
+        val was = load(context)
+        save(context, was, step(was, event, detail, mobileOnly(context), android.os.SystemClock.elapsedRealtime()))
+    }
+
+    fun read(context: Context): String {
+        val was = load(context)
+        val now = settle(was, android.os.SystemClock.elapsedRealtime())
+        save(context, was, now)
+        return now.reach
+    }
 
     /// A new week. [stillUp]: the link is carrying now, so the week starts
     /// from what it is on, not from nothing.
     fun clear(context: Context, stillUp: Boolean = false) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit().clear().apply()
         if (stillUp) prefs.edit().putString(KEY, if (mobileOnly(context)) "m-up" else WIFI).apply()
-        else prefs.edit().remove(KEY).apply()
     }
 
     /// Mobile data and no Wi-Fi under the VPN, as far as this app can tell.
