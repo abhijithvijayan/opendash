@@ -414,6 +414,10 @@ abstract final class PrefsKeys {
   /// `flowProbeAt`: when (ms) the scooter last measured how much of a
   /// download gets through on its mobile data (`lib/state/flow_probe.dart`).
   static const flowProbeAt = 'flowProbeAt';
+
+  /// `updateHintAt`: when (ms) the scooter last asked, on mobile data,
+  /// whether a newer OpenDash exists (`lib/state/update_hint.dart`).
+  static const updateHintAt = 'updateHintAt';
   static const usagePingCounted = 'usagePingCounted';
   static const usagePingPreparingSeen = 'usagePingPreparingSeen';
   static const usagePingWeekCode = 'usagePingWeekCode';

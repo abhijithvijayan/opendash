@@ -184,7 +184,7 @@ const releaseNotes = <String, ReleaseNotes>{
         kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
   ]),
   '0.6.0-beta.36': ReleaseNotes('0.6.0-beta.36', [
-    ReleaseNote('ota-link', "Updates can arrive over the scooter's mobile data. See Over-the-air updates in Updates.",
+    ReleaseNote('ota-link', 'Over-the-air updates: a second route to updates. They still need Wi-Fi or a hotspot.',
         kind: NoteKind.added),
     ReleaseNote('firmware-write', "The block on Ola's firmware updates: it did not take before. Check it in Updates.",
         kind: NoteKind.fixed, showMe: ShowMe.firmware),

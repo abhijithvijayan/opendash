@@ -116,6 +116,43 @@ object FlowProbe {
         else -> "error"
     }
 
+    /// A small answer, whole: the body of a GET when it is 200 and no more
+    /// than [cap] bytes, else null. For the mirror's few-byte "newest release"
+    /// (`lib/state/update_hint.dart`): on a scooter's mobile data the first
+    /// part of an answer arrives and the rest does not, so only an answer
+    /// this small gets through at all.
+    fun small(
+        url: String,
+        cap: Int,
+        open: (String) -> HttpURLConnection = { URL(it).openConnection() as HttpURLConnection },
+    ): String? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = open(url).apply {
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "OpenDash")
+                setRequestProperty("Accept-Encoding", "identity")
+            }
+            if (conn.responseCode != 200) return null
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(1024)
+            val input = conn.inputStream
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+                if (out.size() > cap) return null
+            }
+            out.toString("UTF-8")
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { conn?.disconnect() }
+        }
+    }
+
     /// Every source in turn; logged one line each. Null when the scooter is
     /// not on mobile data alone, which is the only case worth measuring.
     fun run(context: Context, targets: List<Pair<String, String>>, cap: Int): List<Map<String, Any?>>? {

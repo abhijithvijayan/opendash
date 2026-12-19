@@ -89,7 +89,7 @@ class LinkCard extends ConsumerWidget {
           Text('Over-the-air updates', style: DashText.title(24)),
           const SizedBox(height: 6),
           Text(
-            'Fetch OpenDash updates over the scooter’s own data when Wi-Fi isn’t enough. It runs as a VPN that carries only updates; Android shows a key while it is on.',
+            'A second route to OpenDash updates where the usual one is blocked. It runs as a VPN that carries only updates. The scooter’s own SIM does not carry updates: they still need Wi-Fi or a hotspot.',
             style: DashText.caption(DashType.floor),
           ),
           const SizedBox(height: 16),

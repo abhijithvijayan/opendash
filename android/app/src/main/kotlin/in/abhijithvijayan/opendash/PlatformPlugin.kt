@@ -408,6 +408,15 @@ class PlatformPlugin private constructor(
                 result.success(true)
             }
             "linkEngineInstalled" -> result.success(LinkEngineBridge.installed(activity.applicationContext))
+            "smallGet" -> {
+                val url = call.argument<String>("url").orEmpty()
+                val cap = (call.argument<Int>("cap") ?: 0).coerceIn(16, 4096)
+                if (!url.startsWith("https://")) result.success(null)
+                else Thread {
+                    val body = FlowProbe.small(url, cap)
+                    activity.runOnUiThread { result.success(body) }
+                }.start()
+            }
             "flowProbe" -> {
                 val names = call.argument<List<String>>("names").orEmpty()
                 val urls = call.argument<List<String>>("urls").orEmpty()

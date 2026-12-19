@@ -658,6 +658,9 @@ class DevicePlatformService implements PlatformService {
   Future<void> linkReachClear() => _invoke<bool>('linkReachClear');
 
   @override
+  Future<String?> smallGet(String url, int cap) => _invoke<String>('smallGet', {'url': url, 'cap': cap});
+
+  @override
   Future<List<Map<String, Object?>>?> flowProbe(List<String> names, List<String> urls, int cap) async {
     final r = await _invoke<List<Object?>>('flowProbe', {'names': names, 'urls': urls, 'cap': cap});
     if (r == null) return null;

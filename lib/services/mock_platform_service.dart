@@ -1086,6 +1086,16 @@ class MockPlatformService implements PlatformService {
   List<Map<String, Object?>>? flowProbeAnswer;
   final flowProbes = <(List<String>, List<String>, int)>[];
 
+  /// What the mock scooter's small GET answers, and each address asked.
+  String? smallGetAnswer;
+  final smallGets = <String>[];
+
+  @override
+  Future<String?> smallGet(String url, int cap) async {
+    smallGets.add(url);
+    return smallGetAnswer;
+  }
+
   @override
   Future<List<Map<String, Object?>>?> flowProbe(List<String> names, List<String> urls, int cap) async {
     flowProbes.add((names, urls, cap));
