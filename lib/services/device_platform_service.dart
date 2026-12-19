@@ -652,6 +652,12 @@ class DevicePlatformService implements PlatformService {
       await _invoke<bool>('linkEngineInstalled') ?? false;
 
   @override
+  Future<String> linkReach() async => await _invoke<String>('linkReach') ?? '';
+
+  @override
+  Future<void> linkReachClear() => _invoke<bool>('linkReachClear');
+
+  @override
   Future<String?> companionChannelPending() =>
       _invoke<String>('companionChannelPending');
 

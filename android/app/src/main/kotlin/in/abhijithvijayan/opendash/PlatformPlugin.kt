@@ -408,6 +408,13 @@ class PlatformPlugin private constructor(
                 result.success(true)
             }
             "linkEngineInstalled" -> result.success(LinkEngineBridge.installed(activity.applicationContext))
+            "linkReach" -> result.success(LinkReach.read(activity.applicationContext))
+            "linkReachClear" -> {
+                // A link that stays up across the week's turn makes no new
+                // event: what it is on now is where the new week starts.
+                LinkReach.clear(activity.applicationContext, stillUp = LinkEngineBridge.state == LinkContract.STATE_UP)
+                result.success(true)
+            }
             "linkStop" -> {
                 LinkEngineBridge.stop(activity.applicationContext)
                 result.success(true)

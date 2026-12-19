@@ -98,6 +98,21 @@ test('the update source label is a kind with a number (gh/mirrorN/ipN/cat/none);
   }
 });
 
+test('how far over-the-air updates got is one of a few words; anything else is refused', async () => {
+  for (const ok of ['', 'off', 'none', 'wifi', 'm-fail', 'm-up', 'm-udp', 'm-port', 'm-tcp']) {
+    assert.equal(SOURCE.link.test(ok), true, `link=${ok}`);
+  }
+  for (const bad of ['up', 'mobile', 'm-udp443', 'tcp 162.159.198.2:443', 'M-TCP', ' wifi', 'm-']) {
+    assert.equal(SOURCE.link.test(bad), false, `link=${bad}`);
+  }
+  const ping = payload({ link: 'm-tcp' });
+  assert.equal((await check(JSON.stringify({ ping, n: solve(ping, 22) }), NOW)).link, 'm-tcp');
+  const old = payload();
+  assert.equal((await check(JSON.stringify({ ping: old, n: solve(old, 22) }), NOW)).link, '');
+  const odd = payload({ link: 'tcp 162.159.198.2:443' });
+  assert.equal(await check(JSON.stringify({ ping: odd, n: solve(odd, 22) }), NOW), null);
+});
+
 test('a sent update source is stored; an app too old to send one still counts', async () => {
   const ping = payload({ upd_src: 'ip1' });
   const row = await check(JSON.stringify({ ping, n: solve(ping, 22) }), NOW);

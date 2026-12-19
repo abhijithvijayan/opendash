@@ -569,6 +569,13 @@ abstract class PlatformService {
   /// Whether the separate link engine app (OpenDash Link) is installed and
   /// signed like OpenDash, so it can be asked to carry the link at all.
   Future<bool> linkEngineInstalled();
+
+  /// How far the link has got since [linkReachClear] (`LinkReach.kt`): '',
+  /// 'wifi', 'm-fail', 'm-up', 'm-udp', 'm-port' or 'm-tcp'. For the weekly
+  /// count; nothing of the scooter's is in it.
+  Future<String> linkReach();
+
+  Future<void> linkReachClear();
 }
 
 /// Runs a platform call and logs `platform.call` with its outcome. The
