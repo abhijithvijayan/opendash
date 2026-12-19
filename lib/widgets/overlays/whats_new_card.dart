@@ -18,6 +18,8 @@ import '../../theme/modal.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 import '../follow_codes.dart';
+import '../../models/catalog_format.dart';
+import '../../state/catalog_state.dart';
 import '../../screens/settings/widgets.dart' show PrimaryButton;
 import '../../themes/pack/pack_theme.dart';
 import 'card_actions.dart';
@@ -392,26 +394,17 @@ class _List extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  // Quiet, under the notes: where the changes are shown in video.
-                  Row(
+                  // Quiet, under the notes: one line to where the project is
+                  // found. The codes themselves are in Settings → About, one
+                  // at a time; the notes stay about the release.
+                  Container(
                     key: const ValueKey('whats-new-follow'),
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Follow OpenDash: scan a code with your phone camera for news, ride videos and what is coming next.',
-                          key: const ValueKey('whats-new-follow-text'),
-                          style: DashText.caption(20, color: p.ash),
-                        ),
-                      ),
-                      const SizedBox(width: 24),
-                      FollowCodes(
-                        from: 'whats_new',
-                        size: 120,
-                        text: p.bone,
-                        muted: p.ash,
-                        handles: false,
-                      ),
-                    ],
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      ref.watch(followLinksProvider).containsKey(kCommunityLink) ? FollowCodes.communityLine : FollowCodes.followLine,
+                      key: const ValueKey('whats-new-follow-text'),
+                      style: DashText.caption(20, color: p.ash),
+                    ),
                   ),
                 ],
               ),

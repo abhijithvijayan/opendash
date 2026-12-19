@@ -387,7 +387,7 @@ void main() {
       final link = builtInParts.single;
       expect(UpdateCard.partTitle(link, update), 'OpenDash Link 0.5 is ready to install');
       expect(UpdateCard.partTitle(link, first), 'OpenDash Link 0.5 is ready to install');
-      expect(UpdateCard.partBody(link, first), contains("over the scooter's own mobile data"));
+      expect(UpdateCard.partBody(link, first), contains('A second route to OpenDash'));
       expect(UpdateCard.partBody(link, update), contains('An update'));
       expect(LinkCard.engineLine(update)!.action, 'Install');
       expect(LinkCard.engineLine(first)!.action, 'Install');

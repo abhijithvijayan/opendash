@@ -77,25 +77,34 @@ void main() {
     expect(AnalyticsLogger.instance.recent('follow'), isEmpty);
   });
 
-  testWidgets('Settings → About: both codes up as the page opens, with labels and handles, no tap; logged once per visit', (tester) async {
+  testWidgets('Settings → About: one code up as the page opens, the others a tap away; logged once per visit', (tester) async {
     final c = await start(tester);
     await openAbout(tester, c);
     expect(k('about-follow-title'), findsOneWidget);
-    expect(find.text('Follow updates'), findsOneWidget);
+    expect(find.text('Follow updates'), findsOneWidget, reason: 'no community named yet: the feeds');
     final text = tester.widget<Text>(k('about-follow-text')).data!;
     expect(text, contains('small community'));
     expect(text.toLowerCase(), isNot(anyOf(contains('one person'), contains('solo'), contains('alone'))));
-    for (final name in ['instagram', 'youtube']) {
-      expect(k('follow-about-$name-code'), findsOneWidget);
-    }
-    expect(find.text('Instagram'), findsOneWidget);
-    expect(find.text('YouTube'), findsOneWidget);
-    expect(find.text('@practical.overkill'), findsOneWidget);
+    // One code on screen, never two side by side.
+    expect(k('follow-about-youtube-code'), findsOneWidget);
+    expect(k('follow-about-instagram-code'), findsNothing);
+    expect(find.text('OpenDash on YouTube'), findsOneWidget);
     expect(find.text('@PracticalOverkill'), findsOneWidget);
+    expect(find.text('YouTube'), findsOneWidget);
+    expect(find.text('Instagram'), findsOneWidget);
     expect(tester.getSize(k('follow-about-youtube-code')).width, greaterThanOrEqualTo(120));
+    expect(tester.getSize(k('follow-about-instagram-label')).height, greaterThanOrEqualTo(48), reason: 'a chip a thumb can hit');
     expect(c.read(qrCardProvider), isNull, reason: 'shown inline, nothing opened');
     await tester.pump(const Duration(seconds: 10));
-    expect(shown(), [{'from': 'about', 'codes': ['instagram', 'youtube']}], reason: 'once, not per frame');
+    expect(shown(), [{'from': 'about', 'codes': ['youtube', 'instagram']}], reason: 'once, not per frame');
+
+    await tester.ensureVisible(k('follow-about-instagram-label'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(k('follow-about-instagram-label'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(k('follow-about-instagram-code'), findsOneWidget);
+    expect(k('follow-about-youtube-code'), findsNothing);
+    expect(find.text('@practical.overkill'), findsOneWidget);
 
     c.read(settingsSectionProvider.notifier).set(SettingsSection.display);
     await tester.pump(const Duration(milliseconds: 600));
@@ -104,19 +113,39 @@ void main() {
     expect(shown(), hasLength(2), reason: 'a second visit');
   });
 
-  testWidgets('What\'s new: its footer line with both codes, small and inline; logged once per visit', (tester) async {
+  testWidgets('with a community in the list it comes first: its code, its name on the page', (tester) async {
+    final c = await start(tester, links: {
+      'instagram': 'https://www.instagram.com/practical.overkill',
+      'telegram': 'https://t.me/opendash_riders',
+      'youtube': 'https://www.youtube.com/@PracticalOverkill',
+    });
+    await openAbout(tester, c);
+    expect(find.text('Join the community'), findsOneWidget);
+    expect(k('follow-about-telegram-code'), findsOneWidget);
+    expect(k('follow-about-youtube-code'), findsNothing);
+    expect(find.text('OpenDash community on Telegram'), findsOneWidget);
+    expect(find.text('@opendash_riders'), findsOneWidget);
+    expect(find.text('Community'), findsOneWidget);
+    expect(shown().single['codes'], ['telegram', 'youtube', 'instagram']);
+    expect(FollowCodes.painter('https://t.me/opendash_riders').data, 'https://t.me/opendash_riders');
+  });
+
+  testWidgets("What's new: one line to where the codes are, and no code of its own", (tester) async {
     final c = await start(tester);
     c.read(whatsNewListProvider.notifier).open(via: 'about');
     await tester.pump(const Duration(milliseconds: 600));
     expect(k('whats-new-follow'), findsOneWidget);
-    expect(find.text('Follow OpenDash: scan a code with your phone camera for news, ride videos and what is coming next.'), findsOneWidget);
-    for (final name in ['instagram', 'youtube']) {
-      final size = tester.getSize(k('follow-whats_new-$name-code'));
-      expect(size.width, greaterThanOrEqualTo(120), reason: 'still scans from the dash');
-      expect(k('follow-whats_new-$name-label'), findsOneWidget);
-    }
+    expect(find.text(FollowCodes.followLine), findsOneWidget);
+    expect(find.byType(FollowCodes), findsNothing);
     await tester.pump(const Duration(seconds: 5));
-    expect(shown(), [{'from': 'whats_new', 'codes': ['instagram', 'youtube']}]);
+    expect(shown(), isEmpty);
+  });
+
+  testWidgets("What's new names the community once the list has one", (tester) async {
+    final c = await start(tester, links: {'telegram': 'https://t.me/opendash_riders'});
+    c.read(whatsNewListProvider.notifier).open(via: 'about');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text(FollowCodes.communityLine), findsOneWidget);
   });
 
   testWidgets('the catalogue\'s links are the ones drawn', (tester) async {
@@ -124,7 +153,15 @@ void main() {
     await openAbout(tester, c);
     expect(find.text('@Elsewhere'), findsOneWidget);
     expect(k('follow-about-instagram-code'), findsNothing);
+    expect(k('follow-about-youtube-label'), findsNothing, reason: 'one place: no chips');
     expect(shown().single['codes'], ['youtube']);
+  });
+
+  test('the community on a card of its own, for a card with room for only a line about it', () {
+    final card = FollowCodes.communityCard('https://t.me/opendash_riders');
+    expect(card.url, 'https://t.me/opendash_riders');
+    expect(card.shown, 't.me/opendash_riders');
+    expect(card.id, 'community');
   });
 
   test('each code holds its address, at a module size a phone reads from the 7-inch glass', () {
