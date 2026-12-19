@@ -235,6 +235,7 @@ abstract final class RiderPrefs {
     PrefsKeys.phoneCallsConsent,
     PrefsKeys.usagePing,
     PrefsKeys.usagePingWeek,
+    PrefsKeys.flowProbeAt,
     PrefsKeys.usagePingCounted,
     PrefsKeys.usagePingPreparingSeen,
     PrefsKeys.usagePingWeekCode,

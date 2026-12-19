@@ -1081,6 +1081,17 @@ class MockPlatformService implements PlatformService {
   @override
   Future<String> linkReach() async => linkReached;
 
+  /// What the mock scooter's flow probe answers (null: not on mobile data
+  /// alone), and each call's names and cap.
+  List<Map<String, Object?>>? flowProbeAnswer;
+  final flowProbes = <(List<String>, List<String>, int)>[];
+
+  @override
+  Future<List<Map<String, Object?>>?> flowProbe(List<String> names, List<String> urls, int cap) async {
+    flowProbes.add((names, urls, cap));
+    return flowProbeAnswer;
+  }
+
   @override
   Future<void> linkReachClear() async {
     linkReachClears++;

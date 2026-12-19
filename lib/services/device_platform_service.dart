@@ -658,6 +658,16 @@ class DevicePlatformService implements PlatformService {
   Future<void> linkReachClear() => _invoke<bool>('linkReachClear');
 
   @override
+  Future<List<Map<String, Object?>>?> flowProbe(List<String> names, List<String> urls, int cap) async {
+    final r = await _invoke<List<Object?>>('flowProbe', {'names': names, 'urls': urls, 'cap': cap});
+    if (r == null) return null;
+    return [
+      for (final m in r)
+        if (m is Map) m.cast<String, Object?>(),
+    ];
+  }
+
+  @override
   Future<String?> companionChannelPending() =>
       _invoke<String>('companionChannelPending');
 

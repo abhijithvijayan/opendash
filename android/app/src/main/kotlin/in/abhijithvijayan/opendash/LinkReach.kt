@@ -76,6 +76,9 @@ object LinkReach {
             // Lost while on trial: it did not hold, which on mobile data is a failure there.
             k = k.copy(reach = further(k.reach, MOBILE_FAILED), trial = "", trialAt = 0)
         }
+        // The tunnel started again because the network under it changed
+        // (the engine's "retry"): the trial ends with no verdict either way.
+        if (event == "retry" && k.trial.isNotEmpty()) k = k.copy(trial = "", trialAt = 0)
         if (next == null) return k
         return if (rank(next) == 3) {
             if (rank(k.reach) == 3 || k.trial.isNotEmpty()) k else k.copy(trial = next, trialAt = now)
