@@ -28,6 +28,7 @@ import 'pack_store.dart';
 import 'qr_card.dart';
 import 'scooter_capabilities.dart';
 import 'storage_wear_state.dart';
+import 'drive_lte_state.dart';
 
 final usagePingProvider = NotifierProvider<UsagePing, bool>(UsagePing.new);
 
@@ -204,6 +205,7 @@ class UsagePing extends Notifier<bool> {
       PrefsService.remove(PrefsKeys.usagePingWeekCode);
       // How far the link got is a week's fact too: the new week starts over.
       await _platform.linkReachClear();
+      await PrefsService.remove(PrefsKeys.driveLteWeek);
       if (!ref.mounted) return;
     }
     _sending = true;
@@ -344,6 +346,7 @@ class UsagePing extends Notifier<bool> {
       protection: _protection(),
       updSource: _updSource(),
       link: linkReachLabel(await _platform.linkReach(), enabled: PrefsService.getBool(PrefsKeys.linkEnabled, true)),
+      lte: driveLteLabel(ref.read(driveLteProvider), week: PrefsService.getString(PrefsKeys.driveLteWeek, '')),
     );
   }
 
@@ -453,7 +456,23 @@ class UsagePing extends Notifier<bool> {
 // And how far over-the-air updates got: it only moves forward in a week
 // (Wi-Fi, then mobile data failing or working), a few steps at most, and the
 // step onto mobile data is the one the count is for.
-const correctionKeys = ['app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'fw', 'patch', 'fw_block', 'cell_fw', 'link'];
+// And Ola's drive-mode switch-off of mobile data: read a moment after start,
+// and found on at most once or twice in a week.
+const correctionKeys = ['app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'fw', 'patch', 'fw_block', 'cell_fw', 'link', 'lte'];
+
+/// The ping's `lte`: whether Ola's software was switching mobile data off
+/// for rides on this scooter (`drive_lte_state.dart`), in one word. 'off':
+/// the rider turned "Keep mobile data while riding" off. 'none': could not
+/// be read. 'fixed': found on this week and turned back off. 'stuck': found
+/// on and still on. 'held': not on, and set so a 12 V dip cannot turn it
+/// on. 'clear': not on.
+String driveLteLabel(DriveLteView v, {required String week}) {
+  if (!v.on) return 'off';
+  if (v.status == DriveLteStatus.unknown || v.status == DriveLteStatus.unavailable) return 'none';
+  if (week == 'fixed') return 'fixed';
+  if (week == 'stuck' || v.status != DriveLteStatus.clear) return 'stuck';
+  return v.held ? 'held' : 'clear';
+}
 
 /// The ping's `link`: what the link reached this week when it reached
 /// anything (`LinkReach.kt`: 'wifi', 'm-fail', 'm-up', 'm-udp', 'm-port',
@@ -528,6 +547,7 @@ Map<String, Object?> usagePayload({
   Map<String, String> protection = const {},
   String updSource = 'none',
   String link = '',
+  String lte = '',
 }) {
   final known = v.hhmisBacked;
   return {
@@ -542,6 +562,9 @@ Map<String, Object?> usagePayload({
     // they connect on the scooter's own mobile data and by which way, in one
     // word. Never an address or a network's name.
     if (link.isNotEmpty) 'link': link,
+    // Whether Ola's software was switching mobile data off for rides, and
+    // whether OpenDash undid it (driveLteLabel): one word.
+    if (lte.isNotEmpty) 'lte': lte,
     // This install's random code for this week only (UsagePing.makeCode).
     if (wcode.isNotEmpty) 'wcode': wcode,
     'app': appVersion,

@@ -118,8 +118,49 @@ void main() {
       expect(DriveLte.flagOf(hu.files[DriveLte.prefsPath]), DriveLteFlag.armed);
       expect(c.read(driveLteProvider).status, DriveLteStatus.clear);
       expect(last(), containsPair('result', 'cleared'));
+      expect(PrefsService.getString(PrefsKeys.driveLteWeek, ''), 'fixed', reason: 'for the weekly count');
       expect(hu.files[gen1], config('FALSE'));
       expect(hu.sent.where((s) => !s.startsWith('cat ') && s != DriveLte.clearCommand), isEmpty);
+    });
+  });
+
+  test("the file says FEATURE_OFF (the firmware block's edit) and the service is not latched: told once, and it keeps it", () {
+    hu.files[DriveLte.prefsPath] = prefs('FALSE');
+    hu.files[gen1] = config('FEATURE_OFF');
+    run((async, c) {
+      expect(hu.broadcast, isTrue);
+      expect(DriveLte.flagOf(hu.files[DriveLte.prefsPath]), DriveLteFlag.featureOff);
+      expect(c.read(driveLteProvider).status, DriveLteStatus.clear);
+      expect(last(), containsPair('result', 'settled'));
+      hu.sent.clear();
+      c.read(driveLteProvider.notifier).check(from: 'test');
+      async.flushMicrotasks();
+      expect(hu.broadcast, isFalse, reason: 'FEATURE_OFF is kept: nothing more to send');
+    });
+  });
+
+  test("turned off, and the file back at Ola's FALSE: the service is told once, and is as stock again", () async {
+    await PrefsService.setBool(PrefsKeys.driveLteLeave, true);
+    hu.files[DriveLte.prefsPath] = prefs('FEATURE_OFF');
+    hu.files[gen1] = config('FALSE');
+    run((async, c) {
+      expect(hu.sent.where((s) => s == DriveLte.clearCommand), hasLength(1));
+      expect(DriveLte.flagOf(hu.files[DriveLte.prefsPath]), DriveLteFlag.armed);
+      expect(c.read(driveLteProvider).on, isFalse);
+    });
+  });
+
+  test('a service that does not take it is not told again and again', () {
+    hu.files[DriveLte.prefsPath] = prefs('FALSE');
+    hu.files[gen1] = config('FEATURE_OFF');
+    hu.deaf = true;
+    run((async, c) {
+      expect(hu.sent.where((s) => s == DriveLte.clearCommand), hasLength(1));
+      expect(c.read(driveLteProvider).status, DriveLteStatus.clear);
+      c.read(driveLteProvider.notifier).check(from: 'test');
+      async.flushMicrotasks();
+      async.elapse(DriveLteNotifier.settle);
+      expect(hu.sent.where((s) => s == DriveLte.clearCommand), hasLength(1));
     });
   });
 

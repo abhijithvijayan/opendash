@@ -41,9 +41,12 @@ enum DriveLteFlag {
 /// spaces, no shell), and what their answers say. Nothing here writes a
 /// file: the latch is cleared by the service's own "config updated"
 /// broadcast, which makes it read `Drive_Mode_LTE_Disable` from the file
-/// again (stock "FALSE") and save that over "TRUE"
-/// (`OTAConfigDataBroadcast.onReceive`). Which to send, and when, is
-/// `lib/state/drive_lte_state.dart`'s.
+/// again and save that over "TRUE" (`OTAConfigDataBroadcast.onReceive`).
+/// The file itself is the firmware block's: its one edit sets the flag to
+/// "FEATURE_OFF" there, under its lock (`firmware_block.dart`), so after
+/// the broadcast a dip never latches it again. Where the block is off or
+/// cannot write, the file's stock "FALSE" still clears a latch each time.
+/// Which to send, and when, is `lib/state/drive_lte_state.dart`'s.
 class DriveLte {
   static const prefsPath = '/data/data/com.olaelectric.connectivityservice/shared_prefs/com.olaelectric.connectivityservice.xml';
 

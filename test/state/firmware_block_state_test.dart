@@ -93,6 +93,125 @@ void main() {
     });
   });
 
+  group('mobile data kept while riding is written in the same edit', () {
+    String withLte(String flag, {int download = 30, int install = 50}) =>
+        '{\n  "config-name": "ola-service",\n  "otam": {\n    "ota_download_threshold_soc": $download,\n    "ota_install_threshold_soc": $install\n  },\n'
+        '  "connectivity_service": {"Drive_Mode_LTE_Disable": "$flag", "Band3_Action": "no_action"},\n  "ohs": {"timer": 10}\n}';
+    String? flagOf(String path) => ServicesConfig.parse(fs.files[path]!)!.lteFlag;
+    Map<String, Object?> last() => AnalyticsLogger.instance.recent('firmware', 'block').last['data'] as Map<String, Object?>;
+
+    test('a first block: thresholds raised and the switch-off set to FEATURE_OFF, nothing else, then locked', () {
+      fs.files[gen1] = withLte('FALSE');
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.blocked);
+        expect(fs.files[gen1], withLte('FEATURE_OFF', download: 101, install: 101));
+        expect(fs.files['$gen1.opendash-stock'], withLte('FALSE'), reason: 'the original is kept as it was');
+        expect(fs.locked, {gen1});
+        expect(last(), allOf(containsPair('result', 'applied'), containsPair('lte', 'FEATURE_OFF')));
+      });
+    });
+
+    test('a copy an earlier build blocked and locked: edited once more, and never again', () {
+      fs.files[gen1] = withLte('TRUE', download: 101, install: 101);
+      fs.files['$gen1.opendash-stock'] = withLte('TRUE');
+      fs.locked.add(gen1);
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        expect(flagOf(gen1), 'FEATURE_OFF');
+        expect(ServicesConfig.parse(fs.files[gen1]!)!.blocked, isTrue);
+        expect(fs.locked, {gen1});
+        expect(fs.files['$gen1.opendash-stock'], withLte('TRUE'));
+        expect(last(), allOf(containsPair('result', 'reapplied'), containsPair('lte', 'FEATURE_OFF')));
+        final sent = fs.sent.length;
+        check(async, c);
+        expect(fs.sent.skip(sent).where((s) => !s.startsWith('cat ') && !s.startsWith('ls ') && !s.contains('lsattr')), isEmpty, reason: 'read only');
+      });
+    });
+
+    test('the rider turned it off: the block is put on without it', () async {
+      await PrefsService.setBool(PrefsKeys.driveLteLeave, true);
+      fs.files[gen1] = withLte('FALSE');
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.blocked);
+        expect(flagOf(gen1), 'FALSE');
+      });
+    });
+
+    test("turned off after OpenDash set it: Ola's FALSE goes back in the same way, and the block holds", () async {
+      await PrefsService.setBool(PrefsKeys.driveLteLeave, true);
+      fs.files[gen1] = withLte('FEATURE_OFF', download: 101, install: 101);
+      fs.files[gen1Vendor] = withLte('FALSE');
+      fs.files['$gen1.opendash-stock'] = withLte('FALSE');
+      fs.locked.add(gen1);
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        expect(fs.files[gen1], withLte('FALSE', download: 101, install: 101));
+        expect(fs.locked, {gen1});
+        expect(last(), containsPair('lte', 'FALSE'));
+      });
+    });
+
+    test('a scooter whose factory copy already says FEATURE_OFF: never changed either way', () async {
+      await PrefsService.setBool(PrefsKeys.driveLteLeave, true);
+      fs.files[gen1] = withLte('FEATURE_OFF', download: 101, install: 101);
+      fs.files[gen1Vendor] = withLte('FEATURE_OFF');
+      fs.locked.add(gen1);
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        expect(flagOf(gen1), 'FEATURE_OFF');
+        expect(fs.sent.where((s) => s.contains('sed')), isEmpty);
+      });
+    });
+
+    test('a file with no such key: blocked as before', () {
+      fs.files[gen1] = _stock;
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.blocked);
+        expect(last(), containsPair('lte', ''));
+      });
+    });
+
+    test('the edit fails on a copy already blocked: it stays blocked and locked, and is not tried again', () {
+      fs.files[gen1] = withLte('FALSE', download: 101, install: 101);
+      fs.files['$gen1.opendash-stock'] = withLte('FALSE');
+      fs.locked.add(gen1);
+      fs.failSed = true;
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        final s = c.read(firmwareBlockProvider);
+        expect((s.status, s.locked), (FirmwareBlockStatus.blocked, true));
+        expect(fs.locked, {gen1}, reason: 'never unlocked');
+        expect(flagOf(gen1), 'FALSE');
+        expect(last(), containsPair('result', 'lte_failed'));
+        expect(fs.files.containsKey('$gen1.opendash-new'), isFalse);
+        final sent = fs.sent.length;
+        check(async, c);
+        expect(fs.sent.skip(sent).where((s) => s.contains('sed')), isEmpty);
+      });
+    });
+
+    test("held while Ola's update runs: the blocked copy is left, and written once that is over", () {
+      fs.files[gen1] = withLte('FALSE', download: 101, install: 101);
+      fs.files['$gen1.opendash-stock'] = withLte('FALSE');
+      fs.locked.add(gen1);
+      FirmwareBlockNotifier.updateInProgress = (_) => true;
+      addTearDown(() => FirmwareBlockNotifier.updateInProgress = FirmwareBlockNotifier.firmwareBusy);
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.blocked);
+        expect(flagOf(gen1), 'FALSE');
+        expect(fs.sent.where((s) => s.contains('sed') || s.contains('chattr')), isEmpty);
+        FirmwareBlockNotifier.updateInProgress = (_) => false;
+        check(async, c);
+        expect(flagOf(gen1), 'FEATURE_OFF');
+        expect(fs.locked, {gen1});
+      });
+    });
+  });
+
   group('the write fails', () {
     void failed(void Function() how) {
       fs.files[gen1] = _stock;

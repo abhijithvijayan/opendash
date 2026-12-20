@@ -127,6 +127,7 @@ abstract final class RiderPrefs {
   static const device = <String>{
     PrefsKeys.firmwareBlockOff,
     PrefsKeys.driveLteLeave,
+    PrefsKeys.driveLteWeek,
     // The update link is the scooter's: one engine app, one config from the
     // companion, whoever is riding.
     PrefsKeys.linkEnabled,

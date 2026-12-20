@@ -9,6 +9,7 @@ import '../services/analytics_logger.dart';
 import '../services/firmware_block.dart';
 import '../services/prefs_service.dart';
 import '../services/recovery_service.dart';
+import 'drive_lte_state.dart';
 import 'firmware_state.dart';
 import 'riding_lockout.dart';
 
@@ -93,6 +94,15 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
   int _unanswered = 0;
   bool _busy = false;
 
+  /// The edit for mobile data did not read back right on a copy that is
+  /// already blocked: not tried again until the next start, and the block
+  /// is left exactly as it was.
+  bool _lteGaveUp = false;
+
+  /// A blocked copy still to be given the mobile-data setting, held until
+  /// the scooter stops.
+  bool _ltePending = false;
+
   @override
   FirmwareBlockView build() {
     final initial = FirmwareBlockView(on: !PrefsService.getBool(PrefsKeys.firmwareBlockOff, false), status: FirmwareBlockStatus.unknown);
@@ -138,7 +148,7 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
   /// What held a check is over. Only a held one: a service that runs no
   /// commands is not asked again at every stop.
   void _heldOver() {
-    if (state.status == FirmwareBlockStatus.waiting) unawaited(check(from: 'held'));
+    if (state.status == FirmwareBlockStatus.waiting || _ltePending) unawaited(check(from: 'held'));
   }
 
   /// The rider's switch, after the passcode (the screen asks it).
@@ -202,7 +212,23 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     bool held() => updateInProgress(ref) || ref.read(ridingLockoutProvider);
 
     if (on) {
-      if (current != null && current.blocked) {
+      // Mobile data kept while riding (`drive_lte_state.dart`) is written
+      // here, in the block's own edit and under its lock: the same file,
+      // changed once. Wanted unless the rider turned that off.
+      final keepLte = !PrefsService.getBool(PrefsKeys.driveLteLeave, false);
+      final source = data ?? vendor;
+      final from0 = source == null ? null : ServicesConfig.parse(source);
+      // Turned off after OpenDash set it: Ola's own value goes back, unless
+      // the factory copy itself says "FEATURE_OFF" (then it was never ours).
+      final vendorFlag = vendor == null ? null : ServicesConfig.parse(vendor)?.lteFlag;
+      final String? lteTo = _lteGaveUp || from0 == null || !from0.lteEditable
+          ? null
+          : keepLte
+              ? (from0.lteFlag == ServicesConfig.lteOff ? null : ServicesConfig.lteOff)
+              : (from0.lteFlag == ServicesConfig.lteOff && vendorFlag != ServicesConfig.lteOff ? ServicesConfig.lteStock : null);
+      final lte = lteTo != null;
+      _ltePending = lte && current != null && current.blocked && held();
+      if (current != null && current.blocked && (!lte || _ltePending)) {
         if (locked || !canLock) {
           // Said at every start, so any log shows whether it holds.
           if (from == 'start' || from == 'breach' || state.status != FirmwareBlockStatus.blocked) log('ok');
@@ -215,8 +241,7 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
         log(relocked.ok ? 'relocked' : 'lock_failed');
         return _set(FirmwareBlockStatus.blocked, locked: relocked.locked);
       }
-      final source = data ?? vendor;
-      if (source == null || ServicesConfig.parse(source) == null) {
+      if (source == null || from0 == null) {
         log('unreadable');
         return _set(FirmwareBlockStatus.unreadable);
       }
@@ -228,14 +253,21 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
       final again = saved || absent;
       // The copy is made and read back first: Ola's file is untouched, and
       // still locked if it was, until a right one is there to replace it.
-      final edit = await runner(FirmwareBlock.editCommands(paths, dataExists: data != null, saved: again), name: 'firmware_block_edit');
+      final edit = await runner(FirmwareBlock.editCommands(paths, dataExists: data != null, saved: again, lteTo: lteTo), name: 'firmware_block_edit');
       if (!ref.mounted) return;
       final made = edit != null && !edit.contains(null);
       final edited = !made ? null : (await runner([FirmwareBlock.readEditedCommand(paths)], name: 'firmware_block_edited'))?.first;
       if (!ref.mounted) return;
-      if (edited == null || !ServicesConfig.onlyBlocked(source, edited)) {
+      if (edited == null || !ServicesConfig.onlyBlocked(source, edited, lteTo: lteTo)) {
         await runner([FirmwareBlock.dropEditedCommand(paths)], name: 'firmware_block_drop', stopOnFail: false);
         if (!ref.mounted) return;
+        if (lte && current != null && current.blocked) {
+          // Only the mobile-data part was new, and it did not take: the
+          // block that holds is not unlocked or failed over it.
+          _lteGaveUp = true;
+          log('lte_failed', {'at': edited == null ? 'edit' : 'edited'});
+          return _set(FirmwareBlockStatus.blocked, locked: locked);
+        }
         // beta.27 to beta.29 locked Ola's own values when their write failed.
         if (locked) await runner([FirmwareBlock.unlockCommand(paths)], name: 'firmware_block_unlock', stopOnFail: false);
         if (!ref.mounted) return;
@@ -246,6 +278,11 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
       if (held()) {
         await runner([FirmwareBlock.dropEditedCommand(paths)], name: 'firmware_block_drop', stopOnFail: false);
         if (!ref.mounted) return;
+        if (current != null && current.blocked) {
+          // Blocked already; only the mobile-data part waits.
+          _ltePending = true;
+          return _set(FirmwareBlockStatus.blocked, locked: locked);
+        }
         log('waiting');
         return _set(FirmwareBlockStatus.waiting);
       }
@@ -262,8 +299,12 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
         if (!ref.mounted) return;
         v = await _verify(paths, blocked: true);
       }
-      log(v.ok ? (again ? 'reapplied' : 'applied') : 'failed', {'now_locked': v.locked, 'was_download': current?.download, 'was_install': current?.install});
-      return _set(v.ok ? FirmwareBlockStatus.blocked : FirmwareBlockStatus.failed, locked: v.locked);
+      log(v.ok ? (again ? 'reapplied' : 'applied') : 'failed', {'now_locked': v.locked, 'was_download': current?.download, 'was_install': current?.install, 'lte': lteTo ?? ''});
+      _set(v.ok ? FirmwareBlockStatus.blocked : FirmwareBlockStatus.failed, locked: v.locked);
+      // The file now says the switch-off is off for good: the connectivity
+      // service is told to read it (`DriveLteNotifier`).
+      if (v.ok && lte && DriveLteNotifier.watching && ref.mounted) unawaited(ref.read(driveLteProvider.notifier).check(from: 'file'));
+      return;
     }
 
     if (!saved && !absent && !locked) {
