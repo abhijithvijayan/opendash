@@ -75,6 +75,10 @@ class DriveLteNotifier extends Notifier<DriveLteView> {
   bool _busy = false;
   Timer? _recent;
 
+  /// The service was told once to take "FEATURE_OFF" from the file while it
+  /// was not latched: not told again this run if it did not save it.
+  bool _settled = false;
+
   @override
   DriveLteView build() {
     final initial = DriveLteView(on: !PrefsService.getBool(PrefsKeys.driveLteLeave, false), status: DriveLteStatus.unknown);
@@ -140,7 +144,17 @@ class DriveLteNotifier extends Notifier<DriveLteView> {
       return _set(DriveLteStatus.unavailable);
     }
     final flag = DriveLte.flagOf(read.first);
-    if (flag != DriveLteFlag.latched) {
+    final config = DriveLte.connectivity(read.length > 1 ? read[1] : null, read.length > 2 ? read[2] : null);
+    // The firmware block's edit has set the file to "FEATURE_OFF"
+    // (`firmware_block_state.dart`): the service is told once to take it,
+    // latched or not, and a dip then never latches it again.
+    final take = state.on &&
+        !_settled &&
+        flag == DriveLteFlag.armed &&
+        config?['Drive_Mode_LTE_Disable'] == 'FEATURE_OFF' &&
+        DriveLte.unsafe(config) == null &&
+        !ref.read(ridingLockoutProvider);
+    if (flag != DriveLteFlag.latched && !take) {
       if (from == 'start' || state.status != DriveLteStatus.clear) log('clear', {'flag': flag.name});
       return _set(DriveLteStatus.clear);
     }
@@ -148,7 +162,7 @@ class DriveLteNotifier extends Notifier<DriveLteView> {
       if (from == 'start' || state.status != DriveLteStatus.left) log('left');
       return _set(DriveLteStatus.left);
     }
-    final why = DriveLte.unsafe(DriveLte.connectivity(read.length > 1 ? read[1] : null, read.length > 2 ? read[2] : null));
+    final why = DriveLte.unsafe(config);
     if (why != null) {
       if (state.status != DriveLteStatus.unsafe) log('unsafe', {'why': why});
       return _set(DriveLteStatus.unsafe);
@@ -157,6 +171,7 @@ class DriveLteNotifier extends Notifier<DriveLteView> {
       if (state.status != DriveLteStatus.waiting) log('waiting');
       return _set(DriveLteStatus.waiting);
     }
+    if (take) _settled = true;
     final sent = await runner(const [DriveLte.clearCommand], name: 'drive_lte_clear');
     if (!ref.mounted) return;
     await Future<void>.delayed(settle);
@@ -165,7 +180,7 @@ class DriveLteNotifier extends Notifier<DriveLteView> {
     if (!ref.mounted) return;
     final now = DriveLte.flagOf(after?.first);
     final ok = after?.first != null && now != DriveLteFlag.latched;
-    log(ok ? 'cleared' : 'failed', {'sent': sent != null && !sent.contains(null), 'flag': now.name});
+    log(ok ? (take ? 'settled' : 'cleared') : 'failed', {'sent': sent != null && !sent.contains(null), 'flag': now.name});
     _set(ok ? DriveLteStatus.clear : DriveLteStatus.failed);
   }
 }

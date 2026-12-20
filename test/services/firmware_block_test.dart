@@ -43,6 +43,36 @@ void main() {
     });
   });
 
+  group('the drive-mode switch-off in the same file', () {
+    const lte = '{"config-name": "ola-service", "otam": {"ota_download_threshold_soc": 30, "ota_install_threshold_soc": 50}, '
+        '"connectivity_service": {"Drive_Mode_LTE_Disable": "TRUE", "Band3_Action": "no_action"}}';
+    String done(String t) => t.replaceFirst(': 30', ': 101').replaceFirst(': 50', ': 101').replaceFirst('"TRUE"', '"FEATURE_OFF"');
+
+    test('read with the thresholds; held when set or when there is none to set', () {
+      expect(ServicesConfig.parse(lte)!.lteFlag, 'TRUE');
+      expect(ServicesConfig.parse(lte)!.lteHeld, isFalse);
+      expect(ServicesConfig.parse(done(lte))!.lteHeld, isTrue);
+      expect(ServicesConfig.parse(lte.replaceFirst('"Drive_Mode_LTE_Disable": "TRUE", ', ''))!.lteHeld, isTrue);
+      // Twice in the text: the edit could change the wrong one.
+      expect(ServicesConfig.parse(lte.replaceFirst('}}', '}, "x": {"Drive_Mode_LTE_Disable": "FALSE"}}'))!.lteHeld, isTrue);
+    });
+
+    test('the edited copy: the thresholds and that flag, nothing else', () {
+      expect(ServicesConfig.onlyBlocked(lte, done(lte), lte: true), isTrue);
+      expect(ServicesConfig.onlyBlocked(lte, done(lte)), isFalse, reason: 'not asked for: a change to it is refused');
+      expect(ServicesConfig.onlyBlocked(lte, done(lte).replaceFirst('FEATURE_OFF', 'FALSE'), lte: true), isFalse);
+      expect(ServicesConfig.onlyBlocked(lte, done(lte).replaceFirst('no_action', 'disable'), lte: true), isFalse);
+    });
+
+    test('one more expression in the same sed, with no space in it', () {
+      const paths = ['/data/ola/config/som_service_config.json', '/vendor/etc/config/som_service_config.json'];
+      final sed = FirmwareBlock.editCommands(paths, dataExists: true, saved: true, lte: true).last.split(' ');
+      expect(sed.where((w) => w == '-e'), hasLength(3));
+      expect(sed[sed.length - 2], r's/("Drive_Mode_LTE_Disable"[^"]*")[^"]*/\1FEATURE_OFF/');
+      expect(FirmwareBlock.editCommands(paths, dataExists: true, saved: true).last.split(' ').where((w) => w == '-e'), hasLength(2));
+    });
+  });
+
   group('the edited copy is held to the original before it is used', () {
     String raised(String t) => t
         .replaceFirst('"ota_download_threshold_soc": 30', '"ota_download_threshold_soc": 101')
