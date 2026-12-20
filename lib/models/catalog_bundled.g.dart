@@ -2,7 +2,7 @@
 
 const kBundledCatalogJson = r'''{
   "schema": 1,
-  "issued": 20,
+  "issued": 21,
   "apps": [
     {
       "id": "android-auto",
@@ -297,8 +297,26 @@ const kBundledCatalogJson = r'''{
       ]
     }
   ],
-  "notices": [],
+  "notices": [
+    {
+      "id": "community-telegram",
+      "kind": "info",
+      "title": "Join the OpenDash community",
+      "body": "Riders, beta testers and the people who build OpenDash are on Telegram. Ask for help, share your theme, hear about updates first.",
+      "show": "both",
+      "qr": {
+        "url": "https://t.me/opendash_official",
+        "caption": "Scan with your phone"
+      },
+      "action": {
+        "type": "link",
+        "label": "Open Telegram",
+        "url": "https://t.me/opendash_official"
+      }
+    }
+  ],
   "links": {
+    "telegram": "https://t.me/opendash_official",
     "youtube": "https://www.youtube.com/@PracticalOverkill",
     "instagram": "https://www.instagram.com/practical.overkill"
   },
