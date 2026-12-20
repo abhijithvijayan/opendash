@@ -187,7 +187,7 @@ void main() {
         expect(log('check').single['part'], 'aux');
         // The bell and the home card take it up, with its own name and reason.
         expect(c.read(partsBellProvider), isTrue);
-        expect(UpdateCard.partTitle(aux(), s(c)), 'OpenDash Aux 1.4 is ready to install');
+        expect(UpdateCard.partTitle(aux(), s(c)), 'Add OpenDash Aux to OpenDash?');
         expect(UpdateCard.partBody(aux(), s(c)), contains('keeps the scooter in step'));
       });
     });

@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/catalog_format.dart';
 import '../../services/analytics_logger.dart';
+import '../../state/catalog_state.dart';
 import '../../state/notices_state.dart';
 import '../../state/theme_state.dart';
 import '../../theme/dash_theme.dart';
 import '../../theme/modal.dart';
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
+import '../follow_codes.dart';
 import 'card_actions.dart';
 import 'qr_card_dialog.dart' show QrPainter;
 
@@ -49,11 +51,16 @@ class NoticeCard extends ConsumerStatefulWidget {
 }
 
 class _NoticeCardState extends ConsumerState<NoticeCard> {
+  /// On the community's card: the place whose code is shown; null is the
+  /// notice's own.
+  String? _on;
+
   @override
   void initState() {
     super.initState();
     // Once each time a notice comes up, never per frame.
     ref.listenManual<CatalogNotice?>(noticeShownProvider, (was, now) {
+      if (now?.id != was?.id) _on = null;
       if (now != null && now.id != was?.id) logEvent('notices', 'shown', {'id': now.id, 'surface': 'dash', if (now.qr != null) 'qr': true});
     }, fireImmediately: true);
   }
@@ -66,10 +73,32 @@ class _NoticeCardState extends ConsumerState<NoticeCard> {
     final notices = ref.read(noticesProvider.notifier);
     final action = n.button;
     final qr = n.qr;
+    // The notice whose code is the community's is the project saying where
+    // it is found: the other places it posts are a key away, as in Settings
+    // → About, and the code beside them is the one picked.
+    final links = ref.watch(followLinksProvider);
+    final places = qr != null && links.length > 1 && links[kCommunityLink] == qr.url ? links.keys.toList() : const <String>[];
+    final on = places.contains(_on) ? _on! : kCommunityLink;
+    final picked = places.isNotEmpty && on != kCommunityLink;
+    final codeUrl = picked ? links[on]! : qr?.url;
+    final codeCaption = picked ? FollowCodes.title(on) : qr?.caption;
     final words = [
       Text(n.title, key: const ValueKey('notice-title'), style: DashText.value(30, color: p.bone)),
       const SizedBox(height: 10),
       Text(n.body, key: const ValueKey('notice-body'), style: DashText.caption(22, color: p.bone)),
+      if (places.isNotEmpty) ...[
+        const SizedBox(height: 20),
+        Text('Also on YouTube and Instagram. Tap for its code.', key: const ValueKey('notice-places-text'), style: DashText.caption(20, color: p.ash)),
+        const SizedBox(height: 10),
+        FollowChips(
+          from: 'notice',
+          names: places,
+          on: on,
+          text: p.bone,
+          muted: p.ash,
+          onPick: (name) => setState(() => _on = name),
+        ),
+      ],
     ];
 
     return Positioned(
@@ -113,11 +142,11 @@ class _NoticeCardState extends ConsumerState<NoticeCard> {
                         height: NoticeCard.qrSize,
                         padding: const EdgeInsets.all(NoticeCard.qrSize * 0.08),
                         decoration: BoxDecoration(color: const Color(0xFFFFFFFF), borderRadius: BorderRadius.circular(DashRadius.card)),
-                        child: CustomPaint(painter: NoticeCard.painter(qr.url)),
+                        child: CustomPaint(painter: NoticeCard.painter(codeUrl!)),
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text(qr.caption, key: const ValueKey('notice-qr-caption'), textAlign: TextAlign.center, style: DashText.caption(DashType.floor, color: p.bone)),
+                    Text(codeCaption!, key: const ValueKey('notice-qr-caption'), textAlign: TextAlign.center, style: DashText.caption(DashType.floor, color: p.bone)),
                   ]),
                 ),
               ]),

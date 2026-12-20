@@ -14,6 +14,7 @@ import '../../../widgets/status_bar/status_icons.dart';
 import '../settings_look.dart';
 import '../widgets.dart';
 import 'cell_firewall_panel.dart';
+import 'drive_lte_panel.dart';
 import '../../../theme/tokens.dart';
 
 class ConnectivitySection extends ConsumerWidget {
@@ -57,6 +58,8 @@ class ConnectivitySection extends ConsumerWidget {
         const SettingsDivider(),
         const SectionHeader('Mobile data'),
         const CellFirewallPanel(),
+        const SizedBox(height: 16),
+        const DriveLtePanel(),
         const SettingsDivider(),
         const SectionHeader('Bluetooth'),
         // This row only reports; the controls are on the Bluetooth screen

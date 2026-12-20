@@ -42,7 +42,7 @@ const builtInParts = [
     // Checked against the dashboard's own signer, as every part is.
     signer: '',
     needs: 'link',
-    why: "A second route to OpenDash's updates, for where the usual one is blocked.",
+    why: "It fetches OpenDash's own updates where the usual route is blocked, and nothing else.",
   ),
 ];
 

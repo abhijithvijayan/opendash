@@ -138,35 +138,62 @@ class _FollowCodesState extends ConsumerState<FollowCodes> {
         ),
         if (links.length > 1) ...[
           const SizedBox(height: 16),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final (i, other) in links.keys.indexed) ...[
-                if (i > 0) const SizedBox(width: 12),
-                GestureDetector(
-                  key: ValueKey('follow-${widget.from}-$other-label'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    uiTap('follow-chip', {'from': widget.from, 'code': other});
-                    setState(() => _on = other);
-                  },
-                  child: Container(
-                    height: 56,
-                    padding: const EdgeInsets.symmetric(horizontal: 26),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: other == name ? widget.text : null,
-                      border: Border.all(color: other == name ? widget.text : widget.muted),
-                      borderRadius: BorderRadius.circular(DashRadius.button),
-                    ),
-                    child: Text(
-                      FollowCodes.label(other),
-                      style: DashText.value(20, color: other == name ? DashColors.ink : widget.text),
-                    ),
-                  ),
-                ),
-              ],
-            ],
+          FollowChips(
+            from: widget.from,
+            names: links.keys.toList(),
+            on: name,
+            text: widget.text,
+            muted: widget.muted,
+            onPick: (other) => setState(() => _on = other),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// The places the project is found, one key each, the one whose code is on
+/// screen filled in: under [FollowCodes], and on the community's own card
+/// (`NoticeCard`), so the same three keys mean the same thing in both.
+class FollowChips extends StatelessWidget {
+  const FollowChips({super.key, required this.from, required this.names, required this.on, required this.text, required this.muted, required this.onPick});
+
+  /// For the log: `about` or `notice`.
+  final String from;
+  final List<String> names;
+  final String on;
+  final Color text;
+  final Color muted;
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, other) in names.indexed) ...[
+          if (i > 0) const SizedBox(width: 12),
+          GestureDetector(
+            key: ValueKey('follow-$from-$other-label'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              uiTap('follow-chip', {'from': from, 'code': other});
+              onPick(other);
+            },
+            child: Container(
+              height: DashTouch.control,
+              padding: const EdgeInsets.symmetric(horizontal: 26),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: other == on ? text : null,
+                border: Border.all(color: other == on ? text : muted),
+                borderRadius: BorderRadius.circular(DashRadius.button),
+              ),
+              child: Text(
+                FollowCodes.label(other),
+                style: DashText.value(20, color: other == on ? DashColors.ink : text),
+              ),
+            ),
           ),
         ],
       ],

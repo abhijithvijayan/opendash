@@ -33,6 +33,10 @@ abstract final class PrefsKeys {
   /// default (`firmware_block_state.dart`).
   static const firmwareBlockOff = 'firmware.blockOff';
 
+  /// The rider turned "Keep mobile data while riding" off: OpenDash leaves
+  /// Ola's drive-mode switch-off latched (`drive_lte_state.dart`).
+  static const driveLteLeave = 'connectivity.driveLteLeave';
+
   /// The over-the-air update link (`lib/state/link_state.dart`). [linkEnabled]
   /// is the rider's on/off, default on; the companion's handoff sets it on a
   /// first install, the scooter's Settings → Updates overrides after, and

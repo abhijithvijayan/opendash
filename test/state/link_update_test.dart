@@ -386,8 +386,9 @@ void main() {
       final first = LinkUpdateData(status: LinkUpdateStatus.ready, release: release);
       final link = builtInParts.single;
       expect(UpdateCard.partTitle(link, update), 'OpenDash Link 0.5 is ready to install');
-      expect(UpdateCard.partTitle(link, first), 'OpenDash Link 0.5 is ready to install');
-      expect(UpdateCard.partBody(link, first), contains('A second route to OpenDash'));
+      expect(UpdateCard.partTitle(link, first), 'Add OpenDash Link to OpenDash?');
+      expect(UpdateCard.partBody(link, first), startsWith("It fetches OpenDash's own updates where the usual route is blocked"));
+      expect(UpdateCard.partBody(link, first), contains('a small app from the OpenDash project'));
       expect(UpdateCard.partBody(link, update), contains('An update'));
       expect(LinkCard.engineLine(update)!.action, 'Install');
       expect(LinkCard.engineLine(first)!.action, 'Install');

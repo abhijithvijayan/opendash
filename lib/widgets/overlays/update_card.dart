@@ -32,12 +32,20 @@ class UpdateCard extends ConsumerWidget {
   /// this same card, when no update of OpenDash itself is waiting (that one
   /// goes first, and takes a ready part along where Android can install the
   /// two together).
-  static String partTitle(CatalogPart part, PartUpdateData data) => '${part.name} ${data.release!.version} is ready to install';
+  ///
+  /// A first install is a question about something the rider has not met, so
+  /// its title asks to add it and its text starts with what it is for; an
+  /// update only says that it is one.
+  static String partTitle(CatalogPart part, PartUpdateData data) => data.fresh
+      ? 'Add ${part.name} to OpenDash?'
+      : '${part.name} ${data.release!.version} is ready to install';
 
-  /// A first install says what the thing is for; an update only that it is one.
-  static String partBody(CatalogPart part, PartUpdateData data) =>
-      '${data.fresh ? (part.why.isEmpty ? 'It is a part of OpenDash.' : part.why) : 'An update to a part of OpenDash.'} '
-      'It is downloaded and checked; Android asks you to confirm. Not now keeps it in Settings, Updates.';
+  static String partBody(CatalogPart part, PartUpdateData data) => data.fresh
+      ? '${part.why.isEmpty ? 'It is a part of OpenDash.' : part.why} '
+          'It is a small app from the OpenDash project, downloaded and checked. Android asks you to confirm. '
+          'Not now keeps it in Settings, Updates.'
+      : 'An update to a part of OpenDash. '
+          'It is downloaded and checked; Android asks you to confirm. Not now keeps it in Settings, Updates.';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
