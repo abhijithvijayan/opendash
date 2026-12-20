@@ -45,9 +45,21 @@ void main() {
     ...longest,
     'qr': {'url': 'https://example.org/'.padRight(kNoticeUrlMax, 'q'), 'caption': ('Wm ' * 8).trim().padRight(kNoticeLabelMax, 'W')},
   };
+  // And when that code is the community's: the other places it posts are
+  // a key away, under the text.
+  const community = 'https://t.me/opendash_official';
+  final withPlaces = {
+    ...longest,
+    'qr': {'url': community, 'caption': ('Wm ' * 8).trim().padRight(kNoticeLabelMax, 'W')},
+  };
+  const placeRegions = ['notice-places-text', 'follow-notice-telegram-label', 'follow-notice-youtube-label', 'follow-notice-instagram-label'];
   String catalog(Map<String, Object?> notice) {
     final doc = jsonDecode(File('test/fixtures/catalog/bundled.json').readAsStringSync()) as Map<String, Object?>;
-    return jsonEncode({...doc, 'notices': [notice]});
+    return jsonEncode({
+      ...doc,
+      'links': {'telegram': community, 'youtube': 'https://www.youtube.com/@PracticalOverkill', 'instagram': 'https://www.instagram.com/practical.overkill'},
+      'notices': [notice],
+    });
   }
 
   for (final theme in themeRegistry) {
@@ -56,6 +68,7 @@ void main() {
         for (final (name, notice, regions) in [
           ('the longest notice', longest, noticeRegions),
           ('the longest notice with a code', withQr, [...noticeRegions, 'notice-qr', 'notice-qr-caption']),
+          ('the longest notice with the community code', withPlaces, [...noticeRegions, 'notice-qr', 'notice-qr-caption', ...placeRegions]),
         ]) {
           testWidgets('${theme.id}: $name at ${profile.name} on ${palette.id}', (tester) async {
             final d = await Dash.boot(tester, profile, theme: theme, overrides: [bundledCatalogProvider.overrideWithValue(catalog(notice))]);
@@ -91,6 +104,18 @@ void main() {
             for (final id in [for (final id in ['notice-title', 'notice-body', 'notice-qr-caption']) if (regions.contains(id)) id]) {
               final p = tester.renderObject<RenderParagraph>(find.descendant(of: find.byKey(ValueKey(id)), matching: find.byType(RichText)));
               expect(p.didExceedMaxLines, isFalse, reason: id);
+            }
+            if (regions.contains('notice-places-text')) {
+              // Each place is a key at the touch floor, and picking one puts
+              // its code and its name beside the text.
+              for (final id in placeRegions.skip(1)) {
+                expect(d.rect(id)!.height, greaterThanOrEqualTo(DashTouch.control - 1), reason: id);
+                expect(find.byKey(ValueKey(id)).hitTestable(), findsOneWidget, reason: id);
+              }
+              await tester.tap(find.byKey(const ValueKey('follow-notice-youtube-label')));
+              await tester.pump();
+              expect(tester.widget<Text>(find.byKey(const ValueKey('notice-qr-caption'))).data, 'OpenDash on YouTube');
+              expect(d.offCanvas([...regions, 'notice-card']), isEmpty);
             }
             final card = d.container.read(uiThemeProvider);
             expect(wcag(card.bone, card.inkLift), greaterThanOrEqualTo(4.5), reason: 'its words on its card');
