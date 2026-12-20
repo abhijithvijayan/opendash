@@ -38,11 +38,14 @@ enum DriveLteStatus {
 
 @immutable
 class DriveLteView {
-  const DriveLteView({required this.on, required this.status});
+  const DriveLteView({required this.on, required this.status, this.held = false});
 
   /// The rider's "Keep mobile data while riding", on by default.
   final bool on;
   final DriveLteStatus status;
+
+  /// The service holds "FEATURE_OFF": a dip no longer latches it.
+  final bool held;
 }
 
 final driveLteProvider = NotifierProvider<DriveLteNotifier, DriveLteView>(DriveLteNotifier.new);
@@ -112,7 +115,7 @@ class DriveLteNotifier extends Notifier<DriveLteView> {
       await PrefsService.setBool(PrefsKeys.driveLteLeave, true);
     }
     if (!ref.mounted) return;
-    state = DriveLteView(on: on, status: state.status);
+    state = DriveLteView(on: on, status: state.status, held: state.held);
     logEvent('connectivity', 'drive_lte_switch', {'on': on, 'from': from});
     await check(from: 'switch');
   }
@@ -130,8 +133,17 @@ class DriveLteNotifier extends Notifier<DriveLteView> {
     }
   }
 
-  void _set(DriveLteStatus s) {
-    if (ref.mounted) state = DriveLteView(on: state.on, status: s);
+  void _set(DriveLteStatus s, {bool held = false}) {
+    if (ref.mounted) state = DriveLteView(on: state.on, status: s, held: held);
+    // For the weekly count: that it was found on this week, and whether it
+    // went back off. 'fixed' stands over an earlier 'stuck', never under.
+    final week = switch (s) {
+      DriveLteStatus.unsafe || DriveLteStatus.failed || DriveLteStatus.left => 'stuck',
+      _ => null,
+    };
+    if (week != null && PrefsService.getString(PrefsKeys.driveLteWeek, '') != 'fixed') {
+      unawaited(PrefsService.setString(PrefsKeys.driveLteWeek, week));
+    }
   }
 
   Future<void> _check(List<String> paths, String from) async {
@@ -156,7 +168,7 @@ class DriveLteNotifier extends Notifier<DriveLteView> {
         !ref.read(ridingLockoutProvider);
     if (flag != DriveLteFlag.latched && !take) {
       if (from == 'start' || state.status != DriveLteStatus.clear) log('clear', {'flag': flag.name});
-      return _set(DriveLteStatus.clear);
+      return _set(DriveLteStatus.clear, held: flag == DriveLteFlag.featureOff);
     }
     if (!state.on) {
       if (from == 'start' || state.status != DriveLteStatus.left) log('left');
@@ -181,6 +193,7 @@ class DriveLteNotifier extends Notifier<DriveLteView> {
     final now = DriveLte.flagOf(after?.first);
     final ok = after?.first != null && now != DriveLteFlag.latched;
     log(ok ? (take ? 'settled' : 'cleared') : 'failed', {'sent': sent != null && !sent.contains(null), 'flag': now.name});
-    _set(ok ? DriveLteStatus.clear : DriveLteStatus.failed);
+    if (ok && !take) unawaited(PrefsService.setString(PrefsKeys.driveLteWeek, 'fixed'));
+    _set(ok ? DriveLteStatus.clear : DriveLteStatus.failed, held: now == DriveLteFlag.featureOff);
   }
 }

@@ -98,6 +98,19 @@ test('the update source label is a kind with a number (gh/mirrorN/ipN/cat/none);
   }
 });
 
+test("Ola's switch-off of mobile data is one of a few words; anything else is refused", async () => {
+  for (const ok of ['', 'off', 'none', 'clear', 'held', 'fixed', 'stuck']) {
+    assert.equal(SOURCE.lte.test(ok), true, `lte=${ok}`);
+  }
+  for (const bad of ['TRUE', 'latched', 'Fixed', ' clear', 'fixed 2']) {
+    assert.equal(SOURCE.lte.test(bad), false, `lte=${bad}`);
+  }
+  const ping = payload({ lte: 'fixed' });
+  assert.equal((await check(JSON.stringify({ ping, n: solve(ping, 22) }), NOW)).lte, 'fixed');
+  const old = payload();
+  assert.equal((await check(JSON.stringify({ ping: old, n: solve(old, 22) }), NOW)).lte, '');
+});
+
 test('how far over-the-air updates got is one of a few words; anything else is refused', async () => {
   for (const ok of ['', 'off', 'none', 'wifi', 'm-fail', 'm-up', 'm-udp', 'm-port', 'm-tcp']) {
     assert.equal(SOURCE.link.test(ok), true, `link=${ok}`);

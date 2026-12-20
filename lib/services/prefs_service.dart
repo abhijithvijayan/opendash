@@ -37,6 +37,11 @@ abstract final class PrefsKeys {
   /// Ola's drive-mode switch-off latched (`drive_lte_state.dart`).
   static const driveLteLeave = 'connectivity.driveLteLeave';
 
+  /// What happened to Ola's drive-mode switch-off this week, for the weekly
+  /// count: 'fixed' (found on, turned back off) or 'stuck' (found on, still
+  /// on). Cleared with the week (`usage_ping.dart`).
+  static const driveLteWeek = 'connectivity.driveLteWeek';
+
   /// The over-the-air update link (`lib/state/link_state.dart`). [linkEnabled]
   /// is the rider's on/off, default on; the companion's handoff sets it on a
   /// first install, the scooter's Settings → Updates overrides after, and
