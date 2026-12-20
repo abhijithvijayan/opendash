@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS pings (
   fw_block  TEXT   NOT NULL DEFAULT '', -- locked, unlocked, off, waiting, unreadable, unavailable, failed, unknown
   cell_fw   TEXT   NOT NULL DEFAULT '', -- on, off, unavailable, failed, unknown
   upd_src   TEXT   NOT NULL DEFAULT '', -- update source that last answered: gh, mirror1..99, ip1..99, cat, none
-  link      TEXT   NOT NULL DEFAULT ''  -- how far over-the-air updates got this week: off, none, wifi, m-fail, m-up, m-udp, m-port, m-tcp
+  link      TEXT   NOT NULL DEFAULT '', -- how far over-the-air updates got this week: off, none, wifi, m-fail, m-up, m-udp, m-port, m-tcp
+  lte       TEXT   NOT NULL DEFAULT ''  -- Ola's drive-mode switch-off of mobile data: off, none, clear, held, fixed, stuck
 );
 CREATE UNIQUE INDEX IF NOT EXISTS pings_proof ON pings (proof);
 CREATE INDEX IF NOT EXISTS pings_week ON pings (week);

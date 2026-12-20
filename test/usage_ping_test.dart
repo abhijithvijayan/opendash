@@ -1,4 +1,5 @@
 import 'package:opendash/state/cell_firewall_state.dart';
+import 'package:opendash/state/drive_lte_state.dart';
 import 'package:opendash/state/firmware_block_state.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -659,6 +660,25 @@ void main() {
         expect(linkReachLabel('', enabled: false), 'off');
         // Nothing the platform might say but these words is ever sent.
         expect(linkReachLabel('udp 162.159.198.1:443 on mobile', enabled: true), 'none');
+      });
+
+      test("Ola's switch-off of mobile data in one word, and the week's memory of it goes with the week", () async {
+        const on = true;
+        DriveLteView v(DriveLteStatus s, {bool on = on, bool held = false}) => DriveLteView(on: on, status: s, held: held);
+        expect(driveLteLabel(v(DriveLteStatus.clear, on: false), week: 'fixed'), 'off');
+        expect(driveLteLabel(v(DriveLteStatus.unknown), week: ''), 'none');
+        expect(driveLteLabel(v(DriveLteStatus.unavailable), week: ''), 'none');
+        expect(driveLteLabel(v(DriveLteStatus.clear), week: ''), 'clear');
+        expect(driveLteLabel(v(DriveLteStatus.clear, held: true), week: ''), 'held');
+        expect(driveLteLabel(v(DriveLteStatus.clear, held: true), week: 'fixed'), 'fixed', reason: 'that it happened this week is what is counted');
+        expect(driveLteLabel(v(DriveLteStatus.unsafe), week: 'stuck'), 'stuck');
+        expect(driveLteLabel(v(DriveLteStatus.waiting), week: ''), 'stuck');
+        await ping().sendIfDue();
+        expect(sent().single, containsPair('lte', 'none'), reason: 'not read off the scooter');
+        PrefsService.setString(PrefsKeys.driveLteWeek, 'fixed');
+        TrustedClock.wall = () => DateTime(2026, 12, 2, 9);
+        await ping().sendIfDue();
+        expect(PrefsService.getString(PrefsKeys.driveLteWeek, ''), '');
       });
 
       test('switched off, the count says so', () async {

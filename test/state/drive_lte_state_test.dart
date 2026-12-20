@@ -118,6 +118,7 @@ void main() {
       expect(DriveLte.flagOf(hu.files[DriveLte.prefsPath]), DriveLteFlag.armed);
       expect(c.read(driveLteProvider).status, DriveLteStatus.clear);
       expect(last(), containsPair('result', 'cleared'));
+      expect(PrefsService.getString(PrefsKeys.driveLteWeek, ''), 'fixed', reason: 'for the weekly count');
       expect(hu.files[gen1], config('FALSE'));
       expect(hu.sent.where((s) => !s.startsWith('cat ') && s != DriveLte.clearCommand), isEmpty);
     });

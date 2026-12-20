@@ -85,6 +85,13 @@ export const SOURCE = {
   // 'm-up' (an engine too old to say which). It only moves forward within a
   // week, so it costs a row at most a few corrections. '' when not sent.
   link: /^(off|none|wifi|m-fail|m-up|m-udp|m-port|m-tcp)?$/,
+  // Whether Ola's software was switching mobile data off for rides after a
+  // 12 V dip, and whether OpenDash undid it (0.6.0-beta.38 on): 'off' (the
+  // rider turned that off), 'none' (could not be read), 'clear' (not on),
+  // 'held' (not on, and set so a dip cannot turn it on), 'fixed' (found on
+  // this week, turned back off), 'stuck' (found on, still on). '' when not
+  // sent.
+  lte: /^(off|none|clear|held|fixed|stuck)?$/,
 };
 
 function text(v, pattern = TEXT) {
@@ -423,6 +430,9 @@ async function stats(request, env) {
       ),
       // Whether over-the-air updates connect over the scooter's own mobile
       // data, and how, by generation and software.
+      lte: await all(
+        `SELECT gen, moveos, lte, COUNT(*) AS n FROM pings WHERE ${latest} AND lte != '' GROUP BY gen, moveos, lte ORDER BY n DESC`,
+      ),
       link: await all(
         `SELECT gen, moveos, link, COUNT(*) AS n FROM pings WHERE ${latest} AND link != '' GROUP BY gen, moveos, link ORDER BY n DESC`,
       ),
