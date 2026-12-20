@@ -47,6 +47,13 @@ void main() {
     await pump(tester, const DriveLteView(on: true, status: DriveLteStatus.clear));
     expect(line(tester), startsWith('On.'));
     expect(find.textContaining('worth having it checked'), findsNothing);
+    // What it is for is said whatever the state, and what Off does.
+    expect(tester.widget<Text>(k('drive-lte-about')).data, allOf(contains('12 V'), contains('Off leaves it as Ola made it')));
+  });
+
+  testWidgets('set for good: says a dip can no longer turn it off', (tester) async {
+    await pump(tester, const DriveLteView(on: true, status: DriveLteStatus.clear, held: true));
+    expect(line(tester), contains('can no longer turn it off'));
   });
 
   testWidgets('a scooter that cannot: no switch', (tester) async {

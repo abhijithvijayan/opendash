@@ -15,9 +15,15 @@ class DriveLtePanel extends ConsumerWidget {
 
   static const _dip = "Ola's software turned mobile data off for every ride after the scooter's 12 V supply dipped once.";
 
+  /// Always under the title, whatever the state: what the switch is for.
+  static const about = "After one dip in the scooter's 12 V supply, Ola's software turns mobile data off on every ride from then on, "
+      'so maps and calls lose signal while you ride. On stops that. Off leaves it as Ola made it.';
+
   static String line(DriveLteView v) => switch (v.status) {
         DriveLteStatus.clear => v.on
-            ? 'On. Mobile data stays on while riding. If a 12 V dip ever makes Ola\'s software turn it off for rides, OpenDash turns it back on when the scooter stops.'
+            ? (v.held
+                ? 'On. Mobile data stays on while riding, and a 12 V dip can no longer turn it off.'
+                : 'On. Mobile data stays on while riding. If a 12 V dip turns it off for rides, OpenDash turns it back on when the scooter stops.')
             : 'Off. If a 12 V dip makes Ola\'s software turn mobile data off for rides, it stays off.',
         DriveLteStatus.waiting => '$_dip OpenDash turns it back on when the scooter stops.',
         DriveLteStatus.left => '$_dip Turn this on to keep mobile data while riding.',
@@ -51,6 +57,8 @@ class DriveLtePanel extends ConsumerWidget {
             },
           ),
         if (!unavailable) const SizedBox(height: 8),
+        Text(about, key: const ValueKey('drive-lte-about'), style: DashText.caption(DashType.floor, color: DashColors.ash)),
+        const SizedBox(height: 6),
         Text(line(v), key: const ValueKey('drive-lte-line'), style: DashText.caption(DashType.floor)),
         if (dipped) ...[
           const SizedBox(height: 6),

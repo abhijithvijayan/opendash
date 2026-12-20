@@ -9,6 +9,7 @@ import '../services/analytics_logger.dart';
 import '../services/drive_lte.dart';
 import '../services/prefs_service.dart';
 import '../services/recovery_service.dart';
+import 'firmware_block_state.dart';
 import 'riding_lockout.dart';
 
 enum DriveLteStatus {
@@ -117,6 +118,10 @@ class DriveLteNotifier extends Notifier<DriveLteView> {
     if (!ref.mounted) return;
     state = DriveLteView(on: on, status: state.status, held: state.held);
     logEvent('connectivity', 'drive_lte_switch', {'on': on, 'from': from});
+    _settled = false;
+    // The file is the firmware block's: it sets or puts back the flag, and
+    // checks this again once it has. Where it writes nothing, this does.
+    if (FirmwareBlockNotifier.watching) unawaited(ref.read(firmwareBlockProvider.notifier).check(from: 'lte_switch'));
     await check(from: 'switch');
   }
 
@@ -160,17 +165,19 @@ class DriveLteNotifier extends Notifier<DriveLteView> {
     // The firmware block's edit has set the file to "FEATURE_OFF"
     // (`firmware_block_state.dart`): the service is told once to take it,
     // latched or not, and a dip then never latches it again.
-    final take = state.on &&
-        !_settled &&
-        flag == DriveLteFlag.armed &&
-        config?['Drive_Mode_LTE_Disable'] == 'FEATURE_OFF' &&
+    // And the other way once the rider turns this off and the block has put
+    // Ola's "FALSE" back in the file: the service takes that, and is as
+    // stock again.
+    final fileFlag = config?['Drive_Mode_LTE_Disable'];
+    final take = !_settled &&
+        (state.on ? flag == DriveLteFlag.armed && fileFlag == 'FEATURE_OFF' : flag == DriveLteFlag.featureOff && fileFlag == 'FALSE') &&
         DriveLte.unsafe(config) == null &&
         !ref.read(ridingLockoutProvider);
     if (flag != DriveLteFlag.latched && !take) {
       if (from == 'start' || state.status != DriveLteStatus.clear) log('clear', {'flag': flag.name});
       return _set(DriveLteStatus.clear, held: flag == DriveLteFlag.featureOff);
     }
-    if (!state.on) {
+    if (!state.on && !take) {
       if (from == 'start' || state.status != DriveLteStatus.left) log('left');
       return _set(DriveLteStatus.left);
     }

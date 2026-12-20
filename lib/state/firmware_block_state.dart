@@ -218,7 +218,15 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
       final keepLte = !PrefsService.getBool(PrefsKeys.driveLteLeave, false);
       final source = data ?? vendor;
       final from0 = source == null ? null : ServicesConfig.parse(source);
-      final lte = keepLte && !_lteGaveUp && from0 != null && !from0.lteHeld;
+      // Turned off after OpenDash set it: Ola's own value goes back, unless
+      // the factory copy itself says "FEATURE_OFF" (then it was never ours).
+      final vendorFlag = vendor == null ? null : ServicesConfig.parse(vendor)?.lteFlag;
+      final String? lteTo = _lteGaveUp || from0 == null || !from0.lteEditable
+          ? null
+          : keepLte
+              ? (from0.lteFlag == ServicesConfig.lteOff ? null : ServicesConfig.lteOff)
+              : (from0.lteFlag == ServicesConfig.lteOff && vendorFlag != ServicesConfig.lteOff ? ServicesConfig.lteStock : null);
+      final lte = lteTo != null;
       _ltePending = lte && current != null && current.blocked && held();
       if (current != null && current.blocked && (!lte || _ltePending)) {
         if (locked || !canLock) {
@@ -245,12 +253,12 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
       final again = saved || absent;
       // The copy is made and read back first: Ola's file is untouched, and
       // still locked if it was, until a right one is there to replace it.
-      final edit = await runner(FirmwareBlock.editCommands(paths, dataExists: data != null, saved: again, lte: lte), name: 'firmware_block_edit');
+      final edit = await runner(FirmwareBlock.editCommands(paths, dataExists: data != null, saved: again, lteTo: lteTo), name: 'firmware_block_edit');
       if (!ref.mounted) return;
       final made = edit != null && !edit.contains(null);
       final edited = !made ? null : (await runner([FirmwareBlock.readEditedCommand(paths)], name: 'firmware_block_edited'))?.first;
       if (!ref.mounted) return;
-      if (edited == null || !ServicesConfig.onlyBlocked(source, edited, lte: lte)) {
+      if (edited == null || !ServicesConfig.onlyBlocked(source, edited, lteTo: lteTo)) {
         await runner([FirmwareBlock.dropEditedCommand(paths)], name: 'firmware_block_drop', stopOnFail: false);
         if (!ref.mounted) return;
         if (lte && current != null && current.blocked) {
@@ -291,7 +299,7 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
         if (!ref.mounted) return;
         v = await _verify(paths, blocked: true);
       }
-      log(v.ok ? (again ? 'reapplied' : 'applied') : 'failed', {'now_locked': v.locked, 'was_download': current?.download, 'was_install': current?.install, 'lte': lte});
+      log(v.ok ? (again ? 'reapplied' : 'applied') : 'failed', {'now_locked': v.locked, 'was_download': current?.download, 'was_install': current?.install, 'lte': lteTo ?? ''});
       _set(v.ok ? FirmwareBlockStatus.blocked : FirmwareBlockStatus.failed, locked: v.locked);
       // The file now says the switch-off is off for good: the connectivity
       // service is told to read it (`DriveLteNotifier`).

@@ -58,15 +58,19 @@ void main() {
     });
 
     test('the edited copy: the thresholds and that flag, nothing else', () {
-      expect(ServicesConfig.onlyBlocked(lte, done(lte), lte: true), isTrue);
+      expect(ServicesConfig.onlyBlocked(lte, done(lte), lteTo: 'FEATURE_OFF'), isTrue);
       expect(ServicesConfig.onlyBlocked(lte, done(lte)), isFalse, reason: 'not asked for: a change to it is refused');
-      expect(ServicesConfig.onlyBlocked(lte, done(lte).replaceFirst('FEATURE_OFF', 'FALSE'), lte: true), isFalse);
-      expect(ServicesConfig.onlyBlocked(lte, done(lte).replaceFirst('no_action', 'disable'), lte: true), isFalse);
+      expect(ServicesConfig.onlyBlocked(lte, done(lte).replaceFirst('FEATURE_OFF', 'FALSE'), lteTo: 'FEATURE_OFF'), isFalse);
+      expect(ServicesConfig.onlyBlocked(lte, done(lte).replaceFirst('no_action', 'disable'), lteTo: 'FEATURE_OFF'), isFalse);
+      // Put back: Ola's own word, and only that or FEATURE_OFF is ever written.
+      expect(ServicesConfig.onlyBlocked(done(lte), done(lte).replaceFirst('FEATURE_OFF', 'FALSE'), lteTo: 'FALSE'), isTrue);
+      expect(ServicesConfig.onlyBlocked(lte, done(lte).replaceFirst('FEATURE_OFF', 'MAYBE'), lteTo: 'MAYBE'), isFalse);
+      expect(() => FirmwareBlock.editCommands(const ['/data/ola/config/som_service_config.json', '/vendor/etc/config/som_service_config.json'], dataExists: true, saved: true, lteTo: 'MAYBE'), throwsArgumentError);
     });
 
     test('one more expression in the same sed, with no space in it', () {
       const paths = ['/data/ola/config/som_service_config.json', '/vendor/etc/config/som_service_config.json'];
-      final sed = FirmwareBlock.editCommands(paths, dataExists: true, saved: true, lte: true).last.split(' ');
+      final sed = FirmwareBlock.editCommands(paths, dataExists: true, saved: true, lteTo: 'FEATURE_OFF').last.split(' ');
       expect(sed.where((w) => w == '-e'), hasLength(3));
       expect(sed[sed.length - 2], r's/("Drive_Mode_LTE_Disable"[^"]*")[^"]*/\1FEATURE_OFF/');
       expect(FirmwareBlock.editCommands(paths, dataExists: true, saved: true).last.split(' ').where((w) => w == '-e'), hasLength(2));
