@@ -183,7 +183,9 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-lock', 'Lock works only in Park, and needs a second tap.',
         kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
   ]),
-  '0.6.0-beta.37': ReleaseNotes('0.6.0-beta.37', [
+  '0.6.0-beta.38': ReleaseNotes('0.6.0-beta.38', [
+    ReleaseNote('drive-lte', 'Mobile data stays on while riding, where a 12 V dip had switched it off.',
+        kind: NoteKind.fixed),
     ReleaseNote('ota-link', 'Over-the-air updates: a second route to updates. They still need Wi-Fi or a hotspot.',
         kind: NoteKind.added),
     ReleaseNote('firmware-write', "The block on Ola's firmware updates: it did not take before. Check it in Updates.",
