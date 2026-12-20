@@ -21,6 +21,10 @@ class ServicesConfig {
   /// switch-off (`VehicleParserManager` keeps "FEATURE_OFF" as it is).
   static const lteOff = 'FEATURE_OFF';
 
+  /// Ola's own value, put back when the rider turns that off: the next dip
+  /// latches the switch-off again, as stock.
+  static const lteStock = 'FALSE';
+
   /// Nothing left to write for mobile data: set, or not there to set.
   bool get lteHeld => !lteEditable || lteFlag == lteOff;
 
@@ -64,19 +68,20 @@ class ServicesConfig {
   /// Whether [edited] is [original] with the two thresholds at [blockedAt]
   /// and nothing else changed: other services read the same file (watchdog
   /// timings, the nightly restart, the support number). What the head unit
-  /// wrote is held to this before it replaces Ola's copy. With [lte] the
-  /// drive-mode switch-off must read [lteOff] too, and is the one other
-  /// thing that may differ.
-  static bool onlyBlocked(String original, String edited, {bool lte = false}) {
+  /// wrote is held to this before it replaces Ola's copy. With [lteTo] the
+  /// drive-mode switch-off must read that too ([lteOff], or [lteStock] to
+  /// put it back), and is the one other thing that may differ.
+  static bool onlyBlocked(String original, String edited, {String? lteTo}) {
     final after = parse(edited);
     if (parse(original) == null || !(after?.blocked ?? false)) return false;
-    if (lte && after!.lteFlag != lteOff) return false;
+    final lte = lteTo != null;
+    if (lte && (after!.lteFlag != lteTo || (lteTo != lteOff && lteTo != lteStock))) return false;
     String levelled(String text) {
       final doc = jsonDecode(text) as Map;
       (doc['otam'] as Map)
         ..['ota_download_threshold_soc'] = blockedAt
         ..['ota_install_threshold_soc'] = blockedAt;
-      if (lte) (doc['connectivity_service'] as Map)['Drive_Mode_LTE_Disable'] = lteOff;
+      if (lte) (doc['connectivity_service'] as Map)['Drive_Mode_LTE_Disable'] = lteTo;
       return jsonEncode(doc);
     }
 
@@ -129,17 +134,20 @@ class FirmwareBlock {
   /// One threshold to 101, whatever it was; a quoted number keeps its quotes.
   static String _raise(String key) => 's/("$key"[^0-9]*)[0-9]+/\\1${ServicesConfig.blockedAt}/';
 
-  /// The drive-mode switch-off to "FEATURE_OFF", whatever it was. No space
-  /// in it: the diagnostics service splits a command at spaces.
-  static const _lteOff = 's/("Drive_Mode_LTE_Disable"[^"]*")[^"]*/\\1${ServicesConfig.lteOff}/';
+  /// The drive-mode switch-off to [to], whatever it was. No space in it:
+  /// the diagnostics service splits a command at spaces.
+  static String _lteSet(String to) {
+    if (to != ServicesConfig.lteOff && to != ServicesConfig.lteStock) throw ArgumentError.value(to, 'to');
+    return 's/("Drive_Mode_LTE_Disable"[^"]*")[^"]*/\\1$to/';
+  }
 
   /// The edited copy, made beside the file and not yet in force: keeps the
   /// original once (or marks that there was none, the Gen 3 default), copies
   /// the file in force and raises the two thresholds in the copy, and with
-  /// [lte] sets the drive-mode switch-off in it too. Stopped at the first
+  /// [lteTo] sets the drive-mode switch-off in it too. Stopped at the first
   /// failure. [readEditedCommand] then, and [swapCommands] only when it
   /// reads as [ServicesConfig.onlyBlocked].
-  static List<String> editCommands(List<String> paths, {required bool dataExists, required bool saved, bool lte = false}) {
+  static List<String> editCommands(List<String> paths, {required bool dataExists, required bool saved, String? lteTo}) {
     final data = _data(paths);
     final dir = data.substring(0, data.lastIndexOf('/'));
     return [
@@ -149,7 +157,7 @@ class FirmwareBlock {
       if (dataExists && !saved) 'cp -np $data ${FirmwareBlock.saved(data)}',
       if (!dataExists && !saved) 'touch ${absent(data)}',
       'cp ${dataExists ? data : paths[1]} ${edited(data)}',
-      'toybox sed -i -E -e ${_raise('ota_download_threshold_soc')} -e ${_raise('ota_install_threshold_soc')}${lte ? ' -e $_lteOff' : ''} ${edited(data)}',
+      'toybox sed -i -E -e ${_raise('ota_download_threshold_soc')} -e ${_raise('ota_install_threshold_soc')}${lteTo == null ? '' : ' -e ${_lteSet(lteTo)}'} ${edited(data)}',
     ];
   }
 

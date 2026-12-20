@@ -139,6 +139,17 @@ void main() {
     });
   });
 
+  test("turned off, and the file back at Ola's FALSE: the service is told once, and is as stock again", () async {
+    await PrefsService.setBool(PrefsKeys.driveLteLeave, true);
+    hu.files[DriveLte.prefsPath] = prefs('FEATURE_OFF');
+    hu.files[gen1] = config('FALSE');
+    run((async, c) {
+      expect(hu.sent.where((s) => s == DriveLte.clearCommand), hasLength(1));
+      expect(DriveLte.flagOf(hu.files[DriveLte.prefsPath]), DriveLteFlag.armed);
+      expect(c.read(driveLteProvider).on, isFalse);
+    });
+  });
+
   test('a service that does not take it is not told again and again', () {
     hu.files[DriveLte.prefsPath] = prefs('FALSE');
     hu.files[gen1] = config('FEATURE_OFF');
