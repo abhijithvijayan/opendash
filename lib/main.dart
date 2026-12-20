@@ -123,6 +123,7 @@ import 'widgets/overlays/call_overlay.dart';
 import 'widgets/overlays/connection_badge.dart';
 import 'widgets/overlays/error_overlay.dart';
 import 'state/cell_firewall_state.dart';
+import 'state/drive_lte_state.dart';
 import 'state/firmware_block_state.dart';
 import 'state/low_memory.dart';
 import 'state/memory_guard.dart';
@@ -524,6 +525,10 @@ void _start({bool themeHandoffPending = false}) {
     // applies it, this reads it and keeps DiagnosticsAbsent in step.
     CellFirewallNotifier.watching = true;
     container.read(cellFirewallProvider);
+    // Mobile data kept on while riding after a 12 V dip latched Ola's
+    // switch-off, on by default.
+    DriveLteNotifier.watching = true;
+    container.read(driveLteProvider);
   }
   _heartbeat?.stop();
   _heartbeat = AnalyticsHeartbeat(container)..start();
