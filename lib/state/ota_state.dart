@@ -604,6 +604,18 @@ class OtaNotifier extends Notifier<OtaData> {
     return parked && (v.locked || !ref.read(ridingLockoutProvider));
   }
 
+  /// Whether a request now goes out over the scooter's mobile data with
+  /// nothing carrying it: off Wi-Fi and the update link not up. Under the
+  /// link named hosts answer, and the bare-IP source is the slow one.
+  static Future<bool> onBareMobile(PlatformService platform, bool wifi) async {
+    if (wifi) return false;
+    try {
+      return !await platform.linkCarrying();
+    } catch (_) {
+      return true;
+    }
+  }
+
   /// The order a check asks [sources] in: [last], the one that answered
   /// last time, first while it is still in the list, then the rest as
   /// listed. Off Wi-Fi ([preferPinned]) the pinned bare-IP sources lead:
@@ -760,10 +772,12 @@ class OtaNotifier extends Notifier<OtaData> {
     final etags = _etags();
     Map<String, Object?> answer = const {'status': 0};
     UpdateSource? answeredBy;
+    final bare = await onBareMobile(_platform, ref.read(vehicleProvider).wifiConnected);
+    if (!ref.mounted) return;
     for (final source in sourceOrder(
       sources.list,
       _lastSource(sources.list),
-      preferPinned: !ref.read(vehicleProvider).wifiConnected,
+      preferPinned: bare,
     )) {
       try {
         answer = await _platform.selfUpdateCheck(
