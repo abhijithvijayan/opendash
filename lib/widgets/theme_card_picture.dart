@@ -65,7 +65,8 @@ class ThemeCardPicture extends ConsumerStatefulWidget {
     if (choice is! String) return shown;
     if (theme.grounds[choice]?.containsKey(shown.name) ?? false) return shown;
     final pair = theme.backgroundPalettes[choice];
-    final id = shown.isLight ? pair?.light : pair?.dark;
+    // A picture with one side wears it day and night.
+    final id = shown.isLight ? pair?.light ?? pair?.dark : pair?.dark ?? pair?.light;
     return (id == null ? null : theme.palette(id)?.palette) ?? shown;
   }
 
