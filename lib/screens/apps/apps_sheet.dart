@@ -351,15 +351,19 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     final stockGone = ref.watch(stockMissingProvider) != null ||
         !ref.watch(scooterCapabilitiesProvider.select((c) => c.diagnostics(DiagMethod.execute)));
     final catalog = ref.watch(catalogProvider);
+    final launchable = ref.read(outsideAppsProvider.notifier).installed;
+    final onHeadUnit = {for (final a in launchable) a.package};
     final apps = [
       if (_overApp) AppsSheet.dashboardTile,
       AppsSheet.themesTile,
       ...sheetApps(
       catalog: catalog,
       present: (a) =>
-          (statuses[a.id]?.present ?? false) && !a.comingSoon && a.shownWith(statuses[a.id], build: BuildInfo.number ?? 0, beta: beta),
+          hasTile(statuses[a.id], launchable: onHeadUnit.contains(a.package)) &&
+          !a.comingSoon &&
+          a.shownWith(statuses[a.id], build: BuildInfo.number ?? 0, beta: beta),
       outside: outside,
-      launchable: ref.read(outsideAppsProvider.notifier).installed,
+      launchable: launchable,
       stock: !stockGone,
     ),
     ];

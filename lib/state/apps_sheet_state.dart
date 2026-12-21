@@ -50,6 +50,13 @@ AppsGroup groupOf(InstalledApp app, CatalogApp? entry) {
   return AppsGroup.tools;
 }
 
+/// Whether a catalogue app has a tile to open: installed, or installed and
+/// its update on the way (queued, downloading, ready, installing). Until
+/// 2026-12-21 an app left its group for as long as its update waited, and
+/// was only under Store (the owner's music app).
+bool hasTile(AppStatus? status, {required bool launchable}) =>
+    (status?.present ?? false) || (launchable && status != null && status != AppStatus.notInstalled);
+
 /// Android's own and the stock dashboard: not the rider's apps.
 const systemAppIds = {CatalogApp.androidSettingsId, CatalogApp.stockDashboardId};
 
