@@ -96,6 +96,16 @@ void main() {
     expect(waze.shownWith(AppStatus.installed, build: 1 << 30, beta: true), isTrue);
   });
 
+  // The owner's scooter, 2026-12-21: Store offered Brave on 0.6.0-beta.39.
+  test('Brave is offered only to builds before Firefox Focus, and stays shown where it is installed', () {
+    final brave = entries.map(CatalogApp.fromJson).singleWhere((a) => a.id == 'brave');
+    expect(brave.beforeOpenDash, 59976);
+    expect(brave.shownWith(AppStatus.notInstalled, build: 59975, beta: true), isTrue);
+    expect(brave.shownWith(AppStatus.notInstalled, build: 59989, beta: true), isFalse);
+    expect(brave.shownWith(AppStatus.installed, build: 59989, beta: true), isTrue);
+    expect(CatalogApp.fromJson(brave.toJson()).beforeOpenDash, 59976);
+  });
+
   group('the outside app rules catch', () {
     final app = <String, Object?>{
       'id': 'own-maps',
