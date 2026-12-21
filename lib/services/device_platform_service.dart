@@ -652,6 +652,9 @@ class DevicePlatformService implements PlatformService {
       await _invoke<bool>('linkEngineInstalled') ?? false;
 
   @override
+  Future<bool> linkCarrying() async => await _invoke<bool>('linkCarrying') ?? false;
+
+  @override
   Future<String> linkReach() async => await _invoke<String>('linkReach') ?? '';
 
   @override

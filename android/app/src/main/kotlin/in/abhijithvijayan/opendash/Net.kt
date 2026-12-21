@@ -169,6 +169,10 @@ object Net {
         val link: LinkProperties? = cm.getLinkProperties(network)
         return mapOf(
             "transport" to when {
+                // A VPN also carries the transport of the network under it:
+                // asked first, or the update link reads as a second
+                // "mobile" or "wifi" (the owner's log, 2026-12-21).
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
                 else -> "other"

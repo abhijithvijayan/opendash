@@ -408,6 +408,7 @@ class PlatformPlugin private constructor(
                 result.success(true)
             }
             "linkEngineInstalled" -> result.success(LinkEngineBridge.installed(activity.applicationContext))
+            "linkCarrying" -> result.success(LinkEngineBridge.state == LinkContract.STATE_UP)
             "smallGet" -> {
                 val url = call.argument<String>("url").orEmpty()
                 val cap = (call.argument<Int>("cap") ?: 0).coerceIn(16, 4096)

@@ -102,9 +102,40 @@ object LinkEngineBridge {
             service = null
             state = LinkContract.STATE_OFF
             consent = null
-            // Android rebinds a still-wanted service; nothing to do but note it.
+            // Android rebinds a still-wanted service whose process died;
+            // one whose app was replaced comes as onBindingDied instead.
             Analytics.log("link", "engine", mapOf("event" to "disconnected"))
         }
+
+        // The engine app was updated or reinstalled: this binding is gone
+        // for good and Android does not make another. Until 2026-12-21 the
+        // bridge still counted itself bound, so every later start went
+        // nowhere until OpenDash restarted (the owner's log: twice in one
+        // evening, after an update from the card and after a hand install).
+        override fun onBindingDied(name: ComponentName) {
+            unbind()
+            Analytics.log("link", "engine", mapOf("event" to "binding_died"))
+            rebind(0)
+        }
+
+        override fun onNullBinding(name: ComponentName) = unbind()
+    }
+
+    /// While the installer is still putting the new engine in place a bind
+    /// is refused: asked again, further apart each time, while still wanted.
+    private val rebindAfterMs = longArrayOf(1_000, 3_000, 10_000, 30_000, 60_000)
+
+    private fun rebind(attempt: Int) {
+        main.postDelayed({
+            if (!wantUp || bound) return@postDelayed
+            if (ensureBound()) {
+                Analytics.log("link", "engine", mapOf("event" to "rebound", "attempt" to attempt))
+            } else if (attempt + 1 < rebindAfterMs.size) {
+                rebind(attempt + 1)
+            } else {
+                Analytics.log("link", "start", mapOf("bound" to false, "after" to "binding_died"))
+            }
+        }, rebindAfterMs[attempt])
     }
 
     /// Whether the engine app is on this scooter and signed like OpenDash: the
