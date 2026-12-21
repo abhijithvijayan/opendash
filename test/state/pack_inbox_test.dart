@@ -621,4 +621,27 @@ void main() {
       expect(readOwnPicturePending('{"v":1,"theme":"classic"}'), isNull);
     });
   });
+
+  // The owner, 2026-12-21: the scooter was locked on its charger, the
+  // phone asked twice and gave up; the answer came at the unlock.
+  test('a rating pairing from the phone is answered while locked, where a theme still waits; never on the move', () async {
+    boot();
+    File pair() => File('${inbox.path}/theme-rating-pair-pending.json');
+    File answer() => File('${inbox.path}/theme-rating-pair-result.json');
+    void ask() => pair().writeAsStringSync(jsonEncode({'v': 2, 'request': '1' * 32, 'voter': 'c' * 64}));
+    c.read(vehicleProvider.notifier).setLocked(true);
+    final packs = File('${inbox.path}/theme-pack-pending.json')..writeAsStringSync('{}');
+    ask();
+    await c.read(packInboxProvider.notifier).look();
+    expect(pair().existsSync(), isFalse);
+    expect(jsonDecode(answer().readAsStringSync()), containsPair('paired', true));
+    expect(packs.existsSync(), isTrue);
+    packs.deleteSync();
+    answer().deleteSync();
+    (c.read(ridingLockoutProvider.notifier) as _Held).hold(true);
+    ask();
+    await c.read(packInboxProvider.notifier).look();
+    expect(pair().existsSync(), isTrue);
+    expect(answer().existsSync(), isFalse);
+  });
 }
