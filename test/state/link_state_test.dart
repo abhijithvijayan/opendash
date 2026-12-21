@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
@@ -190,6 +191,49 @@ void main() {
       expect(platform.linkStarts, isEmpty);
       expect(platform.linkStops, 0);
       expect(state().up, isFalse);
+    });
+  });
+
+  // Owner, 2026-12-21: the private engine build carries every app, which is
+  // for mobile data; on Wi-Fi it is held.
+  group('the private engine build', () {
+    Future<void> bootWith({required int build, required bool wifi}) async {
+      await boot(prefs: {PrefsKeys.linkConfig: jsonEncode(_config())});
+      platform
+        ..linkEngine = true
+        ..linkBuild = build;
+      container.read(vehicleProvider.notifier).setWifi(wifi);
+      container.read(linkStateProvider);
+      await pumpEventQueue();
+    }
+
+    test('is not started on Wi-Fi, starts when Wi-Fi goes, and is stopped when it comes back', () async {
+      await bootWith(build: LinkNotifier.fullEngineFrom + 8, wifi: true);
+      expect(platform.linkStarts, isEmpty);
+      expect(state().up, isFalse);
+      container.read(vehicleProvider.notifier).setWifi(false);
+      await pumpEventQueue();
+      expect(platform.linkStarts, hasLength(1));
+      container.read(vehicleProvider.notifier).setWifi(true);
+      await pumpEventQueue();
+      expect(platform.linkStops, 1);
+      expect(state().up, isFalse);
+      expect(AnalyticsLogger.instance.recent('link', 'stop').last['data'], {'held': 'wifi'});
+    });
+
+    test('the public build runs on Wi-Fi as before', () async {
+      await bootWith(build: 8, wifi: true);
+      expect(platform.linkStarts, hasLength(1));
+      expect(platform.linkStops, 0);
+    });
+
+    test('a private build installed over a public one on Wi-Fi takes the link down', () async {
+      await bootWith(build: 8, wifi: true);
+      platform.linkBuild = LinkNotifier.fullEngineFrom + 8;
+      notifier().engineChanged();
+      await pumpEventQueue();
+      expect(state().up, isFalse);
+      expect(platform.linkStarts, hasLength(1));
     });
   });
 }
