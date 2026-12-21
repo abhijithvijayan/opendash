@@ -427,3 +427,32 @@ class LinkNotifier extends Notifier<LinkState> {
     logEvent('link', 'consent_dialog', {'asked': asked});
   }
 }
+
+/// Whether the update link is up now, as the engine last said: asked while
+/// something watches, when a network comes or goes and every [every].
+/// OpenDash's own traffic goes through the link while it is up, so what
+/// stalls on bare mobile data (the theme gallery) can be fetched.
+final linkCarryingProvider = NotifierProvider.autoDispose<LinkCarrying, bool>(LinkCarrying.new);
+
+class LinkCarrying extends Notifier<bool> {
+  static const every = Duration(seconds: 10);
+
+  @override
+  bool build() {
+    final timer = Timer.periodic(every, (_) => _read());
+    ref.onDispose(timer.cancel);
+    ref.listen(vehicleProvider.select((v) => (v.wifiValidated, v.mobileValidated)), (_, _) => _read());
+    _read();
+    return false;
+  }
+
+  Future<void> _read() async {
+    bool up;
+    try {
+      up = await ref.read(platformServiceProvider).linkCarrying();
+    } catch (_) {
+      up = false;
+    }
+    if (ref.mounted && up != state) state = up;
+  }
+}

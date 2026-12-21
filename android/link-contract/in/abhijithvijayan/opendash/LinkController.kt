@@ -36,6 +36,8 @@ class LinkController(
     private val transport: LinkTransport,
     private val baseBackoffMs: Long = 30_000L,
     private val maxBackoffMs: Long = 30L * 60_000L,
+    private val quickRetryMs: Long = 3_000L,
+    private val heldMs: Long = 60_000L,
     private val now: () -> Long,
 ) {
     var state: LinkState = LinkState.Off
@@ -43,6 +45,7 @@ class LinkController(
 
     private var failures = 0
     private var backoffUntil = 0L
+    private var upSince = 0L
     private var config: LinkConfig? = null
     private var wanted = false
 
@@ -71,20 +74,31 @@ class LinkController(
     /// The transport is carrying traffic.
     fun onUp() {
         if (!wanted) return
-        failures = 0
+        upSince = now()
         state = LinkState.Up
     }
 
-    /// The transport dropped (error or clean close): schedule a backed-off retry.
+    /// The transport dropped (error or clean close): schedule a retry. A link
+    /// that had held for [heldMs] is tried again after [quickRetryMs], once: a
+    /// stall on a network that is still there should cost seconds (a scooter
+    /// on mobile data waited 34 s, then met a Wi-Fi not yet ready). Anything
+    /// else backs off, and coming up alone does not start the waits over: a
+    /// link that comes up and drops at once would otherwise raise the VPN
+    /// every half minute for good.
     fun onDown() {
         if (!wanted) {
             state = LinkState.Off
             return
         }
-        failures += 1
-        backoffUntil = now() + backoffMs(failures)
+        val held = state == LinkState.Up && now() - upSince >= heldMs
+        failures = if (held) 0 else failures + 1
+        backoffUntil = now() + if (held) quickRetryMs else backoffMs(failures)
         state = LinkState.Backoff
     }
+
+    /// How long until [tick] will try again; 0 outside a backoff.
+    fun retryInMs(): Long =
+        if (state == LinkState.Backoff) (backoffUntil - now()).coerceAtLeast(0L) else 0L
 
     /// Call periodically (a timer): retries once the backoff window has passed.
     fun tick() {

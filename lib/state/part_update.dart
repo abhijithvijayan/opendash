@@ -343,10 +343,12 @@ class PartUpdateNotifier extends Notifier<PartUpdateData> {
     final sources = ref.read(updateSourcesProvider);
     Map<String, Object?> answer = const {'status': 0};
     UpdateSource? answeredBy;
+    final bare = await OtaNotifier.onBareMobile(_platform, ref.read(vehicleProvider).wifiConnected);
+    if (!ref.mounted) return;
     for (final source in OtaNotifier.sourceOrder(
       sources.list,
       null,
-      preferPinned: !ref.read(vehicleProvider).wifiConnected,
+      preferPinned: bare,
     )) {
       try {
         answer = await _platform.selfUpdateCheck(

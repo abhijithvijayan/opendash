@@ -262,4 +262,16 @@ void handOverTests() {
       expect(AnalyticsLogger.instance.recent('apps', 'sheet_unseen'), isEmpty);
     });
   });
+
+  test('an installed app keeps its tile while its update waits or downloads; one never installed has none', () {
+    for (final s in [AppStatus.installed, AppStatus.updateAvailable]) {
+      expect(hasTile(s, launchable: false), isTrue, reason: s.name);
+    }
+    for (final s in [AppStatus.queued, AppStatus.downloading, AppStatus.ready, AppStatus.installing]) {
+      expect(hasTile(s, launchable: true), isTrue, reason: s.name);
+      expect(hasTile(s, launchable: false), isFalse, reason: s.name);
+    }
+    expect(hasTile(AppStatus.notInstalled, launchable: true), isFalse);
+    expect(hasTile(null, launchable: true), isFalse);
+  });
 }

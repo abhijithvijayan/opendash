@@ -1706,6 +1706,24 @@ void main() {
       expect(OtaNotifier.sourceOrder([a, b], 'https://b', preferPinned: true), [b, a]);
     });
 
+    // The owner's scooter, 2026-12-21: with the update link up on mobile
+    // data GitHub answered in half a second, after every check had first
+    // waited 12 s on the bare-IP source.
+    test('off Wi-Fi the pinned source leads only on bare mobile data, not under the update link', () {
+      final pin = 'ab' * 32;
+      final sources = (list: <UpdateSource>[const UpdateSource('https://named/gh'), UpdateSource('https://203.0.113.5/gh', certSha256: pin)], catalog: true);
+      run(overrides: [updateSourcesProvider.overrideWithValue(sources)], before: (p) => p.linkIsCarrying = true, (async, c, p, o, v) {
+        o.check();
+        async.flushMicrotasks();
+        expect(p.checkBases.first, 'https://named/gh');
+      });
+      run(overrides: [updateSourcesProvider.overrideWithValue(sources)], (async, c, p, o, v) {
+        o.check();
+        async.flushMicrotasks();
+        expect(p.checkBases.first, 'https://203.0.113.5/gh');
+      });
+    });
+
     test('a pinned source from the catalogue: its pin goes with the check and with the download', () {
       final pin = 'ab' * 32;
       run(

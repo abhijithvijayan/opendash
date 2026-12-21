@@ -3,10 +3,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/catalog_format.dart';
 import 'package:opendash/providers/mock_provider.dart';
+import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/prefs_service.dart';
@@ -20,6 +22,7 @@ import 'package:opendash/state/pack_registry.dart';
 import 'package:opendash/state/pack_store.dart';
 import 'package:opendash/state/riding_lockout.dart';
 import 'package:opendash/state/theme_trial.dart';
+import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/state/usage_ping.dart';
 import 'package:opendash/theme_pack/gallery_index.dart';
 import 'package:opendash/themes/registry.dart';
@@ -70,6 +73,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     PrefsService.resetForTest();
     await PrefsService.init();
+    AnalyticsLogger.instance.resetForTest();
     PackRegistry.clear();
     TrustedClock.resetForTest();
     files = Directory.systemTemp.createTempSync('files');
@@ -217,6 +221,57 @@ void main() {
     expect(stored.origin, 'Gallery');
     expect(c.read(themeTrialProvider)?.to, 'pack:$galleryPackSpace/dusk');
     expect(pingTheme(stored.storedId, installed: [stored]), 'dusk');
+  });
+
+  // The owner, 2026-12-21: with the update link up on mobile data,
+  // GitHub answered and themes were still refused as Wi-Fi only.
+  test('off Wi-Fi a theme is fetched while the update link carries it, and refused without', () async {
+    await serve(url, issued: 1, packs: {'dusk@1': pack()});
+    await boot();
+    c.read(vehicleProvider.notifier).setWifi(false);
+    final e = c.read(galleryProvider.notifier).offered.single;
+    await c.read(galleryProvider.notifier).get(e);
+    expect(PackStore(Directory('${files.path}/themes')).index(), isEmpty);
+    expect(c.read(toastProvider)?.message, 'Connect to Wi-Fi to download themes');
+    p.linkIsCarrying = true;
+    await c.read(galleryProvider.notifier).get(e);
+    expect(PackStore(Directory('${files.path}/themes')).index().single.storedId, 'pack:$galleryPackSpace/dusk');
+  });
+
+  test('a preview that could not be had is asked for again; one that was had is kept', () async {
+    final png = Uint8List.fromList([
+      0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52,
+      0, 0, 0, 8, 0, 0, 0, 8, 8, 6, 0, 0, 0, 0, 0, 0, 0,
+    ]);
+    final bytes = pack();
+    await serve(url, issued: 1, entries: [
+      {...entryFor(bytes), 'preview': 'previews/dusk-1.png', 'previewSha256': sha256Hex(png)},
+    ]);
+    await boot();
+    final g = c.read(galleryProvider.notifier);
+    final e = g.offered.single;
+    expect(await g.preview(e), isNull);
+    p.byteAnswers[galleryResolve(url, 'previews/dusk-1.png')] = (status: 200, body: png);
+    expect(await g.preview(e), png);
+    p.byteAnswers.clear();
+    expect(await g.preview(e), png);
+  });
+
+  test('a look nothing answered is tried again after 1, 5 and 15 minutes, then left to the next refresh', () {
+    fakeAsync((async) {
+      boot();
+      async.flushMicrotasks();
+      int looks() => AnalyticsLogger.instance.recent('gallery', 'rejected').length;
+      expect(looks(), 1);
+      async.elapse(const Duration(minutes: 1, seconds: 1));
+      expect(looks(), 2);
+      async.elapse(const Duration(minutes: 5, seconds: 1));
+      expect(looks(), 3);
+      async.elapse(const Duration(minutes: 15, seconds: 1));
+      expect(looks(), 4);
+      async.elapse(const Duration(hours: 1));
+      expect(looks(), 4);
+    });
   });
 
   test('bytes that do not hash to the index are not installed', () async {

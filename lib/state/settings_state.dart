@@ -88,9 +88,11 @@ final settingsScreenOpenProvider =
 class SettingsScreenOpen extends Notifier<bool> {
   @override
   bool build() {
-    // A ride closing it says why, as a refused open does.
+    // A ride closing it says why, as a refused open does. Not under
+    // Diagnostics, which stays open on the move: the rider saw a warning
+    // about a screen they were not on (the owner, 2026-12-21).
     onRidingLockout(ref, () {
-      if (state) _sayStopped();
+      if (state && !ref.read(diagnosticsOpenProvider)) _sayStopped();
       close();
     });
     autoCloseOverlay(ref, close, onRiding: false);

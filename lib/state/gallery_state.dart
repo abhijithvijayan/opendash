@@ -137,7 +137,9 @@ final galleryProvider = NotifierProvider<GalleryNotifier, GalleryView>(
 /// the themes folder, written only when the bytes change.
 class GalleryNotifier extends Notifier<GalleryView> {
   static const refreshEvery = Duration(hours: 6);
-  static const retryAfter = Duration(minutes: 15);
+  /// After a look nothing answered: sooner at first (a start comes before
+  /// the network does), then further apart, then the next [refreshEvery].
+  static const retryAfter = [Duration(minutes: 1), Duration(minutes: 5), Duration(minutes: 15)];
   static const wifiSettle = Duration(seconds: 30);
 
   /// More themes asks again on opening when the last look is older.
@@ -174,6 +176,15 @@ class GalleryNotifier extends Notifier<GalleryView> {
     _timer = Timer.periodic(refreshEvery, (_) => refresh());
     ref.listen(vehicleProvider.select((v) => v.wifiConnected), (was, now) {
       if (was == false && now) {
+        _wifi?.cancel();
+        _wifi = Timer(wifiSettle, refresh);
+      }
+    });
+    // Mobile data coming up after a look that failed (a start before the
+    // modem had a network): asked again once the link has had time to
+    // connect, not at the next retry.
+    ref.listen(vehicleProvider.select((v) => v.mobileValidated), (was, now) {
+      if (was == false && now && state.failed) {
         _wifi?.cancel();
         _wifi = Timer(wifiSettle, refresh);
       }
@@ -324,9 +335,9 @@ class GalleryNotifier extends Notifier<GalleryView> {
     }
   }
 
-  Future<void> refresh() => _look(retry: false);
+  Future<void> refresh() => _look(retry: 0);
 
-  Future<void> _look({required bool retry}) async {
+  Future<void> _look({required int retry}) async {
     if (!configured || _busy) return;
     _busy = true;
     _retry?.cancel();
@@ -339,7 +350,9 @@ class GalleryNotifier extends Notifier<GalleryView> {
       if (!ref.mounted) return;
       state = state.copyWith(looking: false, failed: again);
       if (!again) _restoreSelectedFromCurrentIndex();
-      if (again && !retry) _retry = Timer(retryAfter, () => _look(retry: true));
+      if (again && retry < retryAfter.length) {
+        _retry = Timer(retryAfter[retry], () => _look(retry: retry + 1));
+      }
     } finally {
       _busy = false;
     }
@@ -536,8 +549,19 @@ class GalleryNotifier extends Notifier<GalleryView> {
     ];
   }
 
-  /// [e]'s preview, fetched once a run and only shown when its bytes match
-  /// the index; null when there is none or it cannot be had.
+  Future<bool> _linkCarrying() async {
+    try {
+      return await ref.read(platformServiceProvider).linkCarrying();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// [e]'s preview, kept for the run once fetched and only shown when its
+  /// bytes match the index; null when there is none or it cannot be had.
+  /// One that could not be had is asked for again the next time it is
+  /// shown: kept as "none", a gallery opened on a weak link stayed without
+  /// pictures until OpenDash restarted (the owner, 2026-12-21).
   Future<Uint8List?> preview(GalleryEntry e) async {
     final key = '${e.id}-${e.version}';
     if (_previews.containsKey(key)) return _previews[key];
@@ -552,6 +576,7 @@ class GalleryNotifier extends Notifier<GalleryView> {
         }
       }
     }
+    if (got == null && path != null) return null;
     if (_previews.length >= _previewsKept) {
       _previews.remove(_previews.keys.first);
     }
@@ -611,11 +636,13 @@ class GalleryNotifier extends Notifier<GalleryView> {
       ref.read(toastProvider.notifier).show('${e.name} needs a newer OpenDash');
       return;
     }
-    // Over the scooter's mobile data the gallery's host stalls.
-    if (!(v.wifiConnected && v.wifiValidated)) {
+    // Over the scooter's bare mobile data the gallery's host stalls; the
+    // update link carries it.
+    if (!(v.wifiConnected && v.wifiValidated) && !await _linkCarrying()) {
       ref.read(toastProvider.notifier).show('Connect to Wi-Fi to download themes');
       return;
     }
+    if (!ref.mounted || state.getting.contains(e.id)) return;
     state = state.copyWith(getting: {...state.getting, e.id});
     try {
       Uint8List? bytes;

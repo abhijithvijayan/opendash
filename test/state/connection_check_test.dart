@@ -54,4 +54,46 @@ void main() {
     expect(lines, contains('  A large answer, update mirror: all 47 KB 900ms'));
     expect(lines.where((l) => l.contains('ola')), isEmpty, reason: 'a row this build does not know is not shown');
   });
+  // The owner's scooter, 2026-12-21: with the update link up, every probe
+  // pinned to mobile data failed "Binding socket to network 101 failed:
+  // EPERM" and the test read as a dead network while downloads worked.
+  test('a network under the update link is said to be carried by it, not failed', () {
+    const eperm = 'SocketException: Binding socket to network 101 failed: EPERM (Operation not permitted)';
+    final lines = ConnectionCheck.describe([
+      {
+        'transport': 'mobile',
+        'default': false,
+        'validated': true,
+        'cloudflare': {'ok': false, 'error': eperm, 'took_ms': 31},
+        'direct': {'host': 'api.github.com', 'stage': 'https', 'failed_ms': 6, 'error': eperm},
+        'resolvers': [
+          {'name': 'cloudflare', 'ok': false, 'error': eperm, 'took_ms': 126},
+        ],
+        'hosts': [
+          {'host': 'github.com', 'stage': 'connect', 'dns_ms': 115, 'failed_ms': 2, 'error': eperm},
+        ],
+      },
+      {
+        'transport': 'vpn',
+        'default': true,
+        'validated': true,
+        'cloudflare': {'ok': true, 'took_ms': 80},
+      },
+    ]);
+    expect(lines.where((l) => l.contains('EPERM')), isEmpty);
+    expect(lines.where((l) => l.contains('no answer') || l.contains('could not connect')), isEmpty);
+    expect(lines, contains('  Carried by the update link while it is on: tested below, not on its own.'));
+    expect(lines.where((l) => l.startsWith('Update link (in use):')), hasLength(1));
+    expect(lines.where((l) => l.contains('1.1.1.1') && l.contains('answers 80ms')), hasLength(1));
+  });
+
+  test('a refused socket without the update link is still shown as a failure', () {
+    final lines = ConnectionCheck.describe([
+      {
+        'transport': 'mobile',
+        'cloudflare': {'ok': false, 'error': 'SocketException: Binding socket to network 101 failed: EPERM', 'took_ms': 3},
+      },
+    ]);
+    expect(lines.where((l) => l.contains('1.1.1.1') && l.contains('no answer')), hasLength(1));
+  });
 }

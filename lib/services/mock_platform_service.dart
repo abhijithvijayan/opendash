@@ -1074,6 +1074,11 @@ class MockPlatformService implements PlatformService {
   @override
   Future<bool> linkEngineInstalled() async => linkEngine;
 
+  bool linkIsCarrying = false;
+
+  @override
+  Future<bool> linkCarrying() async => linkIsCarrying;
+
   /// What the mock scooter's link has reached, and how often it was cleared.
   String linkReached = '';
   int linkReachClears = 0;

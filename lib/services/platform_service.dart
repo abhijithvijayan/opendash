@@ -570,6 +570,10 @@ abstract class PlatformService {
   /// signed like OpenDash, so it can be asked to carry the link at all.
   Future<bool> linkEngineInstalled();
 
+  /// Whether the engine says the link is up right now: what OpenDash sends
+  /// goes through it, so what only Wi-Fi could fetch can be fetched.
+  Future<bool> linkCarrying();
+
   /// How far the link has got since [linkReachClear] (`LinkReach.kt`): '',
   /// 'wifi', 'm-fail', 'm-up', 'm-udp', 'm-port' or 'm-tcp'. For the weekly
   /// count; nothing of the scooter's is in it.

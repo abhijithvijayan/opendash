@@ -7,6 +7,7 @@ import 'package:opendash/screens/settings/widgets.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/state/rider_state.dart';
 import 'package:opendash/state/riding_settings.dart';
+import 'package:opendash/state/crash_recovery.dart' show diagnosticsOpenProvider;
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/toast_state.dart';
 
@@ -133,6 +134,19 @@ void main() {
       await tester.pump();
       expect(container.read(settingsScreenOpenProvider), isFalse);
       expect(container.read(toastProvider)?.message, settingsStoppedMessage);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('closed by a ride under Diagnostics, which stays open: no toast', (tester) async {
+      await pumpApp(tester);
+      await openSection(tester, SettingsSection.display);
+      container.read(diagnosticsOpenProvider.notifier).open();
+      await tester.pump();
+      v().setSpeed(20);
+      await tester.pump();
+      expect(container.read(settingsScreenOpenProvider), isFalse);
+      expect(container.read(diagnosticsOpenProvider), isTrue);
+      expect(container.read(toastProvider), isNull);
       await tester.pump(const Duration(seconds: 6));
     });
 

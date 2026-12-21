@@ -169,6 +169,10 @@ object Net {
         val link: LinkProperties? = cm.getLinkProperties(network)
         return mapOf(
             "transport" to when {
+                // A VPN also carries the transport of the network under it:
+                // asked first, or the update link reads as a second
+                // "mobile" or "wifi" (the owner's log, 2026-12-21).
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
                 else -> "other"
@@ -185,6 +189,28 @@ object Net {
             "ipv6" to link?.linkAddresses.orEmpty().any { it.address is java.net.Inet6Address && !it.address.isLinkLocalAddress },
             "mtu" to (link?.mtu ?: 0),
             "interface" to link?.interfaceName,
+        )
+    }
+
+    private var stillNone = Runnable {}
+
+    /// What the modem and Android's mobile-data switches say, with nothing
+    /// that names the SIM, the operator or the place: the data session
+    /// (0 none, 1 connecting, 2 up, 3 suspended), the SIM (5 ready), the
+    /// rider's mobile-data switch and flight mode.
+    fun cell(context: Context): Map<String, Any?> {
+        val tm = context.applicationContext.getSystemService(android.telephony.TelephonyManager::class.java)
+        fun <T> read(f: () -> T): T? = try {
+            f()
+        } catch (_: Exception) {
+            null
+        }
+        val resolver = context.applicationContext.contentResolver
+        return mapOf(
+            "data" to read { tm?.dataState },
+            "sim" to read { tm?.simState },
+            "data_on" to read { tm?.isDataEnabled },
+            "flight" to read { android.provider.Settings.Global.getInt(resolver, android.provider.Settings.Global.AIRPLANE_MODE_ON, 0) == 1 },
         )
     }
 
@@ -214,8 +240,22 @@ object Net {
             }
             if (state != lastState) {
                 lastState = state
-                Analytics.log("net", "state", mapOf("networks" to state.map(::forLog)))
+                Analytics.log("net", "state", mapOf("networks" to state.map(::forLog), "cell" to cell(context)))
+                // With no network at all nothing more arrives here: what
+                // the modem says two minutes on is what tells "no coverage"
+                // from "signal, and no data session" (the owner's scooter,
+                // 2026-12-21 and before: up to 34 minutes at 3-4 bars).
+                main.removeCallbacks(stillNone)
+                if (state.isEmpty()) main.postDelayed(stillNone, 120_000)
             }
+        }
+        stillNone = Runnable {
+            val none = try {
+                cm.allNetworks.isEmpty()
+            } catch (_: RuntimeException) {
+                false
+            }
+            if (none) Analytics.log("net", "still_none", mapOf("after_s" to 120, "cell" to cell(context)))
         }
         // Changes arrive in bursts (capabilities, then link properties).
         fun changed() {

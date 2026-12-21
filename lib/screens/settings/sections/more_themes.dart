@@ -7,6 +7,7 @@ import '../../../services/build_info.dart';
 import '../../../providers/mock_provider.dart' show vehicleProvider;
 import '../../../state/bundled_themes.dart';
 import '../../../state/gallery_state.dart';
+import '../../../state/link_state.dart' show linkCarryingProvider;
 import '../../../state/qr_card.dart';
 import '../../../constants.dart' show companionRepoUrl;
 import '../../../state/pack_inbox.dart' show packStoreProvider;
@@ -67,9 +68,11 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
         if (mounted) ref.read(galleryDotProvider.notifier).seen();
       });
     }
-    // Theme downloads go over Wi-Fi only for now: on the scooter's mobile
-    // data the gallery's host stalls, so the themes OpenDash carries stand in.
-    final onWifi = ref.watch(vehicleProvider.select((v) => v.wifiConnected && v.wifiValidated));
+    // Theme downloads go over Wi-Fi or the update link: on the scooter's
+    // bare mobile data the gallery's host stalls, so the themes OpenDash
+    // carries stand in.
+    final onWifi =
+        ref.watch(vehicleProvider.select((v) => v.wifiConnected && v.wifiValidated)) || ref.watch(linkCarryingProvider);
     final bundledShown = !onWifi || (entries.isEmpty && !view.looking && view.index == null);
     return _MoreColumn(
       photoInGrid: bundledShown || entries.isNotEmpty,
