@@ -431,6 +431,20 @@ class PackInbox extends Notifier<void> {
         !ratingMerged.existsSync()) {
       return;
     }
+    // The rating link shows nothing and changes no theme, so a locked
+    // scooter answers it (on its charger is when the phone is in hand: the
+    // owner's phone gave up twice before the unlock, 2026-12-21). Not on
+    // the move, like the rest.
+    if (!ref.read(ridingLockoutProvider)) {
+      if (ratingPair.existsSync()) await _ratingPair(dir, ratingPair);
+      if (!ref.mounted) return;
+      if (ratingMerged.existsSync()) {
+        final raw = _take(ratingMerged, _pendingMax);
+        final merged = raw == null ? null : readThemeRatingMerged(raw);
+        if (merged != null) await RaterIds.merged(merged.voter, merged.merged);
+      }
+      if (!ref.mounted) return;
+    }
     if (_held) {
       _waiting = true;
       return;
@@ -439,14 +453,6 @@ class PackInbox extends Notifier<void> {
     if (packs.existsSync()) await _packs(dir, packs);
     if (!ref.mounted) return;
     if (own.existsSync()) await _own(dir, own);
-    if (!ref.mounted) return;
-    if (ratingPair.existsSync()) await _ratingPair(dir, ratingPair);
-    if (!ref.mounted) return;
-    if (ratingMerged.existsSync()) {
-      final raw = _take(ratingMerged, _pendingMax);
-      final merged = raw == null ? null : readThemeRatingMerged(raw);
-      if (merged != null) await RaterIds.merged(merged.voter, merged.merged);
-    }
   }
 
   String? _take(File f, int max) {
