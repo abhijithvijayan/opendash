@@ -87,6 +87,21 @@ class RecentAppsNotifier extends Notifier<List<RecentApp>?> {
     logEvent('apps', 'recent', {'n': state?.length});
   }
 
+  /// Apps for the ride that have been in front since boot, newest first:
+  /// shown beside Recent so the row says what is running, with no Close
+  /// (they keep playing under the island). Until 2026-12-21 they were left
+  /// out altogether, and a music app the rider had just opened was nowhere
+  /// in the row.
+  List<RecentApp> get kept {
+    final read = _read;
+    if (read == null) return const [];
+    final ride = {for (final a in appCatalog) if (a.usableWhileRiding) a.package};
+    return [
+      for (final a in [...read.apps]..sort((a, b) => b.at.compareTo(a.at)))
+        if (a.launchable && ride.contains(a.package) && !alwaysProtected(a.package) && !read.homes.contains(a.package)) a,
+    ];
+  }
+
   List<RecentApp> top(int n) => (state ?? const <RecentApp>[]).take(n).toList();
 
   bool _protected(String pkg) {

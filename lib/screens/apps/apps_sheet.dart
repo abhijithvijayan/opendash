@@ -397,9 +397,10 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
                     // While typing, the keyboard covers the lower half: the
                     // rows above the results stand aside so the matches show.
                     if (!_searchFocus.hasFocus) ...[
-                      if (ref.watch(recentAppsProvider) case final recent? when recent.isNotEmpty) ...[
+                      if (ref.watch(recentAppsProvider) case final recent?
+                          when recent.isNotEmpty || ref.read(recentAppsProvider.notifier).kept.isNotEmpty) ...[
                         const SizedBox(height: 12),
-                        _recentRow(theme, recent),
+                        _recentRow(theme, recent, ref.read(recentAppsProvider.notifier).kept),
                       ],
                       const SizedBox(height: 12),
                       _chips(theme, group, hasFlagged, updates),
@@ -540,7 +541,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     ];
   }
 
-  Widget _recentRow(DashTheme theme, List<RecentApp> recent) {
+  Widget _recentRow(DashTheme theme, List<RecentApp> recent, List<RecentApp> kept) {
     final labels = {for (final a in ref.read(outsideAppsProvider.notifier).installed) a.package: a.label};
     // A catalogue app is named as its tile names it ("Weather", not
     // Android's "Breezy Weather").
@@ -560,10 +561,10 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
               key: const PageStorageKey('apps-recent'),
               scrollDirection: Axis.horizontal,
               children: [
-                for (final r in recent) ...[
+                for (final r in [...kept, ...recent]..sort((a, b) => b.at.compareTo(a.at))) ...[
                   Container(
                     height: DashTouch.control,
-                    padding: const EdgeInsets.only(left: 8),
+                    padding: EdgeInsets.only(left: 8, right: kept.contains(r) ? 16 : 0),
                     decoration: BoxDecoration(
                       color: theme.ink,
                       borderRadius: BorderRadius.circular(DashRadius.button),
@@ -588,6 +589,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
                             ],
                           ),
                         ),
+                        if (!kept.contains(r))
                         GestureDetector(
                           key: ValueKey('apps-recent-close-${r.package}'),
                           behavior: HitTestBehavior.opaque,
@@ -610,7 +612,8 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
               ],
             ),
           ),
-          const SizedBox(width: 12),
+          if (recent.isNotEmpty) const SizedBox(width: 12),
+          if (recent.isNotEmpty)
           _Button(
             key: const ValueKey('apps-recent-close-all'),
             label: 'Close all',

@@ -59,6 +59,16 @@ void main() {
     expect(_logged('apps', 'recent').single, {'n': 2});
   });
 
+  test('apps for the ride that have been in front are listed beside Recent, and are never closed', () async {
+    final n = c.read(recentAppsProvider.notifier);
+    expect(n.kept, isEmpty);
+    await n.refresh();
+    expect(n.kept.map((a) => a.package), [pkg('android-auto')]);
+    await n.closeAll();
+    expect(platform.closed, isNot(contains(pkg('android-auto'))));
+    expect(n.kept.map((a) => a.package), [pkg('android-auto')]);
+  });
+
   test('without usage access there is no Recent row', () async {
     platform.recent = null;
     await c.read(recentAppsProvider.notifier).refresh();
