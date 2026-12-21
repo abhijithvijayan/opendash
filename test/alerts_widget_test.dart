@@ -191,6 +191,8 @@ void main() {
         find.descendant(of: find.byType(MessageCapsule), matching: find.byType(Icon)),
       );
       expect(icon.color, container.read(uiThemeProvider).critical);
+      // An error is given two seconds before an info takes its slot.
+      await tester.pump(ToastNotifier.readTime);
       container.read(toastProvider.notifier).show('Trunk opened');
       await settle(tester);
       expect(find.descendant(of: find.byType(MessageCapsule), matching: find.byType(Icon)), findsNothing, reason: 'no icon for news');

@@ -2316,7 +2316,6 @@ class AidlVehicleNotifier extends VehicleNotifier {
   /// countdown, anything else hides the countdown.
   VehicleData _hillHold(VehicleData v, int status) {
     if (status == 4) return _withNotice(v, hillHoldNoticeId, hillHoldReleasing);
-    if (status == 2) toast('Hill hold on', ToastType.success);
     if (v.notice?.command != hillHoldNoticeId) return v;
     _noticeTimer?.cancel();
     return v.copyWith(notice: () => null);
@@ -4732,7 +4731,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
   void toggleHazard() {
     if (throttled('hazard')) return;
     final on = !hazardOn;
-    _setHazard(on, onSent: true);
+    _setHazard(on);
     _watchHazard(on);
   }
 
@@ -4771,13 +4770,11 @@ class AidlVehicleNotifier extends VehicleNotifier {
     });
   }
 
-  void _setHazard(bool on, {bool onSent = false}) {
+  /// No toast on success: both arrows flash and the key is lit. Only a
+  /// hazard the scooter did not confirm is said.
+  void _setHazard(bool on) {
     state = state.copyWith(hazard: on);
-    _int(
-      HhmisCmd.hazardToggle,
-      on ? HhmisCmd.hazardOn : HhmisCmd.hazardOff,
-      onSent: onSent ? (on ? 'Hazard on' : 'Hazard off') : null,
-    );
+    _int(HhmisCmd.hazardToggle, on ? HhmisCmd.hazardOn : HhmisCmd.hazardOff);
   }
 
   /// PARTY_MODE_HIGH_BEAM_ON/OFF drive the lamp directly and HHMIS never
@@ -4823,13 +4820,11 @@ class AidlVehicleNotifier extends VehicleNotifier {
     state = state.copyWith(
       highBeam: on || _lastRaw['BOOL_HIGH_BEAM_STATUS'] == true,
     );
-    _void(
-      on ? HhmisCmd.highBeamOn : HhmisCmd.highBeamOff,
-      onSent: on ? 'High beam on' : 'High beam off',
-    );
-    // "High beam off" is what was asked, not what happened: the vehicle
-    // keeps the beam when its own headlight logic has it (once,
-    // thirteen such toasts with the beam on throughout). Say so.
+    // No toast on success: the beam tell-tale and the key say it.
+    _void(on ? HhmisCmd.highBeamOn : HhmisCmd.highBeamOff);
+    // "Off" is what was asked, not what happened: the vehicle keeps the
+    // beam when its own headlight logic has it (once, thirteen "High beam
+    // off" toasts with the beam on throughout). Say so.
     _highBeamCheck?.cancel();
     if (!on) {
       _highBeamCheck = Timer(highBeamEcho, () {
@@ -4854,14 +4849,12 @@ class AidlVehicleNotifier extends VehicleNotifier {
     _void(on ? HhmisCmd.frontDrlOn : HhmisCmd.frontDrlOff);
     // The reported state often does not follow this command (once,
     // parked: three "off" taps, still reported on, three "off" toasts).
-    // Say what the scooter reported, not what was asked.
+    // Only a refusal is said: the tell-tale shows what the scooter did.
     _positionLightCheck?.cancel();
     _positionLightCheck = Timer(positionLightEcho, () {
       final did = state.positionLight == on;
       logEvent('hhmis', 'position_light_result', {'asked': on, 'did': did});
-      did
-          ? toast(on ? 'Position light on' : 'Position light off')
-          : toast('Position light: scooter did not confirm', ToastType.warning);
+      if (!did) toast('Position light: scooter did not confirm', ToastType.warning);
     });
   }
 

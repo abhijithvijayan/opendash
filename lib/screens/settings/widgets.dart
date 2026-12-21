@@ -74,9 +74,12 @@ class DashSwitch extends StatelessWidget {
           duration: DashMotion.fast,
           width: 52,
           height: 30,
-          padding: const EdgeInsets.all(3),
+          padding: const EdgeInsets.all(1.5),
+          // The edge is what shows an off switch: a slate track alone is
+          // 1.4:1 on the page, so only the grey thumb said it was there.
           decoration: BoxDecoration(
             color: value ? s.accentColor : DashColors.slate,
+            border: Border.all(color: value ? s.accentColor : DashColors.ash, width: 1.5),
             borderRadius: BorderRadius.circular(radius ?? DashRadius.button),
           ),
           child: AnimatedAlign(
@@ -273,7 +276,7 @@ class SliderRow extends StatelessWidget {
                   child: SliderTheme(
                     data: SliderThemeData(
                       activeTrackColor: s.accentColor,
-                      inactiveTrackColor: DashColors.slate,
+                      inactiveTrackColor: DashColors.ash,
                       thumbColor: DashColors.bone,
                       overlayColor: DashColors.bone.withValues(alpha: 0.13),
                       trackHeight: 6,
@@ -371,8 +374,8 @@ class ChipRow<T> extends StatelessWidget {
     final s = SettingsLook.of(context);
     final accent = s.accentColor;
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: 16,
+      runSpacing: 16,
       children: [
         for (final o in options)
           GestureDetector(
@@ -384,19 +387,33 @@ class ChipRow<T> extends StatelessWidget {
             child: AnimatedContainer(
               duration: DashMotion.fast,
               height: DashTouch.control,
+              constraints: const BoxConstraints(minWidth: DashTouch.min),
               padding: const EdgeInsets.symmetric(horizontal: 20),
               decoration: BoxDecoration(
                 color: s.filled ? (o == value ? accent : DashColors.inkLift) : (o == value ? accent.withValues(alpha: 0.14) : Colors.transparent),
-                border: Border.all(color: o == value ? accent : DashColors.slate, width: 1.5),
+                border: Border.all(color: o == value ? accent : DashColors.ash, width: 1.5),
                 borderRadius: BorderRadius.circular(s.radius ?? DashRadius.chip),
               ),
               child: Center(
                 widthFactor: 1,
-                child: Text(
-                  s.cased(label(o)),
-                  style: s.fontFamily == null
-                      ? DashText.caption(20, color: o == value ? DashColors.bone : DashColors.ash)
-                      : s.label(DashText.caption(20), 22).copyWith(color: o == value ? (s.filled ? DashColors.ink : accent) : DashColors.ash),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // The chosen one says so in a shape, not only an edge:
+                    // a faint fill and a bone border read as one colour in sun.
+                    if (o == value) ...[
+                      Icon(Icons.check_rounded, key: const ValueKey('chip-chosen'), size: 22, color: s.filled ? DashColors.ink : (s.fontFamily == null ? DashColors.bone : accent)),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        s.cased(label(o)),
+                        style: s.fontFamily == null
+                            ? DashText.caption(20, color: o == value ? DashColors.bone : DashColors.ash)
+                            : s.label(DashText.caption(20), 22).copyWith(color: o == value ? (s.filled ? DashColors.ink : accent) : DashColors.ash),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

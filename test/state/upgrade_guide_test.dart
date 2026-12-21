@@ -172,7 +172,7 @@ void main() {
 
   testWidgets('Diagnostics and Ola\'s updates: each Show me opens on what its page says', (tester) async {
     final c = await boot(tester, seen: '0.5.0');
-    for (final (show, key) in [(ShowMe.diagnostics, 'diag-overview'), (ShowMe.firmware, 'fw-block')]) {
+    for (final (show, key) in [(ShowMe.diagnostics, 'diag-overview'), (ShowMe.firmware, 'fw-block-line')]) {
       c.read(whatsNewListProvider.notifier).open(via: 'list');
       await tester.pump(const Duration(milliseconds: 600));
       final i = upgradeGuide.items.indexWhere((n) => n.showMe == show);

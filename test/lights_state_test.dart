@@ -62,15 +62,15 @@ void main() {
   });
 
   group('lights', () {
-    test('position light toggles on its own and announces itself', () {
+    test('position light toggles on its own; the tell-tale says it, no toast', () {
       withApp((async, c, v) {
         v.setPositionLight(false);
         v.togglePositionLight();
         expect(c.read(vehicleProvider).positionLight, isTrue);
-        expect(c.read(toastProvider)?.message, 'Position light on');
+        expect(c.read(toastProvider), isNull);
         v.togglePositionLight();
         expect(c.read(vehicleProvider).positionLight, isFalse);
-        expect(c.read(toastProvider)?.message, 'Position light off');
+        expect(c.read(toastProvider), isNull);
       });
     });
 

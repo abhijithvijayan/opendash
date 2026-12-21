@@ -372,7 +372,7 @@ class ThemeGroundRows extends ConsumerWidget {
                         part == 'dash'
                             ? 'Shown parked and while riding'
                             : 'Shown on the lock screen',
-                        style: DashText.caption(14, color: DashColors.ash),
+                        style: DashText.caption(DashType.floor, color: DashColors.ash),
                       ),
                     ],
                   ),
@@ -402,7 +402,7 @@ class ThemeGroundRows extends ConsumerWidget {
                       const SizedBox(height: 2),
                       Text(
                         'Saved from ${skin.name}. Restore it here to use it again.',
-                        style: DashText.caption(14, color: DashColors.ash),
+                        style: DashText.caption(DashType.floor, color: DashColors.ash),
                       ),
                     ],
                   ),

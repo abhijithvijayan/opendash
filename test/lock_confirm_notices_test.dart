@@ -102,7 +102,7 @@ void main() {
     });
   });
 
-  test('position light: the toast says what the scooter reported, not what was asked', () {
+  test('position light: only a refusal is said, by what the scooter reported', () {
     _onFakeClock((async, h) {
       h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 3, 'BOOL_POSITION_LAMP_STATUS': true});
       expect(h.state.positionLight, isTrue);
@@ -117,7 +117,7 @@ void main() {
       h.notifier.togglePositionLight();
       h.notifier.onEvent({'BOOL_POSITION_LAMP_STATUS': false});
       async.elapse(AidlVehicleNotifier.positionLightEcho);
-      expect(h.toasts.single, 'Position light off');
+      expect(h.toasts, isEmpty, reason: 'the tell-tale shows what the scooter did');
     });
   });
 

@@ -78,7 +78,7 @@ void main() {
     expect(c.read(toastProvider)!.message, 'Trunk opened');
     expect(c.read(toastProvider)!.type, ToastType.success);
     v.toggleHighBeam();
-    expect(c.read(toastProvider)!.message, 'High beam on');
+    expect(c.read(toastProvider)!.message, 'Trunk opened', reason: 'the beam tell-tale and the key say it');
     v.setSpeed(10);
     v.activateReverse();
     expect(c.read(toastProvider)!.type, ToastType.warning);
@@ -86,5 +86,47 @@ void main() {
     v.lockScooter();
     expect(c.read(toastProvider)!.message, isNot('Scooter locked'), reason: 'the lock screen says it');
     c.dispose();
+  });
+
+  test('a warning or error is given two seconds: an info waits behind it, a success replaces it', () {
+    fakeAsync((async) {
+      AnalyticsLogger.instance.resetForTest();
+      final c = ProviderContainer();
+      c.listen(toastProvider, (_, _) {});
+      final t = c.read(toastProvider.notifier);
+      t.show('Scooter did not confirm the lock', type: ToastType.warning);
+      async.elapse(const Duration(seconds: 1));
+      t.show('Wi-Fi connected');
+      t.show('Bluetooth disconnected');
+      expect(c.read(toastProvider)!.message, 'Scooter did not confirm the lock');
+      expect(AnalyticsLogger.instance.recent('ui', 'toast').last['data'], {'message': 'Bluetooth disconnected', 'type': 'info', 'waits': true});
+      async.elapse(const Duration(milliseconds: 900));
+      expect(c.read(toastProvider)!.message, 'Scooter did not confirm the lock', reason: 'its two seconds');
+      async.elapse(const Duration(milliseconds: 200));
+      expect(c.read(toastProvider)!.message, 'Bluetooth disconnected', reason: 'only the latest one waited');
+      async.elapse(const Duration(milliseconds: 3100));
+      expect(c.read(toastProvider), isNull);
+
+      t.show('Scooter did not confirm the lock', type: ToastType.warning);
+      async.elapse(const Duration(milliseconds: 2100));
+      t.show('Brightness: High');
+      expect(c.read(toastProvider)!.message, 'Brightness: High', reason: 'read already: the answer to a tap does not wait');
+      t.dismiss();
+
+      t.show('Scooter did not confirm the lock', type: ToastType.error);
+      t.show('Bluetooth disconnected');
+      t.show('Scooter locked', type: ToastType.success);
+      expect(c.read(toastProvider)!.message, 'Scooter locked');
+      async.elapse(const Duration(milliseconds: 3100));
+      expect(c.read(toastProvider), isNull, reason: 'what waited behind the replaced error is gone with it');
+
+      t.show('one', type: ToastType.warning);
+      t.show('two');
+      t.dismiss();
+      expect(c.read(toastProvider), isNull);
+      async.elapse(const Duration(seconds: 8));
+      expect(c.read(toastProvider), isNull, reason: 'a dismissal takes the waiting one too');
+      c.dispose();
+    });
   });
 }

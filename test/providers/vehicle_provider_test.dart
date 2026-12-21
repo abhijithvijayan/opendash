@@ -1587,7 +1587,7 @@ void main() {
 
   // Stock `VehicleInfoManager.onHillHoldActive`.
   group('hill hold popups (INT_HILL_HOLD_STATUS)', () {
-    test('2 toasts "Hill hold on"; 4 counts down 3 s to the release', () {
+    test('2 is said by the tell-tale alone; 4 counts down 3 s to the release', () {
       fakeAsync((async) {
         AnalyticsLogger.instance.resetForTest();
         final h = _Harness();
@@ -1598,9 +1598,8 @@ void main() {
         h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4});
         h.notifier.onEvent({'INT_HILL_HOLD_STATUS': 2});
         expect(h.state.hillHoldActive, isTrue);
-        expect(shown, ['Hill hold on']);
         h.notifier.onEvent({'INT_HILL_HOLD_STATUS': 2});
-        expect(shown, hasLength(1), reason: 'only a change shows it');
+        expect(shown, isEmpty, reason: 'a toast at every stop on a slope was noise');
         h.notifier.onEvent({'INT_HILL_HOLD_STATUS': 4});
         expect(h.state.notice?.command, hillHoldNoticeId);
         expect(h.state.notice?.title, 'Hill hold');

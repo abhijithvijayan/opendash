@@ -15,6 +15,7 @@ import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/ota_state.dart';
 import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/state/theme_trial.dart';
+import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/state/usage_ping.dart';
 import 'package:opendash/theme/dash_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -132,6 +133,19 @@ void main() {
     expect(c.read(themeTrialProvider), isNull);
     expect(c.read(activeSkinProvider).id, 'classic');
     expect(lastReverted()['reason'], 'moving');
+    final said = <String>[];
+    c.listen(toastProvider, (_, t) {
+      if (t != null) said.add(t.message);
+    });
+    await tester.pump(const Duration(seconds: 1));
+    expect(said, isNot(contains('Theme trial ended: Classic is back')), reason: 'not said on the move');
+    c.read(vehicleProvider.notifier)
+      ..setSpeed(0)
+      ..setSideStand(true);
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+    expect(said, contains('Theme trial ended: Classic is back'), reason: 'said at the next stop');
   });
 
   testWidgets('locking goes back at once', (tester) async {
