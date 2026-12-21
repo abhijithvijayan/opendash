@@ -696,12 +696,16 @@ void main() {
       PackRule.badValue,
       'backgrounds[1].palette.dark',
     );
-    refuses(
-      'one id where the pack has both sides',
-      (j) => pair(j, 'night'),
-      PackRule.badValue,
-      'backgrounds[1].palette',
-    );
+    test('one id where the pack has both sides is a picture that is the same day and night', () {
+      final j = full();
+      pair(j, 'night');
+      final p = parsePack(utf8.encode(jsonEncode(j)));
+      expect(p.refusals, isEmpty, reason: p.refusals.join('\n'));
+      final b = p.pack!.backgrounds[1];
+      expect((b.darkPalette, b.lightPalette), ('night', null));
+      expect(b.wornWith(p.pack!.palettes.firstWhere((x) => x.id == 'day')), isFalse, reason: 'never judged or drawn under the light palette');
+      expect(p.pack!.backgrounds[0].lightPalette, 'day', reason: 'the others keep both');
+    });
     refuses(
       'only one side of a two-sided pack',
       (j) => pair(j, {'dark': 'night'}),

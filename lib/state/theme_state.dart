@@ -313,6 +313,9 @@ class DayNightStyles extends Notifier<({DashTheme day, DashTheme night})> {
     } else {
       night = current;
     }
+    if (choice.isAvailable) {
+      if (_oneSide(choice.skin) case final one?) day = night = one;
+    }
     if (choice.isAvailable) _store(day: day, night: night);
     ref.listen(themeProvider, (_, t) => _remember(t));
     ref.listen(activeSkinProvider, (_, skin) => _restoreSavedTheme(skin));
@@ -326,11 +329,24 @@ class DayNightStyles extends Notifier<({DashTheme day, DashTheme night})> {
   void _restoreSavedTheme(DashSkin skin) {
     final choice = ThemeChoice.load();
     if (skin.id != choice.theme || !choice.isAvailable) return;
-    final night = choice.paletteFor(choice.night) ?? skin.defaultNight.palette;
-    final day =
+    var night = choice.paletteFor(choice.night) ?? skin.defaultNight.palette;
+    var day =
         choice.paletteFor(choice.day) ?? skin.defaultDay?.palette ?? night;
+    if (_oneSide(skin) case final one?) day = night = one;
     state = (day: day, night: night);
     ref.read(themeProvider.notifier).show(choice.shownPalette);
+  }
+
+  /// The one palette of the picture chosen in [skin], where that picture
+  /// has one side (a night sky): it is the day style and the night style,
+  /// whatever a saved choice holds for the day.
+  static DashTheme? _oneSide(DashSkin skin) {
+    if (skin is! PackTheme || !skin.pictureSet) return null;
+    final pair = skin.backgroundPalettes[ThemeChoice.groundsFor(skin.id)['choice']] ??
+        skin.backgroundPalettes.values.first;
+    if (pair.dark != null && pair.light != null) return null;
+    final id = pair.dark ?? pair.light;
+    return id == null ? null : skin.palette(id)?.palette;
   }
 
   static void _store({DashTheme? day, DashTheme? night}) {
@@ -397,15 +413,25 @@ class DayNightStyles extends Notifier<({DashTheme day, DashTheme night})> {
   void wear({DashTheme? day, DashTheme? night}) {
     final previewing = ref.read(stylePreviewProvider);
     ref.read(stylePreviewProvider.notifier).cancel();
+    if (day == null || night == null) {
+      final one = day ?? night;
+      if (one == null) return;
+      // A picture with one side (a night sky) wears it day and night: both
+      // halves hold it, so auto theme has nothing to switch to.
+      _store(day: one, night: one);
+      state = (day: one, night: one);
+      ref.read(themeProvider.notifier).setTheme(one, toast: false);
+      return;
+    }
+    // After a picture with one side the style on screen says nothing of the
+    // half of the day: auto theme's own decision does.
     final light = previewing != null
         ? !previewing.light
+        : state.day == state.night && ref.read(autoDarkModeProvider).enabled
+        ? ref.read(autoThemeProvider)
         : ref.read(themeProvider).isLight;
-    final shown = (light ? day : night) ?? night ?? day;
-    if (shown == null) return;
-    for (final t in [?day, ?night]) {
-      if (t != shown) _remember(t);
-    }
-    ref.read(themeProvider.notifier).setTheme(shown, toast: false);
+    _remember(light ? night : day);
+    ref.read(themeProvider.notifier).setTheme(light ? day : night, toast: false);
   }
 
   /// How long a style of the other half of the day stays on screen after
@@ -431,9 +457,14 @@ class DayNightStyles extends Notifier<({DashTheme day, DashTheme night})> {
     } else {
       final light = a == Appearance.light;
       if (light && state.day == state.night) {
+        // In a picture set it is the picture that has one side.
+        final skin = ref.read(activeSkinProvider);
+        final picture = skin is PackTheme && skin.pictureSet
+            ? skin.backgroundNames[ThemeChoice.groundsFor(skin.id)['choice']]
+            : null;
         ref
             .read(toastProvider.notifier)
-            .show('${ref.read(activeSkinProvider).name} has no light style');
+            .show('${picture == null || picture.isEmpty ? skin.name : picture} has no light style');
         return;
       }
       if (ref.read(autoDarkModeProvider).enabled) {
