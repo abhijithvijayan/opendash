@@ -12,7 +12,7 @@ import '../../state/apps_state.dart';
 import '../../state/ground.dart';
 import '../../theme_pack/core_data.dart' show PackCore;
 import '../../themes/engine/core_kit.dart'
-    show BackgroundLayer, classicGlass, lockEmergencyRegion, solidLockItem;
+    show BackgroundLayer, classicGlass, lockBrightnessRegion, lockEmergencyRegion, solidLockItem;
 import '../../themes/engine/wallpaper_glass.dart'
     show GlassScope, SolidPill, WallpaperGlass, haloShadows;
 import '../../state/backup_controls.dart';
@@ -353,13 +353,22 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
         Positioned(
           left: 1168,
           top: 662,
-          child: ControlButton(
-            key: const ValueKey('lock-brightness'),
-            size: DashTouch.min,
-            active: false,
-            activeColor: DashColors.warning,
-            onTap: ref.read(brightnessProvider.notifier).cyclePreset,
-            child: SunIcon(color: DashColors.ash, size: 28),
+          // Over a picture the key's round is its glass, as a pin key's is.
+          child: WallpaperGlass(
+            key: const ValueKey('lock-brightness-glass'),
+            tint: ink,
+            strength: ground is ImageBackground
+                ? math.max(_keyGlassLeast, classicGlass(ground, lockBrightnessRegion))
+                : 0,
+            radius: DashTouch.min / 2,
+            child: ControlButton(
+              key: const ValueKey('lock-brightness'),
+              size: DashTouch.min,
+              active: false,
+              activeColor: DashColors.warning,
+              onTap: ref.read(brightnessProvider.notifier).cyclePreset,
+              child: SunIcon(color: DashColors.ash, size: 28),
+            ),
           ),
         ),
         Positioned(
@@ -370,8 +379,8 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
           child: Text(
             'v$appVersion',
             key: const ValueKey('lock-version'),
-            // Over a picture at full strength: the check holds it there,
-            // and its plate keeps it apart from the picture.
+            // Over a picture at full strength, held by its halo alone: a
+            // plate under a version number was more than it is worth.
             style: DashText.caption(
               DashType.floor,
               color: ground is ImageBackground
