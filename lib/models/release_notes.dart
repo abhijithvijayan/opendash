@@ -183,7 +183,11 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-lock', 'Lock works only in Park, and needs a second tap.',
         kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
   ]),
-  '0.6.0-beta.38': ReleaseNotes('0.6.0-beta.38', [
+  '0.6.0-beta.39': ReleaseNotes('0.6.0-beta.39', [
+    ReleaseNote('day-night-picture', "A theme's picture can stay the same day and night, like a night sky.",
+        kind: NoteKind.added),
+    ReleaseNote('way-back-key', 'The key back to CarPlay keeps clear of the navigation strip; Apps opens while charging.',
+        kind: NoteKind.fixed),
     ReleaseNote('drive-lte', 'Mobile data stays on while riding, where a 12 V dip had switched it off.',
         kind: NoteKind.fixed),
     ReleaseNote('ota-link', 'Over-the-air updates: a second route to updates. They still need Wi-Fi or a hotspot.',
