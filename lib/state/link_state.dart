@@ -155,8 +155,12 @@ class LinkNotifier extends Notifier<LinkState> {
         if (t.tick * lookEvery.inSeconds > lookFor.inSeconds) return t.cancel();
         unawaited(look());
       });
+      // The private engine build's link is held on Wi-Fi: looked at again
+      // when Wi-Fi comes or goes, which also finds an engine put there by
+      // hand.
+      ref.listen(vehicleProvider.select((v) => v.wifiConnected && v.wifiValidated), (_, _) => unawaited(_readEngine()));
       // Bring a cached link up on boot without waiting for a fresh handoff.
-      Future.microtask(_apply);
+      Future.microtask(_readEngine);
     }
 
     return LinkState(
@@ -366,11 +370,30 @@ class LinkNotifier extends Notifier<LinkState> {
     if (on) unawaited(fetchConfig(because: 'toggle', force: !(_config?.usable ?? false)));
   }
 
+  /// A private engine build (its build number starts here, above every
+  /// public release) takes every app's traffic to every address. That is
+  /// for the scooter's mobile data, where apps do not get through; on a
+  /// Wi-Fi that works nothing needs carrying, and all of it would ride the
+  /// link for no gain (owner, 2026-12-21). The public build carries only
+  /// OpenDash's own requests and runs on either.
+  static const fullEngineFrom = 1000000;
+  bool _full = false;
+
+  /// Reads which engine is installed, then applies the rules.
+  Future<void> _readEngine() async {
+    try {
+      _full = await ref.read(platformServiceProvider).partInstalledVersion(linkEnginePackage) >= fullEngineFrom;
+    } catch (_) {}
+    if (ref.mounted) _apply();
+  }
+
   /// Ask the engine for the state the rules now call for, but only when it
   /// differs from what was last asked, so a repeated handoff does not churn
   /// the engine.
   void _apply() {
-    final want = state.enabled && (_config?.usable ?? false);
+    final v = ref.read(vehicleProvider);
+    final held = _full && v.wifiConnected && v.wifiValidated;
+    final want = state.enabled && (_config?.usable ?? false) && !held;
     if (want == state.up) return;
     final platform = ref.read(platformServiceProvider);
     if (want) {
@@ -379,7 +402,7 @@ class LinkNotifier extends Notifier<LinkState> {
       unawaited(_start(config));
     } else {
       platform.linkStop();
-      logEvent('link', 'stop', {});
+      logEvent('link', 'stop', {if (held) 'held': 'wifi'});
     }
     state = state.copyWith(up: want);
   }
@@ -417,7 +440,7 @@ class LinkNotifier extends Notifier<LinkState> {
   void engineChanged() {
     logEvent('link', 'engine_changed', {});
     state = state.copyWith(up: false);
-    _apply();
+    unawaited(_readEngine());
   }
 
   /// The rider's "Allow" on the Updates card, for a scooter where the
