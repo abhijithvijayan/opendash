@@ -479,7 +479,7 @@ void main() {
         expect(h.settings.isOn(RidingFeature.vacationMode), isFalse, reason: 'not before HHMIS answers');
         h.hhmis({'BOOL_VACATION_MODE_TOGGLE_STAT': true});
         expect(h.settings.isOn(RidingFeature.vacationMode), isTrue);
-        expect(h.container.read(toastProvider)?.message, 'Vacation mode enabled');
+        expect(h.container.read(toastProvider), isNull, reason: 'the switch shows it');
         h.dispose();
       });
     });

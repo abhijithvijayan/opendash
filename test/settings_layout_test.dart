@@ -7,6 +7,7 @@ import 'package:opendash/screens/settings/sections/riding_section.dart';
 import 'package:opendash/screens/settings/widgets.dart';
 import 'package:opendash/state/riding_settings.dart';
 import 'package:opendash/state/settings_state.dart';
+import 'package:opendash/theme/colors.dart';
 import 'package:opendash/theme/tokens.dart';
 import 'package:opendash/theme/typography.dart';
 import 'package:opendash/widgets/panel/widget_panel.dart';
@@ -66,6 +67,26 @@ void main() {
       expect(sizeOf(tester, find.text('chip1')), DashType.floor);
       expect(sizeOf(tester, find.text('Go')), 20);
       expect(sizeOf(tester, find.text('Link')), 20);
+    });
+
+    testWidgets('chips stand 16 apart, at least a touch wide, the chosen one ticked; an off switch has an ash edge', (tester) async {
+      await pumpWidget(
+        tester,
+        Column(
+          children: [
+            ChipRow<int>(options: const [1, 2], value: 2, label: (i) => i == 1 ? 'C' : 'chip$i', onSelected: (_) {}),
+            DashSwitch(value: false, onChanged: (_) {}),
+          ],
+        ),
+      );
+      final first = tester.getRect(find.ancestor(of: find.text('C'), matching: find.byType(AnimatedContainer)).first);
+      final second = tester.getRect(find.ancestor(of: find.text('chip2'), matching: find.byType(AnimatedContainer)).first);
+      expect(first.width, greaterThanOrEqualTo(DashTouch.min));
+      expect(second.left - first.right, 16);
+      expect(find.descendant(of: find.byType(ChipRow<int>), matching: find.byKey(const ValueKey('chip-chosen'))), findsOneWidget);
+      expect(tester.getRect(find.byKey(const ValueKey('chip-chosen'))).left, greaterThan(second.left), reason: 'the tick is in the chosen chip');
+      final track = tester.widget<AnimatedContainer>(find.descendant(of: find.byType(DashSwitch), matching: find.byType(AnimatedContainer)));
+      expect(((track.decoration! as BoxDecoration).border! as Border).top.color, DashColors.ash);
     });
 
     testWidgets('data card label and unit grew too', (tester) async {

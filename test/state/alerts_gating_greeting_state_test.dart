@@ -160,7 +160,7 @@ void main() {
         riding.confirmStandBypass();
         expect(c.read(ridingSettingsProvider).standBypassPrompt, isFalse);
         expect(c.read(ridingSettingsProvider).isOn(RidingFeature.sideStandCutOff), isFalse);
-        expect(toast(c), 'Side stand sensor disabled');
+        expect(toast(c), isNull, reason: 'the tell-tale says it');
         expect(standBypassTelltale(c.read(ridingSettingsProvider)), isNotNull);
         riding.setFeature(RidingFeature.sideStandCutOff, true);
         expect(c.read(passcodeGateProvider).open, isFalse, reason: 're-enabling needs no passcode');

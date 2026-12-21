@@ -520,7 +520,7 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
     logEvent('settings', 'stand_bypass_ignored', {});
     PrefsService.setBool(PrefsKeys.standBypassIgnored, true);
     state = state.copyWith(standBypassIgnored: true);
-    _apply(RidingFeature.sideStandCutOff, true, toast: false);
+    _apply(RidingFeature.sideStandCutOff, true);
     ref.read(toastProvider.notifier).show(standBypassIgnoredMessage, type: ToastType.warning, duration: const Duration(seconds: 6));
   }
 
@@ -543,7 +543,8 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
 
   late bool _hillHoldOnOnce = PrefsService.getBool(PrefsKeys.hillHoldOnOnce, false);
 
-  bool _apply(RidingFeature f, bool on, {bool send = true, bool toast = true}) {
+  /// No toast on success: the switch shows it. Only a refusal is said.
+  bool _apply(RidingFeature f, bool on, {bool send = true}) {
     if (on && !_available(f.name)) return false;
     if (f == RidingFeature.hillHold && on && !_hillHoldOnOnce) {
       _hillHoldOnOnce = true;
@@ -564,7 +565,6 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
     }
     if (f == RidingFeature.autoHeadlight) vehicle.setAutoHeadlight(on);
     if (f == RidingFeature.smartHeadlight) vehicle.setSmartHeadlight(on);
-    if (toast) ref.read(toastProvider.notifier).show('${f.toastName} ${on ? 'enabled' : 'disabled'}');
     return true;
   }
 
@@ -716,7 +716,6 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
     logSettingsChange('riding.speedLimitEnabled', state.speedLimitEnabled, on);
     state = state.copyWith(speedLimitEnabled: on);
     _save();
-    ref.read(toastProvider.notifier).show('Speed limit warning ${on ? 'enabled' : 'disabled'}');
   }
 
   int? _speedLimitDragFrom;

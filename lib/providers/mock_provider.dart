@@ -860,7 +860,6 @@ class VehicleNotifier extends Notifier<VehicleData> {
   void toggleHighBeam() {
     if (!beamBackupOn) return;
     setHighBeam(!state.highBeam);
-    _toast(state.highBeam ? 'High beam on' : 'High beam off', ToastType.info);
   }
 
   /// Long-press on the beam button: hand the lamp back to a paused smart
@@ -881,10 +880,6 @@ class VehicleNotifier extends Notifier<VehicleData> {
 
   void togglePositionLight() {
     state = state.copyWith(positionLight: !state.positionLight);
-    _toast(
-      state.positionLight ? 'Position light on' : 'Position light off',
-      ToastType.info,
-    );
   }
 
   /// The one light button: a beam switch while the headlamp is lit (always

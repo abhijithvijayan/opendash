@@ -130,7 +130,7 @@ class _Body extends ConsumerWidget {
                       },
                       child: Row(
                         children: [
-                          Expanded(child: Text(pkg, style: DashText.value(18), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                          Expanded(child: Text(pkg, style: DashText.value(DashType.floor), maxLines: 1, overflow: TextOverflow.ellipsis)),
                           Text(licenses.length == 1 ? '1 licence' : '${licenses.length} licences', style: DashText.caption(DashType.floor)),
                         ],
                       ),

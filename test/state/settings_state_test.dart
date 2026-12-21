@@ -200,7 +200,7 @@ void main() {
   });
 
   group('riding settings', () {
-    test('defaults, toggles with toasts, regen mode', () {
+    test('defaults, toggles without a toast, regen mode', () {
       final c = ProviderContainer();
       c.listen(toastProvider, (_, _) {});
       final n = c.read(ridingSettingsProvider.notifier);
@@ -210,7 +210,7 @@ void main() {
       expect(s0.regenMode, RegenMode.standard);
       n.setFeature(RidingFeature.adaptivePowerBoost, false);
       expect(c.read(ridingSettingsProvider).isOn(RidingFeature.adaptivePowerBoost), isFalse);
-      expect(c.read(toastProvider)!.message, 'Adaptive power boost disabled');
+      expect(c.read(toastProvider), isNull, reason: 'the switch shows it');
       n.setRegenMode(RegenMode.off);
       expect(c.read(ridingSettingsProvider).regenMode, RegenMode.off);
       n.setAlarmSound(AlarmSound.alert2);
@@ -233,7 +233,7 @@ void main() {
       s = c.read(ridingSettingsProvider);
       expect(s.hillHoldPrompt, isFalse);
       expect(s.isOn(RidingFeature.hillHold), isTrue);
-      expect(c.read(toastProvider)!.message, 'Hill hold enabled');
+      expect(c.read(toastProvider), isNull);
       n.setFeature(RidingFeature.hillHold, false);
       n.setFeature(RidingFeature.hillHold, true);
       expect(c.read(ridingSettingsProvider).hillHoldPrompt, isFalse, reason: 'skips the disclaimer');

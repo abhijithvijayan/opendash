@@ -63,12 +63,12 @@ List<String>? target(
   // 0.6.0-beta.38
   'ota-link' => null,
   'drive-lte' => null,
-  'firmware-write' => ['fw-block'],
+  'firmware-write' => ['fw-block-line'],
   'reverse-speed' => null,
   'guide-060' => null,
   // 0.6.0
   'v060-apps' => ['apps-sheet'],
-  'v060-firmware' => ['fw-block'],
+  'v060-firmware' => ['fw-block-line'],
   'v060-safety' => null,
   'v060-settings' => ['settings-search'],
   'v060-diagnostics' => ['diag-overview'],

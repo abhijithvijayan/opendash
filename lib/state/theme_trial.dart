@@ -47,11 +47,21 @@ class ThemeTrialNotifier extends Notifier<ThemeTrial?> {
   static const length = 30;
   Timer? _tick;
 
+  /// The theme a trial ended on the move gave back to, until the next stop.
+  String? _endedMoving;
+
   @override
   ThemeTrial? build() {
     ref.onDispose(() => _tick?.cancel());
     ref.listen(vehicleProvider.select((v) => v.provenStopped), (_, stopped) {
-      if (!stopped) revert('moving');
+      if (!stopped) {
+        revert('moving');
+      } else if (_endedMoving case final from?) {
+        // Ended as the rider set off, with no time to read why: said at the
+        // next stop.
+        _endedMoving = null;
+        ref.read(toastProvider.notifier).show('Theme trial ended: ${themeById(from).name} is back');
+      }
     });
     ref.listen(vehicleProvider.select((v) => v.locked), (_, locked) {
       if (locked) revert('locked');
@@ -87,6 +97,7 @@ class ThemeTrialNotifier extends Notifier<ThemeTrial?> {
       return false;
     }
     _tick?.cancel();
+    _endedMoving = null;
     state = ThemeTrial(
       from: current,
       to: themeId,
@@ -166,6 +177,7 @@ class ThemeTrialNotifier extends Notifier<ThemeTrial?> {
       'reason': reason,
     });
     state = null;
+    _endedMoving = reason == 'moving' ? s.from : null;
     // A staged update gone back from: its files go, the installed one stays.
     if (PackRegistry.stagedFor(s.to) != null) {
       ref.read(packStoreProvider)?.discard();
