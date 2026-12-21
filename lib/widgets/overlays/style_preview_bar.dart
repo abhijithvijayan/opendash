@@ -11,7 +11,7 @@ import '../../theme/colors.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 
-/// "Showing Glacier Dark · Light returns in 12 s" while a style of the other half of the
+/// "Showing Glacier Dark" over "Kept for the night · Light returns in 12 s" while a style of the other half of the
 /// day is previewed with Appearance on Auto, in the theme trial bar's place
 /// and manner, with one key to bring Auto's side back now.
 class StylePreviewBar extends ConsumerWidget {
@@ -85,16 +85,23 @@ class _BarState extends ConsumerState<_Bar> with SingleTickerProviderStateMixin 
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // The name alone on its line: with the count beside it
+                      // a long name pushed the seconds off the bar's end.
                       Text(
-                        'Showing ${styleName(ref.watch(activeSkinProvider), preview.style)} · ${preview.returning} returns in ${preview.secondsLeft} s',
-                        key: const ValueKey('style-preview-countdown'),
+                        'Showing ${styleName(ref.watch(activeSkinProvider), preview.style)}',
+                        key: const ValueKey('style-preview-name'),
                         style: DashText.value(28, color: p.bone),
                         maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.fade,
+                        overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 4),
-                      Text(preview.light ? 'Kept for the day' : 'Kept for the night', style: DashText.caption(22, color: p.ash)),
+                      Text(
+                        '${preview.light ? 'Kept for the day' : 'Kept for the night'} · ${preview.returning} returns in ${preview.secondsLeft} s',
+                        key: const ValueKey('style-preview-countdown'),
+                        style: DashText.caption(22, color: p.ash),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ],
                   ),
                 ),

@@ -10,6 +10,8 @@ import '../../theme/colors.dart';
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
 import '../indicators/trip_strip.dart';
+import '../../state/way_back_slot.dart';
+import '../../theme_pack/core_data.dart' show PackCore;
 
 enum TurnKind {
   left,
@@ -74,10 +76,18 @@ class NavBar extends ConsumerWidget {
     final accent = ref.watch(accentProvider);
     final theme = ref.watch(uiThemeProvider);
 
+    // The way back to the app the directions come from is never under the
+    // strip: where it stands in the strip's band, the strip starts beside it.
+    final bandTop = PackCore.canvas.height - TripStrip.height - height;
+    final slot = ref.watch(wayBackSlotProvider);
+    final beside = active && slot != null && slot.bottom > bandTop && slot.top < bandTop + height
+        ? slot.right + 12
+        : 0.0;
+
     return AnimatedPositioned(
       duration: DashMotion.fast,
       curve: Curves.easeOut,
-      left: 0,
+      left: beside,
       right: 0,
       bottom: active ? TripStrip.height : TripStrip.height - height,
       height: height,

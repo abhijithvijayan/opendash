@@ -14,6 +14,10 @@ class ResumeProjectionChip extends ConsumerWidget {
   const ResumeProjectionChip({super.key, required this.name});
   final String name;
 
+  /// "Back to CarPlay" spelled out was half as wide again; at 128 the name
+  /// keeps 20 px.
+  static const size = Size(128, 60);
+
   @override
   Widget build(BuildContext context, WidgetRef ref) => Dismissible(
         // A sideways swipe puts it away: the rider may be done with the app.
@@ -27,10 +31,8 @@ class ResumeProjectionChip extends ConsumerWidget {
         behavior: HitTestBehavior.opaque,
         onTap: () => ref.read(appManagerProvider.notifier).resumeProjection(),
         child: Container(
-          // "Back to CarPlay" spelled out was half as wide again; at 128
-          // the name keeps 20 px.
-          height: 60,
-          width: 128,
+          height: size.height,
+          width: size.width,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color: DashColors.inkLift,

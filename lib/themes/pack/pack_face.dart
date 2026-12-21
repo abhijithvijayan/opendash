@@ -478,7 +478,7 @@ class _Interpreter {
       'resumeProjection' => Positioned(
         left: r.left,
         top: r.top,
-        child: parts.resumeProjection(),
+        child: parts.resumeProjection(at: Offset(r.left, r.top)),
       ),
       'widgetPages' => Positioned(
         left: r.left,

@@ -141,10 +141,10 @@ void main() {
     c.read(toastProvider.notifier).dismiss();
     await tapCard(tester, 'theme-ember');
     expect(c.read(toastProvider), isNull);
-    expect(find.text('Showing Ember · Light returns in 15 s'), findsOneWidget);
-    expect(find.text('Kept for the night'), findsOneWidget);
+    expect(find.text('Showing Ember'), findsOneWidget);
+    expect(find.text('Kept for the night · Light returns in 15 s'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
-    expect(find.text('Showing Ember · Light returns in 12 s'), findsOneWidget);
+    expect(find.text('Kept for the night · Light returns in 12 s'), findsOneWidget);
     final end = k('style-preview-end');
     expect(tester.getSize(end).height, greaterThanOrEqualTo(80));
     await tester.tap(end);

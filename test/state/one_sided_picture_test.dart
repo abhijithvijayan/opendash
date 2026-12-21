@@ -14,7 +14,6 @@ import 'package:opendash/state/pack_store.dart';
 import 'package:opendash/state/theme_choice.dart';
 import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/state/toast_state.dart';
-import 'package:opendash/theme_pack/core_data.dart';
 import 'package:opendash/theme_pack/pack_format.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
