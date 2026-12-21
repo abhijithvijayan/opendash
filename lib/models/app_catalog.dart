@@ -64,6 +64,7 @@ class CatalogApp {
     this.hidden = false,
     this.revoked = false,
     this.minOpenDash = 0,
+    this.beforeOpenDash = 0,
     this.icon = '',
     this.previews = false,
     this.releaseTitle = '',
@@ -115,6 +116,7 @@ class CatalogApp {
         hidden: j['hidden'] as bool? ?? false,
         revoked: j['revoked'] as bool? ?? false,
         minOpenDash: j['minOpenDash'] as int? ?? 0,
+        beforeOpenDash: j['beforeOpenDash'] as int? ?? 0,
         icon: j['icon'] as String? ?? '',
         previews: j['previews'] as bool? ?? false,
         releaseTitle: j['releaseTitle'] as String? ?? '',
@@ -151,6 +153,7 @@ class CatalogApp {
         'hidden': hidden,
         'revoked': revoked,
         'minOpenDash': minOpenDash,
+        if (beforeOpenDash > 0) 'beforeOpenDash': beforeOpenDash,
         'icon': icon,
         'channel': channel,
         'skipVersions': skipVersions,
@@ -229,6 +232,12 @@ class CatalogApp {
 
   /// The lowest OpenDash build code that may show it; 0 for any.
   final int minOpenDash;
+
+  /// Offered only to builds below this one (an app a newer OpenDash
+  /// replaces); 0 for no limit. Until 2026-12-21 the field was read from
+  /// the catalogue's own text and lost here, so Store went on offering
+  /// Brave beside Firefox Focus on every build.
+  final int beforeOpenDash;
 
   /// `stable`, or `beta` for riders on the beta channel only.
   final String channel;
