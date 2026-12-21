@@ -65,6 +65,29 @@ void main() {
     expect(find.text('Navigation dismissed'), findsOneWidget);
   });
 
+  testWidgets('the nav bar starts beside a way back to CarPlay, never over it', (tester) async {
+    await pumpApp(tester);
+    Rect bar() => tester.getRect(k('nav-bar'));
+    v().setNavActive(true);
+    await settle(tester);
+    expect(bar().left, 0);
+
+    container.read(projectionResumeProvider.notifier).offer(appCatalog.firstWhere((a) => a.id == 'carplay'));
+    await settle(tester);
+    await settle(tester);
+    final key = tester.getRect(k('resume-projection'));
+    expect(bar().left, greaterThan(key.right), reason: 'the key stands in the strip\'s band');
+    expect(key.overlaps(bar()), isFalse);
+    expect(k('resume-projection').hitTestable(), findsOneWidget);
+    expect(find.text('Turn right onto MG Road'), findsOneWidget);
+
+    container.read(projectionResumeProvider.notifier).clear();
+    await settle(tester);
+    await settle(tester);
+    expect(bar().left, 0, reason: 'the whole width again once the key is gone');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the Apps sheet shows the catalogue cards in its Store, with status and what each is for', (tester) async {
     await pumpApp(tester);
     v().setSpeed(20);

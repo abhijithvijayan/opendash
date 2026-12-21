@@ -1,3 +1,4 @@
+import '../../widgets/controls/apps_swipe_zone.dart';
 import '../../widgets/controls/trunk_button.dart';
 import '../dashboard/dashboard_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -44,8 +45,27 @@ class _ChargingFaceState extends ConsumerState<ChargingScreen> {
   /// so a face with its own never shows two.
   bool _faceTrunk = true;
 
+  /// The swipe up into Apps works here as on the dashboard: with the strip
+  /// at the top it is the screen's bottom edge (at the bottom, the strip
+  /// itself, `main.dart`). It only listens, so what lies under it keeps its
+  /// taps. Without it the gesture a rider had learnt did nothing while
+  /// charging, on every theme but those with the strip at the bottom.
   @override
   Widget build(BuildContext context) {
+    final swipe = ref.watch(activeSkinProvider.select((t) => t.host.appsEntry.contains(AppsEntry.swipeUp))) &&
+        !ref.watch(stripAtBottomProvider);
+    final screen = _screen(context);
+    if (!swipe) return screen;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        screen,
+        const Positioned(left: 0, right: 0, bottom: 0, child: AppsSwipeZone()),
+      ],
+    );
+  }
+
+  Widget _screen(BuildContext context) {
     final skin = ref.watch(activeSkinProvider);
     final palette = ref.watch(uiThemeProvider);
     // The ground the dash shows: the rider's own picture or the chosen one.

@@ -46,6 +46,7 @@ import '../../widgets/gauges/power_bar.dart';
 import '../../widgets/gauges/speed_dial.dart';
 import '../../widgets/indicators/mode_ladder.dart';
 import '../../widgets/indicators/trip_strip.dart';
+import '../../state/way_back_slot.dart';
 import '../../widgets/overlays/alert_overlay.dart';
 import '../../widgets/overlays/call_overlay.dart';
 import '../../widgets/panel/widget_panel.dart';
@@ -2576,7 +2577,7 @@ class _ClassicParts implements ClassicParts {
       );
 
   @override
-  Widget resumeProjection() => Consumer(
+  Widget resumeProjection({Offset? at}) => Consumer(
     builder: (context, ref, _) {
       final resume = ref.watch(projectionResumeProvider);
       // Only an app for the ride (phone projection, Maps) may open
@@ -2593,9 +2594,12 @@ class _ClassicParts implements ClassicParts {
           (ref.watch(whatsNewReturnProvider) != null &&
               ref.watch(whatsNewTurnProvider) &&
               ref.watch(whatsNewReturnAtProvider) != null);
-      return hidden
-          ? const SizedBox.shrink()
-          : RepaintBoundary(child: ResumeProjectionChip(name: resume.chipName));
+      return _WayBackSlotOf(
+        at: hidden ? null : at,
+        child: hidden
+            ? const SizedBox.shrink()
+            : RepaintBoundary(child: ResumeProjectionChip(name: resume.chipName)),
+      );
     },
   );
 
@@ -3392,4 +3396,48 @@ class _ChargeHistory extends StatelessWidget {
       ],
     ],
   );
+}
+
+/// Tells the navigation strip where the way back stands while it is shown
+/// ([wayBackSlotProvider]), after the frame: a provider is not written
+/// while the tree builds.
+class _WayBackSlotOf extends ConsumerStatefulWidget {
+  const _WayBackSlotOf({required this.at, required this.child});
+  final Offset? at;
+  final Widget child;
+
+  @override
+  ConsumerState<_WayBackSlotOf> createState() => _WayBackSlotOfState();
+}
+
+class _WayBackSlotOfState extends ConsumerState<_WayBackSlotOf> {
+  late final WayBackSlot _slot;
+  Offset? _told;
+
+  @override
+  void initState() {
+    super.initState();
+    _slot = ref.read(wayBackSlotProvider.notifier);
+  }
+
+  void _tell(Offset? at) {
+    if (at == _told) return;
+    _told = at;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _told == at) _slot.set(at == null ? null : at & ResumeProjectionChip.size);
+    });
+  }
+
+  @override
+  void dispose() {
+    final slot = _slot;
+    if (_told != null) WidgetsBinding.instance.addPostFrameCallback((_) => slot.set(null));
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _tell(widget.at);
+    return widget.child;
+  }
 }

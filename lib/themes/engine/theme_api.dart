@@ -1220,7 +1220,9 @@ abstract class ClassicParts {
   Widget stateWordmark();
   Widget modeLadder();
   Widget trunk();
-  Widget resumeProjection();
+  /// [at]: where the theme stands it on the canvas, so core's navigation
+  /// strip can start beside it.
+  Widget resumeProjection({Offset? at});
 
   /// The rider's shortcut key in Classic's look, beside the trunk; nothing
   /// when they chose none.
