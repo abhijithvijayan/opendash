@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../services/analytics_logger.dart' show uiTap;
 import '../../../services/build_info.dart';
 import '../../../providers/mock_provider.dart' show vehicleProvider;
 import '../../../state/bundled_themes.dart';
@@ -38,6 +39,47 @@ class MoreThemes extends ConsumerStatefulWidget {
 }
 
 class _MoreThemesState extends ConsumerState<MoreThemes> {
+  /// Counts the rider's Refreshes: the cards are made again on each, so a
+  /// preview that did not come is asked for again.
+  int _round = 0;
+
+  /// The gallery asked again by the rider, with what it said: there was no
+  /// way to ask, and nothing told a gallery that had not answered from one
+  /// with nothing new (owner, 2026-12-21).
+  Widget _refresh(GalleryView view, bool reachable) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(
+      children: [
+        PrimaryButton(
+          view.looking ? 'Looking…' : 'Refresh',
+          key: const ValueKey('more-themes-refresh'),
+          onTap: () {
+            if (view.looking) return;
+            uiTap('more-themes-refresh');
+            setState(() => _round++);
+            ref.read(galleryProvider.notifier).refresh();
+          },
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Text(
+            view.looking
+                ? 'Asking the gallery…'
+                : !reachable
+                ? 'No internet: the gallery cannot be asked now.'
+                : view.failed
+                ? 'The gallery did not answer.'
+                : view.index == null
+                ? ''
+                : 'The gallery has ${view.index!.packs.length} ${view.index!.packs.length == 1 ? 'theme' : 'themes'}.',
+            key: const ValueKey('more-themes-status'),
+            style: DashText.caption(20, color: DashColors.ash),
+          ),
+        ),
+      ],
+    ),
+  );
+
   @override
   void initState() {
     super.initState();
@@ -77,6 +119,7 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
     return _MoreColumn(
       photoInGrid: bundledShown || entries.isNotEmpty,
       children: [
+        _refresh(view, reachable),
         if (!onWifi)
           _Bundled(
             key: const ValueKey('more-themes-offline'),
@@ -105,7 +148,10 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
           Text('From the OpenDash gallery. Each is checked here before you try it for ${ThemeTrialNotifier.length} seconds.',
               style: DashText.caption(20, color: DashColors.ash)),
           const SizedBox(height: 12),
-          Wrap(spacing: 24, runSpacing: 20, children: [const PhotoThemeCard(), for (final e in entries) _GalleryCard(e)]),
+          KeyedSubtree(
+            key: ValueKey(_round),
+            child: Wrap(spacing: 24, runSpacing: 20, children: [const PhotoThemeCard(), for (final e in entries) _GalleryCard(e)]),
+          ),
         ],
       ],
     );
@@ -177,6 +223,7 @@ class PhotoThemeCard extends ConsumerWidget {
           const SizedBox(height: 8),
           Text('Your own photo', maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(22, color: DashColors.bone)),
           Text('Made in the Companion app', maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(20, color: DashColors.ash)),
+          const RatingLine(''),
           const SizedBox(height: 8),
           PrimaryButton('How to', key: const ValueKey('photo-theme-how'), onTap: open),
         ],
@@ -330,9 +377,14 @@ class _BundledCardState extends ConsumerState<_BundledCard> {
           ),
           const SizedBox(height: 8),
           Text(b.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(22, color: DashColors.bone)),
-          if (b.author.isNotEmpty)
-            Text('by ${b.author}', maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(20, color: DashColors.ash)),
-          if ((t?.pictureCount ?? 0) > 1) PictureCount(t!.pictureCount, key: ValueKey('bundled-pictures-${b.id}')),
+          // One line each, on every card: a line some cards had and others
+          // did not put their buttons at different heights along a row.
+          Text(
+            [if (b.author.isNotEmpty) 'by ${b.author}', if ((t?.pictureCount ?? 0) > 1) '${t!.pictureCount} pictures'].join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DashText.caption(20, color: DashColors.ash),
+          ),
           RatingLine(b.id),
           const SizedBox(height: 8),
           PrimaryButton(
@@ -415,12 +467,11 @@ class _GalleryCard extends ConsumerWidget {
           const SizedBox(height: 8),
           Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(22, color: DashColors.bone)),
           Text(
-            [if (e.author.isNotEmpty) 'by ${e.author}', size(e.bytes), ?e.sideLabel].join(' · '),
+            [if (e.author.isNotEmpty) 'by ${e.author}', size(e.bytes), ?e.sideLabel, if (e.pictures > 1) '${e.pictures} pictures'].join(' · '),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: DashText.caption(20, color: DashColors.ash),
           ),
-          if (e.pictures > 1) PictureCount(e.pictures, key: ValueKey('gallery-pictures-${e.id}')),
           RatingLine(e.id),
           if (update)
             Text('Version ${e.version} is out; you have $had', style: DashText.caption(20, color: DashColors.bone)),
@@ -484,11 +535,3 @@ class _PreviewState extends ConsumerState<_Preview> {
       );
 }
 
-/// "6 pictures": a theme whose backgrounds are several pictures to pick from.
-class PictureCount extends StatelessWidget {
-  const PictureCount(this.count, {super.key});
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Text('$count pictures', maxLines: 1, style: DashText.caption(20, color: DashColors.ash));
-}

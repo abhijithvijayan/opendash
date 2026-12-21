@@ -58,6 +58,11 @@ class _HeldGallery extends GalleryNotifier {
 
   @override
   Future<void> get(GalleryEntry e) => finished.future;
+
+  int refreshes = 0;
+
+  @override
+  Future<void> refresh() async => refreshes++;
 }
 
 class _NoGalleryDot extends GalleryDot {
@@ -169,9 +174,37 @@ void main() {
     );
     await card(withPictures(6));
     await tester.pump();
-    expect(find.text('6 pictures'), findsOneWidget);
+    expect(find.textContaining('6 pictures'), findsOneWidget);
     await card(withPictures(1));
     await tester.pump();
-    expect(find.byKey(const ValueKey('gallery-pictures-dusk')), findsNothing);
+    expect(find.textContaining('pictures'), findsNothing);
+  });
+
+  // The owner, 2026-12-21: no way to ask the gallery again, and nothing
+  // said whether it had answered.
+  testWidgets('Refresh asks the gallery again and the line says what it has', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final gallery = _HeldGallery(Completer<void>());
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          galleryConfigProvider.overrideWithValue((url: 'https://example.test', key: 'test')),
+          galleryReachableProvider.overrideWithValue(true),
+          galleryProvider.overrideWith(() => gallery),
+          galleryDotProvider.overrideWith(_NoGalleryDot.new),
+        ],
+        child: const Directionality(
+          textDirection: TextDirection.ltr,
+          child: SettingsLook(style: SettingsStyle(), child: SingleChildScrollView(child: MoreThemes())),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('The gallery has 1 themes.'), findsNothing);
+    expect(find.text('The gallery has 1 theme.'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('more-themes-refresh')));
+    await tester.pump();
+    expect(gallery.refreshes, 1);
+    expect(find.byKey(const ValueKey('gallery-card-dusk')), findsOneWidget);
   });
 }

@@ -22,9 +22,15 @@ class RatingLine extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ratings = ref.watch(themeRatingsProvider);
-    if (!ratable(ratings, themeId)) return const SizedBox.shrink();
-    final summary = ratings.summaries[themeId];
-    if (summary == null) return const SizedBox.shrink();
+    // Nothing is rated yet (or the ratings have not come): no card has the
+    // line. Once any has, every card keeps the line's height, so the cards
+    // of a row stay level whether or not each is rated (owner, 2026-12-21).
+    if (ratings.summaries.isEmpty) return const SizedBox.shrink();
+    final style = DashText.caption(DashType.floor, color: DashColors.ash);
+    final summary = ratable(ratings, themeId) ? ratings.summaries[themeId] : null;
+    if (summary == null) {
+      return Text(ratable(ratings, themeId) ? 'No ratings yet' : ' ', key: ValueKey('rating-none-$themeId'), maxLines: 1, style: style);
+    }
     return Row(
       key: ValueKey('rating-line-$themeId'),
       mainAxisSize: MainAxisSize.min,
@@ -34,7 +40,7 @@ class RatingLine extends ConsumerWidget {
         Text(
           '${summary.average.toStringAsFixed(1)} · ${summary.count} '
           '${summary.count == 1 ? 'rating' : 'ratings'}',
-          style: DashText.caption(DashType.floor, color: DashColors.ash),
+          style: style,
         ),
       ],
     );
