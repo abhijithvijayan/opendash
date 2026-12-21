@@ -2666,6 +2666,14 @@ const classicArcRegion = 'dial-arc',
 /// The lock's region under Emergency, which draws its own glass.
 const lockEmergencyRegion = 'emergency';
 
+/// The lock's region under the brightness key, a round like the pin keys:
+/// its glass is the round's, never a square plate behind it.
+const lockBrightnessRegion = 'brightness';
+
+/// The lock's region under the version: a faint line on a plain ground, and
+/// over a picture the words with their halo, no plate.
+const lockVersionRegion = 'version';
+
 /// The glass the check found [ground] needs under the region [id] (Classic's
 /// or the lock's); 0 over a ground that is no picture.
 double classicGlass(BackgroundSpec? ground, String id) {
@@ -2783,6 +2791,7 @@ class _PictureGroundState extends State<_PictureGround> {
           ? groupPlates(texts, pad: _pillPad)
           : [snapPlate(unionOf(texts)!.inflate(_platePad))];
     }
+    _apart(next);
     bool same(List<Rect>? a, List<Rect>? b) =>
         a == null || b == null
         ? a == b
@@ -2805,6 +2814,35 @@ class _PictureGroundState extends State<_PictureGround> {
         _auto = auto;
         _solid = solid;
       });
+    }
+  }
+
+  /// The least clear glass between two regions' plates, one above the other.
+  static const _plateGap = 8.0;
+
+  /// Plates of different regions stacked one on the other (the lock's time
+  /// over its date) each give up half of what keeps them [_plateGap] apart:
+  /// two plates that met read as one, cut across.
+  static void _apart(Map<int, List<Rect>?> plates) {
+    final keys = plates.keys.toList();
+    for (final i in keys) {
+      for (final j in keys) {
+        if (i == j) continue;
+        final above = plates[i], below = plates[j];
+        if (above == null || below == null) continue;
+        for (var a = 0; a < above.length; a++) {
+          for (var b = 0; b < below.length; b++) {
+            final up = above[a], down = below[b];
+            if (up.center.dy >= down.center.dy) continue;
+            if (up.right <= down.left || down.right <= up.left) continue;
+            final short = _plateGap - (down.top - up.bottom);
+            // Only plates that touch or lap by their padding: never text.
+            if (short <= 0 || short > _plateGap + 2 * _pillPad) continue;
+            above[a] = Rect.fromLTRB(up.left, up.top, up.right, up.bottom - short / 2);
+            below[b] = Rect.fromLTRB(down.left, down.top + short / 2, down.right, down.bottom);
+          }
+        }
+      }
     }
   }
 
@@ -2978,6 +3016,8 @@ class _PictureGroundState extends State<_PictureGround> {
     classicTicksRegion,
     classicNumeralsRegion,
     lockEmergencyRegion,
+    lockBrightnessRegion,
+    lockVersionRegion,
     'pin-dots',
   };
 
