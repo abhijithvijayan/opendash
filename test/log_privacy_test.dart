@@ -50,7 +50,7 @@ void main() {
       }
     }
     final net = File('android/app/src/main/kotlin/in/abhijithvijayan/opendash/Net.kt').readAsStringSync();
-    expect(RegExp(r'Analytics\.log\("net", "state", mapOf\("networks" to state\.map\(::forLog\)\)\)').hasMatch(net), isTrue);
+    expect(RegExp(r'Analytics\.log\("net", "state", mapOf\("networks" to state\.map\(::forLog\), "cell" to cell\(context\)\)\)').hasMatch(net), isTrue);
     expect(RegExp(r'"networks" to state\)').hasMatch(net), isFalse);
   });
 
