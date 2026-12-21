@@ -90,4 +90,76 @@ class LinkControllerTest {
         c.onDown()
         assertEquals(LinkState.Off, c.state)
     }
+
+    @Test fun `a link that held and dropped is tried again in seconds`() {
+        var t = 0L
+        val tr = FakeTransport()
+        val c = LinkController(tr, now = { t })
+        c.enable(cfg()); c.onUp()
+        t = 7 * 60_000L
+        c.onDown()
+        assertEquals(LinkState.Backoff, c.state)
+        assertEquals(3_000L, c.retryInMs())
+        t += 2_999L
+        c.tick()
+        assertEquals(LinkState.Backoff, c.state)
+        t += 1L
+        c.tick()
+        assertEquals(LinkState.Connecting, c.state)
+        assertEquals(2, tr.log.count { it.startsWith("start") })
+    }
+
+    @Test fun `when the quick try fails the waits grow from the base`() {
+        var t = 0L
+        val c = LinkController(FakeTransport(), now = { t })
+        c.enable(cfg()); c.onUp()
+        t = 5 * 60_000L
+        c.onDown()
+        t += 3_000L
+        c.tick()
+        c.onDown()
+        assertEquals(30_000L, c.retryInMs())
+        t += 30_000L
+        c.tick()
+        c.onDown()
+        assertEquals(60_000L, c.retryInMs())
+    }
+
+    @Test fun `a link that comes up and drops at once keeps growing its wait`() {
+        // Up for seconds each time: every try raises the VPN and spends data,
+        // so coming up is not enough to start over.
+        var t = 0L
+        val c = LinkController(FakeTransport(), now = { t })
+        c.enable(cfg())
+        val waits = mutableListOf<Long>()
+        repeat(3) {
+            c.onUp()
+            t += 20_000L
+            c.onDown()
+            waits.add(c.retryInMs())
+            t += c.retryInMs()
+            c.tick()
+        }
+        assertEquals(listOf(30_000L, 60_000L, 120_000L), waits)
+    }
+
+    @Test fun `a link that then holds starts over`() {
+        var t = 0L
+        val c = LinkController(FakeTransport(), now = { t })
+        c.enable(cfg())
+        c.onDown()
+        t += 30_000L; c.tick(); c.onDown()
+        assertEquals(60_000L, c.retryInMs())
+        t += 60_000L; c.tick(); c.onUp()
+        t += 60_000L
+        c.onDown()
+        assertEquals(3_000L, c.retryInMs())
+    }
+
+    @Test fun `nothing is waited for outside a backoff`() {
+        val c = LinkController(FakeTransport(), now = { 0 })
+        assertEquals(0L, c.retryInMs())
+        c.enable(cfg()); c.onUp()
+        assertEquals(0L, c.retryInMs())
+    }
 }

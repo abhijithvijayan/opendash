@@ -650,6 +650,7 @@ class PlatformPlugin private constructor(
         val intent = launchIntent(packageName)
         if (intent != null) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            FrontApp.opened(System.currentTimeMillis())
             activity.startActivity(intent)
             result.success(true)
         } else {
@@ -761,12 +762,10 @@ class PlatformPlugin private constructor(
     /// package". Resolve a release page to the APK asset of the catalog's
     /// tested version, require HTTP 200, and only hand over a file that
     /// starts like a zip (an APK is one). Dart then checks its SHA-256.
-    private var front = ""
-    private var frontReadUntil = 0L
 
     /// The package whose screen is in front, as Android's usage log has it:
     /// null without "Usage access" for OpenDash, "" when it has not said
-    /// yet. Only the events since the last call are read.
+    /// yet. Only the events since the last call are read ([FrontApp]).
     private fun readForegroundPackage(): String? {
         val ops = activity.getSystemService(android.app.AppOpsManager::class.java)
         @Suppress("DEPRECATION")
@@ -777,17 +776,29 @@ class PlatformPlugin private constructor(
         if (activity.getSystemService(android.os.PowerManager::class.java)?.isInteractive == false) return ""
         val usage = activity.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return null
         val now = System.currentTimeMillis()
-        // The clock is set from the network after boot and can jump.
-        val from = if (frontReadUntil in (now - 60_000)..now) frontReadUntil else now - 60_000
+        val (from, gap) = FrontApp.from(now)
         val events = usage.queryEvents(from, now)
         val event = android.app.usage.UsageEvents.Event()
+        val resumed = mutableListOf<String>()
+        var at = 0L
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             @Suppress("DEPRECATION")
-            if (event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) front = event.packageName
+            if (event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                resumed += event.packageName
+                at = event.timeStamp
+            }
         }
-        frontReadUntil = now
-        return front
+        // How old the event behind each answer is: a stale answer and an app
+        // that really came forward again read the same without it.
+        if (FrontApp.take(now, gap, resumed)) {
+            Analytics.log(
+                "apps",
+                "front_read",
+                mapOf("package" to FrontApp.front, "age_ms" to if (resumed.isEmpty()) null else now - at, "gap" to gap, "events" to resumed.size),
+            )
+        }
+        return FrontApp.front
     }
 
     /// The download in flight for each file name, for "cancelDownload".
