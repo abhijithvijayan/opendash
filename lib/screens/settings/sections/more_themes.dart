@@ -458,13 +458,19 @@ class _GalleryCard extends ConsumerWidget {
             : have == null
                 ? 'Get'
                 : 'Installed';
-    return SizedBox(
-      key: ValueKey('gallery-card-${e.id}'),
-      width: ThemeList.wideCard,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
+    final canGet = !tooNew && (update || have == null);
+    Future<void> get() async {
+      if (getting) return;
+      await gallery.get(e);
+      // A successful Get starts a theme trial. Another Get can
+      // finish after that trial has closed Settings and unmounted
+      // this card; the widget's ref is no longer safe to read.
+      if (!context.mounted) return;
+      // The trial is on the dash: show it.
+      if (ref.read(themeTrialProvider) != null) ref.read(settingsScreenOpenProvider.notifier).close();
+    }
+
+    final picture = Container(
             width: ThemeList.wideCard,
             height: ThemeList.wideCard * 0.6,
             clipBehavior: Clip.antiAlias,
@@ -522,7 +528,27 @@ class _GalleryCard extends ConsumerWidget {
                   ),
               ],
             ),
-          ),
+          );
+    return SizedBox(
+      key: ValueKey('gallery-card-${e.id}'),
+      width: ThemeList.wideCard,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // The picture is the biggest thing to tap: it gets the theme as
+          // Get does (owner, 2026-12-22).
+          if (canGet)
+            GestureDetector(
+              key: ValueKey('gallery-thumb-${e.id}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                uiTap('gallery-thumb', {'id': e.id});
+                get();
+              },
+              child: picture,
+            )
+          else
+            picture,
           const SizedBox(height: 8),
           Text(e.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: DashText.caption(22, color: DashColors.bone)),
           Text(
@@ -541,21 +567,8 @@ class _GalleryCard extends ConsumerWidget {
               key: ValueKey('gallery-too-new-${e.id}'),
               style: DashText.caption(20, color: DashColors.ash),
             )
-          else if (update || have == null)
-            PrimaryButton(
-              action,
-              key: ValueKey('gallery-get-${e.id}'),
-              onTap: () async {
-                if (getting) return;
-                await gallery.get(e);
-                // A successful Get starts a theme trial. Another Get can
-                // finish after that trial has closed Settings and unmounted
-                // this card; the widget's ref is no longer safe to read.
-                if (!context.mounted) return;
-                // The trial is on the dash: show it.
-                if (ref.read(themeTrialProvider) != null) ref.read(settingsScreenOpenProvider.notifier).close();
-              },
-            )
+          else if (canGet)
+            PrimaryButton(action, key: ValueKey('gallery-get-${e.id}'), onTap: get)
           else
             Text(action, key: ValueKey('gallery-installed-${e.id}'), style: DashText.caption(20, color: DashColors.ash)),
         ],
