@@ -1902,6 +1902,8 @@ class AidlVehicleNotifier extends VehicleNotifier {
     _customRideAfterUnlock(delta, unlocked);
     final bbwAnswer = delta['BOOL_BBW_RESPONSE'];
     if (bbwAnswer is bool && _bbwAnswer?.isCompleted == false) _bbwAnswer!.complete(bbwAnswer);
+    final regenEcho = delta['REGEN_SETTINGS_UPDATE'];
+    if (regenEcho is int) regenEchoHandler?.call(regenEcho);
     final customRideAnswer = delta['BOOL_CUSTOM_RIDE_MODE_RESPONSE'];
     if (customRideAnswer is bool && _customRideAnswer?.isCompleted == false) _customRideAnswer!.complete(customRideAnswer);
     _syncSmartHeadlight();

@@ -730,6 +730,52 @@ void main() {
       });
     });
 
+    // Every stock dashboard (4.6.14, 5.0.2, 5.0.4, 7.1.30) reads the next
+    // echo as the answer: HHMIS answers a refused change with the mode it has
+    // saved, or -1 with none (a rider's raw recording, 2026-12-22).
+    test('a refusal echoed as -1 ends the pick at once and says the scooter refused', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.riding.setRegenMode(RegenMode.city);
+        async.flushMicrotasks();
+        h.hhmis({'REGEN_SETTINGS_UPDATE': -1});
+        expect(h.settings.regenPending, isNull);
+        expect(h.settings.regenMode, RegenMode.standard);
+        expect(h.container.read(toastProvider)?.message, 'The scooter refused the regen change');
+        expect(AnalyticsLogger.instance.recent('settings', 'regen_refused').single['data'], {'asked': 'city', 'echo': -1});
+        async.elapse(RidingSettingsNotifier.regenEchoTimeout * 2);
+        expect(AnalyticsLogger.instance.recent('settings', 'regen_unanswered'), isEmpty, reason: 'no second message after the answer');
+        h.dispose();
+      });
+    });
+
+    test('a refusal echoed as the saved mode, the one in use, is a refusal too', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.hhmis({'REGEN_SETTINGS_UPDATE': 1});
+        expect(h.settings.regenMode, RegenMode.highway);
+        h.riding.setRegenMode(RegenMode.city);
+        async.flushMicrotasks();
+        h.hhmis({'REGEN_SETTINGS_UPDATE': 1});
+        expect(h.settings.regenPending, isNull);
+        expect(h.settings.regenMode, RegenMode.highway);
+        expect(h.container.read(toastProvider)?.message, 'The scooter refused the regen change');
+        async.elapse(const Duration(seconds: 10));
+        h.dispose();
+      });
+    });
+
+    test('an echo with no pick waiting changes nothing and says nothing (the replay at bind)', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.hhmis({'REGEN_SETTINGS_UPDATE': -1});
+        expect(h.settings.regenMode, RegenMode.standard);
+        expect(h.container.read(toastProvider), isNull);
+        expect(AnalyticsLogger.instance.recent('settings', 'regen_refused'), isEmpty);
+        h.dispose();
+      });
+    });
+
     test('without the regen tech pack only Default can be sent', () {
       fakeAsync((async) {
         final h = _Harness();

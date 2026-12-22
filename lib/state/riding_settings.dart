@@ -383,6 +383,7 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
     vehicle.syncFeatures(settings);
     vehicle.companionRequestHandler = _companionRequest;
     vehicle.featureAckHandler = _featureAck;
+    vehicle.regenEchoHandler = _regenEcho;
     ref.listen(vehicleProvider.select((v) => v.hintStandToRide), (_, on) {
       if (on) _standRefused();
     });
@@ -700,6 +701,24 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
       ref.read(toastProvider.notifier).show('Scooter did not confirm the regen mode', type: ToastType.warning);
     });
     vehicle.sendRegenMode(mode);
+  }
+
+  /// The vehicle's answer to the pick in flight, read as every stock
+  /// dashboard reads it (4.6.14, 5.0.2, 5.0.4 and 7.1.30 alike): the mode
+  /// asked for, or another new one, is taken (the listener in [build]); the
+  /// mode already in use or a value that is no mode is a refusal. HHMIS
+  /// answers a failed change with the mode it has saved, -1 when it has none
+  /// (a rider's scooter on MoveOS 5, 2026-12-22: the motor controller refused the
+  /// security key and nothing said so for 3 s).
+  void _regenEcho(int echo) {
+    final asked = state.regenPending;
+    if (asked == null) return;
+    final mode = RegenMode.fromWire(echo);
+    if (mode != null && mode != state.regenMode) return;
+    _regenTimer?.cancel();
+    logEvent('settings', 'regen_refused', {'asked': asked.name, 'echo': echo});
+    state = state.copyWith(regenPending: () => null);
+    ref.read(toastProvider.notifier).show('The scooter refused the regen change', type: ToastType.warning);
   }
 
   void setAlarmSound(AlarmSound a) {
