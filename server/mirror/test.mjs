@@ -2,6 +2,9 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { warm } from './src/index.js';
+import { createHash } from 'node:crypto';
+import { qrMatrix, qrSvg } from './src/qr.js';
+import { CERTS } from './src/page.js';
 
 const ORIGIN = 'https://opendash-releases.example.workers.dev';
 const release = (tag) => ({
@@ -75,7 +78,8 @@ test('only the two repositories and only apk/json assets', async () => {
   assert.equal((await get('/gh/asset/someone/else/v1/x.apk')).status, 404);
   assert.equal((await get('/gh/asset/abhijithvijayan/opendash/v0.6.0/run.sh')).status, 404);
   assert.equal((await get('/gh/repos/abhijithvijayan/opendash/contents')).status, 404);
-  assert.equal((await get('/')).status, 404);
+  assert.equal((await get('/nothing')).status, 404);
+  assert.equal((await get('/get/other')).status, 404);
   assert.equal(calls.length, 0);
 });
 
@@ -393,4 +397,142 @@ test('a release put in by hand is found as one from GitHub is', async () => {
   const list = await (await get(`/gh/repos/${repo}/releases?per_page=10`, {}, env)).json();
   assert.deepEqual(list.map((r) => r.tag_name), ['v0.6.1', 'v0.6.0'], 'in front, and once');
   assert.deepEqual(await (await get(`/gh/newest/${repo}`, {}, env)).json(), { version: '0.6.1', build: 60100 });
+});
+
+// --- The page riders are sent to.
+
+// GitHub as the page asks it: a full release, a later beta, and each
+// release's facts file.
+function pageGithub({ tag = 'v0.5.5', beta = 'v0.5.6-beta.1', sha = 'ab'.repeat(32) } = {}) {
+  const one = (t, prerelease) => ({
+    tag_name: t,
+    prerelease,
+    draft: false,
+    published_at: '2026-12-22T10:26:28Z',
+    assets: [
+      { name: 'companion-release.json', size: 180 },
+      { name: `opendash-companion-${t.slice(1)}.apk`, size: 28 * 1048576 },
+    ],
+  });
+  return (url) => {
+    if (url.endsWith('/releases/latest')) return new Response(JSON.stringify(one(tag, false)), { status: 200 });
+    if (url.includes('/releases?per_page=')) return new Response(JSON.stringify([one(beta, true), one(tag, false)]), { status: 200 });
+    if (url.endsWith('-release.json')) {
+      const t = decodeURIComponent(url.split('/download/')[1].split('/')[0]);
+      return new Response(JSON.stringify({ version: t.slice(1), build: 407, sha256: sha }), { status: 200 });
+    }
+    if (url.endsWith('catalog.json')) return new Response(JSON.stringify({ links: { telegram: 'https://t.me/somewhere_new', youtube: 'javascript:alert(1)' } }), { status: 200 });
+    return new Response('', { status: 404 });
+  };
+}
+
+test('the page: each app from here and from GitHub, its checksum, the signing certificates and the community', async () => {
+  upstream = pageGithub();
+  for (const path of ['/', '/companion']) {
+    const r = await get(path);
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('Content-Type'), /^text\/html/);
+    assert.match(r.headers.get('Content-Security-Policy'), /default-src 'none'/);
+    const html = await r.text();
+    // The Companion first, at its full release, downloaded from this mirror.
+    assert.match(html, /class="readout">0\.5\.5</);
+    assert.ok(html.includes(`href="${ORIGIN}/gh/asset/abhijithvijayan/opendash-companion/v0.5.5/opendash-companion-0.5.5.apk"`));
+    assert.ok(html.includes('Download the Companion (28 MB)'));
+    assert.ok(html.includes('https://github.com/abhijithvijayan/opendash-companion/releases/tag/v0.5.5'));
+    assert.ok(html.includes('22 Dec 2026'));
+    // A later beta is offered under it, not in its place.
+    assert.ok(html.includes('Beta 0.5.6-beta.1'));
+    // What a download is checked against.
+    assert.ok(html.includes('SHA-256 abab abab'));
+    assert.ok(html.includes(CERTS.opendash.slice(0, 4)) && html.includes(CERTS.companion.slice(0, 4)));
+    // The catalogue's links, and only its https ones.
+    assert.ok(html.includes('https://t.me/somewhere_new'));
+    assert.ok(!html.includes('javascript:'));
+    assert.ok(html.includes('<svg'), 'a code for the page');
+    assert.ok(html.includes('not made by or affiliated with Ola Electric'));
+  }
+});
+
+test('the page: what GitHub says is text, never markup; with nothing to show it says so and is not kept', async () => {
+  upstream = pageGithub({ tag: 'v1<script>x</script>' });
+  let html = await (await get('/')).text();
+  assert.ok(!html.includes('<script>x'));
+  assert.ok(html.includes('&lt;script&gt;'));
+
+  store.clear();
+  upstream = () => new Response('rate limited', { status: 403 });
+  const none = await get('/');
+  assert.equal(none.status, 200);
+  html = await none.text();
+  assert.ok(html.includes('could not be read just now'));
+  assert.ok(html.includes('https://t.me/opendash_official'), 'the built-in links when the catalogue does not come');
+  upstream = pageGithub();
+  assert.match(await (await get('/')).text(), /class="readout">0\.5\.5</);
+});
+
+test('the page from the store: with GitHub off it links only here', async () => {
+  upstream = pageGithub();
+  const bucket = new Map();
+  const env = {
+    STORE: {
+      put: async (k, v) => void bucket.set(k, typeof v === 'string' ? v : await new Response(v).text()),
+      get: async (k) => (bucket.has(k) ? { text: async () => bucket.get(k), body: bucket.get(k), size: bucket.get(k).length } : null),
+      head: async (k) => (bucket.has(k) ? { size: bucket.get(k).length } : null),
+    },
+  };
+  await get('/', {}, env);
+  await get('/gh/asset/abhijithvijayan/opendash-companion/v0.5.5/companion-release.json', {}, env);
+  bucket.set('asset/abhijithvijayan/opendash-companion/v0.5.5/companion-release.json', JSON.stringify({ version: '0.5.5', sha256: 'cd'.repeat(32) }));
+  store.clear();
+  calls = [];
+  const html = await (await get('/', {}, { ...env, UPSTREAM: 'off' })).text();
+  assert.equal(calls.length, 0, 'GitHub is not asked');
+  assert.match(html, /class="readout">0\.5\.5</);
+  assert.ok(html.includes('SHA-256 cdcd'));
+  assert.ok(!html.includes('github.com'));
+});
+
+test('/get/<app> sends the newest file itself; ?beta=1 the newest of any kind', async () => {
+  upstream = pageGithub();
+  const r = await get('/get/companion');
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('Location'), `${ORIGIN}/gh/asset/abhijithvijayan/opendash-companion/v0.5.5/opendash-companion-0.5.5.apk`);
+  assert.match((await get('/get/companion?beta=1')).headers.get('Location'), /v0\.5\.6-beta\.1/);
+  store.clear();
+  upstream = () => new Response('rate limited', { status: 403 });
+  assert.equal((await get('/get/opendash')).status, 502);
+});
+
+test('/report: GitHub\'s new issue while there is one, the same details for the community when there is not', async () => {
+  const details = 'OpenDash 0.6.0-beta.42\nS1 Pro <Gen 1>\n\nWhat happened:\n';
+  const r = await get(`/report?body=${encodeURIComponent(details)}`);
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('Location'), `https://github.com/abhijithvijayan/opendash/issues/new?body=${encodeURIComponent(details)}`);
+  assert.equal((await get('/report')).headers.get('Location'), 'https://github.com/abhijithvijayan/opendash/issues/new');
+  assert.equal(calls.length, 0);
+
+  const off = await get(`/report?body=${encodeURIComponent(details)}`, {}, { UPSTREAM: 'off' });
+  assert.equal(off.status, 200);
+  const html = await off.text();
+  assert.ok(html.includes('S1 Pro &lt;Gen 1&gt;'));
+  assert.ok(html.includes('https://t.me/opendash_official'));
+  assert.equal(calls.length, 0);
+  const long = await get(`/report?body=${'a'.repeat(9000)}`);
+  assert.ok(long.headers.get('Location').length < 4200);
+});
+
+test('a code: the right size for its text, the three finders, and the modules a reader decoded', async () => {
+  const sizes = [[1, 21], [14, 21], [15, 25], [26, 25], [27, 29], [62, 33], [84, 37], [106, 41], [122, 45], [152, 49], [180, 53], [213, 57]];
+  for (const [length, size] of sizes) assert.equal(qrMatrix('a'.repeat(length)).length, size, `${length} bytes`);
+  assert.throws(() => qrMatrix('a'.repeat(214)));
+  const m = qrMatrix('https://apps.opendash.abhijithvijayan.in/companion');
+  const n = m.length;
+  for (const [x, y] of [[0, 0], [n - 7, 0], [0, n - 7]]) {
+    for (let i = 0; i < 7; i++) assert.ok(m[y][x + i] && m[y + 6][x + i] && m[y + i][x] && m[y + i][x + 6], 'a finder\'s ring');
+    assert.ok(m[y + 3][x + 3] && !m[y + 1][x + 1]);
+  }
+  // These exact modules were read back by zbarimg when the encoder was written.
+  const hash = createHash('sha256').update(m.map((row) => row.map((on) => (on ? 1 : 0)).join('')).join('\n')).digest('hex');
+  assert.equal(hash, 'b343f5043ecaff421af2c4c8c68186dfb164a46d7128696a7364a9a29a4a3bbf');
+  assert.match(qrSvg('x'), /^<svg [^>]*viewBox="0 0 29 29"/);
 });
