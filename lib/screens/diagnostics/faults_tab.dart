@@ -159,7 +159,10 @@ class FaultsTab extends ConsumerWidget {
                   children: [
                     Container(width: 4, height: 26, color: faultColor(f.severity)),
                     const SizedBox(width: 12),
-                    SizedBox(width: 72, child: Text(f.component, style: DashText.caption(DashType.floor, color: DashColors.ash))),
+                    SizedBox(
+                      width: 96,
+                      child: Text(f.component, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: DashText.caption(DashType.floor, color: DashColors.ash)),
+                    ),
                     Expanded(child: Text(f.title, style: DashText.caption(DashType.floor, color: DashColors.bone))),
                     _Badge(faultSeverityLabel(f.severity), faultColor(f.severity)),
                   ],

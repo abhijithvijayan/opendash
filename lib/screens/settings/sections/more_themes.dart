@@ -581,12 +581,19 @@ class _PreviewState extends ConsumerState<_Preview> {
           }
           if (png == null) {
             return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(widget.e.name, style: DashText.caption(22, color: DashColors.bone)),
-                  Text('Preview not loaded. Refresh to try again.', style: DashText.caption(20, color: DashColors.ash)),
-                ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(widget.e.name, style: DashText.caption(22, color: DashColors.bone)),
+                    Text(
+                      'Preview not loaded. Refresh to try again.',
+                      textAlign: TextAlign.center,
+                      style: DashText.caption(20, color: DashColors.ash),
+                    ),
+                  ],
+                ),
               ),
             );
           }
