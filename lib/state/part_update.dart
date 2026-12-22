@@ -17,6 +17,7 @@ import 'link_state.dart';
 import 'ota_state.dart';
 import 'passcode_gate.dart';
 import 'prompt_surface.dart' show ownScreenVisibleProvider;
+import 'update_later.dart';
 import 'screen_state.dart';
 import 'toast_state.dart';
 import 'usage_ping.dart';
@@ -568,7 +569,7 @@ class PartUpdateNotifier extends Notifier<PartUpdateData> {
 
 /// The part and build whose home-screen card was answered during this stop
 /// in Park, or null: as `updateOfferProvider` for OpenDash's own update, the
-/// card comes back at the next stop in Park until the part is installed.
+/// "Not now" keeps the card away for [updateLaterQuiet].
 final partUpdateOfferProvider = NotifierProvider<PartUpdateOffer, Set<String>>(PartUpdateOffer.new);
 
 class PartUpdateOffer extends Notifier<Set<String>> {
@@ -590,6 +591,7 @@ class PartUpdateOffer extends Notifier<Set<String>> {
   void later(String id, int build) {
     _log(id, build, 'later');
     state = {...state, _key(id, build)};
+    ref.read(updateLaterProvider.notifier).put(_key(id, build));
   }
 
   void install(String id, int build) {
@@ -610,6 +612,7 @@ final partUpdateCardProvider = Provider<({CatalogPart part, PartUpdateData data}
     final release = data.release;
     if (data.status != PartUpdateStatus.ready || release == null || !data.wanted) continue;
     if (answered.contains(PartUpdateOffer._key(part.id, release.build))) continue;
+    if (updatePutOff(ref.watch(updateLaterProvider), PartUpdateOffer._key(part.id, release.build))) continue;
     return ref.watch(homeCalmProvider) ? (part: part, data: data) : null;
   }
   return null;

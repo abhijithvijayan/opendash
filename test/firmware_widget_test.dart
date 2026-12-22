@@ -71,11 +71,12 @@ void main() {
     'notes': '{"releaseNotes": ["note one"]}',
   };
 
-  testWidgets('the Scooter firmware card shows the three status lines, and no firmware block of its own', (tester) async {
+  testWidgets('the Scooter firmware card shows its two status lines, and no firmware block of its own', (tester) async {
     await pumpApp(tester);
     await openUpdates(tester);
     expect(k('fw-card'), findsOneWidget);
-    expect(line(tester, 'fw-line-mode'), 'Updates | Off');
+    // The chips above already say it (owner, 2026-12-22: too much text).
+    expect(k('fw-line-mode'), findsNothing);
     expect(line(tester, 'fw-line-autodl'), 'Stock auto-download | Unknown');
     expect(k('fw-line-block'), findsNothing);
     expect(line(tester, 'fw-line-notice'), 'Last notice seen | None');

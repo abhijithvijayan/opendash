@@ -14,6 +14,7 @@ import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/platform_service.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/services/trusted_clock.dart';
+import 'package:opendash/state/update_later.dart';
 import 'package:opendash/state/access_state.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/firmware_state.dart';
@@ -381,7 +382,7 @@ void main() {
   });
 
   group('the card and the Updates line', () {
-    test('ready: the card is due at a stop in Park until answered, and again at the next stop', () {
+    test('ready: the card is due at a stop in Park until answered; Not now keeps it away for three days', () {
       run((async, c, p, n, v) {
         toReady(async, n);
         final offer = c.read(partUpdateOfferProvider.notifier);
@@ -390,10 +391,13 @@ void main() {
         offer.later('link', 5);
         expect(offer.answered('link', 5), isTrue);
         expect(log('card').single, {'build': 5, 'answer': 'later'});
-        // Leaving Park brings it back for the next stop.
         v.setVehicleState(VehicleState.riding);
         async.flushMicrotasks();
         expect(c.read(partUpdateOfferProvider), isEmpty);
+        expect(updatePutOff(c.read(updateLaterProvider), 'link@5'), isTrue, reason: 'not at the next stop');
+        async.elapse(updateLaterQuiet);
+        expect(updatePutOff(c.read(updateLaterProvider), 'link@5'), isFalse);
+        expect(updatePutOff(c.read(updateLaterProvider), 'link@6'), isFalse, reason: 'a newer build is asked about afresh');
       });
     });
 

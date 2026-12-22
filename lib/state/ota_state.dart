@@ -22,6 +22,7 @@ import 'catalog_state.dart';
 import 'companion_setup.dart';
 import 'firmware_state.dart';
 import 'helper_status.dart';
+import 'link_state.dart';
 import 'link_update.dart';
 import 'passcode_gate.dart';
 import 'presence_hold.dart';
@@ -410,6 +411,13 @@ class OtaNotifier extends Notifier<OtaData> {
         _autoTriedAtMs = null;
       }
     });
+    // The link coming up is this scooter's Wi-Fi join away from Wi-Fi.
+    ref.listen(linkStateProvider.select((l) => l.up), (was, up) {
+      if (was == false && up && state.auto) {
+        _autoTimer?.cancel();
+        _autoTimer = Timer(wifiSettle, () => check(auto: true));
+      }
+    });
     ref.listen(
       vehicleProvider.select(
         (v) => (
@@ -686,6 +694,10 @@ class OtaNotifier extends Notifier<OtaData> {
   /// downloading by itself ([autoDownloadHeld]).
   Future<void> check({bool auto = false}) async {
     await _ask(auto: auto);
+    if (!ref.mounted) return;
+    // Asked here, not in the look: a look held back by its own clock must
+    // not leave an old answer standing.
+    _linkCarried = !await onBareMobile(_platform, ref.read(vehicleProvider).wifiConnected);
     if (ref.mounted) _autoDownload();
   }
 
@@ -769,6 +781,11 @@ class OtaNotifier extends Notifier<OtaData> {
     // be down. What a source sends is checked as GitHub's is: the
     // signing-certificate pin is what makes any source safe.
     final sources = ref.read(updateSourcesProvider);
+    // An answer read by another build says nothing to this one: a release
+    // held back by its minimum build stayed hidden behind "not modified"
+    // after the rider reached that build another way.
+    final readBy = PrefsService.getInt(PrefsKeys.updateCheckedBuild, 0);
+    if (readBy != 0 && readBy != _installed) PrefsService.remove(PrefsKeys.updateEtags);
     final etags = _etags();
     Map<String, Object?> answer = const {'status': 0};
     UpdateSource? answeredBy;
@@ -876,6 +893,17 @@ class OtaNotifier extends Notifier<OtaData> {
           PrefsKeys.updateFound,
           jsonEncode(release.toJson()),
         );
+        final offered = state.release;
+        if (offered != null &&
+            offered.build == release.build &&
+            (offered.apkUrl != release.apkUrl || offered.cert != release.cert) &&
+            state.status == OtaStatus.available) {
+          // The same build from another source: its file is fetched from
+          // there. An offer found on a source that has since gone kept that
+          // source's address until the app restarted.
+          logEvent('selfupdate', 'moved', {'build': release.build});
+          state = state.copyWith(release: () => release);
+        }
         if (state.release?.build != release.build) {
           logEvent('selfupdate', 'available', {
             'version': release.version,
@@ -944,6 +972,10 @@ class OtaNotifier extends Notifier<OtaData> {
   /// for an automatic look at least this long after it.
   static const autoDownloadEvery = Duration(hours: 1);
 
+  /// Whether the last check went out on Wi-Fi or over the update link:
+  /// read from the engine at each check, never the switch's own state.
+  bool _linkCarried = false;
+
   /// When the last download by itself started, by the trusted clock.
   int? _autoTriedAtMs;
 
@@ -958,7 +990,8 @@ class OtaNotifier extends Notifier<OtaData> {
   /// Why the release this dashboard found may not start downloading by
   /// itself now, or null. With automatic checks on: a release offered (not
   /// skipped, not one the phone sent) waiting to download, or whose last
-  /// download failed; on Wi-Fi, never mobile data; not being ridden, as the
+  /// download failed; on Wi-Fi or over the update link, never bare mobile
+  /// data; not being ridden, as the
   /// check; a trusted clock; at most once per [autoDownloadEvery]; and not
   /// a build whose download the rider cancelled in this run.
   String? autoDownloadHeld() {
@@ -970,7 +1003,10 @@ class OtaNotifier extends Notifier<OtaData> {
     if (release.build == _cancelledBuild) return 'cancelled';
     if (!TrustedClock.trusted) return 'clock';
     final v = ref.read(vehicleProvider);
-    if (!v.wifiConnected) return 'no_wifi';
+    // Over the update link too: bringing updates to a scooter on its SIM
+    // is what the link is for, and that SIM carries nothing else of the
+    // rider's (owner, 2026-12-22).
+    if (!v.wifiConnected && !_linkCarried) return 'no_wifi';
     if (!_notRiding(v)) return 'riding';
     final last = _autoTriedAtMs;
     final now = TrustedClock.now().millisecondsSinceEpoch;
@@ -1018,6 +1054,16 @@ class OtaNotifier extends Notifier<OtaData> {
     if (build == null || state.status != OtaStatus.available) return;
     state = state.copyWith(skippedBuild: build);
     PrefsService.setInt(PrefsKeys.updateSkipped, build);
+    _publish();
+  }
+
+  /// "Show it again": a skip taken back. Until 2026-12-22 a skipped
+  /// version could not be had again from the scooter.
+  void unskip() {
+    if (state.skippedBuild == 0) return;
+    logEvent('selfupdate', 'unskip', {'build': state.skippedBuild});
+    state = state.copyWith(skippedBuild: 0);
+    PrefsService.setInt(PrefsKeys.updateSkipped, 0);
     _publish();
   }
 

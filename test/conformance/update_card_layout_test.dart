@@ -20,7 +20,7 @@ import 'support.dart';
 /// short, words readable on the card.
 const updateRegions = ['update-title', 'update-later', 'update-install'];
 const nudgeRegions = ['update-nudge-title', 'update-nudge-body', 'update-nudge-later', 'update-nudge-wifi'];
-const updateTaps = {'update-later', 'update-install', 'update-nudge-later', 'update-nudge-wifi'};
+const updateTaps = {'update-later', 'update-install', 'update-nudge-later', 'update-nudge-wifi', 'update-nudge-download'};
 
 void main() {
   setUpAll(loadDashFonts);
@@ -32,6 +32,15 @@ void main() {
         for (final (name, card, regions, overrides) in [
           ('ready', 'update-card', updateRegions, [updateCardProvider.overrideWithValue(longest), promptTurnProvider.overrideWithValue(DashPrompt.update)]),
           ('stale', 'update-nudge-card', nudgeRegions, [updateNudgeCardProvider.overrideWithValue(365), promptTurnProvider.overrideWithValue(DashPrompt.updateNudge)]),
+          (
+            'available',
+            'update-nudge-card',
+            [...nudgeRegions, 'update-nudge-download'],
+            [
+              updateAvailableCardProvider.overrideWithValue(OtaRelease(version: '10.10.10-beta.10', build: 1010100, sha256: 'c0ffee', apkUrl: '', size: 147003774)),
+              promptTurnProvider.overrideWithValue(DashPrompt.updateNudge),
+            ],
+          ),
         ]) {
           testWidgets('${theme.id}: the $name update card at ${profile.name} on ${palette.id}', (tester) async {
             final d = await Dash.boot(tester, profile, theme: theme, overrides: overrides);

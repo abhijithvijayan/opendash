@@ -195,6 +195,7 @@ abstract final class RiderPrefs {
     PrefsKeys.updateSource,
     PrefsKeys.updateFirstTrusted,
     PrefsKeys.updateNudgeLater,
+    PrefsKeys.updateLater,
     PrefsKeys.updateCheckedAt,
     PrefsKeys.updateCheckedBuild,
     PrefsKeys.updateFound,

@@ -97,6 +97,8 @@ class _FirmwareCardState extends ConsumerState<FirmwareCard> {
               },
             ),
           ] else ...[
+            Text('When Ola offers an update', style: DashText.value(DashType.floor + 2)),
+            const SizedBox(height: 8),
             ChipRow<FirmwareMode>(
               key: const ValueKey('fw-mode'),
               options: FirmwareMode.values,
@@ -116,8 +118,6 @@ class _FirmwareCardState extends ConsumerState<FirmwareCard> {
             ),
           ],
           const SizedBox(height: 8),
-          KeyValueRow('Updates', fw.restored ? 'Stock settings' : (fw.mode == FirmwareMode.off ? 'Off' : 'Ask me'),
-              key: const ValueKey('fw-line-mode')),
           KeyValueRow(
             'Stock auto-download',
             switch (autoDownload) { null => 'Unknown', 0 => 'Off', _ => 'On' },

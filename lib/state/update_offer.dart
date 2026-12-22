@@ -1,4 +1,5 @@
 import 'update_hint.dart';
+import 'update_later.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/vehicle_data.dart';
@@ -13,9 +14,9 @@ import 'screen_state.dart';
 import 'whats_new.dart';
 
 /// The build whose card was answered during this stop in Park, or null.
-/// "Not now" (or "Install now", whatever Android's installer then says)
-/// puts it away until the scooter leaves Park, unlocked: the next stop in
-/// Park brings it back. The bell and the Updates row keep saying it waits.
+/// "Install now", whatever Android's installer then says, puts it away
+/// until the scooter leaves Park, unlocked; "Not now" for
+/// [updateLaterQuiet]. The bell and the Updates row keep saying it waits.
 final updateOfferProvider = NotifierProvider<UpdateOffer, int?>(UpdateOffer.new);
 
 class UpdateOffer extends Notifier<int?> {
@@ -34,6 +35,7 @@ class UpdateOffer extends Notifier<int?> {
   void later(int build) {
     _log(build, 'later');
     state = build;
+    ref.read(updateLaterProvider.notifier).put('opendash@$build');
   }
 
   /// The install's own gates, passcode and Android's confirmation follow.
@@ -54,6 +56,7 @@ final updateCardProvider = Provider<OtaRelease?>((ref) {
   final release = ota.release;
   if (ota.status != OtaStatus.ready || release == null || !ota.offered) return null;
   if (ref.watch(updateOfferProvider) == release.build) return null;
+  if (updatePutOff(ref.watch(updateLaterProvider), 'opendash@${release.build}')) return null;
   if (ref.watch(screenStateProvider) != ScreenState.parked) return null;
   // OpenDash Link is coming down too: a few seconds more and the two go to
   // Android together, instead of the rider being asked twice.
@@ -106,6 +109,14 @@ class UpdateNudge extends Notifier<int> {
   /// ([linkNudgeCardProvider]); the same quiet follows.
   void answeredForLink(String answer) {
     logEvent('link', 'wifi_card', {'answer': answer});
+    final now = TrustedClock.now().millisecondsSinceEpoch;
+    PrefsService.setInt(PrefsKeys.updateNudgeLater, now);
+    state = now;
+  }
+
+  /// The card for a release found and not fetched ([updateAvailableCardProvider]).
+  void answeredForAvailable(String answer, int build) {
+    logEvent('selfupdate', 'available_card', {'build': build, 'answer': answer});
     final now = TrustedClock.now().millisecondsSinceEpoch;
     PrefsService.setInt(PrefsKeys.updateNudgeLater, now);
     state = now;
@@ -182,6 +193,8 @@ final linkNudgeCardProvider = Provider<bool>((ref) {
 final updateHintCardProvider = Provider<String?>((ref) {
   final version = ref.watch(updateHintProvider);
   if (version == null) return null;
+  // Found in full (the link carried the check): that card offers it.
+  if (ref.watch(otaProvider.select((o) => o.release != null))) return null;
   if (ref.watch(screenStateProvider) != ScreenState.parked || !ref.watch(homeCalmProvider)) return null;
   if (ref.watch(vehicleProvider.select((v) => v.wifiConnected))) return null;
   final laterMs = ref.watch(updateNudgeProvider);
@@ -189,6 +202,36 @@ final updateHintCardProvider = Provider<String?>((ref) {
   if (laterMs > 0 && nowMs >= laterMs && nowMs - laterMs < staleNudgeQuiet.inMilliseconds) return null;
   return version;
 });
+
+/// A newer OpenDash was found and is not fetched, away from Wi-Fi: the
+/// release to offer at a calm stop in Park on our own home screen, unless
+/// the rider answered the card in the last [staleNudgeQuiet].
+///
+/// The update link exists to bring the news of an update to a scooter on
+/// its SIM; fetching it there is the rider's choice, and a slow one (47 MB
+/// took 15 minutes on the owner's, 2026-12-22). Until then a release
+/// found in the background lit the bell and nothing else. On Wi-Fi it
+/// downloads by itself and its own card follows.
+final updateAvailableCardProvider = Provider<OtaRelease?>((ref) {
+  final ota = ref.watch(otaProvider);
+  final release = ota.release;
+  if (ota.status != OtaStatus.available || release == null || !ota.offered) return null;
+  if (ref.watch(screenStateProvider) != ScreenState.parked || !ref.watch(homeCalmProvider)) return null;
+  if (ref.watch(vehicleProvider.select((v) => v.wifiConnected))) return null;
+  final laterMs = ref.watch(updateNudgeProvider);
+  final nowMs = TrustedClock.now().millisecondsSinceEpoch;
+  if (laterMs > 0 && nowMs >= laterMs && nowMs - laterMs < staleNudgeQuiet.inMilliseconds) return null;
+  return release;
+});
+
+/// A size as Updates has always said it.
+int updateMegabytes(num bytes) => (bytes / (1024 * 1024)).round();
+
+/// "45 MB. " or nothing when the release does not say its size.
+String updateSizeLead(int bytes) => bytes > 0 ? '${updateMegabytes(bytes)} MB. ' : '';
+
+/// Said where a download away from Wi-Fi is offered.
+const updateCardNote = 'It is quicker on Wi-Fi.';
 
 /// [staleCheckDays] at a calm stop in Park on our own home screen. Decided
 /// again at every change of screen, so the days are counted at each stop.

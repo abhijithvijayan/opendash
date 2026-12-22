@@ -437,6 +437,24 @@ void main() {
         async.elapse(const Duration(seconds: 10));
       });
     });
+
+    // A release held back by its minimum build stayed hidden behind "not
+    // modified" after the rider reached that build another way.
+    test('an answer read by another build is asked for anew, without its ETag', () {
+      run((async, c, p, o, v) {
+        o.check();
+        async.flushMicrotasks();
+        expect(p.checks.last, '');
+        PrefsService.setInt(PrefsKeys.updateCheckedBuild, 99);
+        o.check();
+        async.flushMicrotasks();
+        expect(p.checks.last, '', reason: 'the build changed: no ETag goes back');
+        o.check();
+        async.flushMicrotasks();
+        expect(p.checks.last, 'W/"mock"', reason: 'the same build again: it does');
+        async.elapse(const Duration(seconds: 10));
+      });
+    });
   });
 
   group('the notice', () {
@@ -1773,6 +1791,23 @@ void main() {
         expect(s(c).status, OtaStatus.downloading);
         async.elapse(const Duration(seconds: 5));
         expect(s(c).status, OtaStatus.ready);
+      });
+    });
+
+    // The owner, 2026-12-22: the link exists to bring updates to a
+    // scooter on its SIM.
+    test('away from Wi-Fi it downloads by itself over the update link, and never on bare mobile data', () {
+      run((async, c, p, o, v) {
+        o.check();
+        async.flushMicrotasks();
+        expect(s(c).status, OtaStatus.available);
+        expect(o.autoDownloadHeld(), 'no_wifi');
+        p.linkIsCarrying = true;
+        o.check();
+        async.flushMicrotasks();
+        expect(s(c).status, OtaStatus.downloading);
+        expect(s(c).background, isTrue);
+        async.elapse(const Duration(seconds: 10));
       });
     });
 

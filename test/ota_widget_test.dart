@@ -101,7 +101,6 @@ void main() {
     await settle(tester);
     expect(container.read(otaScreenOpenProvider), isTrue);
     expect(find.text('OpenDash 0.2.0'), findsOneWidget);
-    expect(find.textContaining('build 120'), findsOneWidget);
     expect(find.textContaining('23 MB'), findsOneWidget);
     expect(k('ota-notes'), findsOneWidget);
     expect(container.read(bellProvider), isTrue, reason: 'seen, but not installed');
@@ -140,7 +139,7 @@ void main() {
     expect(k('ota-background'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
     await settle(tester);
-    expect(find.text('Downloaded by itself on Wi-Fi and checked. Ready to install.'), findsOneWidget);
+    expect(find.text('Downloaded by itself and checked. Ready to install.'), findsOneWidget);
   });
 
   testWidgets('download, ready, and the passcode before Android', (tester) async {
@@ -222,8 +221,14 @@ void main() {
     await tap(tester, 'ota-skip');
     expect(find.text('OpenDash is up to date'), findsOneWidget);
     expect(container.read(bellProvider), isFalse);
-    await tester.ensureVisible(find.text('Only when I ask'));
-    await tester.tap(find.text('Only when I ask'));
+    // A skip by mistake could not be taken back from the scooter.
+    await tap(tester, 'ota-unskip');
+    expect(find.text('OpenDash 0.2.0'), findsOneWidget);
+    expect(container.read(otaProvider).skippedBuild, 0);
+    expect(container.read(bellProvider), isTrue);
+    await tap(tester, 'ota-skip');
+    await tester.ensureVisible(k('ota-auto'));
+    await tester.tap(find.descendant(of: k('ota-auto'), matching: find.byType(DashSwitch)));
     await settle(tester);
     expect(container.read(otaProvider).auto, isFalse);
     await tester.pump(const Duration(seconds: 5));

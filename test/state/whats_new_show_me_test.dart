@@ -61,11 +61,11 @@ List<String>? target(
   // 0.5.0 has a themes line under the same id as 0.6.0's.
   'v060-themes' => ['theme-library-body', 'theme-family-classic'],
   // 0.6.0-beta.42
+  'update-found' => null,
   'link-status' => null,
   'ride-overlays' => null,
   'apps-close' => null,
   'themes-progress' => null,
-  'settings-follow' => null,
   'battery-reading' => null,
   'firmware-write' => ['fw-block-line'],
   // 0.6.0

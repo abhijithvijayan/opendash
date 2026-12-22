@@ -130,7 +130,9 @@ void main() {
     expect(card, findsOneWidget);
   });
 
-  testWidgets('Later: gone for this stop, back at the next Park, and the bell says it waits meanwhile', (tester) async {
+  // Until 2026-12-22 it came back at every stop, which riders read as
+  // being pushed to update.
+  testWidgets('Not now: gone for three days, not back at the next Park, and the bell says it waits meanwhile', (tester) async {
     stage();
     final c = await start(tester);
     await tester.tap(k('update-later'));
@@ -143,8 +145,17 @@ void main() {
 
     await leavePark(tester, c);
     await park(tester, c);
-    expect(card, findsOneWidget);
+    expect(card, findsNothing, reason: 'not at the next stop');
+    expect(c.read(bellProvider), isTrue);
     expect(AnalyticsLogger.instance.recent('selfupdate', 'phone_card').single['data'], {'build': 130, 'answer': 'later'});
+
+    final then = TrustedClock.now();
+    TrustedClock.wall = () => then.add(const Duration(days: 3, hours: 1));
+    addTearDown(TrustedClock.resetForTest);
+    c.invalidate(updateCardProvider);
+    await leavePark(tester, c);
+    await park(tester, c);
+    expect(card, findsOneWidget, reason: 'three days on it asks again');
   });
 
   testWidgets('Install now goes through the install\'s own gates, and the card is gone once it is installing', (tester) async {
