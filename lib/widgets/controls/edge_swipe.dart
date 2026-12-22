@@ -75,7 +75,7 @@ class _EdgeSwipeState extends State<EdgeSwipe> {
   SwipeRead? _read;
 
   void _up(PointerEvent e) {
-    if (e.pointer != _pointer) return;
+    if (!mounted || e.pointer != _pointer) return;
     _pointer = null;
     final d = e.localPosition - _start;
     final read = SwipeRead(d.dy, d.dx, (e.timeStamp - _startTime).inMicroseconds / 1000);
@@ -114,7 +114,7 @@ class _EdgeSwipeState extends State<EdgeSwipe> {
       },
       onPointerUp: _up,
       onPointerCancel: (e) {
-        if (e.pointer != _pointer) return;
+        if (!mounted || e.pointer != _pointer) return;
         _pointer = null;
         // Android took the stroke back (2026-11-30: a rider's swipes up
         // opened nothing and left no attempt in the log).

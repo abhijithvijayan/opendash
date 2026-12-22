@@ -122,7 +122,7 @@ class _WidgetPanelState extends ConsumerState<WidgetPanel> {
   /// that did. The pair shows how many tries a page turn takes, parked
   /// against riding.
   void _onUp(PointerEvent e, {required bool cancelled}) {
-    if (e.pointer != _pointer) return;
+    if (!mounted || e.pointer != _pointer) return;
     _pointer = null;
     final d = e.localPosition - _down;
     final read = SwipeRead(d.dx, d.dy, (e.timeStamp - _downTime).inMicroseconds / 1000);

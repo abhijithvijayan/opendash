@@ -1264,7 +1264,9 @@ class _PagesState extends ConsumerState<_Pages> {
   /// or a flick, turns the page; PageView alone wants half or a fling that
   /// the head unit rarely registers. Every sideways stroke is logged.
   void _onUp(PointerEvent e, {required bool cancelled}) {
-    if (e.pointer != _pointer) return;
+    // A finger lifted after the theme was swapped under it is delivered here
+    // all the same (2026-12-22, Go back on a trial).
+    if (!mounted || e.pointer != _pointer) return;
     _pointer = null;
     final d = e.localPosition - _down;
     final read = SwipeRead(

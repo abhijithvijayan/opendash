@@ -155,8 +155,10 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     _shownMicros;
     _icons;
     _searchFocus.addListener(() {
+      // Focus changes are applied after the frame, when the sheet may be gone.
+      if (!mounted) return;
       ref.read(appsSearchFocusProvider.notifier).set(_searchFocus.hasFocus);
-      if (mounted) setState(() {});
+      setState(() {});
     });
     // Over an app, after the window's first frame is on screen: the reads
     // (a JNI usage query among them) would otherwise run while it is made.

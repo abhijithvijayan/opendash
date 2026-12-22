@@ -846,7 +846,7 @@ class DesignCanvas extends ConsumerWidget {
               touchSlop: touchSlopFor(box.biggest),
             ),
           ),
-          child: _canvas(ref, touchDisabled),
+          child: _canvas(context, ref, touchDisabled),
         ),
       ),
     );
@@ -870,7 +870,7 @@ class DesignCanvas extends ConsumerWidget {
     return touchSlopDesign * (scale.isFinite && scale > 0 ? scale : 1);
   }
 
-  Widget _canvas(WidgetRef ref, bool touchDisabled) {
+  Widget _canvas(BuildContext context, WidgetRef ref, bool touchDisabled) {
     final watch = ref.watch(touchWatchProvider.notifier);
     return Center(
       child: FittedBox(
@@ -902,6 +902,8 @@ class DesignCanvas extends ConsumerWidget {
                 // A drag or hold is still a touch a second later (stock
                 // counts every motion event).
                 onPointerMove: (e) {
+                  // A finger held across a restart moves on the old tree.
+                  if (!context.mounted) return;
                   ref.read(vehicleProvider.notifier).markTouched();
                   _rideTouches[e.pointer]?.move(
                     e.localPosition,
