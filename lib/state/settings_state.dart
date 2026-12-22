@@ -237,6 +237,17 @@ class ShortcutFocus extends Notifier<bool> {
   void open() => state = true;
 }
 
+/// Settings opened with the cursor in its search box, once: the guide's
+/// "Settings you can search" only opened Settings (owner, 2026-12-22).
+final settingsSearchFocusProvider = NotifierProvider<SettingsSearchFocus, bool>(SettingsSearchFocus.new);
+
+class SettingsSearchFocus extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void done() => state = false;
+  void open() => state = true;
+}
+
 final settingsSectionProvider =
     NotifierProvider<SettingsSectionNotifier, SettingsSection>(SettingsSectionNotifier.new);
 

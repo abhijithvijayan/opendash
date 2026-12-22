@@ -20,6 +20,7 @@ import 'helper_status.dart';
 import 'island_guide.dart';
 import 'media_state.dart';
 import 'ota_state.dart';
+import 'qr_card.dart' show qrCardProvider;
 import 'passcode_gate.dart';
 import 'prompt_surface.dart';
 import 'prompt_turn.dart';
@@ -198,6 +199,10 @@ String? showMeLabel(ReleaseNote n, ShowMeHere here) => switch (n.showMe) {
       ShowMe.firmware => 'Show me',
       ShowMe.memory => 'Show me',
       ShowMe.storage => 'Show me',
+      ShowMe.store => 'Show me',
+      ShowMe.companion => 'Show me',
+      ShowMe.updates => 'Show me',
+      ShowMe.search => 'Show me',
       ShowMe.apps => 'Show me',
       ShowMe.settings => 'Show me',
       ShowMe.shortcutKey => 'Show me',
@@ -459,6 +464,18 @@ void runShowMe(Ref ref, ShowMe? showMe, {String? theme}) {
     case ShowMe.shortcutKey:
       settings(SettingsSection.display);
       ref.read(shortcutFocusProvider.notifier).open();
+    case ShowMe.store:
+      home();
+      ref.read(appLauncherOpenProvider.notifier).open(store: true);
+    case ShowMe.companion:
+      home();
+      ref.read(qrCardProvider.notifier).companionApp(from: 'guide');
+    case ShowMe.updates:
+      ref.read(otaScreenOpenProvider.notifier).open();
+    case ShowMe.search:
+      ref.read(diagnosticsOpenProvider.notifier).close();
+      ref.read(settingsScreenOpenProvider.notifier).open();
+      ref.read(settingsSearchFocusProvider.notifier).open();
     case null:
       break;
   }

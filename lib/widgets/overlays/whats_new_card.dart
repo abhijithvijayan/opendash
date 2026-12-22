@@ -176,7 +176,7 @@ class _CardState extends ConsumerState<_Card> {
                   const SizedBox(height: 10),
                   if (notes.guide)
                     Text(
-                      '${notes.items.length} short pages: the island, Apps, themes, safety and more, at your pace.',
+                      '${lines.length} short pages: the island, Apps, themes, safety and more, at your pace.',
                       key: const ValueKey('whats-new-guide-note'),
                       style: DashText.caption(22, color: p.ash),
                     )

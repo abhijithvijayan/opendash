@@ -165,6 +165,13 @@ class _BodyState extends ConsumerState<_Body> {
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(settingsSearchFocusProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _searchFocus.requestFocus();
+        ref.read(settingsSearchFocusProvider.notifier).done();
+      });
+    }
     final searching = _query.text.trim().isNotEmpty;
     final section = ref.watch(settingsSectionProvider);
     final prompt = ref.watch(ridingSettingsProvider.select((s) => s.hillHoldPrompt));
