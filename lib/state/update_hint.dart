@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants.dart';
+import '../models/catalog_format.dart' show UpdateSource;
 import '../models/vehicle_data.dart';
 import '../providers/mock_provider.dart';
 import '../services/analytics_logger.dart';
@@ -11,6 +12,7 @@ import '../services/build_info.dart';
 import '../services/platform_provider.dart';
 import '../services/prefs_service.dart';
 import '../services/trusted_clock.dart';
+import 'catalog_state.dart' show updateSourcesProvider;
 import 'ota_state.dart';
 
 /// That a newer OpenDash exists, learnt on the scooter's own mobile data.
@@ -36,7 +38,18 @@ class UpdateHint extends Notifier<String?> {
   /// The most an answer may be: it is some forty bytes.
   static const cap = 512;
 
-  static String url({required bool beta}) => '$kMirrorBase/newest/$releasesRepo${beta ? '?beta=1' : ''}';
+  static String url({required bool beta, String base = kMirrorBase}) => '$base/newest/$releasesRepo${beta ? '?beta=1' : ''}';
+
+  /// Every mirror among the update sources in use (a base ending in `/gh`,
+  /// asked by name), so the catalogue can move this as it moves the checks;
+  /// the build's own mirror when the list has none.
+  static List<String> urls(List<UpdateSource> sources, {required bool beta}) {
+    final bases = [
+      for (final s in sources)
+        if (s.url.endsWith('/gh') && s.certSha256 == null) s.url,
+    ];
+    return [for (final b in bases.isEmpty ? const [kMirrorBase] : bases) url(beta: beta, base: b)];
+  }
 
   /// The newer version an answer names, or null: `{"version": "...",
   /// "build": N}` with a build above [own]. Anything else says nothing.
@@ -86,8 +99,12 @@ class UpdateHint extends Notifier<String?> {
     _busy = true;
     try {
       final own = BuildInfo.number ?? 0;
-      final body = await ref.read(platformServiceProvider).smallGet(url(beta: ref.read(otaProvider).beta), cap);
-      if (!ref.mounted) return;
+      String? body;
+      for (final at in urls(ref.read(updateSourcesProvider).list, beta: ref.read(otaProvider).beta)) {
+        body = await ref.read(platformServiceProvider).smallGet(at, cap);
+        if (!ref.mounted) return;
+        if (body != null) break;
+      }
       final version = newer(body, own);
       logEvent('selfupdate', 'hint', {'ok': body != null, 'newer': version != null});
       // No answer: asked again at the next stop off Wi-Fi, not in six hours.

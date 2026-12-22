@@ -10,6 +10,7 @@ import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/services/trusted_clock.dart';
+import 'package:opendash/models/catalog_format.dart';
 import 'package:opendash/state/update_hint.dart';
 import 'package:opendash/widgets/overlays/update_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -110,6 +111,14 @@ void main() {
     expect(UpdateHint.newer('[1]', 59985), isNull);
     expect(UpdateHint.newer(null, 59985), isNull);
     expect(UpdateHint.url(beta: true), endsWith('/newest/$releasesRepo?beta=1'));
+  });
+  // Read for a takedown, 2026-12-22: the hint knew one address.
+  test('the hint asks every mirror among the update sources, so the catalogue can move it', () {
+    const other = 'https://releases.example.org/gh';
+    expect(UpdateHint.urls(const [UpdateSource(kGitHubApi), UpdateSource(other), UpdateSource('https://203.0.113.7/gh', certSha256: 'ab')], beta: true), [
+      '$other/newest/$releasesRepo?beta=1',
+    ], reason: 'not GitHub, which has no such answer, nor a pinned address, which a plain request cannot check');
+    expect(UpdateHint.urls(const [UpdateSource(kGitHubApi)], beta: false), [UpdateHint.url(beta: false)], reason: 'none named: the build\'s own');
   });
 }
 

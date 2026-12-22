@@ -110,6 +110,16 @@ List<UpdateSource> catalogSources(List<UpdateSource>? named, List<UpdateSource> 
 }
 
 /// Where the project posts its news (`CatalogNotifier.links`).
+/// The companion phone app's download page: the catalogue's, else the
+/// build's own.
+final companionPageProvider = Provider<String>((ref) {
+  ref.watch(catalogProvider);
+  return ref.read(catalogProvider.notifier).companionPage ?? 'https://$companionRepoUrl/releases/latest';
+});
+
+/// [url] as a rider reads it under a code: without its scheme.
+String shownAddress(String url) => url.replaceFirst(RegExp(r'^https://'), '').replaceFirst(RegExp(r'/releases/latest$'), '');
+
 final followLinksProvider = Provider<Map<String, String>>((ref) {
   ref.watch(catalogProvider);
   return ref.read(catalogProvider.notifier).links;
@@ -273,6 +283,10 @@ class CatalogNotifier extends Notifier<List<CatalogApp>> {
     final l = (_held ?? _bundled).links;
     return l.isEmpty ? kDefaultFollowLinks : l;
   }
+
+  /// Where the companion app is had, by the catalogue in use; null for the
+  /// build's own address.
+  String? get companionPage => (_held ?? _bundled).companionPage;
 
   /// The update sources of the catalogue in use, or null for the build's own.
   List<UpdateSource>? get updateSources => (_held ?? _bundled).updateSources;

@@ -8,6 +8,7 @@ import '../providers/stock_profile.dart';
 import '../services/analytics_logger.dart';
 import '../services/build_info.dart';
 import '../services/platform_provider.dart';
+import 'catalog_state.dart' show companionPageProvider, shownAddress;
 import 'riding_lockout.dart';
 import 'scooter_capabilities.dart';
 import 'usage_ping.dart';
@@ -33,6 +34,9 @@ class QrCard {
 /// It opens from the error and start-up screens, which stand over the lock
 /// screen themselves, so a locked scooter does not refuse it.
 final qrCardProvider = NotifierProvider<QrCardNotifier, QrCard?>(QrCardNotifier.new);
+
+const _companionCaption =
+    'Scan with your phone to get the latest companion app. It installs and updates OpenDash, sends themes and your own photos, and sends updates when the scooter can\'t reach GitHub. Already have it? Update it from here.';
 
 class QrCardNotifier extends Notifier<QrCard?> {
   @override
@@ -71,17 +75,19 @@ class QrCardNotifier extends Notifier<QrCard?> {
       );
 
   /// The companion phone app's download page.
-  void companionApp({required String from}) => show(
-        const QrCard(
-          id: 'companion',
-          title: 'OpenDash Companion',
-          caption:
-              'Scan with your phone to get the latest companion app. It installs and updates OpenDash, sends themes and your own photos, and sends updates when the scooter can\'t reach GitHub. Already have it? Update it from here.',
-          url: 'https://$companionRepoUrl/releases/latest',
-          shown: companionRepoUrl,
-        ),
-        from: from,
-      );
+  void companionApp({required String from}) {
+    final page = ref.read(companionPageProvider);
+    show(
+      QrCard(
+        id: 'companion',
+        title: 'OpenDash Companion',
+        caption: _companionCaption,
+        url: page,
+        shown: shownAddress(page),
+      ),
+      from: from,
+    );
+  }
 
   void close() => state = null;
 }
