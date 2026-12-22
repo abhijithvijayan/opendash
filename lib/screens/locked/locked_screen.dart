@@ -29,8 +29,7 @@ import 'emergency_sheet.dart';
 import 'keypad.dart';
 import 'lock_kit.dart';
 import '../../state/theme_state.dart';
-import '../../themes/engine/theme_api.dart'
-    show ImageBackground, LockStyle, levelColor;
+
 import '../../state/active_theme.dart';
 
 export '../../state/format_settings.dart' show formatDate;
@@ -170,10 +169,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
           : null,
       child: Stack(
       children: [
-        if (ground != null)
-          Positioned.fill(
-            key: const ValueKey('lock-ground'),
-            child: BackgroundLayer(ground),
+
           ),
         if (face != null)
           Positioned.fromRect(

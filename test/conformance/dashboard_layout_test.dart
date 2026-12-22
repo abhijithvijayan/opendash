@@ -616,76 +616,14 @@ final cockpitTaps = {
   ...hintTaps,
 };
 
-/// A layout pack: core's strip, banner and the parts its host choices bring,
-/// every element it places that a rider reads, and core's keys for each
-/// control it places. Nothing for its author to list.
-List<String> packRegions(PackTheme t) {
-  final p = t.layout!;
-  final faces = [(p.dash as PackElements).elements, ...?(p.charging == null ? null : [p.charging!])];
-  return [
-    'status-clock',
-    'apps-handle',
-    'pull-handle',
-    'status-apps',
-    'status-settings',
-    'status-wifi',
-    'status-bt',
-    'status-bell',
-    'status-beam-auto',
-    'status-position-light',
-    'status-temp',
-    'status-service',
-    'status-cell-warning',
-    'telltale-strip-position',
-    'turn-left',
-    'turn-right',
-    'alert-banner',
-    for (final f in faces) ...packRegionKeys(f),
-    for (final f in faces)
-      for (final c in packControls(f)) ...?controlKeys[c.name],
-    ..._packDots(t).keys,
-    if (t.host.shade != null) ...shadeRegions,
-    if (p.charging == null) ...chargingRegions,
-    ...whatsNewRegions,
-    'whats-new-return',
-    ...hintRegions,
-  ];
-}
 
-Map<String, (double, double)> _packDots(PackTheme t) => {
-      for (final e in (t.layout!.dash as PackElements).elements)
-        if (e is PackPages)
-          for (var i = 0; i < e.pages.length; i++) 'pack-${e.id}-dot-$i': (DashTouch.min, DashTouch.min),
-    };
-
-Map<String, (double, double)> packTaps(PackTheme t) {
-  final p = t.layout!;
-  final controls = [...packControls((p.dash as PackElements).elements), ...packControls(p.charging ?? const [])];
-  // Each held to the floor the pack check holds its control to.
-  (double, double) floor(String name, String key) {
-    if (key.startsWith('np-')) return (DashTouch.min, DashTouch.min);
-    if (key.startsWith('trip-')) return (DashTouch.min, DashTouch.control);
-    final s = PackCore.controlFloors[name]!;
-    return (s.width, s.height);
-  }
-
-  return {
-    'status-apps': (DashTouch.control, DashTouch.control),
-    'status-settings': (DashTouch.control, DashTouch.control),
-    for (final c in controls)
-      for (final k in controlKeys[c.name] ?? const <String>[]) k: floor(c.name, k),
-    ..._packDots(t),
-    if (t.host.shade != null) ...shadeTaps,
-    if (p.charging == null) ...chargingTaps,
-    ...whatsNewTaps,
-    ...hintTaps,
-  };
-}
 
 /// Every registered theme has its lists here, or this test fails.
 final regionsFor = {
   'classic': classicRegions,
   'apex': apexWithShadeRegions,
+  'aura': dualDialRegions('aura-hero'),
+  'panda': dualDialRegions('panda-hero'),
   'cockpit': cockpitRegions,
   'test-bottom-strip': bottomStripRegions,
   'test-top-right-pull': topRightPullRegions,
@@ -696,6 +634,8 @@ final regionsFor = {
 final tapsFor = {
   'classic': classicTaps,
   'apex': apexWithShadeTaps,
+  'aura': dualDialTaps,
+  'panda': dualDialTaps,
   'cockpit': cockpitTaps,
   'test-bottom-strip': taps,
   'test-top-right-pull': taps,
