@@ -769,6 +769,11 @@ class OtaNotifier extends Notifier<OtaData> {
     // be down. What a source sends is checked as GitHub's is: the
     // signing-certificate pin is what makes any source safe.
     final sources = ref.read(updateSourcesProvider);
+    // An answer read by another build says nothing to this one: a release
+    // held back by its minimum build stayed hidden behind "not modified"
+    // after the rider reached that build another way.
+    final readBy = PrefsService.getInt(PrefsKeys.updateCheckedBuild, 0);
+    if (readBy != 0 && readBy != _installed) PrefsService.remove(PrefsKeys.updateEtags);
     final etags = _etags();
     Map<String, Object?> answer = const {'status': 0};
     UpdateSource? answeredBy;
@@ -876,6 +881,17 @@ class OtaNotifier extends Notifier<OtaData> {
           PrefsKeys.updateFound,
           jsonEncode(release.toJson()),
         );
+        final offered = state.release;
+        if (offered != null &&
+            offered.build == release.build &&
+            (offered.apkUrl != release.apkUrl || offered.cert != release.cert) &&
+            state.status == OtaStatus.available) {
+          // The same build from another source: its file is fetched from
+          // there. An offer found on a source that has since gone kept that
+          // source's address until the app restarted.
+          logEvent('selfupdate', 'moved', {'build': release.build});
+          state = state.copyWith(release: () => release);
+        }
         if (state.release?.build != release.build) {
           logEvent('selfupdate', 'available', {
             'version': release.version,

@@ -437,6 +437,24 @@ void main() {
         async.elapse(const Duration(seconds: 10));
       });
     });
+
+    // A release held back by its minimum build stayed hidden behind "not
+    // modified" after the rider reached that build another way.
+    test('an answer read by another build is asked for anew, without its ETag', () {
+      run((async, c, p, o, v) {
+        o.check();
+        async.flushMicrotasks();
+        expect(p.checks.last, '');
+        PrefsService.setInt(PrefsKeys.updateCheckedBuild, 99);
+        o.check();
+        async.flushMicrotasks();
+        expect(p.checks.last, '', reason: 'the build changed: no ETag goes back');
+        o.check();
+        async.flushMicrotasks();
+        expect(p.checks.last, 'W/"mock"', reason: 'the same build again: it does');
+        async.elapse(const Duration(seconds: 10));
+      });
+    });
   });
 
   group('the notice', () {
