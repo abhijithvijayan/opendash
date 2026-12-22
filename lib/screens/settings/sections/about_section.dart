@@ -6,6 +6,7 @@ import '../../../services/build_info.dart';
 import '../../../constants.dart';
 import '../../../models/release_notes.dart';
 import '../../../state/crash_recovery.dart';
+import '../../../state/official_build.dart';
 import '../../../state/passcode_gate.dart';
 import '../../../state/settings_state.dart';
 import '../../../state/whats_new.dart';
@@ -78,6 +79,15 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
           ),
           const SizedBox(height: 6),
           Text('v${BuildInfo.label}', key: const ValueKey('about-version'), style: DashText.caption(20)),
+          if (ref.watch(unofficialBuildProvider).value ?? false) ...[
+            const SizedBox(height: 8),
+            Text(
+              "Unofficial build: not signed by OpenDash, so it gets no OpenDash updates or support.",
+              key: const ValueKey('about-unofficial'),
+              textAlign: TextAlign.center,
+              style: DashText.caption(20, color: DashColors.warning),
+            ),
+          ],
           const SizedBox(height: 16),
           SizedBox(
             width: 400,

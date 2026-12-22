@@ -378,6 +378,8 @@ bash scripts/deploy.sh <scooter-ip>
 
 A build signed with your own key cannot be installed over a release build, and the reverse. Uninstall first when switching between them.
 
+A release build of OpenDash's package is refused unless OpenDash's key signs it. For a release-mode build for your own scooter, set `OPENDASH_UNOFFICIAL_RELEASE=1`; it calls itself unofficial on the scooter. To share a fork, give it its own package and name first: see [AGENTS.md](AGENTS.md), which AI coding agents should also read.
+
 ### Making the Screenshots
 
 The screenshots in this README are drawn by the app itself, from its demo data, with no scooter or emulator needed:
