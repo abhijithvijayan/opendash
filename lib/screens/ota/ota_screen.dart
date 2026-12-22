@@ -8,6 +8,7 @@ import '../../providers/mock_provider.dart';
 import '../../state/firmware_state.dart';
 import '../../state/helper_status.dart';
 import '../../state/ota_state.dart';
+import '../../state/update_offer.dart' show updateOnMobileNote, updateSizeLead;
 import '../../state/qr_card.dart';
 import '../../state/usage_ping.dart';
 import '../../state/view_keep.dart';
@@ -313,6 +314,14 @@ class _Available extends ConsumerWidget {
           const SizedBox(height: 8),
           Text('It downloads by itself the next time the scooter is parked on Wi-Fi.', key: const ValueKey('ota-auto-download'), style: DashText.caption(DashType.floor)),
         ],
+        if (!ref.watch(vehicleProvider.select((v) => v.wifiConnected))) ...[
+          const SizedBox(height: 8),
+          Text(
+            '${updateSizeLead(release.size)}$updateOnMobileNote',
+            key: const ValueKey('ota-mobile-note'),
+            style: DashText.caption(DashType.floor, color: DashColors.bone),
+          ),
+        ],
         const SizedBox(height: 16),
         _BigButton(
           'Download',
@@ -354,7 +363,17 @@ class _Downloading extends ConsumerWidget {
         const SizedBox(height: 14),
         OtaProgressBar(progress: ota.progress, color: DashColors.normal, active: true),
         const SizedBox(height: 8),
-        Text('Downloading · ${ota.progress}%', style: DashText.value(18)),
+        Text(
+          release.size > 0
+              ? 'Downloading · ${ota.progress}% · ${(release.size * ota.progress / 100 / 1000000).round()} of ${(release.size / 1000000).round()} MB'
+              : 'Downloading · ${ota.progress}%',
+          key: const ValueKey('ota-progress-line'),
+          style: DashText.value(18),
+        ),
+        if (!ota.background && !ref.watch(vehicleProvider.select((v) => v.wifiConnected))) ...[
+          const SizedBox(height: 4),
+          Text('Over mobile data this can take a while. It keeps going while you ride.', key: const ValueKey('ota-mobile-progress'), style: DashText.caption(DashType.floor)),
+        ],
         if (ota.background) ...[
           const SizedBox(height: 4),
           Text('Started by itself on Wi-Fi. It stops if Wi-Fi goes.', key: const ValueKey('ota-background'), style: DashText.caption(DashType.floor)),

@@ -132,21 +132,29 @@ class UpdateNudgeCard extends ConsumerWidget {
   /// A newer OpenDash is known to exist (`updateHintCardProvider`): learnt
   /// on mobile data, where it cannot be fetched.
   static String hintTitle(String version) => 'OpenDash $version is out';
+
+  /// A newer OpenDash was found in full and can be fetched from here
+  /// (`updateAvailableCardProvider`): the rider chooses how.
+  static String availableTitle(String version) => 'OpenDash $version is available';
   static const communityLine = 'New versions are announced in the OpenDash community.';
   static const hintBody = "Join Wi-Fi or a phone's hotspot to get it. It cannot arrive over the scooter's mobile data.";
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hint = ref.watch(updateHintCardProvider);
-    final days = hint == null ? ref.watch(updateNudgeCardProvider) : null;
-    final forLink = hint == null && days == null && ref.watch(linkNudgeCardProvider);
-    if ((hint == null && days == null && !forLink) || ref.watch(promptTurnProvider) != DashPrompt.updateNudge) return const SizedBox.shrink();
+    final found = ref.watch(updateAvailableCardProvider);
+    final hint = found == null ? ref.watch(updateHintCardProvider) : null;
+    final days = found == null && hint == null ? ref.watch(updateNudgeCardProvider) : null;
+    final forLink = found == null && hint == null && days == null && ref.watch(linkNudgeCardProvider);
+    if ((found == null && hint == null && days == null && !forLink) || ref.watch(promptTurnProvider) != DashPrompt.updateNudge) return const SizedBox.shrink();
     final p = ref.watch(uiThemeProvider);
     final nudge = ref.read(updateNudgeProvider.notifier);
     // Where new versions are announced, for a scooter that cannot look
     // itself: one line and the code a tap away, where the list names one.
-    final community = forLink ? null : ref.watch(followLinksProvider)[kCommunityLink];
-    void answer(String a) => hint != null
+    final community = forLink || found != null ? null : ref.watch(followLinksProvider)[kCommunityLink];
+    void wifi() => ref.read(settingsScreenOpenProvider.notifier).openAt(SettingsSection.connectivity);
+    void answer(String a) => found != null
+        ? nudge.answeredForAvailable(a, found.build)
+        : hint != null
         ? nudge.answeredForHint(a, hint)
         : forLink
         ? nudge.answeredForLink(a)
@@ -165,7 +173,9 @@ class UpdateNudgeCard extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              hint != null
+              found != null
+                  ? availableTitle(found.version)
+                  : hint != null
                   ? hintTitle(hint)
                   : forLink
                   ? linkTitle
@@ -175,7 +185,9 @@ class UpdateNudgeCard extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
             Text(
-              hint != null
+              found != null
+                  ? '${updateSizeLead(found.size)}$updateOnMobileNote'
+                  : hint != null
                   ? hintBody
                   : forLink
                   ? linkBody
@@ -189,7 +201,9 @@ class UpdateNudgeCard extends ConsumerWidget {
             ],
             const SizedBox(height: 20),
             CardActions(
-              log: hint != null
+              log: found != null
+                  ? {'for': 'available', 'build': found.build}
+                  : hint != null
                   ? {'for': 'hint', 'version': hint}
                   : forLink
                   ? const {'for': 'link'}
@@ -201,17 +215,35 @@ class UpdateNudgeCard extends ConsumerWidget {
                     label: 'Show code',
                     onTap: () => ref.read(qrCardProvider.notifier).show(FollowCodes.communityCard(community), from: 'update-nudge'),
                   ),
+                if (found != null)
+                  (
+                    id: 'update-nudge-wifi',
+                    label: 'Wi-Fi',
+                    onTap: () {
+                      answer('wifi');
+                      wifi();
+                    },
+                  ),
                 (id: 'update-nudge-later', label: 'Not now', onTap: () => answer('later')),
               ],
-              primary: (
-                id: 'update-nudge-wifi',
-                label: 'Wi-Fi',
-                onTap: () {
-                  answer('wifi');
-                  // Where the quick shade's Wi-Fi long press goes.
-                  ref.read(settingsScreenOpenProvider.notifier).openAt(SettingsSection.connectivity);
-                },
-              ),
+              primary: found != null
+                  ? (
+                      id: 'update-nudge-download',
+                      label: 'Download',
+                      onTap: () {
+                        answer('download');
+                        ref.read(otaProvider.notifier).startDownload();
+                      },
+                    )
+                  : (
+                      id: 'update-nudge-wifi',
+                      label: 'Wi-Fi',
+                      onTap: () {
+                        answer('wifi');
+                        // Where the quick shade's Wi-Fi long press goes.
+                        wifi();
+                      },
+                    ),
             ),
           ],
         ),
