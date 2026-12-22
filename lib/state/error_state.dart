@@ -75,17 +75,26 @@ void installErrorHandlers(ProviderContainer container) {
   // be modified, so the report waits for the frame to finish.
   FlutterError.onError = (details) {
     previous?.call(details);
-    logEvent('error', 'flutter', {
+    final stale = isStaleRef(details.exception, details.stack);
+    logEvent('error', stale ? 'stale_ref' : 'flutter', {
       'error': details.exceptionAsString(),
       'stack': stackHead(details.stack),
+      'app_frames': appFrames(details.stack),
       'context': details.context?.toDescription(),
       'library': details.library,
     });
+    if (stale) return;
     if (claimThemeFailure(container, details.exception, details.stack)) return;
     Future.microtask(() => container.read(appErrorProvider.notifier).report(details.exception, details.stack));
   };
   PlatformDispatcher.instance.onError = (error, stack) {
-    logEvent('error', 'platform', {'error': error.toString(), 'stack': stackHead(stack)});
+    final stale = isStaleRef(error, stack);
+    logEvent('error', stale ? 'stale_ref' : 'platform', {
+      'error': error.toString(),
+      'stack': stackHead(stack),
+      'app_frames': appFrames(stack),
+    });
+    if (stale) return true;
     // A theme's timer or future, as much the theme's as a throw in its build.
     if (claimThemeFailure(container, error, stack)) return true;
     Future.microtask(() => container.read(appErrorProvider.notifier).report(error, stack));
@@ -93,10 +102,34 @@ void installErrorHandlers(ProviderContainer container) {
   };
 }
 
-/// The first ten frames, which is where the blame usually sits.
+/// The first ten frames, which is where the blame usually sits. The log cuts
+/// a string at 200 characters, so this keeps only the first two or so: the
+/// frames that name OpenDash's own code are [appFrames].
 String? stackHead(StackTrace? stack, {int lines = 10}) {
   if (stack == null) return null;
   return stack.toString().split('\n').where((l) => l.trim().isNotEmpty).take(lines).join('\n');
+}
+
+/// The frames in OpenDash's own code, one string each so the log's
+/// per-string cut never drops one (the stale-ref crash of 2026-11-16,
+/// 12-08 and 12-22 logged only Riverpod's two frames, never the caller).
+List<String>? appFrames(StackTrace? stack, {int max = 12}) {
+  if (stack == null) return null;
+  return [
+    for (final l in stack.toString().split('\n'))
+      if (l.contains('package:opendash/')) l.trim().replaceAll(RegExp(r'\s+'), ' '),
+  ].take(max).toList();
+}
+
+/// `ref` used by a consumer that is no longer on screen: Riverpod throws
+/// to abort a callback (a finger lifted, a timer) whose widget was swapped
+/// out under it. Nothing is left for that callback to change, so it is
+/// logged as `error/stale_ref` and is no crash. Told by Riverpod's own
+/// frame, not the message, so another Bad state is still shown.
+bool isStaleRef(Object error, StackTrace? stack) {
+  if (error is! StateError || stack == null) return false;
+  final s = stack.toString();
+  return s.contains('ConsumerStatefulElement._assertNotDisposed') && s.contains('package:flutter_riverpod/');
 }
 
 /// The error card is the way out when the vehicle link itself is what

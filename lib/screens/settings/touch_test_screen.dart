@@ -141,6 +141,7 @@ class _RunState extends ConsumerState<_Run> {
   }
 
   void _move(PointerMoveEvent e) {
+    if (!mounted) return;
     final s = _stroke;
     if (s == null) return;
     s.move(e.localPosition, _now);
@@ -150,6 +151,7 @@ class _RunState extends ConsumerState<_Run> {
   }
 
   void _up(Offset at, {bool cancelled = false}) {
+    if (!mounted) return;
     final s = _stroke;
     if (s == null) return;
     _stroke = null;
@@ -211,6 +213,7 @@ class _RunState extends ConsumerState<_Run> {
   }
 
   void _gridTouch(Offset at) {
+    if (!mounted) return;
     final col = (at.dx / (TouchTestScreen.area.width / _cols)).floor();
     final line = (at.dy / (TouchTestScreen.area.height / _lines)).floor();
     if (col < 0 || col >= _cols || line < 0 || line >= _lines) return;
