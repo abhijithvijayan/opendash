@@ -37,6 +37,30 @@ node --test server/mirror/test.mjs
 cd server/mirror && npx wrangler deploy
 ```
 
+## The page riders are sent to
+
+`https://apps.opendash.abhijithvijayan.in` is this Worker under a name the
+project owns (`routes` in `wrangler.toml`; the zone is on the same Cloudflare
+account). The catalogue's `links.companion`, `links.project` and
+`links.issues` name it, so the dashboard's codes lead here, and it can be
+pointed at another host without an app release.
+
+- `/`, `/companion`: the newest Companion, OpenDash and OpenDash Link, each
+  from here or (while GitHub is asked) from GitHub, with its SHA-256, the
+  signing certificates and the community. Read from the same release answers
+  the apps get, so a new release appears by itself within about 20 minutes.
+- `/get/<companion|opendash|link>`: the newest file itself; `?beta=1` the
+  newest of any kind.
+- `/report?body=…[&app=companion]`: GitHub's new issue while there is one;
+  with `UPSTREAM = "off"`, the same details for the rider to take to the
+  community.
+- `/shots/*.webp` (`public/shots`): the page's pictures of the dashboard,
+  made from the README's screenshots. Replace them with
+  `cwebp -q 80 -resize 800 480 screenshots/<name>.png -o server/mirror/public/shots/<name>.webp`
+  and deploy.
+
+The page's code is drawn by `src/qr.js`: the Worker has no dependencies.
+
 ## Its own copy, for when GitHub gives nothing
 
 Until 2026-12-22 everything here was fetched from GitHub as it was asked
