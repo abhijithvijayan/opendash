@@ -2,7 +2,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import worker, { check, isoWeek, leadingZeroBits, RATING_BITS, RATING_THEMES, SOURCE } from './src/index.js';
+import worker, { check, forgetGallery, GALLERY_INDEX, isoWeek, leadingZeroBits, RATING_BITS, RATING_THEMES, ratingThemes, SOURCE } from './src/index.js';
+
+// The published gallery, as the Worker reads it: no test reaches the network.
+const GALLERY_IDS = ['apex', 'chrono', 'horizons', 'nocturne', 'paper', 'segment'];
+let galleryAnswer = () => new Response(JSON.stringify({ packs: GALLERY_IDS.map((id) => ({ id })) }));
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => (String(url) === GALLERY_INDEX ? galleryAnswer() : realFetch(url, init));
+const RATABLE = [...new Set([...RATING_THEMES, ...GALLERY_IDS])];
 
 const NOW = Date.UTC(2026, 10, 25, 9);
 const payload = (o = {}) =>
@@ -327,7 +334,7 @@ test('rating identity pairing merges old votes and keeps the shared id vote on d
       classic: { average: 5, count: 1 },
       apex: { average: 2, count: 1 },
     },
-    themes: [...RATING_THEMES],
+    themes: RATABLE,
   });
 });
 
@@ -344,10 +351,37 @@ test('the rated themes are one list, which the answer carries; any other id is r
   assert.equal(await rate(DB, 'wild-mood', 4, 'e'.repeat(64)), 204);
   assert.equal(await rate(DB, 'not-a-theme', 4, 'e'.repeat(64)), 400);
   const all = await (await worker.fetch(new Request('https://w/v1/ratings'), { DB })).json();
-  assert.deepEqual(all.themes, [...RATING_THEMES]);
+  assert.deepEqual(all.themes, RATABLE);
   assert.deepEqual(all.ratings, { 'wild-mood': { average: 4, count: 1 } });
   const none = await (await worker.fetch(new Request('https://w/v1/ratings?themes=nope'), { DB })).json();
-  assert.deepEqual(none, { ratings: {}, themes: [...RATING_THEMES] });
+  assert.deepEqual(none, { ratings: {}, themes: RATABLE });
+});
+
+// Chrono, Horizons, Nocturne, Paper and Segment came with 0.6 and could not
+// be rated: the list was kept by hand (owner, 2026-12-22).
+test('every theme the published gallery lists can be rated, with no change here', async () => {
+  const DB = d1();
+  assert.equal(await rate(DB, 'paper', 5, '7'.repeat(64)), 204);
+  const all = await (await worker.fetch(new Request('https://w/v1/ratings?themes=paper,chrono'), { DB })).json();
+  assert.deepEqual(all.ratings, { paper: { average: 5, count: 1 } });
+  assert.ok(all.themes.includes('chrono') && all.themes.includes('classic'));
+});
+
+test('a gallery that does not answer, or answers nonsense, leaves the list it had; ids are checked', async () => {
+  const keep = galleryAnswer;
+  try {
+    forgetGallery();
+    galleryAnswer = () => new Response('down', { status: 503 });
+    assert.deepEqual([...(await ratingThemes())], [...RATING_THEMES]);
+    forgetGallery();
+    galleryAnswer = () => new Response(JSON.stringify({ packs: [{ id: 'Bad Id' }, { id: 'x'.repeat(40) }, { id: 'neon' }, {}] }));
+    assert.deepEqual([...(await ratingThemes())], [...RATING_THEMES, 'neon']);
+    galleryAnswer = () => new Response('down', { status: 503 });
+    assert.ok((await ratingThemes(Date.now() + 11 * 60 * 1000)).has('neon'), 'a failed read keeps the last good list');
+  } finally {
+    galleryAnswer = keep;
+    forgetGallery();
+  }
 });
 
 test('a vote costs 18 bits of work; one with more (older apps) still counts, one with less does not', async () => {
