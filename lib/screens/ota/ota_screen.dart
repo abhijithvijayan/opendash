@@ -8,7 +8,7 @@ import '../../providers/mock_provider.dart';
 import '../../state/firmware_state.dart';
 import '../../state/helper_status.dart';
 import '../../state/ota_state.dart';
-import '../../state/update_offer.dart' show updateOnMobileNote, updateSizeLead;
+import '../../state/update_offer.dart' show updateMegabytes, updateOnMobileNote, updateSizeLead;
 import '../../state/qr_card.dart';
 import '../../state/usage_ping.dart';
 import '../../state/view_keep.dart';
@@ -189,7 +189,7 @@ String betaUpdatesCaption({required bool beta, required String version}) =>
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-String _megabytes(int bytes) => bytes <= 0 ? '' : '${(bytes / (1024 * 1024)).round()} MB';
+String _megabytes(int bytes) => bytes <= 0 ? '' : '${updateMegabytes(bytes)} MB';
 
 /// "2026-11-16T10:00:00Z" -> "16 Nov 2026".
 String _published(String iso) {
@@ -365,7 +365,7 @@ class _Downloading extends ConsumerWidget {
         const SizedBox(height: 8),
         Text(
           release.size > 0
-              ? 'Downloading · ${ota.progress}% · ${(release.size * ota.progress / 100 / 1000000).round()} of ${(release.size / 1000000).round()} MB'
+              ? 'Downloading · ${ota.progress}% · ${updateMegabytes(release.size * ota.progress / 100)} of ${updateMegabytes(release.size)} MB'
               : 'Downloading · ${ota.progress}%',
           key: const ValueKey('ota-progress-line'),
           style: DashText.value(18),

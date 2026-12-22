@@ -69,7 +69,7 @@ void main() {
   });
 
   test('the size is said in megabytes, or left out when the release does not say it', () {
-    expect(updateSizeLead(47003774), '47 MB. ');
+    expect(updateSizeLead(47003774), '45 MB. ');
     expect(updateSizeLead(0), '');
   });
 }

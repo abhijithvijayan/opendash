@@ -221,8 +221,11 @@ final updateAvailableCardProvider = Provider<OtaRelease?>((ref) {
   return release;
 });
 
-/// "47 MB. " or nothing when the release does not say its size.
-String updateSizeLead(int bytes) => bytes > 0 ? '${(bytes / 1000000).round()} MB. ' : '';
+/// A size as Updates has always said it.
+int updateMegabytes(num bytes) => (bytes / (1024 * 1024)).round();
+
+/// "45 MB. " or nothing when the release does not say its size.
+String updateSizeLead(int bytes) => bytes > 0 ? '${updateMegabytes(bytes)} MB. ' : '';
 
 /// What a download away from Wi-Fi costs, said before it starts.
 const updateOnMobileNote = 'Over mobile data it can take 15 minutes or more, and keeps going while you ride. Wi-Fi is much quicker.';
