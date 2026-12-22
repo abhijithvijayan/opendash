@@ -12,10 +12,17 @@ import '../../models/connection_health.dart';
 import '../../providers/battery_diagnostics_provider.dart';
 import '../../providers/mock_provider.dart';
 import '../../services/analytics_logger.dart';
+import '../../state/access_state.dart';
+import '../../models/app_catalog.dart' show AppSection;
+import '../../state/apps_state.dart';
+import '../../state/helper_status.dart';
+import '../../state/outside_apps.dart';
 import '../../state/riding_lockout.dart';
 import '../../theme/colors.dart';
 import '../../theme/typography.dart';
+import '../settings/settings_look.dart';
 import '../settings/widgets.dart';
+import '../../theme/tokens.dart';
 import 'battery_tab.dart';
 
 /// Is the dashboard actually hearing the scooter? HHMIS (vehicle data), the
@@ -66,102 +73,169 @@ class _ConnectionsTabState extends ConsumerState<ConnectionsTab> {
     _prevGrpc = grpc;
     final riding = ref.watch(ridingLockoutProvider);
 
-    return SingleChildScrollView(
+    // Opaque: the whole section is one target, gaps between its rows too.
+    return ColoredBox(
       key: const ValueKey('diag-connections'),
+      color: const Color(0x00000000),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionHeader('Vehicle data (HHMIS)'),
-          if (hhmis == null)
-            const DiagLine('Source', 'Mock data', ok: null)
-          else ...[
-            DiagLine(
-              'Status',
-              hhmis.connectedForMicros == null
-                  ? 'Not connected'
-                  : hhmis.stale
-                      ? 'Connected, data frozen'
-                      : 'Connected ${_duration(hhmis.connectedForMicros!)}',
-              ok: hhmis.connectedForMicros != null && !hhmis.stale,
-            ),
-            DiagLine('Last data', hhmis.lastDataAgoMicros == null ? '—' : '${_ago(hhmis.lastDataAgoMicros!)} ago',
-                ok: hhmis.lastDataAgoMicros != null && hhmis.lastDataAgoMicros! < 3000000),
-            DiagLine('Updates', _batchRate == null ? '—' : '$_batchRate / s', ok: null),
-            DiagLine('Callback slot', hhmis.inFront ? (hhmis.stale ? 'Probably taken' : 'Held') : 'Not checked (in background)',
-                ok: hhmis.inFront ? !hhmis.stale : null),
-            DiagLine('Re-attaches', '${hhmis.reattaches}', ok: null),
-            DiagLine('Start-up handshake', hhmis.projectLoadedSent ? 'Sent' : 'Waiting for park / charging', ok: null),
-            DiagLine('Touch heartbeat', switch (hhmis.touchOn) { true => 'Touch', false => 'Idle', null => '—' }, ok: null),
-            DiagLine(
-              'Last command',
-              hhmis.lastCommand == null ? '—' : '${hhmis.lastCommand} · ${hhmis.lastCommandOk == true ? 'ok' : 'failed'} · ${hhmis.lastCommandMs} ms',
-              ok: hhmis.lastCommandOk,
-            ),
-            DiagLine('Last vehicle message', hhmis.lastVehicleCommand == null ? '—' : '#${hhmis.lastVehicleCommand}', ok: null),
-            DiagLine('Last popup', hhmis.lastPopupId == null ? '—' : 'id ${hhmis.lastPopupId}', ok: null),
-          ],
-          const SizedBox(height: BatteryTab.gap),
-          const SectionHeader('CAN bus (gRPC)'),
-          if (grpc == null)
-            const DiagLine('Source', 'Mock data', ok: null)
-          else ...[
-            DiagLine(
-              'Status',
-              !busReadable
-                  ? "Not on this scooter's software"
-                  : grpc.connected ? (grpc.receivingFrames ? 'Streaming' : 'Connected, no frames yet') : 'Retrying in ≤ ${grpc.backoffSeconds} s',
-              ok: grpc.connected && grpc.receivingFrames,
-            ),
-            DiagLine('Stream', grpc.dump ? 'Dump fallback' : 'ReadCanStream', ok: null),
-            DiagLine('Last frame', grpc.lastFrameAgoMicros == null ? '—' : '${_ago(grpc.lastFrameAgoMicros!)} ago',
-                ok: grpc.lastFrameAgoMicros != null && grpc.lastFrameAgoMicros! < 3000000),
-            DiagLine('Frames', _frameRate == null ? '—' : '$_frameRate / s', ok: null),
-            DiagLine('Connect attempts', '${grpc.attempt}', ok: null),
-            if (grpc.lastWindowByCanId.isNotEmpty)
-              DiagLine(
-                'Per CAN ID (10 s)',
-                (grpc.lastWindowByCanId.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
-                    .map((e) => '${e.key} ${e.value}')
-                    .join('  '),
-                ok: null,
-              ),
-          ],
-          const SizedBox(height: BatteryTab.gap),
-          const SectionHeader('App'),
-          DiagLine('Build', BuildInfo.label, ok: null),
-          DiagLine('Up for', _duration(AnalyticsLogger.instance.monoMicros), ok: null),
-          DiagLine('Memory', _memory(), ok: null),
-          DiagLine('Log file', _logSize(), ok: null),
-          // Set apart like a section: the gap and a header's 12.
-          const SizedBox(height: BatteryTab.gap * 2),
-          Row(
-            children: [
-              Opacity(
-                opacity: riding ? 0.4 : 1,
-                child: PrimaryButton(
-                  'Re-attach HHMIS',
-                  key: const ValueKey('conn-reattach'),
-                  onTap: () {
-                    if (riding) return;
-                    uiTap('conn-reattach');
-                    ref.read(vehicleProvider.notifier).reattachNow();
-                  },
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _LinkCard(
+                    key: const ValueKey('diag-link-scooter'),
+                    title: 'Scooter data',
+                    what: 'What the scooter reports: speed, battery, modes. From its own service.',
+                    state: hhmis == null
+                        ? 'Mock data'
+                        : hhmis.connectedForMicros == null
+                            ? 'Not linked'
+                            : hhmis.stale
+                                ? 'Linked, data frozen'
+                                : 'Linked',
+                    ok: hhmis == null || (hhmis.connectedForMicros != null && !hhmis.stale),
+                    detail: hhmis?.connectedForMicros == null ? null : 'For ${_duration(hhmis!.connectedForMicros!)}',
+                    action: Opacity(
+                      opacity: riding ? 0.4 : 1,
+                      child: PrimaryButton(
+                        riding ? 'Stop first' : 'Reconnect',
+                        key: const ValueKey('conn-reattach'),
+                        onTap: () {
+                          if (riding) return;
+                          uiTap('conn-reattach');
+                          ref.read(vehicleProvider.notifier).reattachNow();
+                        },
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 16),
-              Opacity(
-                opacity: riding ? 0.4 : 1,
-                child: PrimaryButton(
-                  'Reconnect CAN',
-                  key: const ValueKey('conn-reconnect'),
-                  onTap: () {
-                    if (riding) return;
-                    uiTap('conn-reconnect');
-                    ref.read(batteryDiagnosticsProvider.notifier).reconnectNow();
-                  },
+                const SizedBox(width: BatteryTab.gap),
+                Expanded(
+                  child: _LinkCard(
+                    key: const ValueKey('diag-link-bus'),
+                    title: 'Bus',
+                    what: 'Cells, switches and fault codes, read straight off the scooter.',
+                    state: grpc == null
+                        ? 'Mock data'
+                        : !busReadable
+                            ? "Not on this scooter"
+                            : grpc.connected
+                                ? (grpc.receivingFrames ? 'Streaming' : 'Linked, nothing yet')
+                                : 'Retrying',
+                    ok: grpc == null ? true : (busReadable ? grpc.connected && grpc.receivingFrames : null),
+                    detail: grpc == null || !grpc.connected ? null : _frameRate == null ? null : '$_frameRate frames a second',
+                    action: Opacity(
+                      opacity: riding ? 0.4 : 1,
+                      child: PrimaryButton(
+                        riding ? 'Stop first' : 'Reconnect',
+                        key: const ValueKey('conn-reconnect'),
+                        onTap: () {
+                          if (riding) return;
+                          uiTap('conn-reconnect');
+                          ref.read(batteryDiagnosticsProvider.notifier).reconnectNow();
+                        },
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: BatteryTab.gap),
+                Expanded(
+                  child: _LinkCard(
+                    key: const ValueKey('diag-link-app'),
+                    title: 'OpenDash',
+                    what: 'This dashboard.',
+                    state: 'Running',
+                    ok: true,
+                    detail: '${BuildInfo.label} · up ${_duration(AnalyticsLogger.instance.monoMicros)} · log ${_logSize()}',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: BatteryTab.gap),
+          FoldRow(
+            id: 'diag-links-details',
+            label: 'Connection details',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SectionHeader('Vehicle data (HHMIS)'),
+                if (hhmis == null)
+                  const DiagLine('Source', 'Mock data', ok: null)
+                else ...[
+                  DiagLine(
+                    'Status',
+                    hhmis.connectedForMicros == null
+                        ? 'Not connected'
+                        : hhmis.stale
+                            ? 'Connected, data frozen'
+                            : 'Connected ${_duration(hhmis.connectedForMicros!)}',
+                    ok: hhmis.connectedForMicros != null && !hhmis.stale,
+                  ),
+                  DiagLine('Last data', hhmis.lastDataAgoMicros == null ? '—' : '${_ago(hhmis.lastDataAgoMicros!)} ago',
+                      ok: hhmis.lastDataAgoMicros != null && hhmis.lastDataAgoMicros! < 3000000),
+                  DiagLine('Updates', _batchRate == null ? '—' : '$_batchRate / s', ok: null),
+                  DiagLine('Callback slot', hhmis.inFront ? (hhmis.stale ? 'Probably taken' : 'Held') : 'Not checked (in background)',
+                      ok: hhmis.inFront ? !hhmis.stale : null),
+                  DiagLine('Re-attaches', '${hhmis.reattaches}', ok: null),
+                  DiagLine('Start-up handshake', hhmis.projectLoadedSent ? 'Sent' : 'Waiting for park / charging', ok: null),
+                  DiagLine('Touch heartbeat', switch (hhmis.touchOn) { true => 'Touch', false => 'Idle', null => '—' }, ok: null),
+                  DiagLine(
+                    'Last command',
+                    hhmis.lastCommand == null ? '—' : '${hhmis.lastCommand} · ${hhmis.lastCommandOk == true ? 'ok' : 'failed'} · ${hhmis.lastCommandMs} ms',
+                    ok: hhmis.lastCommandOk,
+                  ),
+                  DiagLine('Last vehicle message', hhmis.lastVehicleCommand == null ? '—' : '#${hhmis.lastVehicleCommand}', ok: null),
+                  DiagLine('Last popup', hhmis.lastPopupId == null ? '—' : 'id ${hhmis.lastPopupId}', ok: null),
+                ],
+                const SizedBox(height: BatteryTab.gap),
+                const SectionHeader('CAN bus (gRPC)'),
+                if (grpc == null)
+                  const DiagLine('Source', 'Mock data', ok: null)
+                else ...[
+                  DiagLine(
+                    'Status',
+                    !busReadable
+                        ? "Not on this scooter's software"
+                        : grpc.connected ? (grpc.receivingFrames ? 'Streaming' : 'Connected, no frames yet') : 'Retrying in ≤ ${grpc.backoffSeconds} s',
+                    ok: grpc.connected && grpc.receivingFrames,
+                  ),
+                  DiagLine('Stream', grpc.dump ? 'Dump fallback' : 'ReadCanStream', ok: null),
+                  DiagLine('Last frame', grpc.lastFrameAgoMicros == null ? '—' : '${_ago(grpc.lastFrameAgoMicros!)} ago',
+                      ok: grpc.lastFrameAgoMicros != null && grpc.lastFrameAgoMicros! < 3000000),
+                  DiagLine('Frames', _frameRate == null ? '—' : '$_frameRate / s', ok: null),
+                  DiagLine('Connect attempts', '${grpc.attempt}', ok: null),
+                  if (grpc.lastWindowByCanId.isNotEmpty)
+                    DiagLine(
+                      'Per CAN ID (10 s)',
+                      (grpc.lastWindowByCanId.entries.toList()..sort((a, b) => a.key.compareTo(b.key)))
+                          .map((e) => '${e.key} ${e.value}')
+                          .join('  '),
+                      ok: null,
+                    ),
+                ],
+                const SizedBox(height: BatteryTab.gap),
+                const SectionHeader('App'),
+                DiagLine('Build', BuildInfo.label, ok: null),
+                DiagLine('Up for', _duration(AnalyticsLogger.instance.monoMicros), ok: null),
+                DiagLine('Memory', _memory(), ok: null),
+                DiagLine('Log file', _logSize(), ok: null),
+              ],
+            ),
+          ),
+          const SizedBox(height: BatteryTab.gap),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(DashSpace.cardPad, 4, DashSpace.cardPad, DashSpace.cardPad),
+            decoration: BoxDecoration(
+              color: DashColors.inkLift,
+              borderRadius: BorderRadius.circular(SettingsLook.of(context).radius ?? DashRadius.card),
+              border: Border.all(color: DashColors.slate, width: 1.5),
+            ),
+            child: const _OtherAppsLines(),
           ),
           const SizedBox(height: 16),
         ],
@@ -200,6 +274,155 @@ class _ConnectionsTabState extends ConsumerState<ConnectionsTab> {
     } catch (_) {
       return '—';
     }
+  }
+}
+
+class _LinkCard extends StatelessWidget {
+  const _LinkCard({super.key, required this.title, required this.what, required this.state, required this.ok, this.detail, this.action});
+  final String title;
+  final String what;
+  final String state;
+  final bool? ok;
+  final String? detail;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(DashSpace.cardPad),
+        decoration: BoxDecoration(
+          color: DashColors.inkLift,
+          borderRadius: BorderRadius.circular(SettingsLook.of(context).radius ?? DashRadius.card),
+          border: Border.all(color: ok == false ? DashColors.critical.withValues(alpha: 0.6) : DashColors.slate, width: 1.5),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(title, style: DashText.value(22))),
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: ok == null ? DashColors.ash : ok! ? DashColors.eco : DashColors.critical,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(state, style: DashText.caption(DashType.floor, color: DashColors.bone)),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(what, style: DashText.caption(DashType.floor)),
+            if (detail != null) ...[
+              const SizedBox(height: 6),
+              Text(detail!, style: DashText.caption(DashType.floor, color: DashColors.bone)),
+            ],
+            if (action != null) ...[
+              const Spacer(),
+              const SizedBox(height: 12),
+              action!,
+            ],
+          ],
+        ),
+      );
+}
+
+/// What other apps may have changed on the head unit, read only: the
+/// apps OpenDash warns about, the scooter's service mode, and OpenDash
+/// Helper switched off while one of those apps is there (a flagged mod
+/// replaces Android's list of accessibility services).
+class _OtherAppsLines extends ConsumerWidget {
+  const _OtherAppsLines();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final warned = ref.watch(outsideAppsProvider).warned;
+    final mode = ref.watch(scooterModeProvider).value;
+    final helper = ref.watch(helperStatusProvider);
+    final riding = ref.watch(ridingLockoutProvider);
+    final helperOff = warned.isNotEmpty && helper.installed > 0 && !helper.a11y;
+    final opened = mode != null && scooterModeOpened(mode);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionHeader('Other apps'),
+        if (warned.isEmpty)
+          const DiagLine('Apps OpenDash warns about', 'None', key: ValueKey('diag-flagged'), ok: true)
+        else
+          GestureDetector(
+            key: const ValueKey('diag-flagged'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              uiTap('diag-flagged');
+              // Apps closes Diagnostics: the warned apps are reviewed there.
+              ref.read(appLauncherOpenProvider.notifier).open();
+              if (ref.read(appLauncherOpenProvider)) ref.read(appsSectionProvider.notifier).set(AppSection.warned);
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: DashTouch.row),
+              child: Row(
+                children: [
+                  Container(width: 12, height: 12, decoration: BoxDecoration(shape: BoxShape.circle, color: DashColors.critical)),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('${warned.length} ${warned.length == 1 ? 'app' : 'apps'} OpenDash warns about', style: DashText.value(20)),
+                        Text(riding ? 'Review them in Apps › Warnings once stopped' : 'Remove or keep them in Apps › Warnings',
+                            style: DashText.caption(DashType.floor)),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, size: 28, color: DashColors.ash),
+                ],
+              ),
+            ),
+          ),
+        DiagLine(
+          'Service mode',
+          switch (mode) {
+            null || '' => '—',
+            'serv' => 'Service mode is on',
+            'mfg' => 'Factory mode is on',
+            _ => 'Off',
+          },
+          key: const ValueKey('diag-scooter-mode'),
+          ok: mode == null || mode.isEmpty ? null : !opened,
+        ),
+        if (opened)
+          Padding(
+            padding: const EdgeInsets.only(left: 18, bottom: 8),
+            child: Text(
+              'The head unit is set up for a workshop, as some mods leave it. '
+              'Its service ports are then open to anyone on its Wi-Fi or hotspot. '
+              'OpenDash only reads this setting and does not change it.',
+              key: const ValueKey('diag-scooter-mode-help'),
+              style: DashText.caption(20),
+            ),
+          ),
+        if (helperOff) ...[
+          const DiagLine('OpenDash Helper', 'Another app switched OpenDash Helper off', key: ValueKey('diag-helper-off'), ok: false),
+          Padding(
+            padding: const EdgeInsets.only(left: 18, top: 4, bottom: 8),
+            child: Opacity(
+              opacity: riding ? 0.4 : 1,
+              child: PrimaryButton(
+                'Turn on',
+                key: const ValueKey('diag-helper-on'),
+                onTap: () {
+                  if (riding) return;
+                  uiTap('diag-helper-on');
+                  ref.read(accessProvider.notifier).setUpHelper(retry: 'Turn on');
+                },
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 }
 
@@ -248,7 +471,7 @@ class DiagLine extends StatelessWidget {
               width: labelWidth,
               child: Padding(
                 padding: const EdgeInsets.only(right: 16),
-                child: Text(label, style: DashText.caption(18).copyWith(height: _line / 18)),
+                child: Text(label, style: DashText.caption(DashType.floor).copyWith(height: _line / 18)),
               ),
             ),
             Expanded(child: Text(value, style: DashText.value(18).copyWith(height: _line / 18))),

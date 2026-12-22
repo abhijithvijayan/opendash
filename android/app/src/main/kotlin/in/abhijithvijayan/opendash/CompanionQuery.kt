@@ -20,6 +20,16 @@ import io.flutter.plugin.common.MethodChannel
 /// Main thread only.
 object CompanionQuery {
     const val ACTION_RESTART_CHECK = "in.abhijithvijayan.opendash.RESTART_CHECK"
+
+    /// A send to the inbox has finished: look now, not at the next 30 s look.
+    const val ACTION_LOOK_INBOX = "in.abhijithvijayan.opendash.LOOK_INBOX"
+
+    /// The phone is about to stop OpenDash and install over it.
+    const val ACTION_UPDATING = "in.abhijithvijayan.opendash.UPDATING"
+
+    /// On the start intent: which inbox files the phone writes just after
+    /// this start (`terms,channel,theme`), so Dart waits for them.
+    const val EXTRA_HANDOFF = "opendash.handoff"
     private const val CHANNEL = "in.abhijithvijayan.opendash.companion_query"
     private const val ANSWER_MS = 2500L
     private val main = Handler(Looper.getMainLooper())
@@ -38,6 +48,23 @@ object CompanionQuery {
         this.messenger = null
         channel = null
     }
+
+    private var handoff: String? = null
+
+    /// The start intent's [EXTRA_HANDOFF], kept for Dart to take once. Taken
+    /// off the intent so a recreated activity does not wait again.
+    fun handoffFrom(intent: Intent?) {
+        if (intent == null) return
+        val files = intent.getStringExtra(EXTRA_HANDOFF) ?: return
+        intent.removeExtra(EXTRA_HANDOFF)
+        handoff = files.take(64)
+        try {
+            channel?.invokeMethod("handoff", null)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun takeHandoff(): String? = handoff.also { handoff = null }
 
     fun ask(method: String, done: (String?) -> Unit) {
         val ch = channel ?: return done(null)
@@ -66,9 +93,15 @@ object CompanionQuery {
 /// anything else (0, no data) means OpenDash could not say.
 class CompanionQueryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != CompanionQuery.ACTION_RESTART_CHECK || !isOrderedBroadcast) return
+        val method = when (intent.action) {
+            CompanionQuery.ACTION_RESTART_CHECK -> "restartCheck"
+            CompanionQuery.ACTION_LOOK_INBOX -> "lookInbox"
+            CompanionQuery.ACTION_UPDATING -> "updating"
+            else -> return
+        }
+        if (!isOrderedBroadcast) return
         val pending = goAsync()
-        CompanionQuery.ask("restartCheck") { answer ->
+        CompanionQuery.ask(method) { answer ->
             if (answer != null) pending.setResult(1, answer, null)
             pending.finish()
         }

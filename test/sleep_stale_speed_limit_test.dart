@@ -94,7 +94,7 @@ void main() {
       t.show('Charger connected but not charging', type: ToastType.warning);
       expect(c.read(toastProvider)!.id, id);
       expect(_events('ui', 'toast'), hasLength(1));
-      t.show('Boot open');
+      t.show('Trunk open');
       expect(_events('ui', 'toast'), hasLength(2));
       async.elapse(const Duration(seconds: 10));
       expect(c.read(toastProvider), isNull);

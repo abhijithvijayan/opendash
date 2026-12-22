@@ -2,6 +2,7 @@ package `in`.abhijithvijayan.opendash
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /// The request that asks GitHub for the newest release carries nothing
@@ -43,5 +44,29 @@ class SelfUpdateRequestTest {
         assertNull(r.header("Authorization"))
         assertNull(r.body)
         assertEquals(setOf("User-Agent", "Accept"), SelfUpdate.listRequest("owner/repo", null).headers.names())
+    }
+
+    /// The project's mirror answers the same questions: the same request,
+    /// only the base differs, and still nothing about the rider or the scooter.
+    @Test
+    fun theMirrorGetsTheSameRequest() {
+        val mirror = "https://opendash-releases.abhijithvijayan.workers.dev/gh"
+        val latest = SelfUpdate.latestRequest("owner/repo", "W/\"abc\"", mirror)
+        assertEquals("$mirror/repos/owner/repo/releases/latest", latest.url.toString())
+        assertNull(latest.url.query)
+        assertEquals(setOf("User-Agent", "Accept", "If-None-Match"), latest.headers.names())
+        assertEquals("OpenDash", latest.header("User-Agent"))
+        assertNull(latest.header("Authorization"))
+        assertNull(latest.body)
+        val list = SelfUpdate.listRequest("owner/repo", null, "$mirror/")
+        assertEquals("$mirror/repos/owner/repo/releases?per_page=${SelfUpdate.LIST_SIZE}", list.url.toString())
+        assertEquals(setOf("per_page"), list.url.queryParameterNames)
+        assertEquals(setOf("User-Agent", "Accept"), list.headers.names())
+    }
+
+    @Test
+    fun onlyHttpsSources() {
+        assertThrows(IllegalArgumentException::class.java) { SelfUpdate.latestRequest("owner/repo", null, "http://example.org") }
+        assertEquals(0, SelfUpdate.check("owner/repo", null, base = "http://example.org")["status"])
     }
 }

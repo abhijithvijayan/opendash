@@ -36,6 +36,8 @@ class SafetyScaffold extends StatefulWidget {
     required this.title,
     required this.lines,
     this.note,
+    this.noteKey,
+    this.noteColor,
     this.actions = const [],
   });
 
@@ -43,6 +45,8 @@ class SafetyScaffold extends StatefulWidget {
   final String title;
   final List<String> lines;
   final String? note;
+  final Key? noteKey;
+  final Color? noteColor;
   final List<Widget> actions;
 
   @override
@@ -102,7 +106,7 @@ class _SafetyScaffoldState extends State<SafetyScaffold> with SingleTickerProvid
                       ),
                     if (widget.note != null) ...[
                       const SizedBox(height: 12),
-                      Text(widget.note!, style: DashText.caption(22, color: DashColors.ash)),
+                      Text(widget.note!, key: widget.noteKey, style: DashText.caption(22, color: widget.noteColor ?? DashColors.ash)),
                     ],
                     const Spacer(),
                     if (widget.actions.isNotEmpty)

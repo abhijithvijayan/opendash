@@ -13,6 +13,8 @@ analyzer:
   exclude:
     - build/**
     - android/**
+    # Archived research and rendering experiments are not app sources.
+    - research/**
     - web/**
     - ios/**
     - windows/**

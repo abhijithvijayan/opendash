@@ -191,6 +191,98 @@ void main() {
     });
   });
 
+  group('methods recorded absent on an earlier start', () {
+    test('Init: not asked at this start', () {
+      fakeAsync((async) {
+        var attempts = 0;
+        final c = harness(() async {
+          attempts++;
+          return _Session(const Stream.empty());
+        });
+        c.read(diagnosticsAbsentProvider.notifier).markAbsent(DiagMethod.init);
+        c.read(batteryDiagnosticsProvider);
+        async.flushMicrotasks();
+        async.elapse(GrpcDiagnosticsNotifier.retryMax * 3);
+        expect(attempts, 0);
+        c.dispose();
+      });
+    });
+
+    test('the link asks again once the record no longer has it, and never writes one it has', () {
+      fakeAsync((async) {
+        var attempts = 0;
+        final session = _Session(const Stream.empty());
+        final results = <CanLockResult>[];
+        final link = CanLink(
+          source: () async {
+            attempts++;
+            return session;
+          },
+          emit: (e) {
+            if (e is CanLockResult) results.add(e);
+          },
+        );
+        link.handle(const CanMethodsAbsent([DiagMethod.init, DiagMethod.write]));
+        link.start();
+        async.flushMicrotasks();
+        expect(attempts, 0);
+        link.lockLikeApp(1, AnalyticsLogger.instance.monoMicros + 1000000);
+        async.flushMicrotasks();
+        expect(results.single.reason, 'absent');
+        link.handle(const CanMethodsAbsent([DiagMethod.write]));
+        async.flushMicrotasks();
+        expect(attempts, 1, reason: 'another software version: Init is asked again');
+        link.lockLikeApp(2, AnalyticsLogger.instance.monoMicros + 1000000);
+        async.flushMicrotasks();
+        expect(results.last.reason, 'absent');
+        expect(session.writes, isEmpty);
+        link.dispose();
+      });
+    });
+
+    test('a record that lags behind what the link learned does not undo it', () {
+      fakeAsync((async) {
+        final frames = StreamController<List<int>>();
+        final session = _Session(frames.stream)..writeAbsent = true;
+        final results = <CanLockResult>[];
+        final link = CanLink(source: () async => session, emit: (e) {
+          if (e is CanLockResult) results.add(e);
+        });
+        link.start();
+        async.flushMicrotasks();
+        link.lockLikeApp(1, AnalyticsLogger.instance.monoMicros + 1000000);
+        async.flushMicrotasks();
+        session.writeAbsent = false;
+        link.handle(const CanMethodsAbsent([]));
+        link.lockLikeApp(2, AnalyticsLogger.instance.monoMicros + 1000000);
+        async.flushMicrotasks();
+        expect(results.map((r) => r.reason), ['absent', 'absent']);
+        expect(session.writes, isEmpty);
+        link.dispose();
+        frames.close();
+      });
+    });
+  });
+
+  test('WriteCanFrame absent on an earlier start: nothing reaches the server', () {
+    fakeAsync((async) {
+      final frames = StreamController<List<int>>();
+      final session = _Session(frames.stream);
+      final c = harness(() async => session);
+      c.read(diagnosticsAbsentProvider.notifier).markAbsent(DiagMethod.write);
+      c.read(batteryDiagnosticsProvider);
+      async.flushMicrotasks();
+      CanLockResult? r;
+      c.read(batteryDiagnosticsProvider.notifier).lockOverCan().then((v) => r = v);
+      async.flushMicrotasks();
+      expect(r?.via, isNull);
+      expect(r?.reason, 'absent');
+      expect(session.writes, isEmpty);
+      c.dispose();
+      frames.close();
+    });
+  });
+
   test('a dead server leaves the page empty and retries with backoff', () {
     fakeAsync((async) {
       var attempts = 0;

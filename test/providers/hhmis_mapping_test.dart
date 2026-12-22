@@ -140,6 +140,76 @@ void main() {
       expect(apply({'INT_VEHICLE_SPEED': 3}, park).parkAssist, isTrue);
     });
 
+    // Gen 3 log 2026-12-15: smart park entered from Sport arrives as state 7
+    // with the word "EASY PARK"; stock HHMIC shows that word for the mode.
+    test('"EASY PARK" keeps the remembered mode for after smart park', () {
+      final sport = apply({'INT_VEHICLE_STATE': 4, 'STR_VEHICLE_DRIVE_MODE': 'SPORT'});
+      final park = apply({'INT_VEHICLE_STATE': 7, 'STR_VEHICLE_DRIVE_MODE': 'EASY PARK'}, sport);
+      expect(park.parkAssist, isTrue);
+      expect(park.driveMode, DriveMode.sport);
+      expect(apply({'INT_VEHICLE_STATE': 4, 'STR_VEHICLE_DRIVE_MODE': 'NORMAL'}, park).driveMode, DriveMode.normal);
+    });
+
+    // Stock HHMIC `updateVehicleDirection`: 0 is "REVERSE", 1 "FORWARD";
+    // `directionUpdate` draws it only while the motor turns.
+    test('smart park backing up is reverse, held through a stop, cleared by any state', () {
+      final park = apply({'INT_VEHICLE_STATE': 7});
+      final still = apply({'INT_VEHICLE_DIRECTION': 0}, park);
+      expect(still.movingForward, isFalse);
+      expect(still.reverse, isFalse, reason: 'the direction flips at a standstill: not read until moving');
+      final back = apply({'INT_VEHICLE_SPEED': 2}, still);
+      expect(back.reverse, isTrue);
+      final stopped = apply({'INT_VEHICLE_SPEED': 0, 'INT_VEHICLE_DIRECTION': 1}, back);
+      expect(stopped.reverse, isTrue, reason: 'no R-0-R between nudges');
+      final forward = apply({'INT_VEHICLE_SPEED': 1}, stopped);
+      expect(forward.reverse, isFalse);
+      final again = apply({'INT_VEHICLE_SPEED': 2, 'INT_VEHICLE_DIRECTION': 0}, forward);
+      expect(again.reverse, isTrue);
+      final out = apply({'INT_VEHICLE_STATE': 4}, again);
+      expect(out.reverse, isFalse);
+      expect(out.parkAssist, isFalse);
+    });
+
+    // Gen 3 log 2026-12-16: INT_VEHICLE_STATE is not sent on change only but
+    // about ten times a second, and each 7 at a standstill dropped the
+    // reverse of the nudge before it (R, 0, R at every stop).
+    test('the state sent again and again does not drop the reverse at a stop', () {
+      const again = {'INT_VEHICLE_STATE': 7, 'STR_VEHICLE_DRIVE_MODE': 'EASY PARK'};
+      var v = apply({'INT_VEHICLE_DIRECTION': 0}, apply(again));
+      v = apply({'INT_VEHICLE_SPEED': 2}, v);
+      v = apply(again, v);
+      expect(v.reverse, isTrue);
+      v = apply({'INT_VEHICLE_SPEED': 0}, v);
+      for (var i = 0; i < 3; i++) {
+        v = apply(again, v);
+        expect(v.reverse, isTrue, reason: 'still backing up, between nudges');
+      }
+      v = apply({'INT_VEHICLE_DIRECTION': 1, 'INT_VEHICLE_SPEED': 1}, v);
+      expect(apply(again, v).reverse, isFalse, reason: 'forward now');
+      // A new smart park says nothing of the last one's way, nor of a real
+      // reverse it was entered from.
+      final out = apply({'INT_VEHICLE_STATE': 4}, apply({'INT_VEHICLE_SPEED': 2, 'INT_VEHICLE_DIRECTION': 0}, v));
+      expect(out.reverse, isFalse);
+      expect(apply({'INT_VEHICLE_SPEED': 0, ...again}, out).reverse, isFalse);
+      expect(apply(again, apply({'INT_VEHICLE_STATE': 5})).reverse, isFalse);
+    });
+
+    test('reverse itself holds through a stop while its state is sent again, and ends with it', () {
+      const again = {'INT_VEHICLE_STATE': 5, 'STR_VEHICLE_DRIVE_MODE': 'REVERSE'};
+      var v = apply(again);
+      for (final speed in [0, 2, 3, 0]) {
+        v = apply({'INT_VEHICLE_SPEED': speed}, v);
+        v = apply(again, v);
+        expect((v.reverse, v.parkAssist, v.speed), (true, false, speed));
+      }
+      expect(apply({'INT_VEHICLE_STATE': 4, 'STR_VEHICLE_DRIVE_MODE': 'NORMAL'}, v).reverse, isFalse);
+    });
+
+    test('the direction outside smart park shows nothing', () {
+      final ready = apply({'INT_VEHICLE_STATE': 4});
+      expect(apply({'INT_VEHICLE_SPEED': 3, 'INT_VEHICLE_DIRECTION': 0}, ready).reverse, isFalse);
+    });
+
     test('speed alone promotes ready to riding and back', () {
       final ready = apply({'INT_VEHICLE_STATE': 4});
       final moving = apply({'INT_VEHICLE_SPEED': 20}, ready);
@@ -645,6 +715,8 @@ void main() {
     );
 
     test('cruise, alerts and system flags', () {
+      expect(apply({'BOOL_ABS_STATUS': true}).absLamp, isTrue);
+      expect(apply({'BOOL_ABS_STATUS': false}, const VehicleData(absLamp: true)).absLamp, isFalse);
       expect(
         apply({'INT_VEHICLE_CRUISE_MODE_STATUS': 1}).cruiseMode,
         CruiseMode.active,

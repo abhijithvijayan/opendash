@@ -8,6 +8,8 @@ import '../providers/mock_provider.dart';
 import '../services/analytics_logger.dart';
 import '../services/bt_bridge.dart';
 import '../services/hsss_bluetooth.dart';
+import '../services/platform_provider.dart';
+import '../providers/vehicle_provider.dart' show HhmisCmd;
 import '../services/prefs_service.dart';
 import '../services/recovery_service.dart';
 import 'prompt_surface.dart';
@@ -149,9 +151,24 @@ final btSettingsProvider = NotifierProvider<BtSettingsNotifier, BtSettings>(
 /// the phone picks it, and the code arrives here to be confirmed. Stock has
 /// no list of nearby devices and HSSS no call that starts a bond.
 class BtSettingsNotifier extends Notifier<BtSettings> {
-  /// The Bluetooth stack gives up on an unanswered request after about
-  /// this long; nothing in HSSS dismisses the prompt when it does.
-  static const pairingTimeout = Duration(seconds: 30);
+  int? _lockSwitchedMicros;
+
+  /// How long after OpenDash switched Bluetooth for a lock or an unlock a
+  /// phone leaving or coming back is that switch's doing: the phone comes
+  /// back some seconds after the adapter does.
+  static const lockSwitchQuiet = Duration(seconds: 15);
+
+  /// True within [lockSwitchQuiet] of [_applyLock] switching Bluetooth: the
+  /// phone dropping at a lock and returning at an unlock is no news
+  /// (2026-12-06 log: 12 toasts in 45 minutes).
+  bool get switchedForLock {
+    final at = _lockSwitchedMicros;
+    return at != null && AnalyticsLogger.instance.monoMicros - at < lockSwitchQuiet.inMicroseconds;
+  }
+
+  /// Stock rejects an unanswered request after 10 s
+  /// (`BTInfoManager.enablePairingPopUp`).
+  static const pairingTimeout = Duration(seconds: 10);
 
   /// Stock rejects a pairing request once six phones are paired.
   static const maxPhones = 6;
@@ -175,10 +192,10 @@ class BtSettingsNotifier extends Notifier<BtSettings> {
     ref.onDispose(() => _pairTimer?.cancel());
     watchSafety();
     watchDisconnect();
-    ref.listen(vehicleProvider.select((v) => (v.btConnected, v.btDeviceName, v.scooterBtName)), (_, _) {
-      state = state.copyWith(name: ref.read(vehicleProvider).scooterBtName, phones: _mockList());
+    ref.listen(vehicleProvider.select((v) => (v.btConnected, v.btDeviceName, v.btAdapterName)), (_, _) {
+      state = state.copyWith(name: ref.read(vehicleProvider).btAdapterName, phones: _mockList());
     });
-    return BtSettings(on: true, visible: true, name: ref.read(vehicleProvider).scooterBtName, phones: _mockList());
+    return BtSettings(on: true, visible: true, name: ref.read(vehicleProvider).btAdapterName, phones: _mockList());
   }
 
   List<BtPhone> _mockList() {
@@ -277,6 +294,9 @@ class BtSettingsNotifier extends Notifier<BtSettings> {
   @protected
   Future<bool> sendCalls(bool on, {required bool consent}) async => true;
 
+  @protected
+  Future<bool> sendSyncContacts(BtPhone phone) async => true;
+
   // Rider commands.
 
   /// The Bluetooth screen opened: while it is up the scooter is visible.
@@ -289,6 +309,7 @@ class BtSettingsNotifier extends Notifier<BtSettings> {
     if (_refuse('bt_toggle')) return;
     final ok = await sendPower(on);
     logEvent('bt', 'toggle', {'on': on, 'ok': ok});
+    if (ok) PrefsService.setBool(PrefsKeys.btOn, on);
     if (!on) ref.read(vehicleProvider.notifier).btSnapshot('off');
     if (!ok) _toast("Couldn't switch Bluetooth ${on ? 'on' : 'off'}", ToastType.warning);
   }
@@ -351,7 +372,9 @@ class BtSettingsNotifier extends Notifier<BtSettings> {
 
   /// A phone asked to pair. Refused at once, as stock does, while riding or
   /// locked, with a phone already connected or with [maxPhones] paired; and
-  /// with no screen to show it on.
+  /// with no surface the rider can see. Over an app for the ride the island
+  /// is that surface, but cannot host the prompt, so the dashboard comes
+  /// forward to show it, as stock's is always in front.
   void onPairingRequest({required String name, required String code}) {
     logEvent('bt', 'pairing', {'stage': 'requested', 'has_code': code.isNotEmpty});
     _attempt = true;
@@ -362,7 +385,7 @@ class BtSettingsNotifier extends Notifier<BtSettings> {
         ? 'locked'
         : ref.read(ridingLockoutProvider)
             ? 'moving'
-            : !ref.read(ownScreenVisibleProvider)
+            : !ref.read(promptSurfaceVisibleProvider)
                 ? 'background'
                 : state.connected != null
                     ? 'phone_connected'
@@ -380,7 +403,9 @@ class BtSettingsNotifier extends Notifier<BtSettings> {
     _pairTimer?.cancel();
     _pairTimer = Timer(pairingTimeout, () => _reject('timeout'));
     state = state.copyWith(pairingOpen: true, pairingCode: code, pairingName: name, pairFailed: false);
-    logEvent('bt', 'pairing', {'stage': 'shown'});
+    final forward = !ref.read(ownScreenVisibleProvider);
+    logEvent('bt', 'pairing', {'stage': 'shown', if (forward) 'brought_forward': true});
+    if (forward) ref.read(platformServiceProvider).bringToFront().catchError((Object _) => false);
   }
 
   void _closePrompt() {
@@ -434,7 +459,10 @@ class BtSettingsNotifier extends Notifier<BtSettings> {
   @protected
   void onPairFailed({required String reason, bool popup = false}) {
     _closePrompt();
-    if (popup) state = state.copyWith(pairFailed: true);
+    if (popup) {
+      state = state.copyWith(pairFailed: true);
+      ref.read(vehicleProvider.notifier).playChime(HhmisCmd.chimeNeutral);
+    }
     if (!_attempt) return;
     _attempt = false;
     logEvent('bt', 'pairing', {'stage': 'failed', 'reason': reason});
@@ -462,6 +490,16 @@ class BtSettingsNotifier extends Notifier<BtSettings> {
   }
 
   void declineConsent() => state = state.copyWith(consentOpen: false);
+
+  /// Stock's "Sync contacts again": the connected phone's contacts pulled
+  /// again, for the names on incoming calls.
+  Future<void> syncContactsAgain() async {
+    final phone = state.connected;
+    if (phone == null || !state.callsAllowed || _refuse('bt_sync_contacts')) return;
+    final ok = await sendSyncContacts(phone);
+    logEvent('bt', 'sync_contacts', {'ok': ok});
+    _toast(ok ? 'Syncing contacts' : "Couldn't sync contacts", ok ? ToastType.info : ToastType.warning);
+  }
 
   Future<void> _applyCalls(bool on, {required bool consent}) async {
     state = state.copyWith(callsAllowed: on, callsConsent: consent ? true : null);
@@ -549,9 +587,12 @@ class HsssBtSettingsNotifier extends BtSettingsNotifier {
     final vehicle = ref.read(vehicleProvider.notifier);
     vehicle.phoneCallsHandler = _vehicleCalls;
     vehicle.callActionFallback = _hsssCallAction;
+    vehicle.callStateHandler = () => _routeCallAudio('call_state');
     ref.listen(ownScreenVisibleProvider, (_, shown) {
       if (shown) _afterResume();
     });
+    ref.listen(vehicleProvider.select((v) => v.btLock), (_, lock) => _applyLock(lock));
+    ref.listen(vehicleProvider.select((v) => v.scooterBtName), (_, _) => _nameAdapter());
     final calls = PrefsService.getInt(PrefsKeys.phoneCalls, -1);
     _callsKnown = calls >= 0;
     return BtSettings(
@@ -588,8 +629,81 @@ class HsssBtSettingsNotifier extends BtSettingsNotifier {
     final ok = await _register();
     _ready = ok;
     state = state.copyWith(readOnly: _readOnly);
+    _restorePending = ok;
     if (ok) _afterAdapterChange();
     if (ok) _ensureProfiles('bound');
+  }
+
+  bool get _riderOn => PrefsService.getBool(PrefsKeys.btOn, true);
+  bool? _lockApplied;
+  bool _reconnectPending = false;
+
+  /// Bound, and the rider's switch not yet put back: waits for the
+  /// adapter's state, without which "on" is not known.
+  bool _restorePending = false;
+  bool _adapterSeen = false;
+
+  String? _namedAs;
+
+  /// Stock's `updateDiscoverableName`: phones see "`<scooter name>_Music`".
+  /// The name never reaches the log.
+  Future<void> _nameAdapter() async {
+    final scooter = ref.read(vehicleProvider).scooterBtName;
+    if (!_ready || !_adapterSeen || scooter.isEmpty) return;
+    final want = '${scooter}_Music';
+    if (state.name == want || _namedAs == want) return;
+    _namedAs = want;
+    final ok = await _hsssBool(HsssBluetooth.setDiscoverableNameRequest(want));
+    logEvent('bt', 'adapter_name', {'ok': ok});
+    if (ok) _native('refresh');
+  }
+
+  /// Stock re-applies the rider's switch at every start; a Bluetooth lock
+  /// already in force keeps the link closed.
+  void _restore() {
+    final lock = ref.read(vehicleProvider).btLock;
+    _lockApplied = lock;
+    // Locked, with no word yet on the Bluetooth lock: left as it is, for
+    // the lock's own word to settle.
+    if (lock == null && ref.read(vehicleProvider).locked) return;
+    final want = _riderOn && lock != true;
+    if (want == state.on) return;
+    logEvent('bt', 'restore', {'on': want, 'rider_on': _riderOn, 'bt_lock': lock});
+    sendPower(want);
+    if (want && lock == false) _reconnectLast();
+  }
+
+  /// Stock `BTInfoManager.setBTLock`: locked (steering lock, asleep,
+  /// alarm) closes the phone link as Bluetooth off does; unlocked opens it
+  /// again and reconnects the last phone. Only while the rider's switch is
+  /// on, which it never changes.
+  Future<void> _applyLock(bool? lock) async {
+    if (lock == null || !_ready || lock == _lockApplied) return;
+    _lockApplied = lock;
+    if (!_riderOn) return;
+    logEvent('bt', 'bt_lock', {'on': lock});
+    _lockSwitchedMicros = AnalyticsLogger.instance.monoMicros;
+    await sendPower(!lock);
+    if (!lock && ref.mounted) _reconnectLast();
+  }
+
+  /// Stock's `initiateReconnection`, as MoveOS 5 keeps it: the last phone,
+  /// raised to the top priority where this software sets them, connected
+  /// once the adapter is up.
+  Future<void> _reconnectLast() async {
+    if (!_adapterOn) {
+      _reconnectPending = true;
+      return;
+    }
+    _reconnectPending = false;
+    final address = PrefsService.getString(PrefsKeys.btLastPhone, '');
+    final phone = state.phone(address);
+    if (phone == null || state.connected != null) return;
+    logEvent('bt', 'reconnect', {});
+    if (ref.read(scooterCapabilitiesProvider).setsBluetoothPriorities) {
+      await _hsss(HsssBluetooth.setAllBtProfilesPriorityRequest(HsssBluetooth.priorityReconnect, address));
+    }
+    await _hsss(HsssBluetooth.connectDeviceRequest(address));
   }
 
   /// How long HSSS's proxies take to arrive after it asks for them.
@@ -715,6 +829,7 @@ class HsssBtSettingsNotifier extends BtSettingsNotifier {
       logEvent('bt', 'access', {'granted': granted});
     }
     _adapterOn = a['enabled'] == true;
+    _adapterSeen = true;
     final scan = a['scanMode'] is int ? a['scanMode'] as int : HsssBluetooth.scanNone;
     final raw = a['devices'];
     state = state.copyWith(
@@ -779,6 +894,12 @@ class HsssBtSettingsNotifier extends BtSettingsNotifier {
   bool _wantVisible = false;
 
   void _afterAdapterChange() {
+    _nameAdapter();
+    if (_restorePending && _adapterSeen && _ready) {
+      _restorePending = false;
+      _restore();
+    }
+    if (_reconnectPending && _adapterOn && _ready) _reconnectLast();
     if (!_wantVisible || !_adapterOn || !_ready) return;
     _wantVisible = false;
     if (!state.visible) sendVisible();
@@ -790,10 +911,51 @@ class HsssBtSettingsNotifier extends BtSettingsNotifier {
   /// HHMIC stopped nobody else does. Nothing is sent until the setting is
   /// known.
   void _onPhoneConnected(String address) {
+    if (PrefsService.getString(PrefsKeys.btLastPhone, '') != address) PrefsService.setString(PrefsKeys.btLastPhone, address);
     if (!_ready || !_callsKnown) return;
     final on = state.callsAllowed;
     _hsss(HsssBluetooth.enablePhoneCallsRequest(on, address));
     logEvent('call', 'allowed', {'on': on, 'consent': state.callsConsent, 'trigger': 'connect'});
+  }
+
+  bool _prevCallsAllowed = false;
+
+  /// Stock `TelephonyInfoManager.checkIsCallAllowed`, at every call state
+  /// and every change of the calls setting: HSSS is told whether a call's
+  /// audio may come to the scooter, then the audio is connected (the first
+  /// time it is allowed, or while the link has audio up) or, with calls
+  /// off, disconnected so it stays on the phone. Whether this is what puts
+  /// a call's sound on the scooter's speaker is not yet seen on a ride.
+  Future<void> _routeCallAudio(String trigger) async {
+    final phone = state.connected;
+    if (!_ready || phone == null) return;
+    final proxyMissing = _tryDecode(
+      await _hsss(HsssBluetooth.isBTProfileNullRequest(HsssBluetooth.profileIdHfpClient)),
+      HsssBluetooth.decodeBool,
+    );
+    if (!ref.mounted) return;
+    final allowed = state.callsAllowed;
+    if (proxyMissing != false) {
+      logEvent('call', 'audio_route', {'trigger': trigger, 'allowed': allowed, 'skipped': 'no_hfp_proxy'});
+      return;
+    }
+    await _hsss(HsssBluetooth.setAudioRouteAllowedRequest(phone.address, allowed));
+    int? audio;
+    bool? done;
+    if (allowed) {
+      audio = _tryDecode(await _hsss(HsssBluetooth.getAudioStateRequest(phone.address)), HsssBluetooth.decodeInt);
+      if (!_prevCallsAllowed || audio != 0) done = await _hsssBool(HsssBluetooth.connectAudioRequest(phone.address));
+    } else {
+      done = await _hsssBool(HsssBluetooth.disconnectAudioRequest(phone.address));
+    }
+    _prevCallsAllowed = allowed;
+    logEvent('call', 'audio_route', {
+      'trigger': trigger,
+      'allowed': allowed,
+      'audio_state': audio,
+      'action': done == null ? 'none' : (allowed ? 'connect' : 'disconnect'),
+      'ok': done,
+    });
   }
 
   /// The profile's values, replayed by HHMIS at unlock. The vehicle wins;
@@ -949,8 +1111,12 @@ class HsssBtSettingsNotifier extends BtSettingsNotifier {
     saved = await _native('profileUpdateInt', {'cmd': syncContacts, 'value': on ? 1 : 0}) && saved;
     final phone = state.connected;
     if (phone != null) await _hsss(HsssBluetooth.enablePhoneCallsRequest(on, phone.address));
+    _routeCallAudio('setting');
     return saved;
   }
+
+  @override
+  Future<bool> sendSyncContacts(BtPhone phone) async => await _hsss(HsssBluetooth.syncPhonebookAgainRequest(phone.address)) != null;
 
   @override
   void simulatePairingRequest() {}

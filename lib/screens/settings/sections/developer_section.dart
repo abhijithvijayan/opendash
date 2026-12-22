@@ -13,13 +13,12 @@ import '../../../state/apps_state.dart';
 import '../../../state/connection_check.dart';
 import '../../../state/recovery_panel.dart';
 import '../../../state/riding_lockout.dart';
-import '../../../state/scooter_restart.dart';
 import '../../../state/toast_state.dart';
 import '../../../theme/colors.dart';
-import '../../../theme/tokens.dart';
 import '../../../theme/typography.dart';
 import '../../../widgets/debug/bookmark_gesture.dart';
 import '../widgets.dart';
+import 'help_section.dart';
 
 /// Owner-facing switch for the on-device analytics log plus the capture
 /// control for bug reports: enable logging, start a new capture, reproduce,
@@ -44,16 +43,16 @@ class DeveloperSection extends ConsumerWidget {
           onChanged: ref.read(analyticsEnabledProvider.notifier).set,
         ),
         const SizedBox(height: 12),
-        Text('Log file', style: DashText.caption(18, color: DashColors.ash)),
+        Text('Log file', style: DashText.caption(20, color: DashColors.ash)),
         const SizedBox(height: 4),
         SelectableText(
           path ?? 'Not writing to disk on this platform',
           key: const ValueKey('analytics-path'),
-          style: DashText.caption(18, color: DashColors.bone),
+          style: DashText.caption(20, color: DashColors.bone),
         ),
         if (path != null) ...[
           const SizedBox(height: 8),
-          Text('Pull with:  adb pull $path', style: DashText.caption(18, color: DashColors.ash)),
+          Text('Pull with:  adb pull $path', style: DashText.caption(20, color: DashColors.ash)),
         ],
         // TODO: "Last pull: X minutes ago" once pulls are tracked.
         const SizedBox(height: 24),
@@ -82,12 +81,12 @@ class DeveloperSection extends ConsumerWidget {
         const SizedBox(height: 12),
         Text(
           'Start a new capture right before reproducing a problem, then pull the file: it isolates the reproduction from earlier noise.',
-          style: DashText.caption(18, color: DashColors.ash),
+          style: DashText.caption(20, color: DashColors.ash),
         ),
         const SizedBox(height: 6),
         Text(
           'Add bookmark marks this moment in the log, so it is easy to find afterwards. Tapping the clock three times does the same from the dashboard.',
-          style: DashText.caption(18, color: DashColors.ash),
+          style: DashText.caption(20, color: DashColors.ash),
         ),
         const SizedBox(height: 24),
         const _RawRecordingPanel(),
@@ -116,7 +115,7 @@ class _ConnectionCheck extends ConsumerWidget {
         Text(
           'Wi-Fi ${v.$1 ? 'connected' : 'not connected'} · mobile signal ${v.$2} of 4. '
           'The check asks each network for GitHub, where apps are downloaded from, and for four other addresses to compare, and says where each stops. Takes up to 20 seconds; it carries on if you leave this page.',
-          style: DashText.caption(18, color: DashColors.ash),
+          style: DashText.caption(20, color: DashColors.ash),
         ),
         const SizedBox(height: 12),
         Opacity(
@@ -135,7 +134,7 @@ class _ConnectionCheck extends ConsumerWidget {
           for (final (i, line) in check.lines!.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
-              child: Text(line, key: ValueKey('connection-line-$i'), style: DashText.caption(18, color: DashColors.bone)),
+              child: Text(line, key: ValueKey('connection-line-$i'), style: DashText.caption(20, color: DashColors.bone)),
             ),
         ],
         const SizedBox(height: 12),
@@ -144,6 +143,8 @@ class _ConnectionCheck extends ConsumerWidget {
   }
 }
 
+/// The stock dashboard by hand. The fixes a rider needs (wake, restart) are
+/// in Help & updates.
 class _RecoveryPanel extends ConsumerWidget {
   const _RecoveryPanel();
 
@@ -151,135 +152,39 @@ class _RecoveryPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final riding = ref.watch(ridingLockoutProvider);
     final panel = ref.read(recoveryPanelProvider.notifier);
-    // Removed or turned off on this scooter: nothing to open or restart.
-    // Stopping it stays: a no-op that does no harm.
+    // Removed or turned off on this scooter: nothing to open. Stopping it
+    // stays: a no-op that does no harm.
     final stockMissing = ref.watch(stockMissingProvider);
     final stockReason = stockMissing == null ? null : StockMissing.text(stockMissing);
     final executeAvailable = ref.watch(scooterCapabilitiesProvider.select((c) => c.diagnostics(DiagMethod.execute)));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionHeader('Recovery'),
-        Text(
-          riding
-              ? 'Not available while riding.'
-              : 'Fixes for a stuck display or stock dashboard, run on the head unit itself. Nothing here changes the vehicle.',
-          key: const ValueKey('recovery-note'),
-          style: DashText.caption(18, color: riding ? DashColors.warning : DashColors.ash),
-        ),
-        const SizedBox(height: 12),
-        if (!executeAvailable) ...[
+        const SectionHeader('Stock dashboard'),
+        if (!executeAvailable)
           Text('Recovery commands are not available on this scooter’s software.',
-              key: const ValueKey('recovery-command-unavailable'), style: DashText.caption(18, color: DashColors.ash)),
-          const SizedBox(height: 12),
-        ] else ...[
-        _RecoveryCard(
-          id: 'wake',
-          title: 'Wake display',
-          caption: 'Wakes the screen and turns the screensaver off until the next restart.',
-          action: 'Wake',
-          enabled: !riding,
-          onTap: panel.wakeDisplay,
-        ),
-        _RecoveryCard(
-          id: 'restart-stock',
-          title: 'Restart stock dashboard',
-          caption: stockReason ?? 'Stops the stock dashboard and starts it again, for when it comes up white or frozen.',
-          action: 'Restart',
-          enabled: !riding && stockReason == null,
-          onTap: panel.askRestartStock,
-        ),
-        _RecoveryCard(
-          id: 'stop-stock',
-          title: 'Stop stock dashboard',
-          caption: 'Force-stops the stock dashboard if it is still running behind OpenDash.',
-          action: 'Stop',
-          enabled: !riding,
-          onTap: panel.stopStock,
-        ),
-        _RecoveryCard(
-          id: 'open-stock',
-          title: 'Open stock dashboard',
-          caption: stockReason ?? 'Come back with "← OpenDash" at the top of the screen, or stock Settings → Reboot Scooter.',
-          action: 'Open',
-          enabled: !riding && stockReason == null,
-          onTap: panel.openStock,
-        ),
-        ],
-        const SizedBox(height: 4),
-        const SizedBox(height: 8),
-        // A button, as in Vehicle Info: as a line of text it did not look
-        // like something to press.
-        if (executeAvailable)
-        Opacity(
-          opacity: riding ? 0.4 : 1,
-          child: PrimaryButton(
-            'Restart scooter',
-            key: const ValueKey('recovery-restart-scooter'),
-            icon: Icon(Icons.restart_alt_rounded, size: 22, color: DashColors.bone),
-            onTap: () {
-              uiTap('recovery-restart-scooter');
-              if (riding) return;
-              ref.read(scooterRestartProvider.notifier).request('recovery');
-            },
+              key: const ValueKey('recovery-command-unavailable'), style: DashText.caption(20, color: DashColors.ash))
+        else ...[
+          RecoveryCard(
+            id: 'stop-stock',
+            title: 'Stop stock dashboard',
+            caption: 'Force-stops the stock dashboard if it is still running behind OpenDash.',
+            action: 'Stop',
+            enabled: !riding,
+            onTap: panel.askStopStock,
           ),
-        ),
+          RecoveryCard(
+            id: 'open-stock',
+            title: 'Open stock dashboard',
+            caption: stockReason ?? 'Come back with "← OpenDash" at the top of the screen, or stock Settings → Reboot Scooter.',
+            action: 'Open',
+            enabled: !riding && stockReason == null,
+            onTap: panel.askOpenStock,
+          ),
+        ],
       ],
     );
   }
-}
-
-class _RecoveryCard extends StatelessWidget {
-  const _RecoveryCard({
-    required this.id,
-    required this.title,
-    required this.caption,
-    required this.action,
-    required this.enabled,
-    required this.onTap,
-  });
-  final String id;
-  final String title;
-  final String caption;
-  final String action;
-  final bool enabled;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Opacity(
-          opacity: enabled ? 1 : 0.4,
-          child: Container(
-            key: ValueKey('recovery-card-$id'),
-            padding: const EdgeInsets.all(DashSpace.cardPad),
-            decoration: BoxDecoration(
-              color: DashColors.inkLift,
-              borderRadius: BorderRadius.circular(DashRadius.card),
-              border: Border.all(color: DashColors.slate, width: 1.5),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: DashText.caption(20, color: DashColors.bone)),
-                      const SizedBox(height: 4),
-                      Text(caption, style: DashText.caption(18)),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 20),
-                IgnorePointer(
-                  ignoring: !enabled,
-                  child: PrimaryButton(action, key: ValueKey('recovery-$id'), onTap: onTap),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
 }
 
 /// "Bus log": the whole bus whenever OpenDash is in front, with the minute
@@ -312,7 +217,7 @@ class _BusLogPanel extends ConsumerWidget {
           Text(
             'Turns itself off in ${b.minutesLeft ~/ 60} h ${b.minutesLeft % 60} min of logging',
             key: const ValueKey('bus-log-left'),
-            style: DashText.caption(18, color: DashColors.bone),
+            style: DashText.caption(20, color: DashColors.bone),
           ),
         ],
         if (b.active) ...[
@@ -320,12 +225,12 @@ class _BusLogPanel extends ConsumerWidget {
           Text(
             '${b.frames} frames read, ${b.changed} written, ${b.bursts} bursts',
             key: const ValueKey('bus-log-status'),
-            style: DashText.caption(18, color: DashColors.ash),
+            style: DashText.caption(20, color: DashColors.ash),
           ),
         ],
         if (b.path != null) ...[
           const SizedBox(height: 6),
-          SelectableText(b.path!, key: const ValueKey('bus-log-path'), style: DashText.caption(18, color: DashColors.bone)),
+          SelectableText(b.path!, key: const ValueKey('bus-log-path'), style: DashText.caption(20, color: DashColors.bone)),
         ],
       ],
     );
@@ -377,11 +282,11 @@ class _RawRecordingPanel extends ConsumerWidget {
               ? '${r.frames} frames, ${r.batches} updates so far. Ride, use each mode, brake: it keeps recording while you do.'
               : 'Writes everything the scooter sends for $minutes minutes into a file of its own, to work out a scooter OpenDash has not been checked on. It may hold the scooter\'s identifiers: share it only with someone you trust.',
           key: const ValueKey('raw-recording-caption'),
-          style: DashText.caption(18, color: DashColors.ash),
+          style: DashText.caption(20, color: DashColors.ash),
         ),
         if (r.path != null) ...[
           const SizedBox(height: 6),
-          SelectableText(r.path!, key: const ValueKey('raw-recording-path'), style: DashText.caption(18, color: DashColors.bone)),
+          SelectableText(r.path!, key: const ValueKey('raw-recording-path'), style: DashText.caption(20, color: DashColors.bone)),
         ],
       ],
     );

@@ -139,4 +139,40 @@ void main() {
     expect(k('custom-ride-save'), findsNothing);
     expect(c.read(vehicleProvider).customRide.throttle, 2);
   });
+
+  testWidgets('rename: OpenDash\'s keys, stock\'s rules, and the new name in the header', (tester) async {
+    await open(tester);
+    await tester.tap(k('custom-ride-rename'));
+    await tester.pump();
+    for (var i = 0; i < 8; i++) {
+      await tester.tap(k('rename-key-delete'));
+    }
+    await tester.pump();
+    for (final ch in ['S', 'P', 'O', 'R', 'T']) {
+      await tester.tap(k('rename-key-$ch'));
+    }
+    await tester.pump();
+    expect(find.text('That name belongs to a riding mode'), findsOneWidget);
+    await tester.tap(k('custom-ride-rename-save'));
+    await tester.pump();
+    expect(c.read(vehicleProvider).customRide.label, isNot('SPORT'));
+
+    await tester.tap(k('rename-key-Y'));
+    await tester.tap(k('rename-key-space'));
+    await tester.tap(k('rename-key-1'));
+    await tester.tap(k('rename-key-2'));
+    await tester.tap(k('rename-key-3'), warnIfMissed: false);
+    await tester.pump();
+    expect(find.text('SPORTY 1'), findsOneWidget, reason: 'stops at 8');
+    for (final r in ['custom-ride-name', 'rename-key-Q', 'rename-key-space', 'custom-ride-rename-save']) {
+      expect(tester.getSize(k(r)).height, greaterThanOrEqualTo(64), reason: r);
+    }
+    expect(tester.getSize(k('rename-key-Q')).width, greaterThanOrEqualTo(80));
+    await tester.tap(k('custom-ride-rename-save'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(c.read(vehicleProvider).customRide.label, 'SPORTY 1');
+    expect(find.descendant(of: k('custom-ride-card'), matching: find.textContaining('SPORTY 1')), findsOneWidget);
+    expect(k('rename-key-Q'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

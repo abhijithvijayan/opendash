@@ -30,6 +30,18 @@ void main() {
     return c;
   }
 
+  test('declining makes the stock dashboard the rider\'s choice until they accept', () {
+    final c = make();
+    expect(c.read(stockChosenProvider), isFalse);
+    c.read(termsPendingProvider.notifier).decline();
+    expect(c.read(stockChosenProvider), isTrue);
+    final again = make();
+    expect(again.read(stockChosenProvider), isTrue, reason: 'kept across a restart');
+    again.read(termsPendingProvider.notifier).accept();
+    expect(again.read(stockChosenProvider), isFalse);
+    expect(PrefsService.getBool(PrefsKeys.termsDeclined, false), isFalse);
+  });
+
   group('the companion\'s file', () {
     test('only its version is read, and only from the shape it writes', () {
       expect(companionTermsVersion('{"v":1,"terms":1,"from":"companion"}'), 1);
@@ -108,6 +120,14 @@ void main() {
       v().setLocked(false);
       await settle(tester);
     }
+
+    testWidgets('one plain line on top says what the terms come to', (tester) async {
+      await pumpParked(tester);
+      final summary = find.descendant(of: k('terms-prompt'), matching: find.byKey(const ValueKey('terms-summary')));
+      expect(summary, findsOneWidget);
+      expect(tester.widget<Text>(summary).data, 'Unofficial dashboard. Use at your own risk. Keep the stock dashboard handy.');
+      expect(tester.getTopLeft(summary).dy, lessThan(tester.getTopLeft(k('terms-text')).dy));
+    });
 
     testWidgets('covers the parked dashboard; "I accept" works only once it is all read', (tester) async {
       await pumpParked(tester);

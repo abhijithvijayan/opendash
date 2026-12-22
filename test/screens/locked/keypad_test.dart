@@ -9,10 +9,12 @@ void main() {
 
   late List<int> digits;
 
-  Future<void> pumpKeypad(WidgetTester tester) async {
+  Future<void> pumpKeypad(WidgetTester tester, {VoidCallback? onDelete, VoidCallback? onClear}) async {
     digits = [];
     await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: Center(child: Keypad(onDigit: digits.add, onDelete: () {}))),
+      home: Scaffold(
+        body: Center(child: Keypad(onDigit: digits.add, onDelete: onDelete ?? () {}, onClear: onClear)),
+      ),
     ));
   }
 
@@ -28,6 +30,60 @@ void main() {
 
   List<Map<Object?, Object?>> drops() =>
       [for (final e in AnalyticsLogger.instance.recent('ui', 'keypad_debounce_drop')) e['data']! as Map<Object?, Object?>];
+
+  group('holding delete', () {
+    Offset delete(WidgetTester tester) => tester.getCenter(find.byIcon(Icons.backspace_outlined));
+
+    testWidgets('clears the entry once, and the lift deletes nothing', (tester) async {
+      var deleted = 0, cleared = 0;
+      await pumpKeypad(tester, onDelete: () => deleted++, onClear: () => cleared++);
+      final hold = await tester.startGesture(delete(tester));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(cleared, 0);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(cleared, 1);
+      await tester.pump(const Duration(seconds: 1));
+      await hold.up();
+      await tester.pump();
+      expect((deleted, cleared), (0, 1));
+      expect(AnalyticsLogger.instance.recent('ui', 'keypad_no_digit'), isEmpty);
+    });
+
+    testWidgets('a quick tap still deletes one', (tester) async {
+      var deleted = 0, cleared = 0;
+      await pumpKeypad(tester, onDelete: () => deleted++, onClear: () => cleared++);
+      await tester.tap(find.byIcon(Icons.backspace_outlined));
+      await tester.pump(const Duration(seconds: 1));
+      expect((deleted, cleared), (1, 0));
+    });
+
+    testWidgets('with nothing to clear with, deletes one on the lift', (tester) async {
+      var deleted = 0;
+      await pumpKeypad(tester, onDelete: () => deleted++);
+      final hold = await tester.startGesture(delete(tester));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(deleted, 0);
+      await hold.up();
+      expect(deleted, 1);
+    });
+
+    testWidgets('sliding off before the hold takes both back', (tester) async {
+      await pumpKeypad(tester, onDelete: () => fail('deleted'), onClear: () => fail('cleared'));
+      final hold = await tester.startGesture(delete(tester));
+      await hold.moveBy(const Offset(0, -90));
+      await tester.pump(const Duration(milliseconds: 600));
+      await hold.up();
+      await tester.pump();
+    });
+
+    testWidgets('a digit held as long enters once', (tester) async {
+      await pumpKeypad(tester, onClear: () => fail('cleared'));
+      final hold = await tester.startGesture(at(tester, '5'));
+      await tester.pump(const Duration(milliseconds: 600));
+      await hold.up();
+      expect(digits, [5]);
+    });
+  });
 
   // Seen on a scooter: one press landed as two digits 1 ms apart.
   testWidgets('a second press 1 ms after the first is dropped and logged', (tester) async {

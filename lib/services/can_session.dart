@@ -22,6 +22,11 @@ abstract interface class FrameSession {
   Future<void> close();
 }
 
+/// How long a `WriteCanFrame` may take before it is given up: with
+/// `CanLink.lockQueueWithin` it has to end before the dashboard decides on
+/// CTA_LOCK (`BatteryDiagnosticsNotifier.lockWait`).
+const canWriteTimeout = Duration(seconds: 2);
+
 /// Opens a [FrameSession]; the real one is `diagnostics_server`.
 typedef FrameSource = Future<FrameSession> Function();
 
@@ -112,7 +117,7 @@ class _WifiCanClient extends Client {
   );
 
   ResponseFuture<WifiCanResponse> writeCanFrame(int canId, List<int> data) =>
-      $createUnaryCall(_writeCanFrame, (canId, data), options: CallOptions(timeout: const Duration(seconds: 3)));
+      $createUnaryCall(_writeCanFrame, (canId, data), options: CallOptions(timeout: canWriteTimeout));
 
   ResponseStream<List<int>> readCanStream() => $createStreamingCall(_readCanStream, emptyCanRequest());
 

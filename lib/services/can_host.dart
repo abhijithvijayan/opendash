@@ -18,8 +18,11 @@ abstract interface class CanHost {
 /// The link in the calling isolate, called directly: tests (a [FrameSource]
 /// is given), the web, and the mock dashboard (no source, so no bus).
 class InProcessCanHost implements CanHost {
-  InProcessCanHost({FrameSource? source, required void Function(CanEvent event) onEvent})
+  /// [before] is handled ahead of the first connection, as the worker's
+  /// queued commands are.
+  InProcessCanHost({FrameSource? source, required void Function(CanEvent event) onEvent, List<CanCommand> before = const []})
       : link = CanLink(source: source, emit: onEvent) {
+    before.forEach(link.handle);
     link.start();
   }
 
@@ -75,6 +78,7 @@ class IsolateCanHost implements CanHost {
   int? _wallOffsetMicros;
   CanBusLogStart? _busLog;
   CanRawStart? _raw;
+  CanMethodsAbsent? _absent;
 
   @override
   void send(CanCommand command) {
@@ -96,6 +100,8 @@ class IsolateCanHost implements CanHost {
         _wallOffsetMicros = wallOffsetMicros;
       case CanRawStop():
         _raw = null;
+      case CanMethodsAbsent():
+        _absent = command;
       case CanUpdateWallClock(:final wallOffsetMicros):
         _wallOffsetMicros = wallOffsetMicros;
       default:
@@ -198,9 +204,11 @@ class IsolateCanHost implements CanHost {
     final motorTemp = _motorTemp;
     final busLog = _busLog;
     final raw = _raw;
+    final absent = _absent;
     _queued
       ..clear()
       ..addAll([
+        ?absent,
         if (motorTemp != null) CanSetMotorTemp(motorTemp),
         if (_paused) const CanPause(),
         if (busLog != null) CanBusLogStart(header: busLog.header, directoryPath: busLog.directoryPath, wallOffsetMicros: _wallOffsetMicros),

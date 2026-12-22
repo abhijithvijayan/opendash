@@ -312,17 +312,17 @@ void main() {
         c.listen(recoveryPanelProvider, (_, _) {});
         final p = c.read(recoveryPanelProvider.notifier);
         p.askRestartStock();
-        expect(c.read(recoveryPanelProvider), isTrue);
+        expect(c.read(recoveryPanelProvider), RecoveryAsk.restart);
         shown(c, false);
-        expect(c.read(recoveryPanelProvider), isFalse);
+        expect(c.read(recoveryPanelProvider), isNull);
         expect(_cancels(), [{'flow': 'recovery_restart_stock', 'reason': 'background'}]);
-        p.confirmRestartStock();
+        p.confirm();
         async.flushMicrotasks();
         expect(shell.executed, isEmpty);
 
         shown(c, true);
         p.askRestartStock();
-        p.confirmRestartStock();
+        p.confirm();
         async.flushMicrotasks();
         shown(c, false);
         async.elapse(const Duration(seconds: 1));

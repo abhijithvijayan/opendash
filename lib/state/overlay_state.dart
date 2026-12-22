@@ -12,6 +12,7 @@ import 'settings_state.dart';
 /// Children of settings win over settings itself, which stays mounted
 /// underneath them.
 final overlayTitleProvider = Provider<String?>((ref) {
+  if (ref.watch(themeLibraryOpenProvider)) return 'Themes';
   if (ref.watch(licensesScreenOpenProvider)) return 'Licenses';
   if (ref.watch(touchTestOpenProvider)) return 'Touch test';
   if (ref.watch(otaScreenOpenProvider)) return 'Updates';
@@ -27,15 +28,14 @@ final overlayTitleProvider = Provider<String?>((ref) {
 /// closes on the lockout; an OTA install is the one that outlives it.
 final overlayToolbarVisibleProvider = Provider<bool>((ref) =>
     ref.watch(overlayTitleProvider) != null &&
-    !ref.watch(ridingLockoutProvider) &&
-    // During a Diagnostics ride the island is the readout; the back-arrow bar
-    // stays hidden so it does not flash in on every stop.
-    !ref.watch(diagnosticsRidingProvider));
+    !ref.watch(ridingLockoutProvider));
 
 /// Closes whatever the toolbar is titled for. An OTA install refuses to
 /// close, which is why the result says whether anything happened.
 bool closeTopOverlay(WidgetRef ref) {
-  if (ref.read(licensesScreenOpenProvider)) {
+  if (ref.read(themeLibraryOpenProvider)) {
+    ref.read(themeLibraryOpenProvider.notifier).close();
+  } else if (ref.read(licensesScreenOpenProvider)) {
     ref.read(licensesScreenOpenProvider.notifier).close();
   } else if (ref.read(touchTestOpenProvider)) {
     ref.read(touchTestOpenProvider.notifier).close();

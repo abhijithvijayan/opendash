@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../screens/settings/widgets.dart';
 import '../../services/analytics_logger.dart';
+import '../../services/platform_service.dart';
 import '../../state/access_state.dart';
 import '../../state/helper_status.dart';
 import '../../state/prompt_turn.dart';
@@ -21,7 +22,10 @@ import '../../theme/modal.dart';
 /// "Open page" link, before Allow). What is needed for the thing asked for
 /// cannot be switched off here; the rest can.
 class AccessPromptOverlay extends ConsumerStatefulWidget {
-  const AccessPromptOverlay({super.key});
+  const AccessPromptOverlay({super.key, this.recoveryOnly = false});
+
+  /// The standalone system-theme recovery shell has no theme prompt queue.
+  final bool recoveryOnly;
 
   @override
   ConsumerState<AccessPromptOverlay> createState() => _AccessPromptOverlayState();
@@ -36,7 +40,10 @@ class _AccessPromptOverlayState extends ConsumerState<AccessPromptOverlay> {
   Widget build(BuildContext context) {
     final view = ref.watch(accessProvider);
     final request = view.request;
-    if (request == null || ref.watch(promptTurnProvider) != DashPrompt.access) return const SizedBox.shrink();
+    if (request == null ||
+        (!widget.recoveryOnly && ref.watch(promptTurnProvider) != DashPrompt.access)) {
+      return const SizedBox.shrink();
+    }
     if (!identical(request, _for)) {
       _for = request;
       _skip
@@ -51,7 +58,11 @@ class _AccessPromptOverlayState extends ConsumerState<AccessPromptOverlay> {
     final openAccessibility = helperOnly && !needsInstall && view.failed.contains(Access.helper);
     final helperCaption = needsInstall
         ? (view.failed.contains(Access.helper)
-            ? 'Installation did not finish. You can try again or set up the helper later in Updates.'
+            ? switch (view.helperInstall) {
+                HelperInstall.waiting => "Android's install screen was closed. Tap Install helper to open it again.",
+                HelperInstall.refused => 'Android did not install it. You can try again or set up the helper later in Updates.',
+                _ => 'Installation did not finish. You can try again or set up the helper later in Updates.',
+              }
             : 'Android will ask you to install OpenDash Helper. It adds Dashboard and Back over other apps.')
         : openAccessibility ? 'In Android Accessibility, select OpenDash Helper and turn on its service to use Dashboard and Back over other apps.'
         : 'Enable OpenDash Helper to use Dashboard and Back over other apps.';
@@ -81,7 +92,7 @@ class _AccessPromptOverlayState extends ConsumerState<AccessPromptOverlay> {
                     helperOnly ? helperCaption : off.isEmpty
                         ? 'Everything here is allowed.'
                         : 'Continue lets OpenDash do what is switched on below. Nothing else on the scooter changes.',
-                    style: DashText.caption(18, color: DashColors.ash),
+                    style: DashText.caption(DashType.floor, color: DashColors.ash),
                   ),
                   const SizedBox(height: 10),
                   if (!helperOnly) Flexible(
@@ -111,7 +122,7 @@ class _AccessPromptOverlayState extends ConsumerState<AccessPromptOverlay> {
                                   child: Row(
                                     children: [
                                       Expanded(
-                                        child: Text("Couldn't be switched on from here.", style: DashText.caption(18, color: DashColors.warning)),
+                                        child: Text("Couldn't be switched on from here.", style: DashText.caption(DashType.floor, color: DashColors.warning)),
                                       ),
                                       TextButtonLink(
                                         "Open Android's page",
@@ -186,10 +197,10 @@ class _Allowed extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           children: [
-            Expanded(child: Text(access.label, style: DashText.caption(18, color: DashColors.ash))),
+            Expanded(child: Text(access.label, style: DashText.caption(DashType.floor, color: DashColors.ash))),
             Icon(Icons.check_rounded, size: 22, color: DashColors.eco),
             const SizedBox(width: 6),
-            Text('Allowed', style: DashText.caption(18, color: DashColors.eco)),
+            Text('Allowed', style: DashText.caption(DashType.floor, color: DashColors.eco)),
           ],
         ),
       );

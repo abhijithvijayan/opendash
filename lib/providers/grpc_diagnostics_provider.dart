@@ -7,8 +7,10 @@ import '../services/analytics_logger.dart';
 import '../services/can_host.dart';
 import '../services/can_link.dart';
 import '../services/can_session.dart';
+import '../services/diagnostics_methods.dart';
 import '../state/active_faults.dart';
 import '../state/diagnostics_absent.dart';
+import '../state/scooter_capabilities.dart';
 import 'battery_diagnostics_provider.dart';
 import 'mock_provider.dart';
 import 'vehicle_provider.dart';
@@ -46,9 +48,33 @@ class GrpcDiagnosticsNotifier extends BatteryDiagnosticsNotifier {
   bool get usingDumpFallback => _health?.dump ?? false;
 
   @override
-  CanHost createHost() => source != null || kIsWeb
-      ? InProcessCanHost(source: source ?? () => openCanSession(host, port), onEvent: onCanEvent)
-      : IsolateCanHost(onEvent: onCanEvent);
+  CanHost createHost() {
+    // Told before the first connection, so a recorded absent Init is not
+    // asked again at this start.
+    final absent = _recordedAbsent();
+    if (source != null || kIsWeb) {
+      return InProcessCanHost(source: source ?? () => openCanSession(host, port), onEvent: onCanEvent, before: [absent]);
+    }
+    return IsolateCanHost(onEvent: onCanEvent)..send(absent);
+  }
+
+  CanMethodsAbsent _recordedAbsent() {
+    final caps = ref.read(scooterCapabilitiesProvider);
+    return CanMethodsAbsent([
+      for (final m in const [DiagMethod.init, DiagMethod.write])
+        if (!caps.diagnostics(m)) m,
+    ]);
+  }
+
+  /// A server that answered WriteCanFrame UNIMPLEMENTED, at this start or
+  /// an earlier one on this software, is not asked again: CTA_LOCK at once.
+  @override
+  Future<CanLockResult> lockOverCan() {
+    if (!ref.read(scooterCapabilitiesProvider).diagnostics(DiagMethod.write)) {
+      return Future.value(const CanLockResult(-1, null, 'absent'));
+    }
+    return super.lockOverCan();
+  }
 
   @override
   BatteryDiagnostics build() {
@@ -59,6 +85,10 @@ class GrpcDiagnosticsNotifier extends BatteryDiagnosticsNotifier {
       disposeHost();
       AnalyticsLogger.instance.context.remove('grpc_dump');
     });
+    ref.listen(
+      scooterCapabilitiesProvider.select((c) => (c.diagnostics(DiagMethod.init), c.diagnostics(DiagMethod.write))),
+      (_, _) => send(_recordedAbsent()),
+    );
     ref.listen(vehicleProvider.select((v) => v.motorTemp), (_, t) => send(CanSetMotorTemp(t.toDouble())));
     send(CanSetMotorTemp(ref.read(vehicleProvider).motorTemp.toDouble()));
     ref.listen(vehicleProvider.select((v) => (v.locked, v.scooterAsleep)), (prev, next) {

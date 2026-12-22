@@ -21,7 +21,7 @@ class _FakeOta extends OtaNotifier {
   Future<void> check({bool auto = false}) async => checks++;
 
   @override
-  Future<void> startDownload() async => downloads++;
+  Future<void> startDownload({bool background = false}) async => downloads++;
 
   @override
   void startInstall() => installs++;

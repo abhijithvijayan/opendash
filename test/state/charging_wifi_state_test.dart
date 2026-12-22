@@ -2,6 +2,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:material_ui/material_ui.dart' show TimeOfDay;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/state/backup_controls.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/state/alert_state.dart';
@@ -46,13 +47,13 @@ void main() {
       });
     });
 
-    test('a rider on a day style charges under their own night style, not stock Dark', () {
+    test('a rider on a day style charges under that day style (the charging screen follows Light, Dark or Auto)', () {
       withApp((async, c, v) {
         c.read(themeProvider.notifier).setTheme(DashTheme.midnight);
         c.read(themeProvider.notifier).setTheme(DashTheme.light);
         v.setCharging(true);
         expect(c.read(screenStateProvider), ScreenState.charging);
-        expect(c.read(shownThemeProvider), DashTheme.midnight);
+        expect(c.read(shownThemeProvider), DashTheme.light);
       });
     });
 
@@ -87,15 +88,15 @@ void main() {
         v.setBattery(70);
         v.setCharging(true);
         v.setBattery(79);
-        expect(toast(c), isNot('Charge limit reached (80%)'));
+        expect(toast(c), isNot('Stopped at your charge limit (80%)'));
         v.setBattery(80);
-        expect(toast(c), 'Charge limit reached (80%)');
+        expect(toast(c), 'Stopped at your charge limit (80%)');
         c.read(toastProvider.notifier).dismiss();
         v.setBattery(81);
         expect(toast(c), isNull, reason: 'only once per cycle');
         v.setBattery(70);
         v.setBattery(85);
-        expect(toast(c), 'Charge limit reached (80%)');
+        expect(toast(c), 'Stopped at your charge limit (80%)');
       });
     });
 
@@ -119,6 +120,19 @@ void main() {
         expect(visible(c), contains(AlertKind.unplugChargerToRide));
         async.elapse(const Duration(seconds: 6));
         expect(visible(c), isNot(contains(AlertKind.unplugChargerToRide)));
+      });
+    });
+
+    test('the handlebar lock check off: no "Handlebars not locked", and Unlock failed still says so', () {
+      withApp((async, c, v) {
+        c.read(handlebarLockCheckProvider.notifier).set(false);
+        v.failLock();
+        expect(visible(c), isNot(contains(AlertKind.lockFailed)));
+        v.failUnlock();
+        expect(visible(c), contains(AlertKind.unlockFailed), reason: 'a lock stuck shut stops the ride: always said');
+        c.read(handlebarLockCheckProvider.notifier).set(true);
+        expect(visible(c), contains(AlertKind.lockFailed));
+        async.elapse(const Duration(seconds: 6));
       });
     });
 

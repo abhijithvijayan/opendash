@@ -40,8 +40,11 @@ void main() {
     await settle(tester);
     container.read(settingsScreenOpenProvider.notifier).open();
     await settle(tester);
-    await tester.ensureVisible(k('section-updates'));
-    await tester.tap(k('section-updates'));
+    await tester.tap(k('section-help'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.ensureVisible(k('help-updates'));
+    await tester.pump();
+    await tester.tap(k('help-updates'));
     await settle(tester);
   }
 

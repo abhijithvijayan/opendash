@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
+import android.provider.Settings
 
 /// Ends OpenDash's process so it starts again with fresh memory. When and
 /// whether is decided in Dart (`lib/state/memory_guard.dart`); this only
@@ -26,11 +27,13 @@ object MemoryRestart {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // Time since boot, not the wall clock: the head unit's clock is the
         // firmware build date until the network sets it, and a reboot ends
-        // any loop anyway.
-        val history = (history(prefs) + SystemClock.elapsedRealtime()).takeLast(KEEP)
+        // any loop anyway. Each entry carries the boot it was in, as time
+        // since boot alone cannot tell this boot's from an earlier one's.
+        val boot = bootCount(app)
+        val history = (history(prefs, boot) + SystemClock.elapsedRealtime()).takeLast(KEEP)
         prefs.edit()
             .putInt("rss_mb", rssMb)
-            .putString("history", history.joinToString(","))
+            .putString("history", history.joinToString(",") { "$boot:$it" })
             .commit()
         try {
             val intent = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -43,10 +46,25 @@ object MemoryRestart {
         Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 500)
     }
 
-    private fun history(prefs: android.content.SharedPreferences): List<Long> {
-        val now = SystemClock.elapsedRealtime()
-        return prefs.getString("history", "").orEmpty().split(",").mapNotNull { it.toLongOrNull() }.filter { it <= now }
-    }
+    private fun history(prefs: android.content.SharedPreferences, boot: Int): List<Long> =
+        thisBoot(prefs.safeString("history", "").orEmpty(), boot, SystemClock.elapsedRealtime())
+
+    private fun bootCount(context: Context): Int =
+        try {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        } catch (_: RuntimeException) {
+            -1
+        }
+
+    /// The times since boot of the restarts in [stored] that happened in
+    /// [boot]; an entry from another boot, or one without its boot (written
+    /// before boots were kept), is dropped.
+    internal fun thisBoot(stored: String, boot: Int, now: Long): List<Long> =
+        stored.split(",").mapNotNull { entry ->
+            val parts = entry.split(":")
+            if (parts.size != 2 || parts[0].toIntOrNull() != boot) return@mapNotNull null
+            parts[1].toLongOrNull()?.takeIf { it <= now }
+        }
 
     /// The memory the last process had when it restarted itself (once;
     /// null when it did not), with how long ago, in seconds, each kept
@@ -54,9 +72,9 @@ object MemoryRestart {
     fun take(context: Context): Map<String, Any>? {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!p.contains("rss_mb")) return null
-        val mb = p.getInt("rss_mb", 0)
+        val mb = p.safeInt("rss_mb", 0)
         val now = SystemClock.elapsedRealtime()
-        val ago = history(p).map { ((now - it) / 1000).toInt() }
+        val ago = history(p, bootCount(context)).map { ((now - it) / 1000).toInt() }
         p.edit().remove("rss_mb").commit()
         return mapOf("rss_mb" to mb, "ago_s" to ago)
     }

@@ -286,7 +286,7 @@ void main() {
         parked(h);
         h.notifier.openTrunk();
         async.flushMicrotasks();
-        expect(h.toast, 'Opening boot');
+        expect(h.toast, 'Opening trunk');
         async.elapse(AidlVehicleNotifier.trunkOpenWithin);
         expect(h.toast, "The boot didn't open. Try again");
         expect(h.calls.where((c) => c.contains('VOID_UNLOCK_SEAT')), hasLength(1));

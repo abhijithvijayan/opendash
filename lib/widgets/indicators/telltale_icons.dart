@@ -11,6 +11,8 @@ enum TelltaleGlyph {
   apb,
   regen,
   brakeWorn,
+  abs,
+  tyrePressure,
   tamper,
   fall,
   takeMeHome,
@@ -159,6 +161,25 @@ class _GlyphPainter extends CustomPainter {
             c.drawLine(Offset(x0, y), Offset(x0 + dir * w * 0.12, y), _stroke..strokeWidth = 2.2);
           }
         }
+      case TelltaleGlyph.abs:
+        // ISO 7000-2540: "ABS" in a circle between two arcs.
+        c.drawCircle(mid, w * 0.3, _stroke);
+        for (final dir in [-1.0, 1.0]) {
+          final r = Rect.fromCircle(center: mid, radius: w * 0.44);
+          c.drawArc(r, dir < 0 ? math.pi * 0.75 : -math.pi * 0.25, math.pi * 0.5, false, _stroke..strokeWidth = 2);
+        }
+        _text(c, 'ABS', mid, h * 0.24, weight: 800);
+      case TelltaleGlyph.tyrePressure:
+        // A tyre seen end-on, open at the top, with tread marks along its
+        // base and an exclamation mark inside: the usual low-pressure sign.
+        final r = Rect.fromCircle(center: mid.translate(0, -h * 0.02), radius: w * 0.4);
+        c.drawArc(r, -math.pi * 0.2, math.pi * 1.4, false, _stroke..strokeWidth = 2.2);
+        for (final x in [-0.22, 0.0, 0.22]) {
+          final base = Offset(mid.dx + w * x, r.bottom);
+          c.drawLine(base, base.translate(0, h * 0.1), _stroke..strokeWidth = 2);
+        }
+        c.drawLine(mid.translate(0, -h * 0.2), mid.translate(0, h * 0.06), _stroke..strokeWidth = 2.4);
+        c.drawCircle(mid.translate(0, h * 0.17), 1.6, _fill);
       case TelltaleGlyph.tamper:
         final p = Path()
           ..moveTo(w * 0.5, 1.5)

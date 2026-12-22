@@ -1,3 +1,6 @@
+import 'package:opendash/state/cell_firewall_state.dart';
+import 'package:opendash/state/drive_lte_state.dart';
+import 'package:opendash/state/firmware_block_state.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,6 +18,7 @@ import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/services/trusted_clock.dart';
 import 'package:opendash/services/storage_wear.dart';
+import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/state/storage_wear_state.dart';
 import 'package:opendash/state/usage_ping.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -49,8 +53,16 @@ void main() {
             name: 'gen1-moveos4-hhmis-4.6.14',
           ),
           android: '10',
+          wcode: 'c' * 32,
+          protection: protectionFacts(
+            const FirmwareBlockView(on: true, status: FirmwareBlockStatus.blocked, locked: true),
+            const CellFirewallView(on: true, status: CellFirewallStatus.applied),
+          ),
         );
+        expect(p, containsPair('fw_block', 'locked'));
+        expect(p, containsPair('cell_fw', 'on'));
         expect(p.keys.toSet(), {
+          'wcode',
           'v',
           'week',
           'new',
@@ -62,8 +74,10 @@ void main() {
           'stock',
           'android',
           'theme',
+          'upd_src',
           ...hardwareKeys,
           ...storageKeys,
+          ...protectionKeys,
         });
         expect(p, containsPair('android', '10'));
         expect(p, containsPair('theme', 'classic'));
@@ -255,6 +269,7 @@ void main() {
           'build_id': 'y' * 200,
         },
         storage: const StorageWear(chip: 'ABCDEFGHIJKL', made: '12/2030', lifeA: 11, lifeB: 11, preEol: 3),
+        wcode: 'f' * 32,
       );
       final request = jsonEncode({'ping': jsonEncode(worst), 'n': 99999999});
       expect(utf8.encode(request).length, lessThanOrEqualTo(usagePingMaxBytes), reason: request);
@@ -551,6 +566,238 @@ void main() {
       expect(platform.usagePings, isEmpty);
     });
 
+    group('week code', () {
+      List<Map> pingEvents() => [for (final e in AnalyticsLogger.instance.recent('usage', 'ping')) e['data'] as Map];
+      setUp(() {
+        BuildInfo.number = 100;
+        var n = 0;
+        UsagePing.makeCode = () => (++n).toRadixString(16).padLeft(32, '0');
+      });
+      tearDown(() {
+        BuildInfo.number = null;
+        UsagePing.makeCode = UsagePing.secureCode;
+      });
+
+      test('the real code is 32 hex characters, a new one each time', () {
+        final a = UsagePing.secureCode(), b = UsagePing.secureCode();
+        expect(a, matches(RegExp(r'^[0-9a-f]{32}$')));
+        expect(a, isNot(b));
+      });
+
+      test('each week\'s first ping carries that week\'s code; the next week has a new one', () async {
+        await ping().sendIfDue();
+        await ping().sendIfDue();
+        TrustedClock.wall = () => DateTime(2026, 12, 2, 9);
+        await ping().sendIfDue();
+        expect(sent().map((p) => (p['week'], p['wcode'])), [
+          ('2026-W48', '1'.padLeft(32, '0')),
+          ('2026-W49', '2'.padLeft(32, '0')),
+        ]);
+      });
+
+      test('an update within the week sends a correction with the same code, never marked new', () async {
+        await ping().sendIfDue();
+        BuildInfo.number = 101;
+        container.invalidate(usagePingProvider);
+        await ping().sendIfDue();
+        expect(sent().map((p) => (p['wcode'], p['new'], p['build'])), [
+          ('1'.padLeft(32, '0'), true, 100),
+          ('1'.padLeft(32, '0'), false, 101),
+        ]);
+        await ping().sendIfDue();
+        expect(sent(), hasLength(2), reason: 'nothing more has changed');
+        final e = pingEvents().last;
+        expect(e, containsPair('correction', true));
+        expect(e['changed'], ['build']);
+        expect(e.values.join(' '), isNot(contains('1'.padLeft(32, '0'))), reason: 'the code is never logged');
+      });
+
+      test('a firmware update within the week is a correction too', () async {
+        await ping().sendIfDue();
+        stock = '5.0.5';
+        container.invalidate(vehicleProvider);
+        await ping().sendIfDue();
+        expect(sent().map((p) => (p['new'], p['stock'])), [(true, '5.0.4'), (false, '5.0.5')]);
+      });
+
+      test('the protections settling within the week correct the row; never back to unknown', () async {
+        var facts = {'fw_block': 'unknown', 'cell_fw': 'unknown'};
+        UsagePing.protectionRead = () => facts;
+        addTearDown(() => UsagePing.protectionRead = null);
+        await ping().sendIfDue();
+        facts = {'fw_block': 'locked', 'cell_fw': 'on'};
+        await ping().sendIfDue();
+        expect(sent().map((p) => (p['new'], p['fw_block'], p['cell_fw'])), [(true, 'unknown', 'unknown'), (false, 'locked', 'on')]);
+        facts = {'fw_block': 'unknown', 'cell_fw': 'unknown'};
+        await ping().sendIfDue();
+        expect(sent(), hasLength(2), reason: 'a restart\'s first moments never undo what is known');
+      });
+
+      test('the link getting further within the week corrects the row, a step at a time; the new week starts over', () async {
+        await ping().sendIfDue();
+        platform.linkReached = 'wifi';
+        await ping().sendIfDue();
+        platform.linkReached = 'm-fail';
+        await ping().sendIfDue();
+        await ping().sendIfDue();
+        expect(sent().map((p) => (p['new'], p['link'])), [(true, 'none'), (false, 'wifi'), (false, 'm-fail')]);
+        expect(pingEvents().last['changed'], ['link']);
+        expect(platform.linkReachClears, 0);
+        // Next week: what the link reached is forgotten with the week's code.
+        TrustedClock.wall = () => DateTime(2026, 12, 2, 9);
+        await ping().sendIfDue();
+        expect(platform.linkReachClears, 1);
+        expect(sent().last, containsPair('link', 'none'));
+        expect(sent().last, containsPair('week', '2026-W49'));
+      });
+
+      test('the link in one word: what it reached, else whether it is on at all', () {
+        for (final r in ['wifi', 'm-fail', 'm-up', 'm-udp', 'm-port', 'm-tcp']) {
+          expect(linkReachLabel(r, enabled: true), r);
+          expect(linkReachLabel(r, enabled: false), r, reason: 'what it reached this week stands after it is switched off');
+        }
+        expect(linkReachLabel('', enabled: true), 'none');
+        expect(linkReachLabel('', enabled: false), 'off');
+        // Nothing the platform might say but these words is ever sent.
+        expect(linkReachLabel('udp 162.159.198.1:443 on mobile', enabled: true), 'none');
+      });
+
+      test("Ola's switch-off of mobile data in one word, and the week's memory of it goes with the week", () async {
+        const on = true;
+        DriveLteView v(DriveLteStatus s, {bool on = on, bool held = false}) => DriveLteView(on: on, status: s, held: held);
+        expect(driveLteLabel(v(DriveLteStatus.clear, on: false), week: 'fixed'), 'off');
+        expect(driveLteLabel(v(DriveLteStatus.unknown), week: ''), 'none');
+        expect(driveLteLabel(v(DriveLteStatus.unavailable), week: ''), 'none');
+        expect(driveLteLabel(v(DriveLteStatus.clear), week: ''), 'clear');
+        expect(driveLteLabel(v(DriveLteStatus.clear, held: true), week: ''), 'held');
+        expect(driveLteLabel(v(DriveLteStatus.clear, held: true), week: 'fixed'), 'fixed', reason: 'that it happened this week is what is counted');
+        expect(driveLteLabel(v(DriveLteStatus.unsafe), week: 'stuck'), 'stuck');
+        expect(driveLteLabel(v(DriveLteStatus.waiting), week: ''), 'stuck');
+        await ping().sendIfDue();
+        expect(sent().single, containsPair('lte', 'none'), reason: 'not read off the scooter');
+        PrefsService.setString(PrefsKeys.driveLteWeek, 'fixed');
+        TrustedClock.wall = () => DateTime(2026, 12, 2, 9);
+        await ping().sendIfDue();
+        expect(PrefsService.getString(PrefsKeys.driveLteWeek, ''), '');
+      });
+
+      test('switched off, the count says so', () async {
+        PrefsService.setBool(PrefsKeys.linkEnabled, false);
+        await ping().sendIfDue();
+        expect(sent().single, containsPair('link', 'off'));
+      });
+
+      test('a theme change alone is no correction', () async {
+        await ping().sendIfDue();
+        container.read(storedThemeIdProvider.notifier).set('apex');
+        await ping().sendIfDue();
+        expect(sent(), hasLength(1));
+      });
+
+      test('a correction never blanks what the first ping said', () async {
+        await ping().sendIfDue();
+        typeKnown = false;
+        container.invalidate(vehicleProvider);
+        BuildInfo.number = 101;
+        await ping().sendIfDue();
+        expect(sent().map((p) => p['build']), [100], reason: 'the model is not known yet: waits');
+        typeKnown = true;
+        container.invalidate(vehicleProvider);
+        await ping().sendIfDue();
+        expect(sent().map((p) => (p['build'], p['model'])), [(100, 'S1 Pro'), (101, 'S1 Pro')]);
+      });
+
+      test('at most three corrections a week; the next week starts again', () async {
+        await ping().sendIfDue();
+        for (var b = 101; b <= 105; b++) {
+          BuildInfo.number = b;
+          await ping().sendIfDue();
+        }
+        expect(sent().map((p) => p['build']), [100, 101, 102, 103]);
+        TrustedClock.wall = () => DateTime(2026, 12, 2, 9);
+        await ping().sendIfDue();
+        BuildInfo.number = 106;
+        await ping().sendIfDue();
+        expect(sent().skip(4).map((p) => (p['new'], p['build'], p['wcode'])), [
+          (false, 105, '2'.padLeft(32, '0')),
+          (false, 106, '2'.padLeft(32, '0')),
+        ]);
+      });
+
+      test('a failed correction is tried again; one the server refuses ends the week\'s corrections', () async {
+        await ping().sendIfDue();
+        BuildInfo.number = 101;
+        platform.usagePingStatus = 0;
+        await ping().sendIfDue();
+        platform.usagePingStatus = 403;
+        await ping().sendIfDue();
+        platform.usagePingStatus = 204;
+        BuildInfo.number = 102;
+        await ping().sendIfDue();
+        expect(sent().map((p) => p['build']), [100, 101, 101]);
+      });
+
+      test('nothing is corrected while the clock cannot be trusted', () async {
+        await ping().sendIfDue();
+        BuildInfo.number = 101;
+        TrustedClock.debugSetLastGood(DateTime(2026, 11, 25, 10));
+        TrustedClock.wall = () => DateTime(2024, 3, 1);
+        await ping().sendIfDue();
+        expect(sent(), hasLength(1));
+      });
+
+      test('turned off, the code is forgotten', () async {
+        await ping().sendIfDue();
+        ping().set(false);
+        expect(PrefsService.getString(PrefsKeys.usagePingWeekCode, ''), '');
+      });
+
+      String stagedWith(Map<String, Object?> inner, {String week = '2026-W48'}) => jsonEncode({
+        'body': jsonEncode({'ping': jsonEncode(inner), 'n': 4}),
+        'week': week,
+      });
+
+      test('the companion is given this week\'s code, and only once the clock is trusted', () {
+        final config = ping().companionConfig();
+        expect(config['wcode_week'], '2026-W48');
+        expect((config['payload'] as Map)['wcode'], '1'.padLeft(32, '0'));
+        TrustedClock.debugSetLastGood(DateTime(2026, 11, 25, 10));
+        TrustedClock.wall = () => DateTime(2024, 3, 1);
+        final untrusted = ping().companionConfig();
+        expect(untrusted.containsKey('wcode_week'), isFalse);
+        expect((untrusted['payload'] as Map).containsKey('wcode'), isFalse);
+      });
+
+      test('a staged ping with this week\'s code: a later update corrects its row', () async {
+        final payload = Map<String, Object?>.from(ping().companionConfig()['payload'] as Map);
+        platform.usagePending = stagedWith({...payload, 'week': '2026-W48', 'new': true});
+        await ping().sendIfDue();
+        expect(platform.usageRequests, hasLength(1));
+        BuildInfo.number = 101;
+        await ping().sendIfDue();
+        expect(sent().single, containsPair('wcode', '1'.padLeft(32, '0')));
+        expect(sent().single, containsPair('new', false));
+        expect(sent().single, containsPair('build', 101));
+      });
+
+      test('a staged ping without our code (an older companion): nothing to correct this week', () async {
+        platform.usagePending = stagedWith({'v': 2, 'week': '2026-W48', 'new': true, 'app': appVersion, 'build': 100});
+        await ping().sendIfDue();
+        BuildInfo.number = 101;
+        await ping().sendIfDue();
+        expect(sent(), isEmpty);
+      });
+
+      test('our code staged for another week is never used again', () async {
+        final payload = Map<String, Object?>.from(ping().companionConfig()['payload'] as Map);
+        platform.usagePending = stagedWith({...payload, 'week': '2026-W47', 'new': true}, week: '2026-W47');
+        await ping().sendIfDue();
+        expect(PrefsService.getString(PrefsKeys.usagePingWeekCode, ''), '');
+        await ping().sendIfDue();
+        expect(sent().single['wcode'], '2'.padLeft(32, '0'), reason: 'the phone sent it for its own week');
+      });
+    });
+
     test('nothing off a real scooter', () async {
       UsagePing.sendsHere = () => false;
       await ping().sendIfDue();
@@ -580,6 +827,59 @@ void main() {
           .toList(),
       ['User-Agent'],
     );
+  });
+
+  // Whether the firmware block and the mobile-data block hold across
+  // scooters (the owner, 2026-12-15): two coarse words, nothing that tells
+  // one scooter from another.
+  group('the protections', () {
+    test('the firmware block in one word: locked, unlocked where it cannot lock, or why not', () {
+      String fw(FirmwareBlockStatus s, {bool locked = false}) =>
+          protectionFacts(FirmwareBlockView(on: true, status: s, locked: locked), null)['fw_block']!;
+      expect(fw(FirmwareBlockStatus.blocked, locked: true), 'locked');
+      expect(fw(FirmwareBlockStatus.blocked), 'unlocked');
+      expect(fw(FirmwareBlockStatus.off), 'off');
+      expect(fw(FirmwareBlockStatus.waiting), 'waiting');
+      expect(fw(FirmwareBlockStatus.unreadable), 'unreadable');
+      expect(fw(FirmwareBlockStatus.unavailable), 'unavailable');
+      expect(fw(FirmwareBlockStatus.failed), 'failed');
+      expect(fw(FirmwareBlockStatus.unknown), 'unknown');
+    });
+
+    test('the mobile-data block in one word', () {
+      String cell(CellFirewallStatus s) => protectionFacts(null, CellFirewallView(on: true, status: s))['cell_fw']!;
+      expect(cell(CellFirewallStatus.applied), 'on');
+      expect(cell(CellFirewallStatus.off), 'off');
+      expect(cell(CellFirewallStatus.unavailable), 'unavailable');
+      expect(cell(CellFirewallStatus.unreachable), 'unavailable');
+      expect(cell(CellFirewallStatus.failed), 'failed');
+      expect(cell(CellFirewallStatus.applying), 'unknown');
+      expect(cell(CellFirewallStatus.unknown), 'unknown');
+    });
+
+    test('where neither runs (not a head unit): empty, as the server reads a field not sent', () {
+      expect(protectionFacts(null, null), {'fw_block': '', 'cell_fw': ''});
+      expect(protectionKeys, ['fw_block', 'cell_fw']);
+    });
+
+    test('upd_src: a short, generic label for the source that last answered, never an address', () {
+      const mirrors = ['https://m1.example/gh', 'https://m2.example/gh'];
+      const ips = ['https://198.51.100.7/gh', 'https://203.0.113.9/gh'];
+      String label(String? url) => updSourceLabel(url, mirrorUrls: mirrors, ipUrls: ips);
+      expect(label(null), 'none');
+      expect(label(''), 'none');
+      expect(label(kGitHubApi), 'gh');
+      // the single built-in Worker mirror is mirror1
+      expect(updSourceLabel(kMirrorBase, mirrorUrls: const [kMirrorBase], ipUrls: ips), 'mirror1');
+      expect(label('https://m1.example/gh'), 'mirror1');
+      expect(label('https://m2.example/gh'), 'mirror2');
+      expect(label('https://198.51.100.7/gh'), 'ip1');
+      expect(label('https://203.0.113.9/gh'), 'ip2');
+      // a catalogue-added source we do not carry ourselves
+      expect(label('https://extra.example.org'), 'cat');
+      // no address ever appears in the label
+      expect(label('https://198.51.100.7/gh'), isNot(contains('198')));
+    });
   });
 }
 

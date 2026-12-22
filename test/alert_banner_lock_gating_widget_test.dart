@@ -60,7 +60,7 @@ void main() {
       await settle(tester);
       container.read(settingsScreenOpenProvider.notifier).open();
       await settle(tester);
-      await tester.tap(k('section-about'));
+      await tester.tap(k('section-help'));
       await settle(tester);
       expect(find.descendant(of: k('about-title'), matching: find.text('OpenDash'), matchRoot: true), findsOneWidget);
       expect(find.text('Open-source replacement dashboard for electric scooters'), findsOneWidget);
@@ -243,7 +243,22 @@ void main() {
       expect(k('regen-caption'), findsNothing);
       v().setPower(-2.5);
       await settle(tester);
+      // In PARK the word under the bar is PARKED's (2026-12-06 audit R15).
+      if (container.read(vehicleProvider).vehicleState == VehicleState.parked) {
+        expect(k('regen-caption'), findsNothing);
+        v().setVehicleState(VehicleState.ready);
+        await settle(tester);
+      }
+      // At 0 km/h the word there is READY's (2026-12-07, FAIL-5: REGEN was
+      // drawn over READY with a small regen reported at a stop).
+      expect(k('wordmark-READY'), findsOneWidget);
+      expect(k('regen-caption'), findsNothing);
+      v()
+        ..setSideStand(false)
+        ..setSpeed(20);
+      await settle(tester);
       expect(k('regen-caption'), findsOneWidget);
+      expect(k('wordmark-READY'), findsNothing);
       v().setPower(1.5);
       await settle(tester);
       expect(k('regen-caption'), findsNothing);
@@ -290,6 +305,9 @@ void main() {
       await settle(tester);
       expect(k('greeting'), findsOneWidget);
       expect(container.read(greetingProvider), endsWith(', Owner'));
+      // In the strip, as a message: over none of the theme's dash.
+      final strip = tester.getRect(find.byType(StatusBar).first), g = tester.getRect(k('greeting'));
+      expect(strip.top <= g.top && g.bottom <= strip.bottom, isTrue, reason: 'greeting $g, strip $strip');
       await tester.pump(const Duration(seconds: 3));
       await tester.pump(const Duration(milliseconds: 600));
       expect(k('greeting'), findsNothing);

@@ -29,6 +29,7 @@ class DashTheme {
     required this.critical,
     required this.warning,
     this.brand,
+    this.diyColor,
   });
 
   final String name;
@@ -51,6 +52,18 @@ class DashTheme {
   /// whose theme has none: the live accent stands in.
   final Color? brand;
 
+  /// The rider's own ride mode (DIY, My Mode, MoveOS 5), tuned per palette
+  /// as the stock modes are. Null in a palette that does not set it: [diy]
+  /// derives one for its ground.
+  final Color? diyColor;
+
+  /// The DIY rose on a dark ground, apart from the four stock modes and the
+  /// warning amber, and the same rose deepened for a light ground.
+  static const diyNight = Color(0xFFE0457B);
+  static const diyDay = Color(0xFFB0245A);
+
+  Color get diy => diyColor ?? (isLight ? diyDay : diyNight);
+
   static const dark = DashTheme(
     name: 'Dark',
     ink: Color(0xFF05070A),
@@ -66,6 +79,8 @@ class DashTheme {
     parked: Color(0xFF6E7886),
     critical: Color(0xFFFF3B4E),
     warning: Color(0xFFFFC53D),
+    // Today's rose is the parked grey to a rider with protanopia here.
+    diyColor: Color(0xFFF0559A),
   );
 
   static const midnight = DashTheme(
@@ -83,6 +98,7 @@ class DashTheme {
     parked: Color(0xFF5C6278),
     critical: Color(0xFFFF3040),
     warning: Color(0xFFFFB830),
+    diyColor: diyNight,
   );
 
   static const ember = DashTheme(
@@ -100,6 +116,7 @@ class DashTheme {
     parked: Color(0xFF7A6E5E),
     critical: Color(0xFFFF2828),
     warning: Color(0xFFFFF04A),
+    diyColor: diyNight,
   );
 
   static const light = DashTheme(
@@ -117,6 +134,7 @@ class DashTheme {
     parked: Color(0xFF838B9A),
     critical: Color(0xFFD52222),
     warning: Color(0xFFA55A05),
+    diyColor: diyDay,
   );
 
   /// Matte carbon telemetry with motorsport amber and titanium contrast.
@@ -135,6 +153,8 @@ class DashTheme {
     parked: Color(0xFF6C7485),
     critical: Color(0xFFFF3B30),
     warning: Color(0xFFFFCC00),
+    // Lifted from the rose, which is this parked grey to protanopia.
+    diyColor: Color(0xFFF0559A),
   );
 
   /// Deep synth-indigo with electric cyan and magenta highlights.
@@ -153,6 +173,9 @@ class DashTheme {
     parked: Color(0xFF5D6B94),
     critical: Color(0xFFFF3366),
     warning: Color(0xFFFFD166),
+    // An orchid: a rose sits within a few degrees of this fault red and
+    // beside the HYPER pink.
+    diyColor: Color(0xFFF080F0),
   );
 
   /// Stealth obsidian pine with crisp emerald and mint gauges.
@@ -171,6 +194,7 @@ class DashTheme {
     parked: Color(0xFF5A7A6B),
     critical: Color(0xFFFF4D4F),
     warning: Color(0xFFFBBF24),
+    diyColor: diyNight,
   );
 
   /// Asphalt dark cockpit with hot magenta-coral crimson accents, kept off
@@ -190,6 +214,8 @@ class DashTheme {
     parked: Color(0xFF7D5F66),
     critical: Color(0xFFFF1744),
     warning: Color(0xFFFFA726),
+    // Pinker than the rose, which is within 10 degrees of this fault red.
+    diyColor: Color(0xFFF0559A),
   );
 
   /// High-contrast arctic frost light theme built for direct sunlight.
@@ -211,6 +237,7 @@ class DashTheme {
     // alert legibility — turn-signal amber and fault red).
     critical: Color(0xFFC81E1E),
     warning: Color(0xFFAF5109),
+    diyColor: diyDay,
   );
 
   // Grouped by appearance: the dark themes first, then the light ones, so
@@ -233,7 +260,8 @@ class DashTheme {
   double get glowScale => isLight ? 0.4 : 1.0;
 
   /// The accent colours that the picker can override, in display order.
-  static const accentModes = ['ECO', 'NORMAL', 'SPORT', 'HYPER', 'CHARGING', 'PARKED'];
+  /// DIY is shown only on a scooter that has the mode.
+  static const accentModes = ['ECO', 'NORMAL', 'SPORT', 'HYPER', 'DIY', 'CHARGING', 'PARKED'];
 
   Color accentFor(DriveMode mode) => switch (mode) {
         DriveMode.eco => eco,
@@ -242,15 +270,12 @@ class DashTheme {
         DriveMode.hyper => hyper,
       };
 
-  /// The rider's own ride mode (MoveOS 5): one rose for every theme, apart
-  /// from the four stock modes and from the warning amber.
-  Color get custom => const Color(0xFFE0457B);
-
   Color accentNamed(String mode) => switch (mode) {
         'ECO' => eco,
         'NORMAL' => normal,
         'SPORT' => sport,
         'HYPER' => hyper,
+        'DIY' => diy,
         'CHARGING' => charging,
         _ => parked,
       };
@@ -260,6 +285,7 @@ class DashTheme {
         'NORMAL' => copyWith(normal: color),
         'SPORT' => copyWith(sport: color),
         'HYPER' => copyWith(hyper: color),
+        'DIY' => copyWith(diyColor: color),
         'CHARGING' => copyWith(charging: color),
         _ => copyWith(parked: color),
       };
@@ -279,6 +305,7 @@ class DashTheme {
     Color? critical,
     Color? warning,
     Color? brand,
+    Color? diyColor,
   }) =>
       DashTheme(
         name: name,
@@ -296,6 +323,7 @@ class DashTheme {
         critical: critical ?? this.critical,
         warning: warning ?? this.warning,
         brand: brand ?? this.brand,
+        diyColor: diyColor ?? this.diyColor,
       );
 
   static DashTheme lerp(DashTheme a, DashTheme b, double t) => DashTheme(
@@ -314,9 +342,10 @@ class DashTheme {
         critical: Color.lerp(a.critical, b.critical, t)!,
         warning: Color.lerp(a.warning, b.warning, t)!,
         brand: a.brand == null || b.brand == null ? (t < 0.5 ? a.brand : b.brand) : Color.lerp(a.brand, b.brand, t),
+        diyColor: Color.lerp(a.diy, b.diy, t),
       );
 
-  List<Object?> get _f => [name, ink, inkLift, bone, ash, slate, eco, normal, sport, hyper, charging, parked, critical, warning, brand];
+  List<Object?> get _f => [name, ink, inkLift, bone, ash, slate, eco, normal, sport, hyper, charging, parked, critical, warning, brand, diy];
 
   @override
   bool operator ==(Object other) {

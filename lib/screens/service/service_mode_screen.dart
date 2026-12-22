@@ -35,7 +35,7 @@ class ServiceModeScreen extends ConsumerWidget {
           children: [
             Text('Service Mode', style: DashText.title(32, color: DashColors.warning)),
             const SizedBox(height: 4),
-            Text('For authorized technicians only', style: DashText.caption(18)),
+            Text('For authorized technicians only', style: DashText.caption(DashType.floor)),
             const SizedBox(height: 32),
             for (final (label, package) in ServiceModeOpen.apps)
               Padding(
@@ -58,7 +58,7 @@ class ServiceModeScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(label, style: DashText.value(19)),
-                            Text(package, style: DashText.caption(18)),
+                            Text(package, style: DashText.caption(DashType.floor)),
                           ],
                         ),
                         const Spacer(),

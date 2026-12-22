@@ -7,6 +7,7 @@ import 'package:opendash/screens/settings/sections/riding_section.dart';
 import 'package:opendash/screens/settings/widgets.dart';
 import 'package:opendash/state/riding_settings.dart';
 import 'package:opendash/state/settings_state.dart';
+import 'package:opendash/theme/colors.dart';
 import 'package:opendash/theme/tokens.dart';
 import 'package:opendash/theme/typography.dart';
 import 'package:opendash/widgets/panel/widget_panel.dart';
@@ -57,15 +58,35 @@ void main() {
         ),
       );
       expect(sizeOf(tester, find.text('HEAD')), DashType.floor);
-      expect(sizeOf(tester, find.text('Toggle')), 20);
+      expect(sizeOf(tester, find.text('Toggle')), 22, reason: 'a label reads above its caption by size, not only colour');
       expect(sizeOf(tester, find.text('Caption')), DashType.floor);
       expect(sizeOf(tester, find.text('Key')), 20);
       expect(sizeOf(tester, find.text('Value')), 20);
-      expect(sizeOf(tester, find.text('Slide')), 20);
+      expect(sizeOf(tester, find.text('Slide')), 22);
       expect(sizeOf(tester, find.text('5 u')), 20);
       expect(sizeOf(tester, find.text('chip1')), DashType.floor);
       expect(sizeOf(tester, find.text('Go')), 20);
       expect(sizeOf(tester, find.text('Link')), 20);
+    });
+
+    testWidgets('chips stand 16 apart, at least a touch wide, the chosen one ticked; an off switch has an ash edge', (tester) async {
+      await pumpWidget(
+        tester,
+        Column(
+          children: [
+            ChipRow<int>(options: const [1, 2], value: 2, label: (i) => i == 1 ? 'C' : 'chip$i', onSelected: (_) {}),
+            DashSwitch(value: false, onChanged: (_) {}),
+          ],
+        ),
+      );
+      final first = tester.getRect(find.ancestor(of: find.text('C'), matching: find.byType(AnimatedContainer)).first);
+      final second = tester.getRect(find.ancestor(of: find.text('chip2'), matching: find.byType(AnimatedContainer)).first);
+      expect(first.width, greaterThanOrEqualTo(DashTouch.min));
+      expect(second.left - first.right, 16);
+      expect(find.descendant(of: find.byType(ChipRow<int>), matching: find.byKey(const ValueKey('chip-chosen'))), findsOneWidget);
+      expect(tester.getRect(find.byKey(const ValueKey('chip-chosen'))).left, greaterThan(second.left), reason: 'the tick is in the chosen chip');
+      final track = tester.widget<AnimatedContainer>(find.descendant(of: find.byType(DashSwitch), matching: find.byType(AnimatedContainer)));
+      expect(((track.decoration! as BoxDecoration).border! as Border).top.color, DashColors.ash);
     });
 
     testWidgets('data card label and unit grew too', (tester) async {
@@ -93,8 +114,11 @@ void main() {
       await pumpApp(tester);
       container.read(settingsScreenOpenProvider.notifier).open();
       await settle(tester);
-      await tester.ensureVisible(k('section-passcode'));
-      await tester.tap(k('section-passcode'));
+      await tester.tap(k('section-safety'));
+      await settle(tester);
+      await tester.ensureVisible(k('safety-change-passcode'));
+      await settle(tester);
+      await tester.tap(k('safety-change-passcode'));
       await settle(tester);
       expect(k('passcode-back'), findsNothing, reason: 'the toolbar arrow is the only one');
       expect(find.descendant(of: k('toolbar-back'), matching: find.byType(BackArrow), matchRoot: true), findsOneWidget);
@@ -105,46 +129,72 @@ void main() {
     });
   });
 
-  group('riding section groups', () {
-    testWidgets('features sit under four headers in the spec order', (tester) async {
-      await pumpApp(tester);
-      container.read(settingsScreenOpenProvider.notifier).open();
+  group('riding settings across Riding, Safety & security and Lights', () {
+    Future<List<String>> textsOf(WidgetTester tester, SettingsSection section, Type page) async {
+      container.read(settingsSectionProvider.notifier).set(section);
       await settle(tester);
-      await tester.tap(k('section-riding'));
-      await settle(tester);
-      expect(find.byType(RidingSection), findsOneWidget);
-      final texts = find
-          .descendant(of: find.byType(RidingSection), matching: find.byType(Text), skipOffstage: false)
+      expect(find.byType(page), findsOneWidget);
+      return find
+          .descendant(of: find.byType(page), matching: find.byType(Text), skipOffstage: false)
           .evaluate()
           .map((e) => (e.widget as Text).data)
           .whereType<String>()
           .toList();
+    }
+
+    testWidgets('each page keeps its features in the spec order', (tester) async {
+      await pumpApp(tester);
+      container.read(settingsScreenOpenProvider.notifier).open();
+      await settle(tester);
+      var texts = <String>[];
       int at(String t) {
         final i = texts.indexOf(t);
         expect(i, greaterThanOrEqualTo(0), reason: '$t present');
         return i;
       }
 
-      expect(at('Speed limit warning'), lessThan(at('BRAKING & STABILITY')));
-      expect(at('BRAKING & STABILITY'), lessThan(at('Regenerative braking')));
-      expect(at('Hill hold assist'), lessThan(at('SAFETY')));
-      expect(at('SAFETY'), lessThan(at('Fall detection')));
-      expect(at('Motor cut-off'), lessThan(at('LIGHTS')));
-      expect(at('Motor cut-off'), lessThan(at('Side stand sensor')));
-      expect(at('Side stand sensor'), lessThan(at('LIGHTS')));
-      expect(at('LIGHTS'), lessThan(at('Smart headlight')));
-      expect(at('Take-me-home lights'), lessThan(at('CONVENIENCE')));
-      expect(at('CONVENIENCE'), lessThan(at('Proximity unlock')));
-      expect(at('Proximity unlock'), lessThan(at('True Range')));
+      texts = await textsOf(tester, SettingsSection.riding, RidingSection);
+      expect(at('Speed limit warning'), lessThan(at('BRAKING')));
+      expect(at('BRAKING'), lessThan(at('Regenerative braking')));
+      expect(at('Regenerative braking'), lessThan(at('Hill hold assist')));
+      expect(at('Hill hold assist'), lessThan(at('RIDING AIDS')));
+      expect(at('RIDING AIDS'), lessThan(at('Adaptive power boost')));
+      expect(at('Smart park'), lessThan(at('True Range')));
+
+      texts = await textsOf(tester, SettingsSection.safety, SafetySection);
+      expect(at('SAFETY'), lessThan(at('Side stand sensor')));
+      expect(at('Side stand sensor'), lessThan(at('Motor cut-off')));
+      expect(at('Motor cut-off'), lessThan(at('Fall detection')));
+      expect(at('Fall detection'), lessThan(at('SECURITY')));
+      expect(at('SECURITY'), lessThan(at('Tow/tamper detection')));
       // Tow/tamper detection carries its alarm sound chips; they stay with it.
-      expect(at('Tow/tamper detection'), lessThan(at('Motor cut-off')));
-      for (final f in RidingFeature.values) {
-        // Auto brightness lives in Display with the brightness levels.
-        if (f == RidingFeature.autoBrightness) {
-          expect(find.byKey(ValueKey('riding-${f.name}'), skipOffstage: false), findsNothing, reason: f.name);
-          continue;
+      expect(at('Tow/tamper detection'), lessThan(at('Alarm sound')));
+      expect(at('Alarm sound'), lessThan(at('Proximity unlock')));
+      expect(at('Proximity unlock'), lessThan(at('Vacation mode')));
+      expect(at('Vacation mode'), lessThan(at('Change passcode ›')));
+
+      texts = await textsOf(tester, SettingsSection.lights, LightsSection);
+      expect(at('LIGHTS'), lessThan(at('Smart headlight')));
+      expect(at('Smart headlight'), lessThan(at('Daytime running light')));
+      expect(at('Take-me-home lights'), lessThan(at('INDICATORS')));
+      expect(at('INDICATORS'), lessThan(at('Auto-cancel indicators')));
+      expect(texts, isNot(contains('BACKUP CONTROLS')), reason: 'in My scooter: a broken part is the scooter\'s, not a light\'s');
+    });
+
+    testWidgets('every riding feature is on one of the three pages, auto brightness on Display', (tester) async {
+      await pumpApp(tester);
+      container.read(settingsScreenOpenProvider.notifier).open();
+      await settle(tester);
+      final seen = <RidingFeature, int>{};
+      for (final section in [SettingsSection.riding, SettingsSection.safety, SettingsSection.lights, SettingsSection.display]) {
+        container.read(settingsSectionProvider.notifier).set(section);
+        await settle(tester);
+        for (final f in RidingFeature.values) {
+          if (find.byKey(ValueKey('riding-${f.name}'), skipOffstage: false).evaluate().isNotEmpty) seen[f] = (seen[f] ?? 0) + 1;
         }
-        expect(find.byKey(ValueKey('riding-${f.name}'), skipOffstage: false), findsOneWidget, reason: f.name);
+      }
+      for (final f in RidingFeature.values) {
+        expect(seen[f], f == RidingFeature.autoBrightness ? isNull : 1, reason: f.name);
       }
     });
   });

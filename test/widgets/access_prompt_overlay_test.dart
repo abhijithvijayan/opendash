@@ -7,6 +7,7 @@ import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
+import 'package:opendash/services/platform_service.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/access_state.dart';
 import 'package:opendash/state/helper_status.dart';
@@ -57,7 +58,7 @@ void main() {
 
   testWidgets('helper prompt shows busy state, retry copy on cancelled install, and Open Accessibility after grant failure', (tester) async {
     final platform = MockPlatformService()..grantsRefused = true;
-    final installGate = Completer<bool>();
+    final installGate = Completer<HelperInstall>();
     platform.onInstallHelper = () => installGate.future;
 
     final c = await mount(tester, platform);
@@ -71,7 +72,7 @@ void main() {
     expect(find.byKey(const ValueKey('access-done')), findsNothing, reason: 'Not now is hidden while installing');
 
     // User cancels at Android confirmation.
-    installGate.complete(false);
+    installGate.complete(HelperInstall.cancelled);
     await tester.pump();
     await tester.pump();
     expect(find.text('Install helper'), findsOneWidget);
@@ -86,7 +87,7 @@ void main() {
         'installed': 2,
         'bundled': 2,
       });
-      return true;
+      return HelperInstall.installed;
     };
     await tester.tap(find.byKey(const ValueKey('access-allow')));
     await tester.pump();
@@ -104,5 +105,19 @@ void main() {
     await mount(tester, platform, installed: 2, bundled: 2);
     expect(find.text('Enable helper'), findsOneWidget);
     expect(find.textContaining('Enable OpenDash Helper to use Dashboard and Back'), findsOneWidget);
+  });
+
+  testWidgets("helper prompt says Android's screen was closed, and Install helper opens it again", (tester) async {
+    final platform = MockPlatformService()..onInstallHelper = () async => HelperInstall.waiting;
+    await mount(tester, platform);
+    await tester.tap(find.byKey(const ValueKey('access-allow')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text("Android's install screen was closed. Tap Install helper to open it again."), findsOneWidget);
+    expect(find.text('Install helper'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('access-allow')));
+    await tester.pump();
+    expect(platform.helperInstalls, 2);
   });
 }

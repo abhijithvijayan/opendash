@@ -41,6 +41,40 @@ void main() {
     });
   });
 
+  test('HHMIS-backed passcode entry waits for a live, fresh connection', () {
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    c.listen(passcodeProvider, (_, _) {});
+    final vehicle = c.read(vehicleProvider.notifier);
+    vehicle.state = vehicle.state.copyWith(hhmisBacked: true, hhmisConnected: false);
+    final p = c.read(passcodeProvider.notifier);
+
+    p.enterDigit(1);
+    expect(c.read(passcodeProvider).enteredDigits, isEmpty);
+
+    vehicle.state = vehicle.state.copyWith(hhmisConnected: true);
+    p.enterDigit(1);
+    expect(c.read(passcodeProvider).enteredDigits, [1]);
+
+    vehicle.state = vehicle.state.copyWith(hhmisStale: true);
+    expect(c.read(passcodeProvider).enteredDigits, isEmpty, reason: 'a lost live feed clears a partial PIN');
+    p.enterDigit(2);
+    expect(c.read(passcodeProvider).enteredDigits, isEmpty);
+
+    vehicle.state = vehicle.state.copyWith(hhmisStale: false);
+    p.enterDigit(2);
+    expect(c.read(passcodeProvider).enteredDigits, [2]);
+
+    vehicle.state = vehicle.state.copyWith(hhmisSilent: true);
+    expect(c.read(passcodeProvider).enteredDigits, isEmpty);
+    p.enterDigit(3);
+    expect(c.read(passcodeProvider).enteredDigits, isEmpty);
+
+    vehicle.state = vehicle.state.copyWith(hhmisSilent: false);
+    p.enterDigit(3);
+    expect(c.read(passcodeProvider).enteredDigits, [3]);
+  });
+
   test('wrong PIN decrements attempts and clears after the shake', () {
     withPasscode((async, c, p) {
       enter(p, '000000');

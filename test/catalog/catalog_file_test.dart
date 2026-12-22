@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -52,11 +53,95 @@ void main() {
       expect(app.signer, matches(RegExp(r'^[0-9a-f]{64}$')), reason: '${app.id}: lower-case hex, as Android reports it');
       // The empty-input digest was the mock's placeholder; never a pin.
       expect(app.signer, isNot('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'), reason: app.id);
-      // The two release hosts Kotlin knows the API of (`releasesApi`).
-      expect(app.releaseUrl, matches(RegExp(r'^https://(github\.com|codeberg\.org)/[^/]+/[^/]+/releases$')), reason: app.id);
-      expect(app.license, isNotEmpty, reason: app.id);
       expect(app.description, isNotEmpty, reason: '${app.id}: shown on its tile');
+      // An outside app is listed, not installed: nothing to fetch.
+      if (app.outside) continue;
+      // The two release hosts Kotlin knows the API of (`releasesApi`).
+      // GitHub, Codeberg, or Mozilla's archive (MozillaArchive.kt), which
+      // only a build that reads it may be offered.
+      expect(app.releaseUrl, matches(RegExp(r'^https://((github\.com|codeberg\.org)/[^/]+/[^/]+|archive\.mozilla\.org/pub/[a-z-]+)/releases$')), reason: app.id);
+      if (app.releaseUrl.startsWith('https://archive.mozilla.org/')) {
+        expect(app.minOpenDash, greaterThanOrEqualTo(59976), reason: '${app.id}: older builds cannot read the archive');
+      }
+      expect(app.license, isNotEmpty, reason: app.id);
     }
+  });
+
+  test("every part reads, is OpenDash's own package, and is pinned to OpenDash's release key", () {
+    final raw = (jsonDecode(json) as Map)['parts'] as List? ?? const [];
+    expect(doc!.parts.length, raw.length, reason: 'an entry that does not read is dropped: fix it, do not ship it');
+    expect(doc.parts.map((p) => p.id), contains('link'));
+    for (final part in doc.parts) {
+      expect(part.package, startsWith('in.abhijithvijayan.opendash.'), reason: part.id);
+      expect(part.signer, '25f012a33b86ab2365b480b594998a131fa8e0edc3768c9e258440f98d4ba7ee', reason: '${part.id}: the dashboard installs only what is signed like itself');
+      expect(part.name, isNotEmpty);
+      // A part is never an app in Apps.
+      expect(entries.any((e) => e['package'] == part.package), isFalse, reason: part.id);
+    }
+  });
+
+  test('outside apps keep their rules', () {
+    expect(outsideProblems(doc!), isEmpty);
+  });
+
+  test('Waze is rideable but is not offered by the store', () {
+    final waze = entries.map(CatalogApp.fromJson).singleWhere((a) => a.id == 'waze');
+    expect(waze.package, 'com.waze');
+    expect(waze.signer, '03637f6c5d8f604e6fdb79a6ffbfa578de4e318f8da22fc6106665247f8807d7');
+    expect(waze.outside, isTrue);
+    expect(waze.downloadable, isFalse);
+    expect(waze.usableWhileRiding, isTrue);
+    expect(waze.recommended, isFalse);
+    expect(waze.shownWith(AppStatus.notInstalled, build: 1 << 30, beta: true), isFalse);
+    expect(waze.shownWith(AppStatus.installed, build: 1 << 30, beta: true), isTrue);
+  });
+
+  // The owner's scooter, 2026-12-21: Store offered Brave on 0.6.0-beta.39.
+  test('Brave is offered only to builds before Firefox Focus, and stays shown where it is installed', () {
+    final brave = entries.map(CatalogApp.fromJson).singleWhere((a) => a.id == 'brave');
+    expect(brave.beforeOpenDash, 59976);
+    expect(brave.shownWith(AppStatus.notInstalled, build: 59975, beta: true), isTrue);
+    expect(brave.shownWith(AppStatus.notInstalled, build: 59989, beta: true), isFalse);
+    expect(brave.shownWith(AppStatus.installed, build: 59989, beta: true), isTrue);
+    expect(CatalogApp.fromJson(brave.toJson()).beforeOpenDash, 59976);
+  });
+
+  group('the outside app rules catch', () {
+    final app = <String, Object?>{
+      'id': 'own-maps',
+      'name': 'Maps',
+      'package': 'org.example.maps',
+      'description': 'd',
+      'signer': 'ab' * 32,
+      'usableWhileRiding': true,
+    };
+    List<String> check(Map<String, Object?> e) => outsideProblems(CatalogDoc(schema: 1, issued: 1, apps: [e]));
+
+    test('nothing in a good entry, or in one OpenDash installs', () {
+      expect(check(app), isEmpty);
+      expect(check({...app, 'releaseUrl': 'https://github.com/a/b/releases', 'license': 'MIT'}), isEmpty);
+    });
+
+    test('an entry without its developer\'s key, which this build drops', () {
+      expect(check({...app}..remove('signer')), isNotEmpty);
+      expect(() => CatalogApp.fromJson({...app}..remove('signer')), throwsFormatException);
+    });
+
+    test('a field only an install reads', () {
+      for (final field in ['asset', 'abiAssets', 'releaseTitle', 'previews', 'skipVersions', 'maxVersion', 'license', 'comingSoon']) {
+        expect(check({...app, field: field == 'abiAssets' ? {'arm64-v8a': 'x'} : 'x'}), isNotEmpty, reason: field);
+      }
+    });
+
+    test('a build before outside apps drops the entry, not the list', () {
+      // What 0.6.0 reads: releaseUrl and license required.
+      expect(() => (app['releaseUrl'] as String?)!, throwsA(isA<TypeError>()));
+      final read = CatalogApp.fromJson(app);
+      expect(read.outside, isTrue);
+      expect(read.downloadable, isFalse);
+      expect(read.shownWith(AppStatus.notInstalled, build: 1 << 30, beta: true), isFalse, reason: 'nothing to offer');
+      expect(read.shownWith(AppStatus.installed, build: 1 << 30, beta: true), isTrue);
+    });
   });
 
   test('asset patterns name an APK', () {
@@ -79,6 +164,83 @@ void main() {
     // riders hold (2026-12-01: the new beta themes, read as stable).
     final r = Process.runSync('dart', ['run', 'tool/catalog_embed.dart', '--check']);
     expect(r.exitCode, 0, reason: '${r.stderr}');
+  });
+
+  test('every flagged entry is shown in full, matches by something, and never matches an app OpenDash offers', () {
+    final raw = (jsonDecode(json) as Map)['flagged'] as List? ?? const [];
+    expect(doc!.flagged.length, raw.length, reason: 'an entry without id, name or reason is dropped');
+    for (final f in doc.flagged) {
+      final keys = f['signers'], names = f['packages'], prefixes = f['packagePrefixes'];
+      expect([keys, names, prefixes].any((l) => l is List && l.isNotEmpty), isTrue, reason: id(f));
+      expect(f['severity'], anyOf(isNull, 'warn', 'remove'), reason: '${id(f)}: severity is warn or remove (a build reads any other word as warn)');
+      if (keys is List) {
+        for (final k in keys) {
+          expect(k, matches(RegExp(r'^[0-9a-f]{64}$')), reason: '${id(f)}: a certificate SHA-256, lowercase hex');
+        }
+      }
+    }
+    // A revoked entry is offered to nobody and not updated: a retired app
+    // (OTA Shield, 2026-12-15) keeps its entry and is flagged for removal.
+    for (final e in entries) {
+      final signer = e['signer'] is String ? [e['signer'] as String] : null;
+      expect(flaggedFor(doc.flagged, '${e['package']}', signer), e['revoked'] == true ? isNotNull : isNull, reason: id(e));
+    }
+  });
+
+  group('flaggedFor', () {
+    final flagged = <Map<String, Object?>>[
+      {'id': 'x', 'name': 'X', 'reason': 'r', 'signers': ['ab' * 32], 'packagePrefixes': ['com.x.'], 'packages': ['org.y']},
+    ];
+    test('by certificate, whatever the package', () => expect(flaggedFor(flagged, 'any.name', ['AB' * 32])?['id'], 'x'));
+    test('by package prefix or name', () {
+      expect(flaggedFor(flagged, 'com.x.home', null)?['id'], 'x');
+      expect(flaggedFor(flagged, 'org.y', null)?['id'], 'x');
+    });
+    test('nothing else', () {
+      expect(flaggedFor(flagged, 'com.xy', ['cd' * 32]), isNull);
+      expect(flaggedFor(const [], 'com.x.home', null), isNull);
+    });
+    test('severity: remove, else warn', () {
+      expect(flagSeverity({'severity': 'remove'}), 'remove');
+      expect(flagSeverity({'severity': 'warn'}), 'warn');
+      expect(flagSeverity({}), 'warn');
+      expect(flagSeverity({'severity': 'urgent'}), 'warn', reason: 'an unknown word is warn');
+      expect(flagSeverity({'severity': 2}), 'warn');
+    });
+    test('an entry without a name or reason is dropped when read', () {
+      final d = parseCatalog('{"schema":1,"issued":1,"apps":[],"flagged":[{"id":"a"},{"id":"b","name":"B","reason":"r"},3]}');
+      expect(d!.flagged.map((f) => f['id']), ['b']);
+      expect(parseCatalog('{"schema":1,"issued":1,"apps":[],"flagged":"no"}')!.flagged, isEmpty);
+    });
+  });
+
+  test('notices: a list, and every one reads (the dashboard drops a bad one in silence; publishing it is refused here)', () {
+    final raw = (jsonDecode(json) as Map)['notices'];
+    expect(raw, isA<List>(), reason: '"notices": [] when there are none');
+    final read = readNotices(doc!.notices);
+    expect(read.dropped, isEmpty, reason: 'id, reason: ${read.dropped}');
+    expect(read.ignored, isEmpty, reason: 'a part left off (id, part): ${read.ignored}');
+  });
+
+  test('notices an older OpenDash cannot read right carry the minVersion that keeps it off', () {
+    expect(noticeAuthorProblems(doc!.notices), isEmpty);
+  });
+
+  test('the companion installed on the scooter is warned about, as the phone app it is', () {
+    final f = flaggedFor(doc!.flagged, 'in.abhijithvijayan.opendash.companion', null);
+    expect(f?['id'], 'companion-on-scooter');
+    expect(flaggedFor(doc.flagged, 'in.abhijithvijayan.opendash', null), isNull);
+    expect(flaggedFor(doc.flagged, 'in.abhijithvijayan.opendash.helper', null), isNull);
+  });
+
+  test('links: only the names a build shows, each an https address', () {
+    final raw = (jsonDecode(json) as Map)['links'];
+    if (raw == null) return;
+    expect(raw, isA<Map>());
+    for (final MapEntry(:key, :value) in (raw as Map).entries) {
+      expect(kFollowLinkNames, contains(key), reason: 'a build shows only $kFollowLinkNames');
+      expect(value is String && httpsAddress(value), isTrue, reason: '$key: an https address');
+    }
   });
 
   test('channels and themes keep their rules', () {
@@ -221,6 +383,26 @@ List<String> channelProblems(CatalogDoc doc, Set<String> registered) {
   }
   for (final id in registered.difference(ids)) {
     problems.add('theme $id: in themeRegistry, missing from themes');
+  }
+  return problems;
+}
+
+/// What breaks the outside app rules in [doc]; empty when nothing does. An
+/// entry without a `releaseUrl` is one OpenDash lists and never installs
+/// (`CatalogApp.outside`): it needs its developer's key, which is all that
+/// tells the copy it means from any other under the name, and carries
+/// nothing that only an install reads.
+List<String> outsideProblems(CatalogDoc doc) {
+  const installOnly = ['asset', 'abiAssets', 'releaseTitle', 'previews', 'skipVersions', 'maxVersion', 'license', 'comingSoon'];
+  final problems = <String>[];
+  for (final e in doc.apps) {
+    if (e.containsKey('releaseUrl')) continue;
+    final id = 'app ${e['id']}';
+    final signer = e['signer'];
+    if (signer is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(signer)) problems.add('$id: an outside app needs its signer');
+    for (final field in installOnly) {
+      if (e.containsKey(field)) problems.add('$id: $field means nothing without a releaseUrl');
+    }
   }
   return problems;
 }

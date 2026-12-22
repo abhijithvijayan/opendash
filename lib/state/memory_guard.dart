@@ -35,7 +35,7 @@ final memoryGuardProvider = NotifierProvider<MemoryGuard, MemoryRestartNotice?>(
 /// whose it is); until it is, a restart costs a few seconds of a locked
 /// dashboard where the leak cost the scooter.
 ///
-/// Only while the scooter is locked and at 0 km/h. With the scooter asleep
+/// Only while the scooter is locked and proven stopped. With the scooter asleep
 /// (screen dark) it restarts at once; with the screen on it waits for two
 /// minutes without a touch, then counts down [countdown] seconds on
 /// screen, and any touch puts it off. After the restart a toast says why.
@@ -74,6 +74,11 @@ class MemoryGuard extends Notifier<MemoryRestartNotice?> {
   MemoryRestartNotice? build() {
     _lastTouchMicros = _now;
     _check = Timer.periodic(checkEvery, (_) => check());
+    // Asleep, the scooter's data comes about once a minute and is proof of
+    // a stop only for a few seconds after: the check goes then too.
+    ref.listen(vehicleProvider.select((v) => v.provenStopped), (_, stopped) {
+      if (stopped) check();
+    });
     ref.onDispose(() {
       _check?.cancel();
       _tick?.cancel();
@@ -107,7 +112,7 @@ class MemoryGuard extends Notifier<MemoryRestartNotice?> {
           );
       return;
     }
-    ref.read(toastProvider.notifier).show('OpenDash restarted to free memory (it was using $mb MB)',
+    ref.read(toastProvider.notifier).show('Restarted to free memory (was using $mb MB)',
         type: ToastType.info, duration: const Duration(seconds: 8));
   }
 
@@ -126,7 +131,7 @@ class MemoryGuard extends Notifier<MemoryRestartNotice?> {
     if (since == _now) logEvent('app', 'memory_high', {'on': true, 'rss_mb': rss, 'available_mb': available});
     if (_now - since < sustained.inMicroseconds || _tick != null) return;
     final v = ref.read(vehicleProvider);
-    if (!v.locked || v.speed != 0) return;
+    if (!v.locked || !v.provenStopped) return;
     if (v.scooterAsleep) {
       unawaited(_restart(rss, available, 'asleep'));
       return;
@@ -144,7 +149,7 @@ class MemoryGuard extends Notifier<MemoryRestartNotice?> {
     final v = ref.read(vehicleProvider);
     final why = _lastTouchMicros >= _countdownFromMicros
         ? 'touch'
-        : !v.locked || v.speed != 0
+        : !v.locked || !v.provenStopped
             ? 'unlocked'
             : !ref.read(ownScreenVisibleProvider) && !v.scooterAsleep
                 ? 'screen'

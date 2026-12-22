@@ -15,11 +15,15 @@ import 'package:opendash/widgets/overlays/nav_bar.dart';
 import 'package:opendash/state/active_theme.dart';
 
 import 'themes/host_test_themes.dart';
+import 'package:opendash/state/backup_controls.dart';
 
 // The round-key edge panel: Classic's until its quick controls moved to the
 // top, an engine option now, run on a test theme that keeps it.
 
 void main() {
+  // These tests are about the beam key, a backup control that is off by default.
+  setUp(() => BackupControls.debugInitial = {BackupControl.highBeam});
+  tearDown(() => BackupControls.debugInitial = null);
   late ProviderContainer container;
   VehicleNotifier v() => container.read(vehicleProvider.notifier);
   Finder k(String id) => find.byKey(ValueKey(id));
@@ -103,7 +107,6 @@ void main() {
         'status-wifi',
         'status-hotspot',
         'status-bt',
-        'status-bell',
       ]) {
         expectAtLeast(tester.getSize(k(id)), DashTouch.control, id);
       }
@@ -228,30 +231,28 @@ void main() {
         greaterThanOrEqualTo(DashTouch.min),
       );
       expect(
-        tester.getSize(k('section-profile')).height,
+        tester.getSize(k('section-myScooter')).height,
         greaterThanOrEqualTo(52),
       );
-      await tester.tap(k('section-profile'));
+      await tester.tap(k('section-myScooter'));
       await settle(tester);
       expect(
         tester.getSize(find.byType(KeyValueRow).first).height,
         greaterThanOrEqualTo(DashTouch.row),
       );
-      expect(
-        tester.getSize(k('profile-edit-registration')).height,
-        greaterThanOrEqualTo(DashTouch.row),
-      );
+      await tester.tap(k('section-connectivity'));
+      await settle(tester);
       expect(
         tester.getSize(find.byType(PrimaryButton).first).height,
         greaterThanOrEqualTo(DashTouch.control),
       );
-      await tester.tap(k('section-connectivity'));
+      await tester.tap(k('section-riding'));
       await settle(tester);
       expect(
         tester.getSize(find.byType(ToggleRow).first).height,
         greaterThanOrEqualTo(DashTouch.control),
       );
-      await tester.tap(k('section-display'));
+      await tester.tap(k('section-general'));
       await settle(tester);
       final chip = find
           .descendant(
@@ -259,7 +260,7 @@ void main() {
             matching: find.byType(AnimatedContainer),
           )
           .first;
-      expect(tester.getSize(chip).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(chip).height, greaterThanOrEqualTo(DashTouch.control));
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -283,7 +284,7 @@ void main() {
     expect(find.byType(NavBar), findsOneWidget);
     v().setBrakeWorn(true);
     await settle(tester);
-    expect(tester.getSize(k('alert-dismiss')).width, greaterThanOrEqualTo(72));
+    expect(tester.getSize(k('alert-dismiss')).width, greaterThanOrEqualTo(DashTouch.min));
     expect(
       tester
           .widget<Icon>(

@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/main.dart';
+import 'package:opendash/screens/settings/licenses_screen.dart';
+import 'package:opendash/state/format_settings.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/theme_state.dart';
@@ -19,7 +21,7 @@ void main() {
   late ProviderContainer c;
   Finder k(String id) => find.byKey(ValueKey(id));
 
-  Future<void> open(WidgetTester tester, {List<Map<String, Object?>>? themes}) async {
+  Future<void> open(WidgetTester tester, {List<Map<String, Object?>>? themes, bool themeLibrary = true}) async {
     tester.view.physicalSize = const Size(1280, 768);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -35,10 +37,15 @@ void main() {
     c.read(settingsScreenOpenProvider.notifier).open();
     await tester.pump();
     c.read(settingsSectionProvider.notifier).set(SettingsSection.display);
+    if (themeLibrary) c.read(themeLibraryOpenProvider.notifier).open();
     await tester.pump(const Duration(milliseconds: 600));
   }
 
   Future<void> tapChip(WidgetTester tester, String label) async {
+    if (c.read(themeLibraryOpenProvider)) {
+      c.read(themeLibraryOpenProvider.notifier).close();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     final chip = find.descendant(of: k('appearance'), matching: find.text(label));
     Scrollable.ensureVisible(tester.element(chip), alignment: 0.5);
     await tester.pump(const Duration(milliseconds: 300));
@@ -47,6 +54,10 @@ void main() {
   }
 
   Future<void> tapCard(WidgetTester tester, String id) async {
+    if (!c.read(themeLibraryOpenProvider)) {
+      c.read(themeLibraryOpenProvider.notifier).open();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     // Mid-screen, clear of the toolbar over the top of the list.
     Scrollable.ensureVisible(tester.element(k(id)), alignment: 0.5);
     await tester.pump(const Duration(milliseconds: 300));
@@ -54,12 +65,41 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  testWidgets('Classic is kept; Apex is offered to try, with its credit, and trying it stores nothing', (tester) async {
+  testWidgets('the themes come first, more themes next, customising the kept theme last', (tester) async {
+    await open(tester);
+    final list = tester.getTopLeft(k('theme-list')).dy;
+    final more = tester.getTopLeft(k('more-themes')).dy;
+    final customise = tester.getTopLeft(k('theme-customise')).dy;
+    expect(list, lessThan(more));
+    expect(more, lessThan(customise));
+    expect(find.text('Customise Classic'), findsOneWidget);
+    // More themes starts within the first screen and a half, not after the styles.
+    expect(more, lessThan(768 * 1.5));
+  });
+
+  testWidgets('Display opens Themes, and its back arrow returns to Settings', (tester) async {
+    await open(tester, themeLibrary: false);
+    expect(k('theme-library-link'), findsOneWidget);
+    expect(k('theme-family-classic'), findsNothing);
+    await tester.tap(k('theme-library-link'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(k('theme-library-body'), findsOneWidget);
+    expect(k('theme-family-classic'), findsOneWidget);
+    await tester.tap(k('toolbar-back'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(c.read(settingsScreenOpenProvider), isTrue);
+    expect(k('theme-library-body'), findsNothing);
+    expect(k('theme-library-link'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Classic is kept; Apex is offered to try, its credit in Licences, and trying it stores nothing', (tester) async {
     await open(tester);
     expect(k('theme-family-classic'), findsOneWidget);
     expect(find.descendant(of: k('theme-family-apex'), matching: find.text('Try it')), findsOneWidget);
     expect(find.descendant(of: k('theme-family-classic'), matching: find.text('Try it')), findsNothing);
-    expect(find.text('by hrishiuttekar · GPL-3.0'), findsOneWidget);
+    expect(find.textContaining('hrishiuttekar'), findsNothing, reason: 'credit is noise on a card');
+    expect(themeCredits().map((e) => e.$2.single), contains(startsWith('By hrishiuttekar.')));
     final before = c.read(themeProvider);
     await tapCard(tester, 'theme-family-apex');
     expect(c.read(themeTrialProvider)?.to, 'apex');
@@ -101,10 +141,10 @@ void main() {
     c.read(toastProvider.notifier).dismiss();
     await tapCard(tester, 'theme-ember');
     expect(c.read(toastProvider), isNull);
-    expect(find.text('Showing Ember · Light returns in 15 s'), findsOneWidget);
-    expect(find.text('Kept for the night'), findsOneWidget);
+    expect(find.text('Showing Ember'), findsOneWidget);
+    expect(find.text('Kept for the night · Light returns in 15 s'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
-    expect(find.text('Showing Ember · Light returns in 12 s'), findsOneWidget);
+    expect(find.text('Kept for the night · Light returns in 12 s'), findsOneWidget);
     final end = k('style-preview-end');
     expect(tester.getSize(end).height, greaterThanOrEqualTo(80));
     await tester.tap(end);
@@ -133,6 +173,9 @@ void main() {
     expect(c.read(themeProvider).isLight, isTrue, reason: 'noon in the tests');
     expect(k('auto-theme-schedule'), findsOneWidget);
     expect(c.read(autoDarkModeProvider).followSun, isTrue, reason: 'sunset to sunrise by default');
+    expect(find.textContaining('Light from sunrise (6:00 AM), dark from sunset (6:00 PM)'), findsOneWidget, reason: '12-hour by default');
+    c.read(use24HourProvider.notifier).set(true);
+    await tester.pump();
     expect(find.textContaining('Light from sunrise (06:00), dark from sunset (18:00)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -144,6 +187,7 @@ void main() {
     c.read(settingsScreenOpenProvider.notifier).open();
     await tester.pump();
     c.read(settingsSectionProvider.notifier).set(SettingsSection.display);
+    c.read(themeLibraryOpenProvider.notifier).open();
     await tester.pump(const Duration(milliseconds: 600));
     expect(k('no-day-note'), findsNothing);
     expect(k('styles-all'), findsNothing);
@@ -204,6 +248,7 @@ void main() {
       c.read(settingsScreenOpenProvider.notifier).open();
       await tester.pump();
       c.read(settingsSectionProvider.notifier).set(SettingsSection.display);
+      c.read(themeLibraryOpenProvider.notifier).open();
       await tester.pump(const Duration(milliseconds: 600));
       expect(c.read(storedThemeIdProvider), 'apex');
       expect(k('theme-family-apex'), findsOneWidget);

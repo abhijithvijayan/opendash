@@ -7,6 +7,10 @@
 //                                             (a new signing key), then regenerate
 //   dart run tool/catalog_embed.dart --check  fail if the generated file is stale (CI)
 //
+// Both refuse a notice an older OpenDash would show where it must not
+// (`noticeAuthorProblems`): a phone notice or an `ifFlagged` one without
+// the minVersion that keeps it from builds that cannot read those fields.
+//
 // `issued` orders copies: a dashboard keeps the copy it holds unless the
 // other is not older, so an old signed list cannot be replayed. A list that
 // changed under the same number loses to the copy riders already hold, and
@@ -14,7 +18,10 @@
 // compared with: anything but `issued` different and `issued` not raised,
 // and it is raised here.
 
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:opendash/models/catalog_format.dart' show noticeAuthorProblems;
 
 const _source = 'catalog/catalog.json';
 const _target = 'lib/models/catalog_bundled.g.dart';
@@ -27,6 +34,9 @@ void main(List<String> args) {
   final check = args.contains('--check');
 
   var json = source.readAsStringSync();
+  final notices = (jsonDecode(json) as Map)['notices'];
+  final problems = notices is List ? noticeAuthorProblems(notices) : const <String>[];
+  if (problems.isNotEmpty) _fail('$_source:\n  ${problems.join('\n  ')}');
   final raise = args.contains('--bump') ||
       (embedded != null && _withoutIssued(json) != _withoutIssued(embedded) && _issuedOf(json) <= _issuedOf(embedded));
   if (raise) {

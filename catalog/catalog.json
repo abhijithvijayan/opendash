@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "issued": 3,
+  "issued": 22,
   "apps": [
     {
       "id": "android-auto",
@@ -30,11 +30,30 @@
       "projection": true
     },
     {
+      "id": "firefox-focus",
+      "name": "Browser",
+      "appName": "Firefox Focus",
+      "package": "org.mozilla.focus",
+      "icon": "browser",
+      "description": "Browse websites. Light, and forgets everything when closed",
+      "releaseUrl": "https://archive.mozilla.org/pub/focus/releases",
+      "signer": "6203a473be36d64ee37f87fa500edbc79eab930610ab9b9fa4ca7d5c1f1b4ffc",
+      "license": "MPL-2.0",
+      "asset": "focus-.*\\.multi\\.android-armeabi-v7a\\.apk",
+      "abiAssets": {
+        "arm64-v8a": "focus-.*\\.multi\\.android-arm64-v8a\\.apk"
+      },
+      "releasesToSearch": 5,
+      "recommended": true,
+      "minOpenDash": 59976,
+      "note": "The browser, from 2026-12-15 (DuckDuckGo and Brave retired). Mozilla's own Firefox Focus: its engine is Firefox's (no reliance on the head unit's WebView, which nothing updates), one page at a time, and it forgets everything when closed. Mozilla stopped publishing it on GitHub in 2024; OpenDash reads its archive (MozillaArchive.kt), first in 0.6.0-beta.26 (59976). 32- and 64-bit APKs, 107 and 111 MB at 162.0, minSdk 26. Signer read with apksigner from 162.0, both chips: CN=Release Engineering, O=Mozilla Corporation."
+    },
+    {
       "id": "brave",
       "name": "Browser",
       "appName": "Brave",
       "package": "com.brave.browser",
-      "description": "Browse websites. Works on every scooter",
+      "description": "Browse websites. Newer OpenDash offers the lighter Firefox Focus",
       "releaseUrl": "https://github.com/brave/brave-browser/releases",
       "signer": "9c2db70513515fdbfbbc585b3edf3d7123d4dc67c94ffd306361c1d79bbf18ac",
       "license": "MPL-2.0",
@@ -44,18 +63,20 @@
       },
       "releaseTitle": "^Release v",
       "releasesToSearch": 100,
-      "recommended": true,
-      "note": "None of the nine from here on is phone projection. Moving off returns to the dashboard as it does from Android Settings, from all but Maps. Two browsers. Brave draws pages with its own engine; DuckDuckGo with Android's WebView, which on a head unit nothing updates, and it has been reported crashing (2026-11-30). Brave's arm64 \"Universal\" APK is the smaller of its two 64-bit builds (213 MB against 367 MB for \"Mono\"); `BraveMonoarm` is its only 32-bit one. Both need Android 10 (minSdk 29). Every Brave channel is signed with the same key and published in the same list, so the title is what picks the release. Signer read on 2026-11-30 from 1.100.59 (Release, com.brave.browser) and the 1.102.48 nightly: the same certificate."
+      "beforeOpenDash": 59976,
+      "note": "Retired 2026-12-15 in favour of Firefox Focus, which is about half its size and lighter on the head unit's memory. beforeOpenDash: offered only to builds before 0.6.0-beta.26, which cannot read Mozilla's archive and so cannot offer Focus; a build older than the field ignores it and keeps offering Brave. A rider who has it keeps its tile and its updates on any build. None of the nine from here on is phone projection. Moving off returns to the dashboard as it does from Android Settings, from all but Maps. Brave draws pages with its own engine. DuckDuckGo (hidden since 2026-12-15) drew them with Android's WebView, which on a head unit nothing updates, and it has been reported crashing (2026-11-30). Brave's arm64 \"Universal\" APK is the smaller of its two 64-bit builds (213 MB against 367 MB for \"Mono\"); `BraveMonoarm` is its only 32-bit one. Both need Android 10 (minSdk 29). Every Brave channel is signed with the same key and published in the same list, so the title is what picks the release. Signer read on 2026-11-30 from 1.100.59 (Release, com.brave.browser) and the 1.102.48 nightly: the same certificate."
     },
     {
       "id": "browser",
       "name": "Browser",
       "appName": "DuckDuckGo",
       "package": "com.duckduckgo.mobile.android",
-      "description": "Browse websites privately. Smaller, but may not open on every scooter",
+      "description": "Being retired: it crashes on many scooters. Use Brave instead",
       "releaseUrl": "https://github.com/duckduckgo/Android/releases",
       "signer": "bb7bb31c573c46a1da7fc5c528a6acf432108456feec50810c7f33694eb3d2d4",
-      "license": "Apache-2.0"
+      "license": "Apache-2.0",
+      "hidden": true,
+      "note": "Retired 2026-12-15: riders kept reporting it crashing. It draws pages with Android's WebView, which nothing updates on a head unit. Hidden: no longer offered, but a rider who has it keeps its tile and its updates. Brave is the browser offered."
     },
     {
       "id": "maps",
@@ -69,6 +90,24 @@
       "usableWhileRiding": true
     },
     {
+      "id": "google-maps",
+      "name": "Google Maps",
+      "package": "com.google.android.apps.maps",
+      "description": "Maps and directions by Google, installed by the rider",
+      "signer": "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83",
+      "usableWhileRiding": true
+    },
+    {
+      "id": "waze",
+      "name": "Waze",
+      "package": "com.waze",
+      "description": "Turn-by-turn navigation with live traffic and alerts",
+      "signer": "03637f6c5d8f604e6fdb79a6ffbfa578de4e318f8da22fc6106665247f8807d7",
+      "usableWhileRiding": true,
+      "recommended": false,
+      "note": "Outside-app ride allowlist; OpenDash does not distribute it. Package com.waze confirmed on Waze's Google Play listing; signer SHA-256 read from the Waze 5.28.4.900 bundle on 2026-12-09 (CN=Alex Agranovich, OU=Waze)."
+    },
+    {
       "id": "newpipe",
       "name": "NewPipe",
       "package": "org.schabi.newpipe",
@@ -77,6 +116,23 @@
       "signer": "cb84069bd68116bafae5ee4ee5b08a567aa6d898404e7cb12f9e756df5cf5cab",
       "license": "GPL-3.0",
       "asset": "NewPipe_v[0-9.]+\\.apk"
+    },
+    {
+      "id": "square",
+      "name": "Square",
+      "package": "dev.lelonio.square",
+      "description": "Spotify Premium or YouTube Music, with lyrics",
+      "releaseUrl": "https://github.com/Lelonio/Square/releases",
+      "signer": "9f3469d5049fa93e6b63effd1ad10a1913c9a65b0f7c9a5f2f770cd8ea27cf0c",
+      "license": "GPL-3.0",
+      "asset": "square-[0-9.]+-universal\\.apk",
+      "abiAssets": {
+        "arm64-v8a": "square-[0-9.]+-arm64-v8a\\.apk"
+      },
+      "releaseTitle": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "usableWhileRiding": true,
+      "group": "music",
+      "note": "Unofficial client (GPL-3.0, github.com/Lelonio/Square). YouTube Music plays with no account; Spotify needs Premium and a developer app of the rider's own, and talks Spotify's private protocol, which Spotify's terms forbid. Every head unit in the usage export (W50, 518) is arm64-v8a, so it gets the arm64 APK (about 22 MB) over the universal (34 MB). Its releases page also carries model downloads (\"Voice separation models\") and betas: the title pattern takes plain versions only. It updates itself from the same releases; Android takes only the same signer. Usable while riding (owner, 2026-12-12), filed under Music: its manifest names no audio category."
     },
     {
       "id": "weather",
@@ -151,7 +207,8 @@
       "license": "GPL-3.0",
       "passcode": true,
       "hidden": true,
-      "note": "OTA Shield, by its own developer (Codeberg, not GitHub): keeps Ola's firmware updates off the scooter with a root daemon on the head unit. OpenDash installs and opens it, reads its status for Settings → Updates (`ota_shield_state.dart`) and can ask it to activate; turning the block off is OTA Shield's alone. Signer read with `apksigner` from v1.0.0 (CN=Jacob). Behind the passcode: it can take the block down. Hidden because its block does not hold well yet (2026-11-25): not offered to new riders until it does. Set hidden to false to offer it again."
+      "revoked": true,
+      "note": "OTA Shield, by its own developer (Codeberg, not GitHub): kept Ola's firmware updates off the scooter with a root daemon on the head unit. Signer read with `apksigner` from v1.0.0 (CN=Jacob). Retired 2026-12-15 (owner): no longer maintained, and OpenDash keeps firmware updates off by itself. Revoked so it is neither updated nor opened from a tile; the `ota-shield` entry under `flagged` is what asks a rider who has it to remove it, with the reason, and Apps shows that tile in place of this one. Kept, not dropped: a legacy id (kLegacyCatalogIds)."
     }
   ],
   "themes": [
@@ -201,6 +258,78 @@
       "name": "Terrain",
       "blurb": "Ridgelines that roll toward you as you ride",
       "minOpenDash": 49953
+    }
+  ],
+  "flagged": [
+    {
+      "id": "s1mods",
+      "name": "S1 Mods",
+      "reason": "Not from OpenDash. Its developer's apps switch the scooter to service mode and take over the home screen from OpenDash. Remove it unless you rely on it.",
+      "leavesChanged": "Removing it does not undo service mode: the scooter stays in it.",
+      "signers": [
+        "8eacef7f8f6d2cca324061da35d5f656e9debd17a3a01cbaed9e7b6c37808ba2",
+        "2170fb5f10872da116b5e9066106c96af010f292d397db472f04df8cf602e7f6"
+      ],
+      "packagePrefixes": ["com.asjohn720."],
+      "note": "Signers read with `apksigner verify --print-certs` from S1Mods v1.5 and v1.6 (github.com/Asjohn720/ola-s1-mods/releases) and the APKs inside them: the first signs S1Mods, S1HMI and SmartBall, the second (a debug key) its renamed copies of Headunit Revived, DiPlay and a music player. v1.7 (2026-12-06) is signed with the same two keys. Every version read (1.0, 1.3, 1.5, 1.6) runs `setprop persist.ola.security.scootermode serv`; S1HMI is a HOME app."
+    },
+    {
+      "id": "ota-shield",
+      "name": "OTA Shield",
+      "reason": "OTA Shield is no longer maintained. OpenDash now keeps Ola's firmware updates off by itself, so it is not needed.",
+      "severity": "remove",
+      "signers": [
+        "4244c54f0d5e847d72d9dbbf0db00252040e1cb60806cc7a1f5cccf74fe05adb"
+      ],
+      "packages": [
+        "com.hxmst.otablocker"
+      ],
+      "note": "Retired 2026-12-15 (owner). The signer is the one its `apps` entry pinned (v1.0.0, CN=Jacob); the package as well, for a copy signed otherwise. Its `apps` entry is revoked and stays (legacy id)."
+    },
+    {
+      "id": "companion-on-scooter",
+      "name": "OpenDash Companion",
+      "reason": "This is the phone app. It does nothing on the scooter: remove it here and keep it on your phone.",
+      "packages": [
+        "in.abhijithvijayan.opendash.companion"
+      ]
+    }
+  ],
+  "notices": [
+    {
+      "id": "community-telegram",
+      "kind": "info",
+      "title": "Join the OpenDash community",
+      "body": "Riders, beta testers and the people who build OpenDash are on Telegram. Ask for help, share your theme, hear about updates first.",
+      "show": "both",
+      "qr": {
+        "url": "https://t.me/opendash_official",
+        "caption": "Scan with your phone"
+      },
+      "action": {
+        "type": "link",
+        "label": "Open Telegram",
+        "url": "https://t.me/opendash_official"
+      }
+    }
+  ],
+  "links": {
+    "telegram": "https://t.me/opendash_official",
+    "youtube": "https://www.youtube.com/@PracticalOverkill",
+    "instagram": "https://www.instagram.com/practical.overkill"
+  },
+  "parts": [
+    {
+      "id": "link",
+      "name": "OpenDash Link",
+      "package": "in.abhijithvijayan.opendash.link",
+      "releasesRepo": "abhijithvijayan/opendash-link-releases",
+      "releaseFile": "link-release.json",
+      "signer": "25f012a33b86ab2365b480b594998a131fa8e0edc3768c9e258440f98d4ba7ee",
+      "minOpenDash": 59981,
+      "needs": "link",
+      "why": "It fetches OpenDash's own updates where the usual route is blocked, and nothing else.",
+      "note": "The parts of OpenDash that are apps of their own: installed and kept current by the dashboard itself (lib/state/part_update.dart) and by the companion, never shown in Apps. OpenDash Link is the engine of over-the-air updates; its source is not public, and its releases repo holds signed APKs only. A dashboard installs a part only when it is signed with OpenDash's own key, whatever this says. minOpenDash is the first OpenDash that can use the part (0.6.0-beta.31 drives OpenDash Link): the companion installs a part only beside such an OpenDash, and a dashboard older than the part asks leaves it alone. To stop offering one, withdrawn: true."
     }
   ]
 }

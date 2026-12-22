@@ -140,6 +140,8 @@ class AnalyticsHeartbeat {
       'range_kind': shown.kind == RangeKind.trueRange ? 'learned' : shown.kind == RangeKind.limp ? 'limp' : 'scooter',
       'range_scooter': learned.stockRangeKm,
       'range_ratio': double.parse(learned.ratio.toStringAsFixed(2)),
+      // The scooter's riding km per % standing in for its parked figure.
+      'range_basis': learned.basisKmPerPercent == null ? null : double.parse(learned.basisKmPerPercent!.toStringAsFixed(2)),
       'range_ev_km': double.parse(learned.evidenceKm.toStringAsFixed(1)),
       'range_ev_soc': double.parse(learned.evidenceSoc.toStringAsFixed(1)),
       'range_rides': learned.ridesUsed,

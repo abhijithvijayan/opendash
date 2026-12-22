@@ -1,14 +1,17 @@
 package `in`.abhijithvijayan.opendash.hhmis
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.RemoteException
 import android.util.Log
+import androidx.core.content.ContextCompat
 import `in`.abhijithvijayan.opendash.Analytics
 import kotlin.math.min
 
@@ -29,7 +32,8 @@ import kotlin.math.min
 /// `_sunTimes` (TX 8, `{sunrise, sunset}`), `_motorVolume` and
 /// `_chimeVolume` (TX 10 / 11, 0-7), `_popupCommand` (TX 12,
 /// `{id, header, content, icon}`), `_fw` (a firmware update callback, see
-/// `OtaDecoder`).
+/// `OtaDecoder`), `_accessRevoke` (Boolean: the profile service's time
+/// fence for the rider ended, or was changed or deleted).
 class HhmisService(
     private val context: Context,
     private val sink: (Map<String, Any?>) -> Unit,
@@ -38,12 +42,26 @@ class HhmisService(
         private const val TAG = "HhmisService"
         val COMPONENT = ComponentName("com.android.hmiserverapp", "com.android.hmiserverapp.VehicleParserService")
         private val BACKOFF_SECONDS = longArrayOf(1, 2, 4, 8, 16, 30)
+        private const val VDP_REBIND_MS = 500L
+
+        /// The profile service's time-fence broadcasts, which the stock
+        /// dashboard answers with DRIVER_ACCESS_REVOKED_ENABLE / _DISABLE
+        /// (`MainActivity` receiver -> `onAccessRevokeStatus`).
+        private const val TIMER_UP = "com.olaelectric.profilemanagerservice.USER_TIMER_UP"
+        private const val TIMER_UPDATE = "com.olaelectric.profilemanagerservice.USER_TIMER_UPDATE"
+        private const val TIMER_DELETE = "com.olaelectric.profilemanagerservice.USER_TIMER_DELETE"
+
+        fun accessRevoke(action: String?): Boolean? = when (action) {
+            TIMER_UP -> true
+            TIMER_UPDATE, TIMER_DELETE -> false
+            else -> null
+        }
         val EVENT_KEYS = setOf(
             "INT_VEHICLE_COMMAND", "INT_BT_MUSIC_COMMAND", "INT_VEHICLE_ESCL_STATUS",
             "INT_VEHICLE_STATE",
             "INT_TOW_THEFT_DETECTION_ALERT", "INT_THERMAL_RUNAWAY", "BOOL_PROFILE_PASSCODE_CHANGED_ACK",
             "INT_RIDING_SETTING_CAPP_TOGGLE_REQUEST", "BOOL_BT_CALL_HANDLE_REQUEST",
-            "_passcode", "_unlocked", "_notificationPopup", "_popupCommand", "_fw",
+            "_passcode", "_unlocked", "_notificationPopup", "_popupCommand", "_fw", "_accessRevoke",
         )
     }
 
@@ -126,9 +144,27 @@ class HhmisService(
 
     private val rebind = Runnable { bind() }
 
+    /// Its extra (the time left) is never read.
+    private val timerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val revoke = accessRevoke(intent.action) ?: return
+            Analytics.log("hhmis", "kotlin_access_timer", mapOf("revoke" to revoke))
+            emit("_accessRevoke", revoke)
+        }
+    }
+    private var timerRegistered = false
+
     fun start() {
         started = true
         attempt = 0
+        if (!timerRegistered) {
+            timerRegistered = true
+            ContextCompat.registerReceiver(context, timerReceiver, IntentFilter().apply {
+                addAction(TIMER_UP)
+                addAction(TIMER_UPDATE)
+                addAction(TIMER_DELETE)
+            }, ContextCompat.RECEIVER_EXPORTED)
+        }
         if (contract != null) {
             bind()
             return
@@ -157,6 +193,13 @@ class HhmisService(
     fun stop() {
         started = false
         main.removeCallbacks(rebind)
+        if (timerRegistered) {
+            timerRegistered = false
+            try {
+                context.unregisterReceiver(timerReceiver)
+            } catch (_: IllegalArgumentException) {
+            }
+        }
         // No removeCallback: HHMIS clears its single client slot whoever
         // holds it, which would silence the stock dashboard too.
         dropBinder()
@@ -348,7 +391,27 @@ class HhmisService(
     override fun onRangeByMode(normal: Int, hyper: Int, sport: Int, eco: Int) =
         emit("_rangeByMode", listOf(eco, normal, sport, hyper))
 
-    override fun onVdpCallbackMissing() = emit("_vdpMissing", true)
+    override fun onVdpCallbackMissing() {
+        emit("_vdpMissing", true)
+        main.post { restartForParser() }
+    }
+
+    /// HHMIS's killSelf: it has lost the vehicle parser and asks its client
+    /// to unbind. As its only client our unbind destroys it (System.exit in
+    /// onDestroy), and the bind 500 ms later starts it with fresh parser
+    /// registrations, as the stock dashboard does. No removeCallback.
+    private fun restartForParser() {
+        if (!started || lost) return
+        lost = true
+        val upFor = if (connectedAt == 0L) -1 else (System.currentTimeMillis() - connectedAt) / 1000
+        connectedAt = 0L
+        Analytics.log("hhmis", "kotlin_vdp_rebind", mapOf("up_for_s" to upFor, "delay_ms" to VDP_REBIND_MS))
+        dropBinder()
+        unbind()
+        setConnected(false)
+        main.removeCallbacks(rebind)
+        main.postDelayed(rebind, VDP_REBIND_MS)
+    }
 
     // One key per id: HHMIS sends ids in pairs 1-3 ms apart, which a single
     // `_hwInfo` key would coalesce down to the last one (and the VIN, sent

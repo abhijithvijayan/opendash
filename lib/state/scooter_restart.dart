@@ -99,7 +99,7 @@ class ScooterRestart extends Notifier<RestartConfirm?> {
     if (!ref.read(scooterCapabilitiesProvider).diagnostics(DiagMethod.execute)) {
       logEvent('recovery', 'restart_refused', {'from': from, 'why': 'execute_absent'});
       ref.read(toastProvider.notifier).show(
-        "This scooter's software can't be restarted from here. Use the stock dashboard: Settings → Reboot Scooter.",
+        'Restart this scooter from the stock dashboard',
         type: ToastType.warning,
       );
       return;

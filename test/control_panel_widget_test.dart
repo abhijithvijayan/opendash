@@ -13,11 +13,15 @@ import 'package:opendash/widgets/controls/control_panel.dart';
 import 'package:opendash/state/active_theme.dart';
 
 import 'themes/host_test_themes.dart';
+import 'package:opendash/state/backup_controls.dart';
 
 // The round-key edge panel: Classic's until its quick controls moved to the
 // top, an engine option now, run on a test theme that keeps it.
 
 void main() {
+  // These tests are about the beam key, a backup control that is off by default.
+  setUp(() => BackupControls.debugInitial = {BackupControl.highBeam});
+  tearDown(() => BackupControls.debugInitial = null);
   // The lock button is hidden on the scooter for now; these keep it working for when it returns.
   setUp(() => ControlPanel.showLock = true);
   tearDown(() => ControlPanel.showLock = false);
@@ -115,6 +119,26 @@ void main() {
     await tester.pump(VehicleNotifier.indicatorThrottle);
   });
 
+  testWidgets('with the high beam backup off there is no beam key, lamp lit or not; on, it is there', (tester) async {
+    BackupControls.debugInitial = null;
+    await pumpApp(tester);
+    await openPanel(tester);
+    expect(btn('hazard'), findsOneWidget);
+    expect(btn('beam'), findsNothing);
+    v().setLowBeam(true);
+    await settle(tester);
+    expect(btn('beam'), findsNothing);
+    v().toggleHighBeam();
+    expect(container.read(vehicleProvider).highBeam, isFalse, reason: 'no manual beam with the backup off');
+    container.read(backupControlsProvider.notifier).set(BackupControl.highBeam, true);
+    await settle(tester);
+    expect(btn('beam'), findsOneWidget);
+    await tester.tap(btn('beam'));
+    await tester.pump();
+    expect(container.read(vehicleProvider).highBeam, isTrue);
+    await tester.pump(VehicleNotifier.indicatorThrottle);
+  });
+
   testWidgets('charging shows only settings and lock', (tester) async {
     await pumpApp(tester);
     v().setCharging(true);
@@ -156,7 +180,7 @@ void main() {
     await pumpApp(tester);
     await openPanel(tester);
     await tester.tap(btn('lock'));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('LOCK?'), findsOneWidget);
     expect(container.read(vehicleProvider).locked, isFalse);
     await tester.tap(btn('lock'));
@@ -178,6 +202,33 @@ void main() {
     await tester.pump(const Duration(milliseconds: 2100));
     expect(find.text('LOCK?'), findsNothing);
     expect(container.read(vehicleProvider).locked, isFalse);
+  });
+
+  group('the position lamp (ring light) in the status bar', () {
+    final icon = find.byKey(const ValueKey('status-position-light'));
+
+    testWidgets('follows the scooter\'s own status, as stock draws it', (tester) async {
+      await pumpApp(tester);
+      v().setPositionLight(true);
+      await settle(tester);
+      expect(icon, findsOneWidget);
+      v().setPositionLight(false);
+      await settle(tester);
+      expect(icon, findsNothing);
+    });
+
+    for (final type in VehicleData.positionLampHiddenTypes) {
+      testWidgets('never on vehicle type $type, where stock drops "on"', (tester) async {
+        await pumpApp(tester);
+        v().setVehicleType(type);
+        v().setPositionLight(true);
+        await settle(tester);
+        expect(icon, findsNothing);
+        v().setVehicleType(3);
+        await settle(tester);
+        expect(icon, findsOneWidget);
+      });
+    }
   });
 
   group('smart headlight on the beam button and the status bar', () {

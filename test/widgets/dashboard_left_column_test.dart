@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -68,6 +69,13 @@ void main() {
     expect(popup.top, greaterThanOrEqualTo(684), reason: 'inside the now-playing / trip strip band');
     expect(popup.bottom, lessThanOrEqualTo(768));
     expect(popup.right, lessThanOrEqualTo(1280 - 72 - NowPlayingBar.controlsWidth), reason: 'left of the transport controls');
+    for (final level in [5, 57, 100]) {
+      container.read(vehicleProvider.notifier).setVolume(level, announce: false);
+      await tester.pump();
+      final text = tester.renderObject<RenderParagraph>(find.byKey(const ValueKey('volume-popup-level')));
+      expect(text.didExceedMaxLines, isFalse, reason: '$level% on one line');
+      expect(text.size.height, lessThan(32), reason: '$level%: one line, not the % under the number');
+    }
     expect(popup.left, greaterThan(640), reason: 'on the music side of the strip, clear of the trip meter');
 
     await tester.pump(const Duration(seconds: 4));

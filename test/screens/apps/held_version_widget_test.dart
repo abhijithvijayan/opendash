@@ -79,7 +79,10 @@ void main() {
     await settle(tester);
     container.read(appLauncherOpenProvider.notifier).open();
     await settle(tester);
-    container.read(appsSectionProvider.notifier).set(AppSection.parked);
+    await tester.tap(find.byKey(const ValueKey('apps-group-store')));
+    await settle(tester);
+    final card = find.byKey(const ValueKey('app-browser'));
+    if (card.evaluate().isNotEmpty) await tester.ensureVisible(card);
     await settle(tester);
   }
 
@@ -90,12 +93,11 @@ void main() {
     container.read(vehicleProvider.notifier).setWifi(false);
     await settle(tester);
     expect(onTile('This version has problems'), findsOneWidget);
-    // One word on the tile, which is narrow; the version is in the confirm.
+    // One word on the row; the version is in the confirm.
     expect(find.descendant(of: k('app-rollback-browser'), matching: find.text('Go back')), findsOneWidget);
     expect(find.descendant(of: k('app-browser'), matching: find.textContaining('5.305.0')), findsNothing);
-    expect(onTile('Launch'), findsOneWidget, reason: 'the way back replaces Update, not Launch');
-    expect(onTile('Update'), findsNothing);
-    expect(onTile("A fixed version isn't out yet"), findsNothing);
+    expect(onTile('Update'), findsNothing, reason: 'the way back replaces Update');
+    expect(find.descendant(of: k('app-browser'), matching: find.textContaining("A fixed version isn't out yet")), findsNothing);
 
     await tester.tap(k('app-rollback-browser'));
     await settle(tester);
@@ -133,18 +135,16 @@ void main() {
 
   testWidgets('no release to go back to: warned, a fixed one is not out yet, and no button', (tester) async {
     await openApps(tester, releases: ['5.306.0']);
-    expect(onTile('This version has problems'), findsOneWidget);
-    expect(onTile("A fixed version isn't out yet"), findsOneWidget);
+    expect(onTile("This version has problems. A fixed version isn't out yet"), findsOneWidget);
     expect(k('app-rollback-browser'), findsNothing);
     expect(find.descendant(of: k('app-browser'), matching: find.textContaining('Go back')), findsNothing);
   });
 
-  testWidgets('GitHub not answering: the warning, no claim about a fix, and Launch', (tester) async {
+  testWidgets('GitHub not answering: the warning, no claim about a fix, and Open', (tester) async {
     await openApps(tester, releases: ['5.306.0', '5.305.0'], unreachable: true);
     expect(onTile('This version has problems'), findsOneWidget);
-    expect(onTile("A fixed version isn't out yet"), findsNothing);
     expect(k('app-rollback-browser'), findsNothing);
-    expect(onTile('Launch'), findsOneWidget);
+    expect(onTile('Open'), findsOneWidget);
   });
 
   // A hidden app removed for the way back, OpenDash restarted before it was
@@ -209,11 +209,16 @@ void main() {
     expect(k('app-browser'), findsNothing);
   });
 
-  testWidgets('a version that is not held: an ordinary tile', (tester) async {
+  testWidgets('a version that is not held: an ordinary row, folded under Installed', (tester) async {
     await openApps(tester, releases: ['5.306.0', '5.305.0'], installed: '5.305.0');
+    expect(k('app-browser'), findsNothing, reason: 'up to date: on the other tabs');
+    await tester.ensureVisible(k('apps-store-installed'));
+    await settle(tester);
+    await tester.tap(k('apps-store-installed'));
+    await settle(tester);
     expect(onTile('This version has problems'), findsNothing);
     expect(k('app-rollback-browser'), findsNothing);
-    expect(onTile('Launch'), findsOneWidget);
+    expect(onTile('Open'), findsOneWidget);
   });
 
   // Android's uninstall dialog, in OpenDash's own task as App info is, and

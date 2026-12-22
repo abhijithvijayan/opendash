@@ -76,6 +76,17 @@ fi
 
 bash scripts/check-helper-version.sh
 
+for id in apex pulse ember blades ribbon terrain cockpit; do
+  if [[ ! -s "assets/theme-migrations/$id.odtheme" ]]; then
+    echo "Refusing: offline theme migration packs are missing. Run scripts/prepare-theme-migrations.sh after assembling ../opendash-themes/tool." >&2
+    exit 1
+  fi
+done
+if [[ ! -s "assets/system/classic.odtheme" ]]; then
+  echo "Refusing: the bundled Classic system pack is missing. Run scripts/prepare-theme-migrations.sh after checking out ../opendash-themes." >&2
+  exit 1
+fi
+
 BUILD="$(scripts/build-number.sh "$VERSION" "${TRIAL:+trial}")"
 GIT_SHA="$(git rev-parse --short HEAD)"
 MIN_BUILD="${MIN_BUILD:-0}"
@@ -98,6 +109,9 @@ fi
 flutter build apk --release --target-platform android-arm,android-arm64 \
   --build-number="$BUILD" --dart-define=GIT_SHA="$GIT_SHA" \
   --dart-define=USAGE_PING_URL="${USAGE_PING_URL:-}" \
+  --dart-define=UPDATE_IP_SOURCE="${UPDATE_IP_SOURCE:-}" \
+  --dart-define=LINK_BASE="${LINK_BASE:-}" \
+  --dart-define=LINK_KEY="${LINK_KEY:-}" \
   --dart-define=RELEASES_REPO="${RELEASES_REPO:-abhijithvijayan/opendash}" \
   --dart-define=COMPANION_REPO="${COMPANION_REPO:-abhijithvijayan/opendash-companion}" ${TRIAL_ARGS[@]+"${TRIAL_ARGS[@]}"}
 

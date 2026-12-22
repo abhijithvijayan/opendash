@@ -1,8 +1,6 @@
-// Prints the rider's part of a GitHub release's text for VERSION: the
-// lines of `releaseNotes[VERSION]`, between the markers the update screen
-// reads (`riderNotes`, lib/state/ota_state.dart). Plain text, a blank line
-// between lines, as builds before 0.5 draw it as it is. Nothing when the
-// version has no notes of its own.
+// Prints the release body prefix for VERSION. GitHub appends its generated
+// changelog after this title and rider-facing details block. The marked lines
+// are also read by the update screen (`riderNotes`, lib/state/ota_state.dart).
 //
 //   dart run scripts/rider_notes.dart 0.5.0-beta.1
 import 'dart:io';
@@ -15,14 +13,17 @@ void main(List<String> args) {
     exit(64);
   }
   final notes = releaseNotes[args.single];
-  if (notes == null) return;
+  stdout.writeln('## OpenDash ${args.single}\n');
+  stdout.writeln('<details>\n<summary>Shown on the scooter</summary>\n');
   stdout.writeln('<!-- app -->');
-  for (final n in notes.items) {
-    final only = switch (n.needs) {
-      null => '',
-      NoteNeed.customRide || NoteNeed.lowBatteryAck => ' (MoveOS 5)',
-    };
-    stdout.writeln('${n.kind.word}  ${n.text}$only\n');
+  if (notes != null) {
+    for (final n in notes.items) {
+      final only = switch (n.needs) {
+        null => '',
+        NoteNeed.customRide => ' (MoveOS 5)',
+      };
+      stdout.writeln('${n.kind.word}  ${n.text}$only\n');
+    }
   }
-  stdout.writeln('<!-- /app -->');
+  stdout.writeln('<!-- /app -->\n\n</details>\n');
 }

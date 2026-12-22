@@ -6,11 +6,18 @@ import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/themes/engine/core_kit.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
+import 'package:opendash/main.dart';
+import 'package:opendash/state/active_theme.dart';
+import 'package:opendash/themes/registry.dart';
+import 'package:opendash/widgets/gauges/speed_dial.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../conformance/support.dart';
 
 /// A speed dial is drawn to what this scooter has done, never a model's
 /// top speed; the entrance plays when core says, and never on the move.
 void main() {
+  setUpAll(loadDashFonts);
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await PrefsService.init();
@@ -58,6 +65,26 @@ void main() {
       expect(h.dialMax, 120);
       expect(h.dial, closeTo(0.5, 1e-9));
       expect(h.text, '60', reason: 'the number stays the scooter\'s');
+    });
+
+    testWidgets('Classic\'s dial is drawn to it too, not a fixed 120', (tester) async {
+      tester.view.physicalSize = const Size(1280, 768);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [chosenSkinProvider.overrideWithValue(classicTheme)],
+        child: const OpenDashApp(),
+      ));
+      final c = ProviderScope.containerOf(tester.element(find.byType(OpenDashApp)));
+      await tester.pump(const Duration(seconds: 3));
+      c.read(vehicleProvider.notifier).setLocked(false);
+      await tester.pump(const Duration(seconds: 6));
+      final n = c.read(vehicleProvider.notifier);
+      expect(tester.widget<SpeedDial>(find.byType(SpeedDial)).scaleMax, 80, reason: 'nothing learned yet');
+      n.state = n.state.copyWith(speed: 128, vehicleState: VehicleState.ready);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(c.read(vehicleProvider).peaks.speedKmh, 128);
+      expect(tester.widget<SpeedDial>(find.byType(SpeedDial)).scaleMax, 140);
     });
   });
 

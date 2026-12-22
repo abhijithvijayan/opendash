@@ -9,7 +9,6 @@ import '../state/overlay_state.dart';
 import '../state/riding_settings.dart';
 import '../state/screen_state.dart';
 import '../state/settings_state.dart';
-import '../state/wifi_state.dart';
 import 'analytics_logger.dart';
 import 'log_privacy.dart';
 
@@ -80,7 +79,6 @@ void installAnalyticsTransitions(ProviderContainer c) {
   c.listen(tripResetProvider, (_, on) => _logModal('trip_reset_dialog', on));
   c.listen(changePasscodeOpenProvider, (_, on) => _logModal('change_passcode', on));
   c.listen(volumeOverlayProvider, (_, on) => _logModal('volume_overlay', on));
-  c.listen(wifiDetailsOpenProvider, (_, on) => _logModal('wifi_details', on));
   c.listen(ridingSettingsProvider.select((r) => r.hillHoldPrompt), (_, on) => _logModal('hill_hold_prompt', on));
   c.listen(ridingSettingsProvider.select((r) => r.standBypassPrompt), (_, on) => _logModal('stand_bypass_prompt', on));
   c.listen(ridingSettingsProvider.select((r) => r.vacationPrompt), (_, on) => _logModal('vacation_prompt', on));

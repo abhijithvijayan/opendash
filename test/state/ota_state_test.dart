@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/constants.dart';
 import 'package:opendash/models/vehicle_data.dart';
@@ -15,6 +16,8 @@ import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/services/trusted_clock.dart';
 import 'package:opendash/state/access_state.dart';
 import 'package:opendash/state/apps_state.dart';
+import 'package:opendash/state/catalog_state.dart';
+import 'package:opendash/models/catalog_format.dart';
 import 'package:opendash/state/firmware_state.dart';
 import 'package:opendash/state/helper_status.dart';
 import 'package:opendash/state/ota_state.dart';
@@ -62,13 +65,17 @@ void main() {
     )
     body, {
     void Function(MockPlatformService p)? before,
+    // Off Wi-Fi unless a test says so: on Wi-Fi a release found starts
+    // downloading by itself (`autoDownloadHeld`, its own group below).
+    bool wifi = false,
+    List<Override> overrides = const [],
   }) {
     fakeAsync((async) {
       TrustedClock.wall = () => noon.add(async.elapsed);
       final p = MockPlatformService();
       before?.call(p);
       final c = ProviderContainer(
-        overrides: [platformServiceProvider.overrideWithValue(p)],
+        overrides: [platformServiceProvider.overrideWithValue(p), ...overrides],
       );
       for (final x in [
         sessionProvider,
@@ -84,7 +91,7 @@ void main() {
         ..setConnected(true)
         ..setVehicleState(VehicleState.parked)
         ..setLocked(false)
-        ..setWifi(true);
+        ..setWifi(wifi);
       async.flushMicrotasks();
       body(async, c, p, c.read(otaProvider.notifier), v);
       async.flushMicrotasks();
@@ -93,6 +100,10 @@ void main() {
   }
 
   OtaData s(ProviderContainer c) => c.read(otaProvider);
+
+  /// The release out is the build installed: nothing waits, so the
+  /// twenty-hour rule holds.
+  void noNewer(MockPlatformService p) => p.release = MockPlatformService.fakeRelease(build: 100);
   String? toast(ProviderContainer c) => c.read(toastProvider)?.message;
 
   void toReady(FakeAsync async, OtaNotifier o) {
@@ -126,8 +137,27 @@ void main() {
           'newer': true,
           'auto': true,
           'beta': false,
+          'source': 0,
+          'sources': 'builtin',
         });
         expect(log('available').single, {'version': '0.2.0', 'build': 120});
+      });
+    });
+
+    test('automatic: with nothing newer, not again within twenty hours', () {
+      run(before: noNewer, (async, c, p, o, v) {
+        async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+        expect(p.checks, hasLength(1));
+        expect(s(c).status, OtaStatus.upToDate);
+        expect(log('check').single, {
+          'ok': true,
+          'status': 200,
+          'newer': false,
+          'auto': true,
+          'beta': false,
+          'source': 0,
+          'sources': 'builtin',
+        });
         async.elapse(const Duration(hours: 19));
         expect(p.checks, hasLength(1), reason: 'not within twenty hours');
         expect(log('check').last, containsPair('held', 'recent'));
@@ -151,10 +181,10 @@ void main() {
       run((async, c, p, o, v) {
         p.checkStatus = 0;
         async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
-        expect(p.checks, hasLength(1));
+        expect(p.checks, hasLength(2), reason: 'GitHub, then the mirror');
         p.checkStatus = 200;
         async.elapse(OtaNotifier.autoEvery);
-        expect(p.checks, hasLength(2));
+        expect(p.checks, hasLength(3));
         expect(s(c).status, OtaStatus.available);
         expect(toast(c), isNull);
       });
@@ -165,18 +195,19 @@ void main() {
         v.setWifi(false);
         p.checkStatus = 0;
         async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
-        expect(p.checks, hasLength(1), reason: 'on mobile data, no answer');
+        expect(p.checks, hasLength(2), reason: 'on mobile data, no answer from either source');
         p.checkStatus = 200;
         v.setWifi(true);
         async.elapse(OtaNotifier.wifiSettle - const Duration(seconds: 1));
-        expect(p.checks, hasLength(1));
-        async.elapse(const Duration(seconds: 2));
         expect(p.checks, hasLength(2));
-        expect(s(c).status, OtaStatus.available);
+        async.elapse(const Duration(seconds: 2));
+        expect(p.checks, hasLength(3));
+        expect(s(c).status, OtaStatus.downloading, reason: 'found on Wi-Fi: it downloads by itself');
+        async.elapse(const Duration(seconds: 5));
         v.setWifi(false);
         v.setWifi(true);
         async.elapse(const Duration(minutes: 5));
-        expect(p.checks, hasLength(2), reason: 'answered a minute ago');
+        expect(p.checks, hasLength(3), reason: 'answered a minute ago');
       });
     });
 
@@ -197,7 +228,7 @@ void main() {
     });
 
     test('automatic: "Check now" restarts the twenty hours', () {
-      run((async, c, p, o, v) {
+      run(before: noNewer, (async, c, p, o, v) {
         async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
         async.elapse(const Duration(hours: 10));
         o.check();
@@ -211,7 +242,7 @@ void main() {
     });
 
     test('automatic: not within twenty hours of the last answered check', () {
-      run((async, c, p, o, v) {
+      run(before: noNewer, (async, c, p, o, v) {
         async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
         expect(p.checks, hasLength(1));
       });
@@ -223,6 +254,7 @@ void main() {
         fakeAsync((async) {
           TrustedClock.wall = () => noon.add(later).add(async.elapsed);
           final p = MockPlatformService();
+          noNewer(p);
           final c = ProviderContainer(
             overrides: [platformServiceProvider.overrideWithValue(p)],
           );
@@ -258,7 +290,7 @@ void main() {
     test(
       'never during a ride, a stop at a light included; it waits for the park',
       () {
-        run((async, c, p, o, v) {
+        run(before: noNewer, (async, c, p, o, v) {
           v.setVehicleState(VehicleState.riding);
           v.setSpeed(30);
           async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
@@ -336,10 +368,13 @@ void main() {
               'newer': false,
               'auto': true,
               'beta': false,
+              'source': null,
+              'sources': 'builtin',
             });
+            expect(p.checkBases, kUpdateSources, reason: 'every source in turn');
             expect(s(c).checkedAtMs, isNull, reason: 'not an answered check');
             async.elapse(const Duration(hours: 5));
-            expect(p.checks, hasLength(6), reason: 'once an hour, not more');
+            expect(p.checks, hasLength(12), reason: 'once an hour, not more');
             expect(toast(c), isNull);
           });
         },
@@ -393,7 +428,7 @@ void main() {
       run((async, c, p, o, v) {
         o.check();
         async.flushMicrotasks();
-        expect(PrefsService.getString(PrefsKeys.updateEtag, ''), 'W/"mock"');
+        expect(jsonDecode(PrefsService.getString(PrefsKeys.updateEtags, '{}')), {kGitHubApi: 'W/"mock"'});
         p.checkStatus = 304;
         o.check();
         async.flushMicrotasks();
@@ -532,7 +567,7 @@ void main() {
           passcode(async, c);
           expect(p.selfInstalls.single, (MockPlatformService.updatePath, 120));
           expect(s(c).status, OtaStatus.installing);
-          expect(log('install_start').single, {'from': 100, 'to': 120, 'helper': false});
+          expect(log('install_start').single, {'from': 100, 'to': 120, 'helper': false, 'link': false});
           expect(p.selfInstallsWithHelper.single, isFalse, reason: 'no helper installed: offered, not brought along');
           expect(p.record, {'from': 100, 'to': 120, 'starts': 0});
           // Nothing closes the screen while Android has it.
@@ -924,14 +959,20 @@ void main() {
         // This file leaves the app: exactly these keys, and no others.
         final first = published(p);
         final usage = first.remove('usage') as Map;
+        // Not secret: the phone derives the pair's rating id from it and
+        // its own secret.
+        expect(first.remove('ratingKey'), matches(RegExp(r'^[0-9a-f]{64}$')));
         expect(first, {
           'v': 1,
           'auto': true,
           'installed': 100,
           'skipped': 0,
           'beta': false,
+          'themeReceipts': 1,
+          'themeRatings': 2,
+          'localPacks': <String, Object?>{},
         });
-        expect(usage.keys.toSet(), {'enabled', 'counted', 'url', 'payload'});
+        expect(usage.keys.toSet(), {'enabled', 'counted', 'url', 'payload', 'wcode_week'});
         expect(usage, containsPair('enabled', true));
         expect(usage, containsPair('counted', false));
         expect(usage, containsPair('url', usagePingUrl));
@@ -947,8 +988,11 @@ void main() {
           'stock',
           'android',
           'theme',
+          'upd_src',
+          'wcode',
           ...hardwareKeys,
           ...storageKeys,
+          ...protectionKeys,
         });
         o.setAuto(false);
         expect(published(p)['auto'], false);
@@ -983,17 +1027,15 @@ void main() {
     });
 
     test(
-      'a good update from the phone is ready to install, with one toast',
+      'a good update from the phone is ready to install, marked as sent from it, with no toast: its card says it',
       () {
         run(before: (p) => stage(p), (async, c, p, o, v) {
           expect(s(c).status, OtaStatus.ready);
           expect(s(c).release!.build, 130);
           expect(s(c).release!.notes, 'Sent from the phone.');
           expect(s(c).bell, isTrue);
-          expect(
-            toast(c),
-            'OpenDash 0.3.0 is ready to install. Sent from your phone',
-          );
+          expect(s(c).fromPhone, isTrue);
+          expect(toast(c), isNull);
           expect(p.incomingCleared, 0, reason: 'kept until it is installed');
           async.elapse(OtaNotifier.incomingEvery * 3);
           expect(
@@ -1009,14 +1051,22 @@ void main() {
       },
     );
 
-    test('survives a restart, toasts once', () {
+    test('survives a restart, still from the phone', () {
       run(before: (p) => stage(p), (async, c, p, o, v) {
         expect(s(c).status, OtaStatus.ready);
         async.elapse(const Duration(seconds: 10));
       });
       run(before: (p) => stage(p), (async, c, p, o, v) {
         expect(s(c).status, OtaStatus.ready);
-        expect(toast(c), isNull);
+        expect(s(c).fromPhone, isTrue);
+      });
+    });
+
+    test('one this dashboard downloads itself is not from the phone', () {
+      run((async, c, p, o, v) {
+        toReady(async, o);
+        expect(s(c).status, OtaStatus.ready);
+        expect(s(c).fromPhone, isFalse);
       });
     });
 
@@ -1225,7 +1275,7 @@ void main() {
           expect(s(c).beta, isTrue);
           expect(PrefsService.getBool(PrefsKeys.updateBeta, false), isTrue);
           expect(channelLog().single, {'beta': true, 'from': 'settings'});
-          expect(PrefsService.getString(PrefsKeys.updateEtag, ''), '', reason: 'the other list answered that ETag');
+          expect(PrefsService.getString(PrefsKeys.updateEtags, ''), '', reason: 'the other list answered that ETag');
           o.check();
           async.flushMicrotasks();
           expect(p.checkBeta.last, isTrue);
@@ -1238,6 +1288,141 @@ void main() {
           async.elapse(const Duration(seconds: 10));
         },
       );
+    });
+
+    // 2026-12-14: a rider went beta.5 -> beta.6 -> beta.7 ... while newer
+    // betas were out. An offer was kept up to 20 h, and after installing it
+    // the twenty-hour rule still counted from the check the old build made.
+    group('staying on the newest', () {
+      List<Map<String, Object?>> top(int newest, {Set<int> unread = const {}}) => [
+            for (var n = newest; n > newest - 5; n--)
+              {
+                ...rel('0.6.0-beta.$n', 59950 + n, pre: true),
+                if (unread.contains(n)) ...{'release': null, 'release_failed': true},
+              },
+          ];
+      final checkedAt = noon.subtract(const Duration(hours: 2)).millisecondsSinceEpoch;
+
+      test('a newly installed build looks at the next automatic check, not 20 h after the old build looked', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        PrefsService.setInt(PrefsKeys.updateCheckedAt, checkedAt);
+        PrefsService.setInt(PrefsKeys.updateCheckedBuild, 59955);
+        run(
+          before: (p) => p
+            ..installedBuild = 59956
+            ..releases = top(12),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(p.checks, hasLength(1));
+            expect(s(c).release!.version, '0.6.0-beta.12');
+            expect(PrefsService.getInt(PrefsKeys.updateCheckedBuild, 0), 59956);
+          },
+        );
+      });
+
+      test('a build that never recorded which build looked (one before this rule) looks too', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        PrefsService.setInt(PrefsKeys.updateCheckedAt, checkedAt);
+        run(
+          before: (p) => p
+            ..installedBuild = 59956
+            ..releases = top(12),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(p.checks, hasLength(1));
+          },
+        );
+      });
+
+      test('the same build that looked lately waits for the twenty-hour rule', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        PrefsService.setInt(PrefsKeys.updateCheckedAt, checkedAt);
+        PrefsService.setInt(PrefsKeys.updateCheckedBuild, 59956);
+        run(
+          before: (p) => p
+            ..installedBuild = 59956
+            ..releases = top(12),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(p.checks, isEmpty);
+            expect(log('check').last, containsPair('held', 'recent'));
+          },
+        );
+      });
+
+      test('while an update waits, each hourly look asks, so a newer release replaces it', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        run(
+          before: (p) => p
+            ..installedBuild = 59955
+            ..releases = top(6),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(s(c).release!.version, '0.6.0-beta.6');
+            p.releases = top(9);
+            async.elapse(OtaNotifier.autoEvery);
+            expect(p.checks, hasLength(2));
+            expect(s(c).release!.version, '0.6.0-beta.9');
+            expect(p.checks.last, 'W/"mock-list"', reason: 'asked with the ETag: a "not modified" costs GitHub nothing');
+          },
+        );
+      });
+
+      test('with nothing waiting, the hourly look keeps to the twenty-hour rule', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        run(
+          before: (p) => p
+            ..installedBuild = 59960
+            ..releases = top(10),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(s(c).status, OtaStatus.upToDate);
+            async.elapse(OtaNotifier.autoEvery * 5);
+            expect(p.checks, hasLength(1));
+          },
+        );
+      });
+
+      test('a newer release that cannot be read: a waiting older offer moves up to the newest read, and the next look asks again', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        run(
+          before: (p) => p
+            ..installedBuild = 59955
+            ..releases = top(6),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(s(c).release!.version, '0.6.0-beta.6');
+            final at = s(c).checkedAtMs;
+            p.releases = top(22, unread: {22});
+            o.check();
+            async.flushMicrotasks();
+            expect(s(c).release!.version, '0.6.0-beta.21', reason: 'never kept at beta.6 while beta.21 reads');
+            expect(log('incomplete').last, {'unread': '0.6.0-beta.22', 'beta': true});
+            expect(s(c).checkedAtMs, at, reason: 'an incomplete answer is not a check the twenty-hour rule counts');
+            p.releases = top(22);
+            async.elapse(OtaNotifier.autoEvery);
+            expect(s(c).release!.version, '0.6.0-beta.22');
+            async.elapse(const Duration(seconds: 10));
+          },
+        );
+      });
+
+      test('with nothing offered, a look that could not read the newest offers nothing and asks again within the hour', () {
+        PrefsService.setBool(PrefsKeys.updateBeta, true);
+        run(
+          before: (p) => p
+            ..installedBuild = 59955
+            ..releases = top(22, unread: {22}),
+          (async, c, p, o, v) {
+            async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+            expect(s(c).status, OtaStatus.upToDate);
+            p.releases = top(22);
+            async.elapse(OtaNotifier.autoEvery);
+            expect(p.checks, hasLength(2));
+            expect(s(c).release!.version, '0.6.0-beta.22');
+          },
+        );
+      });
     });
 
     // 2026-12-01 on the owner's scooter: beta.3's facts timed out, beta.2 was
@@ -1255,9 +1440,9 @@ void main() {
           o.check();
           async.flushMicrotasks();
           expect(s(c).status, OtaStatus.upToDate, reason: 'beta.2 is not offered in beta.3\'s place');
-          expect(PrefsService.getString(PrefsKeys.updateEtag, ''), '', reason: 'the next check reads everything again');
+          expect(PrefsService.getString(PrefsKeys.updateEtags, ''), '', reason: 'the next check reads everything again');
           expect(log('incomplete').single, {'unread': '0.9.0-beta.3', 'beta': true});
-          expect(toast(c), 'Could not read OpenDash 0.9.0-beta.3 from GitHub. Try again in a minute.');
+          expect(toast(c), "Couldn't read OpenDash 0.9.0-beta.3. Try again soon");
           p.releases = [rel('0.9.0-beta.3', 903, pre: true), rel('0.9.0-beta.2', 902, pre: true)];
           o.check();
           async.flushMicrotasks();
@@ -1300,7 +1485,7 @@ void main() {
           p.checkStatus = 304;
           o.check();
           async.flushMicrotasks();
-          expect(toast(c), 'Nothing newer than OpenDash 0.9.0-beta.2, which you skipped');
+          expect(toast(c), 'Nothing newer than the skipped 0.9.0-beta.2');
           async.elapse(const Duration(seconds: 10));
         },
       );
@@ -1387,6 +1572,17 @@ void main() {
           expect(p.channelPendingCleared, 1);
           expect(channelLog().single, {'beta': true, 'from': 'companion'});
           expect(handoffLog().single, {'beta': true, 'applied': true, 'reason': 'kept'});
+          expect(toast(c), 'Your phone turned on beta updates');
+        });
+      });
+
+      test('back to stable from the phone says nothing', () {
+        run(before: (p) {
+          PrefsService.setBool(PrefsKeys.updateBeta, true);
+          p.channelPending = pending(false);
+        }, (async, c, p, o, v) {
+          expect(s(c).beta, isFalse);
+          expect(toast(c), isNull);
         });
       });
 
@@ -1427,6 +1623,331 @@ void main() {
           expect(channelLog(), isEmpty);
           expect(handoffLog().single, {'beta': false, 'applied': true, 'reason': 'kept'});
         });
+      });
+    });
+  });
+
+  group('update sources', () {
+    test('GitHub refuses: the mirror answers, is logged by its place, and is asked first next time', () {
+      run(before: (p) => p.baseStatus[kGitHubApi] = 403, (async, c, p, o, v) {
+        o.check();
+        async.flushMicrotasks();
+        expect(p.checkBases, [kGitHubApi, kMirrorBase]);
+        expect(s(c).status, OtaStatus.available);
+        expect(log('check').single, containsPair('source', 1));
+        expect(log('check').single, containsPair('sources', 'builtin'));
+        expect(AnalyticsLogger.instance.recent('selfupdate', 'check').toString(), isNot(contains('workers.dev')), reason: 'the index, never the address');
+        expect(jsonDecode(PrefsService.getString(PrefsKeys.updateEtags, '{}')), {kMirrorBase: 'W/"mock"'});
+        p.baseStatus.clear();
+        o.check();
+        async.flushMicrotasks();
+        expect(p.checkBases.sublist(2), [kMirrorBase], reason: 'the last that answered goes first, and answers');
+        expect(p.checks.last, 'W/"mock"', reason: "the mirror's own ETag");
+        async.elapse(const Duration(seconds: 10));
+      });
+    });
+
+    // A rider's log on mobile data said only that every source failed: not
+    // that the mirror was asked, nor what stopped it (2026-12-16).
+    test('each source asked is logged with how far it got, by kind and never by address', () {
+      run(
+        before: (p) => p
+          ..baseStatus[kGitHubApi] = 0
+          ..checkFailure = {
+            'error': 'SocketTimeoutException',
+            'trace': <Object?, Object?>{'stage': 'body', 'bytes': 16384, 'took_ms': 12480},
+          },
+        (async, c, p, o, v) {
+          o.check();
+          async.flushMicrotasks();
+          final asked = log('source');
+          expect(asked, hasLength(2));
+          expect(asked.first, containsPair('source', 'gh'));
+          expect(asked.first, containsPair('status', 0));
+          expect(asked.first, containsPair('error', 'SocketTimeoutException'));
+          expect((asked.first['stage'], asked.first['bytes'], asked.first['took_ms']), ('body', 16384, 12480));
+          expect(asked.last, containsPair('source', 'mirror1'));
+          expect(asked.last, containsPair('status', 200));
+          expect('$asked', isNot(anyOf(contains('http'), contains('workers.dev'))));
+          async.elapse(const Duration(seconds: 10));
+        },
+      );
+    });
+
+    test('a changed list forgets which one answered last', () {
+      PrefsService.setString(PrefsKeys.updateSource, jsonEncode({'list': 'another list', 'last': kMirrorBase}));
+      run((async, c, p, o, v) {
+        o.check();
+        async.flushMicrotasks();
+        expect(p.checkBases, [kGitHubApi]);
+        async.elapse(const Duration(seconds: 10));
+      });
+    });
+
+    test('OpenDash.sourceOrder: the last that answered, then the rest as listed', () {
+      const a = UpdateSource('https://a'), b = UpdateSource('https://b'), x = UpdateSource('https://x', certSha256: 'ff');
+      expect(OtaNotifier.sourceOrder([a, b, x], null), [a, b, x]);
+      expect(OtaNotifier.sourceOrder([a, b, x], 'https://x'), [x, a, b]);
+      expect(OtaNotifier.sourceOrder([a, b, x], 'https://gone'), [a, b, x]);
+    });
+
+    test('OpenDash.sourceOrder: off Wi-Fi the pinned bare-IP sources lead', () {
+      const a = UpdateSource('https://a'), b = UpdateSource('https://b');
+      const x = UpdateSource('https://x', certSha256: 'ff');
+      const y = UpdateSource('https://y', certSha256: 'ee');
+      // pinned (x) floats ahead of the named hosts, order otherwise kept
+      expect(OtaNotifier.sourceOrder([a, b, x], null, preferPinned: true), [x, a, b]);
+      expect(OtaNotifier.sourceOrder([a, x, b, y], null, preferPinned: true), [x, y, a, b]);
+      // a last-good named host is NOT floated on mobile data (it stalls there)
+      expect(OtaNotifier.sourceOrder([a, b, x], 'https://a', preferPinned: true), [x, a, b]);
+      // a last-good pinned host still leads among the pinned ones
+      expect(OtaNotifier.sourceOrder([a, x, y], 'https://y', preferPinned: true), [y, x, a]);
+      // no pinned source: unchanged from the Wi-Fi order
+      expect(OtaNotifier.sourceOrder([a, b], 'https://b', preferPinned: true), [b, a]);
+    });
+
+    // The owner's scooter, 2026-12-21: with the update link up on mobile
+    // data GitHub answered in half a second, after every check had first
+    // waited 12 s on the bare-IP source.
+    test('off Wi-Fi the pinned source leads only on bare mobile data, not under the update link', () {
+      final pin = 'ab' * 32;
+      final sources = (list: <UpdateSource>[const UpdateSource('https://named/gh'), UpdateSource('https://203.0.113.5/gh', certSha256: pin)], catalog: true);
+      run(overrides: [updateSourcesProvider.overrideWithValue(sources)], before: (p) => p.linkIsCarrying = true, (async, c, p, o, v) {
+        o.check();
+        async.flushMicrotasks();
+        expect(p.checkBases.first, 'https://named/gh');
+      });
+      run(overrides: [updateSourcesProvider.overrideWithValue(sources)], (async, c, p, o, v) {
+        o.check();
+        async.flushMicrotasks();
+        expect(p.checkBases.first, 'https://203.0.113.5/gh');
+      });
+    });
+
+    test('a pinned source from the catalogue: its pin goes with the check and with the download', () {
+      final pin = 'ab' * 32;
+      run(
+        overrides: [
+          updateSourcesProvider.overrideWithValue((list: <UpdateSource>[UpdateSource('https://203.0.113.5/gh', certSha256: pin)], catalog: true)),
+        ],
+        (async, c, p, o, v) {
+          o.check();
+          async.flushMicrotasks();
+          expect(p.checkBases, ['https://203.0.113.5/gh']);
+          expect(p.checkCerts, [pin]);
+          expect(s(c).release!.cert, pin);
+          expect(log('check').single, containsPair('sources', 'catalog'));
+          o.startDownload();
+          async.elapse(const Duration(seconds: 5));
+          expect(p.downloadCerts, [pin]);
+          expect(s(c).status, OtaStatus.ready);
+        },
+      );
+    });
+  });
+
+  group('downloading by itself', () {
+    test('on Wi-Fi, parked: a release found downloads by itself and is ready as from a tap', () {
+      run(wifi: true, (async, c, p, o, v) {
+        async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+        expect(s(c).status, OtaStatus.downloading);
+        expect(s(c).background, isTrue);
+        expect(log('auto_download').single, {'build': 120, 'retry': false});
+        async.elapse(const Duration(seconds: 5));
+        expect(s(c).status, OtaStatus.ready);
+        expect(s(c).fromPhone, isFalse);
+        expect(log('download').single, containsPair('auto', true));
+        expect(toast(c), isNull);
+      });
+    });
+
+    test('never on mobile data: it waits for Wi-Fi, then goes', () {
+      run((async, c, p, o, v) {
+        async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+        expect(s(c).status, OtaStatus.available);
+        expect(o.autoDownloadHeld(), 'no_wifi');
+        async.elapse(const Duration(hours: 3));
+        expect(s(c).status, OtaStatus.available);
+        v.setWifi(true);
+        async.elapse(OtaNotifier.wifiSettle + const Duration(seconds: 1));
+        expect(s(c).status, OtaStatus.downloading);
+        async.elapse(const Duration(seconds: 5));
+        expect(s(c).status, OtaStatus.ready);
+      });
+    });
+
+    test('not while riding, not with "Only when I ask", not a skipped release', () {
+      run((async, c, p, o, v) {
+        o.check();
+        async.flushMicrotasks();
+        v.setWifi(true);
+        v.setVehicleState(VehicleState.riding);
+        expect(o.autoDownloadHeld(), 'riding');
+        v.setVehicleState(VehicleState.parked);
+        o.setAuto(false);
+        expect(o.autoDownloadHeld(), 'manual');
+        o.setAuto(true);
+        o.skip();
+        expect(o.autoDownloadHeld(), 'none');
+        async.elapse(const Duration(seconds: 10));
+      });
+    });
+
+    test('a failed download is tried again at an automatic look, at most once an hour', () {
+      run(wifi: true, before: (p) => p.downloadFails = true, (async, c, p, o, v) {
+        async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 5));
+        expect(s(c).status, OtaStatus.failed);
+        v.setWifi(false);
+        v.setWifi(true);
+        async.elapse(OtaNotifier.wifiSettle + const Duration(seconds: 1));
+        expect(log('auto_download'), hasLength(1), reason: 'not within the hour');
+        p.downloadFails = false;
+        async.elapse(OtaNotifier.autoEvery);
+        expect(log('auto_download').last, {'build': 120, 'retry': true});
+        async.elapse(const Duration(seconds: 5));
+        expect(s(c).status, OtaStatus.ready);
+      });
+    });
+
+    test('Wi-Fi going stops it; it starts again on the next Wi-Fi', () {
+      run(wifi: true, (async, c, p, o, v) {
+        async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+        expect(s(c).status, OtaStatus.downloading);
+        v.setWifi(false);
+        expect(s(c).status, OtaStatus.available);
+        expect(log('auto_download').last, {'build': 120, 'stopped': 'wifi'});
+        async.elapse(const Duration(seconds: 5));
+        expect(s(c).status, OtaStatus.available, reason: 'the stopped download is not taken');
+        v.setWifi(true);
+        async.elapse(OtaNotifier.wifiSettle + const Duration(seconds: 6));
+        expect(s(c).status, OtaStatus.ready);
+      });
+    });
+
+    test('a download the rider tapped goes on over mobile data, as before', () {
+      run((async, c, p, o, v) {
+        o.check();
+        async.flushMicrotasks();
+        v.setWifi(true);
+        o.startDownload();
+        v.setWifi(false);
+        async.elapse(const Duration(seconds: 5));
+        expect(s(c).status, OtaStatus.ready);
+        expect(s(c).background, isFalse);
+      });
+    });
+
+    test('the rider\'s Cancel holds it for this run; Download still works', () {
+      run(wifi: true, (async, c, p, o, v) {
+        async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+        o.cancelDownload();
+        expect(o.autoDownloadHeld(), 'cancelled');
+        async.elapse(const Duration(hours: 2));
+        expect(s(c).status, OtaStatus.available);
+        o.startDownload();
+        async.elapse(const Duration(seconds: 5));
+        expect(s(c).status, OtaStatus.ready);
+      });
+    });
+  });
+
+  group('a phone on the local network', () {
+    String release({int build = 130, String sha = 'c0ffee'}) =>
+        jsonEncode({'version': '0.3.0', 'build': build, 'apk': 'opendash-0.3.0.apk', 'sha256': sha, 'notes': '', 'published': '2026-12-07'});
+    Map<String, Object?> offer({int build = 130, String sha = 'c0ffee', int size = 24000000, int v = 1, String? body}) =>
+        {'host': '192.168.1.20', 'port': 8080, 'v': v, 'build': build, 'sha': sha, 'size': size, 'release': body ?? release(build: build)};
+    void apk(MockPlatformService p, {int build = 130, String signer = MockPlatformService.ownSigner}) =>
+        p.apkInfos[MockPlatformService.incomingCopyPathFor(build)] =
+            ApkInfo(package: MockPlatformService.ownPackage, versionCode: build, versionName: '0.3.0', signer: signer);
+
+    test('looks only while automatic updates are on, not riding, and on Wi-Fi or the hotspot', () {
+      run((async, c, p, o, v) {
+        expect(p.lanBrowse.lastOrNull ?? false, isFalse, reason: 'mobile data: nothing to look on');
+        p.lanBrowse.clear();
+        v.setHotspot(true);
+        expect(p.lanBrowse, [true]);
+        v.setHotspot(false);
+        v.setWifi(true);
+        expect(p.lanBrowse, [true, false, true]);
+        v.setVehicleState(VehicleState.riding);
+        expect(p.lanBrowse.last, isFalse);
+        v.setVehicleState(VehicleState.parked);
+        expect(p.lanBrowse.last, isTrue);
+        o.setAuto(false);
+        expect(p.lanBrowse.last, isFalse);
+        expect(log('lan_browse').last, {'on': false});
+      });
+    });
+
+    test('a newer build offered: fetched, checked as one from the inbox, ready from the phone; the host never logged', () {
+      run(wifi: true, before: (p) {
+        p.lanOffers = [offer()];
+        apk(p);
+      }, (async, c, p, o, v) {
+        async.elapse(const Duration(seconds: 1));
+        expect(p.lanFetches, [('192.168.1.20', 8080, 130)]);
+        expect(s(c).status, OtaStatus.ready);
+        expect(s(c).fromPhone, isTrue);
+        expect(s(c).release!.build, 130);
+        expect(log('lan').single, {'result': 'ready', 'build': 130});
+        expect(AnalyticsLogger.instance.recent('selfupdate', 'lan').toString(), isNot(contains('192.168')));
+        async.elapse(OtaNotifier.incomingEvery * 3);
+        expect(p.lanFetches, hasLength(1), reason: 'ready at that build: nothing more to fetch');
+      });
+    });
+
+    test('one signed by another key is deleted, and not fetched again within the hour', () {
+      run(wifi: true, before: (p) {
+        p.lanOffers = [offer()];
+        apk(p, signer: 'bb22');
+      }, (async, c, p, o, v) {
+        async.elapse(const Duration(seconds: 1));
+        expect(s(c).status, OtaStatus.upToDate);
+        expect(log('lan').single, containsPair('result', 'rejected'));
+        expect(log('lan').single, containsPair('sig', false));
+        expect(p.deleted, [MockPlatformService.incomingCopyPathFor(130)]);
+        async.elapse(const Duration(minutes: 30));
+        expect(p.lanFetches, hasLength(1));
+        async.elapse(const Duration(minutes: 31));
+        expect(p.lanFetches, hasLength(2));
+      });
+    });
+
+    test('a release file that is not what the record said is deleted', () {
+      run(wifi: true, before: (p) {
+        p.lanOffers = [offer(body: release(sha: 'deadbeef'))];
+        apk(p);
+      }, (async, c, p, o, v) {
+        async.elapse(const Duration(seconds: 1));
+        expect(log('lan').single, {'result': 'mismatch', 'build': 130});
+        expect(p.deleted, [MockPlatformService.incomingCopyPathFor(130)]);
+        expect(s(c).status, OtaStatus.upToDate);
+      });
+    });
+
+    test('what is not fetched', () {
+      run((async, c, p, o, v) {
+        expect(o.lanFetchHeld(offer()), isNull);
+        expect(o.lanFetchHeld(offer(v: 2)), 'unreadable');
+        expect(o.lanFetchHeld({...offer(), 'build': '130'}), 'unreadable');
+        expect(o.lanFetchHeld(offer(build: 100)), 'obsolete');
+        expect(o.lanFetchHeld(offer(size: OtaNotifier.lanMaxBytes + 1)), 'size');
+        expect(o.lanFetchHeld(offer(size: 0)), 'size');
+        o.check();
+        async.flushMicrotasks();
+        expect(o.lanFetchHeld(offer(build: 110)), 'older', reason: 'build 120 is found here');
+        o.skip();
+        expect(o.lanFetchHeld(offer(build: 120)), 'skipped');
+        async.elapse(const Duration(seconds: 10));
+      });
+    });
+
+    test('nothing while a download runs', () {
+      run(wifi: true, before: (p) => apk(p), (async, c, p, o, v) {
+        async.elapse(OtaNotifier.bootDelay + const Duration(seconds: 1));
+        expect(s(c).status, OtaStatus.downloading);
+        expect(o.lanFetchHeld(offer()), 'busy');
+        async.elapse(const Duration(seconds: 10));
       });
     });
   });

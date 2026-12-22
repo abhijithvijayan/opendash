@@ -10,6 +10,7 @@ import '../models/vehicle_data.dart' show VehicleState;
 import '../services/analytics_logger.dart';
 import '../services/can_host.dart';
 import '../services/can_link.dart';
+import '../services/can_session.dart' show canWriteTimeout;
 import 'grpc_diagnostics_provider.dart';
 import 'mock_provider.dart';
 
@@ -72,6 +73,8 @@ class BatteryDiagnosticsNotifier extends Notifier<BatteryDiagnostics> {
     if (event is CanLockResult) _locks.remove(event.token)?.complete(event);
   }
 
+  /// Past [CanLink.lockQueueWithin] and [canWriteTimeout] together: a
+  /// frame cannot reach the bus after this gives up and CTA_LOCK goes.
   static const lockWait = Duration(seconds: 4);
   final _locks = <int, Completer<CanLockResult>>{};
   int _nextLock = 0;
@@ -85,7 +88,7 @@ class BatteryDiagnosticsNotifier extends Notifier<BatteryDiagnostics> {
       _locks.remove(token);
       return Future.value(CanLockResult(token, null, 'disposed'));
     }
-    send(CanLock(token, AnalyticsLogger.instance.monoMicros + 2 * Duration.microsecondsPerSecond));
+    send(CanLock(token, AnalyticsLogger.instance.monoMicros + CanLink.lockQueueWithin.inMicroseconds));
     return done.future.timeout(lockWait, onTimeout: () {
       _locks.remove(token);
       return CanLockResult(token, null, 'timeout');

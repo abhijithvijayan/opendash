@@ -7,6 +7,7 @@ import '../models/vehicle_data.dart';
 import '../providers/mock_provider.dart';
 import '../services/prefs_service.dart';
 import 'passcode_gate.dart';
+import 'hill_hold_calibration.dart';
 import 'riding_lockout.dart';
 import 'toast_state.dart';
 import '../services/analytics_logger.dart';
@@ -14,20 +15,21 @@ import 'package:flutter/foundation.dart';
 import 'scooter_capabilities.dart';
 
 enum RidingFeature {
-  adaptivePowerBoost('Adaptive Power Boost', 'Adaptive Power Boost', true),
+  adaptivePowerBoost('Adaptive power boost', 'Adaptive power boost', true),
   hillHold('Hill hold assist', 'Hill hold', false),
   fallDetection('Fall detection', 'Fall detection', true),
   tamper('Tow/tamper detection', 'Tamper detection', true),
   proximityUnlock('Proximity unlock', 'Proximity unlock', false),
   smartHeadlight('Smart headlight', 'Smart headlight', true),
-  smartDrl('Smart DRL', 'Smart DRL', true),
+  smartDrl('Daytime running light', 'Daytime running light', true),
   autoHeadlight('Auto headlight', 'Auto headlight', true),
-  autoTurnOff('Auto turn-off', 'Auto turn-off', true),
+  autoTurnOff('Auto-cancel indicators', 'Auto-cancel indicators', true),
   motorCutOff('Motor cut-off', 'Motor cut-off', true),
   sideStandCutOff('Side stand sensor', 'Side stand sensor', true),
   vacationMode('Vacation mode', 'Vacation mode', false),
   predictedRange('True Range', 'True Range', true),
   takeMeHome('Take-me-home lights', 'Take-me-home lights', true),
+  smartPark('Smart park', 'Smart park', false),
   autoBrightness('Auto brightness', 'Auto brightness', true);
 
   const RidingFeature(this.label, this.toastName, this._defaultOn);
@@ -44,7 +46,7 @@ enum RidingFeature {
 
   /// One line under the toggle saying what the feature does.
   String? get caption => switch (this) {
-        adaptivePowerBoost => 'Momentary throttle boost for overtakes. Vehicle disables it on faults.',
+        adaptivePowerBoost => 'A burst of extra power for overtaking. Off by itself on a fault.',
         hillHold => "Holds the brake on slopes so you don't roll back",
         fallDetection => 'Detects a fall and triggers an alert',
         tamper => 'Alerts if the scooter is moved or tilted while locked',
@@ -52,12 +54,13 @@ enum RidingFeature {
         smartHeadlight => 'Sets the headlight for day or night at local sunrise and sunset',
         smartDrl => 'Keeps the daytime running light on for visibility',
         autoHeadlight => 'Turns the headlight on automatically when riding',
-        autoTurnOff => 'Turns off indicators after a set time',
+        autoTurnOff => 'Turns the indicators off by themselves after a while',
         motorCutOff => 'Cuts motor power if the throttle is stuck open',
         sideStandCutOff => "On: the scooter won't ride with the stand down. Turn off only if the stand sensor is broken.",
         vacationMode => 'Reduces battery drain during long periods of no use',
         predictedRange => 'Learns your riding style to show a more accurate range estimate',
-        takeMeHome => 'Keeps headlight on after parking for the set duration',
+        takeMeHome => 'Keeps the headlight on for a while after you park',
+        smartPark => 'Hold the brake and press reverse to creep into a parking spot',
         autoBrightness => 'Sets screen brightness for day and night around sunrise and sunset',
       };
 }
@@ -92,6 +95,7 @@ class RidingSettings {
     this.hillHoldAcknowledged = false,
     this.hillHoldPrompt = false,
     this.vacationPrompt = false,
+    this.offPrompt,
     this.speedLimitEnabled = true,
     this.speedLimit = 80,
     this.standBypassPrompt = false,
@@ -138,6 +142,14 @@ class RidingSettings {
 
   /// The vacation mode confirmation is on screen; nothing is sent before it.
   final bool vacationPrompt;
+
+  /// A safety feature ([confirmsOff]) the rider is turning off, waiting for
+  /// the confirmation that says what that means.
+  final RidingFeature? offPrompt;
+
+  /// Turned off with one tap, these leave the rider without a guard they
+  /// may not know they had.
+  static const confirmsOff = {RidingFeature.motorCutOff, RidingFeature.fallDetection, RidingFeature.tamper};
 
   bool isOn(RidingFeature f) => features[f] ?? f.defaultOn;
 
@@ -208,6 +220,7 @@ class RidingSettings {
     bool? hillHoldAcknowledged,
     bool? hillHoldPrompt,
     bool? vacationPrompt,
+    RidingFeature? Function()? offPrompt,
     bool? speedLimitEnabled,
     int? speedLimit,
     bool? standBypassPrompt,
@@ -223,6 +236,7 @@ class RidingSettings {
         hillHoldAcknowledged: hillHoldAcknowledged ?? this.hillHoldAcknowledged,
         hillHoldPrompt: hillHoldPrompt ?? this.hillHoldPrompt,
         vacationPrompt: vacationPrompt ?? this.vacationPrompt,
+        offPrompt: offPrompt != null ? offPrompt() : this.offPrompt,
         speedLimitEnabled: speedLimitEnabled ?? this.speedLimitEnabled,
         speedLimit: speedLimit ?? this.speedLimit,
         standBypassPrompt: standBypassPrompt ?? this.standBypassPrompt,
@@ -275,7 +289,14 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
   /// load only, never after a toggle.
   static const featureAckTimeout = Duration(seconds: 3);
 
+  /// Vacation's answer comes after stock's 200 ms hazard-off wait.
+  static const vacationAckTimeout = Duration(milliseconds: 3200);
+
+  static const vacationChargerMessage = 'Unplug the charger to use vacation mode';
+
   Timer? _regenTimer;
+  Timer? _vacationTimer;
+  bool _flatPassed = PrefsService.getBool(PrefsKeys.flatCheckPassed, false);
   Timer? _alarmPreviewTimer;
   final Map<RidingFeature, (Timer, bool)> _awaitingAck = {};
 
@@ -284,19 +305,20 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
     ref.onDispose(() {
       _regenTimer?.cancel();
       _alarmPreviewTimer?.cancel();
+      _vacationTimer?.cancel();
       for (final (timer, _) in _awaitingAck.values) {
         timer.cancel();
       }
     });
     onRidingLockout(ref, () {
-      if (state.standBypassPrompt) state = state.copyWith(standBypassPrompt: false);
+      if (state.standBypassPrompt || state.offPrompt != null) state = state.copyWith(standBypassPrompt: false, offPrompt: () => null);
     });
     // The prompts are drawn in Settings, which a lock closes: one left open
     // would be waiting, already answered "yes" to its passcode, when
     // Settings is next opened.
     onLock(ref, () {
-      if (state.standBypassPrompt || state.hillHoldPrompt || state.vacationPrompt) {
-        state = state.copyWith(standBypassPrompt: false, hillHoldPrompt: false, vacationPrompt: false);
+      if (state.standBypassPrompt || state.hillHoldPrompt || state.vacationPrompt || state.offPrompt != null) {
+        state = state.copyWith(standBypassPrompt: false, hillHoldPrompt: false, vacationPrompt: false, offPrompt: () => null);
       }
     });
     // HVSM replays the VCU's persisted regen mode on bind and echoes every
@@ -311,6 +333,9 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
     });
     // The settings HPMS keeps and HHMIS replays at profile load: vehicle
     // wins, nothing is sent back.
+    ref.listen(vehicleProvider.select((v) => v.vehicleState), (prev, next) {
+      if (prev != next) ref.read(calibrationProvider.notifier).vehicleStateChanged();
+    });
     ref.listen(vehicleProvider.select((v) => v.hillHoldConsent), (_, ok) {
       if (ok != null && ok != state.hillHoldAcknowledged) state = state.copyWith(hillHoldAcknowledged: ok);
     });
@@ -345,7 +370,15 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
         }
       }
     });
-    final settings = RidingSettings.fromPrefs();
+    var settings = RidingSettings.fromPrefs();
+    // Switches the vehicle replayed before this was built (a rider who
+    // unlocked is told apart after the replay): vehicle wins here too. The
+    // stand sensor keeps its own path through the listener below.
+    for (final f in RidingFeature.values) {
+      if (f == RidingFeature.sideStandCutOff) continue;
+      final on = ref.read(vehicleProvider).featureMirror[f.name];
+      if (on != null && on != settings.isOn(f)) settings = settings.copyWith(features: {...settings.features, f: on});
+    }
     final vehicle = ref.read(vehicleProvider.notifier);
     vehicle.syncFeatures(settings);
     vehicle.companionRequestHandler = _companionRequest;
@@ -378,10 +411,27 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
   /// that offers them does. Not what the scooter, the phone app or OpenDash
   /// itself sends through here ([_apply], [_regen]): those ride.
   bool _refused(String flow) =>
-      refuseUnlessStopped(ref, ref.read(vehicleProvider), flow, 'Stop to change riding settings');
+      refuseUnlessParkedForSettings(ref, ref.read(vehicleProvider), flow);
+
+  /// Lights, the screen and OpenDash's own range estimate touch neither
+  /// the motor nor the brakes: a stop is enough for those, as before.
+  static const stopIsEnough = {
+    RidingFeature.smartHeadlight,
+    RidingFeature.smartDrl,
+    RidingFeature.autoHeadlight,
+    RidingFeature.autoTurnOff,
+    RidingFeature.takeMeHome,
+    RidingFeature.autoBrightness,
+    RidingFeature.predictedRange,
+  };
+
+  bool _refusedFor(RidingFeature f, String flow) => stopIsEnough.contains(f)
+      ? refuseUnlessStopped(ref, ref.read(vehicleProvider), flow, 'Stop to change riding settings')
+      : _refused(flow);
 
   void setFeature(RidingFeature f, bool on) {
-    if (_refused('riding_feature')) return;
+    if (_refusedFor(f, 'riding_feature')) return;
+    if (f == RidingFeature.hillHold && on && !_levelForHillHold()) return;
     if (f == RidingFeature.hillHold && on && !state.hillHoldAcknowledged) {
       state = state.copyWith(hillHoldPrompt: true);
       return;
@@ -395,22 +445,56 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
       );
       return;
     }
+    if (on && !state.isOn(f) && _offLevel(f)) return;
+    if (!on && state.isOn(f) && RidingSettings.confirmsOff.contains(f)) {
+      state = state.copyWith(offPrompt: () => f);
+      return;
+    }
     // Stock's vacation toggle only opens a confirmation; see
     // [VehicleNotifier.enterVacationMode] for what follows it.
     if (f == RidingFeature.vacationMode && on && !state.isOn(f)) {
+      if (ref.read(vehicleProvider).vacationAllowed == false) {
+        ref.read(toastProvider.notifier).show(vacationChargerMessage, type: ToastType.warning);
+        return;
+      }
       state = state.copyWith(vacationPrompt: true);
       return;
     }
     _apply(f, on);
   }
 
+  /// On only once HHMIS says the command went (`BOOL_VACATION_MODE_TOGGLE_STAT`).
   void confirmVacation() {
     state = state.copyWith(vacationPrompt: false);
     if (_refused('vacation_mode')) return;
-    if (_apply(RidingFeature.vacationMode, true, send: false)) ref.read(vehicleProvider.notifier).enterVacationMode();
+    final vehicle = ref.read(vehicleProvider.notifier);
+    if (!vehicle.acksFeature(RidingFeature.vacationMode)) {
+      if (_apply(RidingFeature.vacationMode, true, send: false)) vehicle.enterVacationMode();
+      return;
+    }
+    if (!_available(RidingFeature.vacationMode.name)) return;
+    _vacationTimer?.cancel();
+    _vacationTimer = Timer(vacationAckTimeout, () => _vacationUnconfirmed(null));
+    vehicle.enterVacationMode();
+  }
+
+  void _vacationUnconfirmed(bool? ack) {
+    _vacationTimer?.cancel();
+    _vacationTimer = null;
+    logEvent('settings', 'vacation_unconfirmed', {'ack': ack});
+    ref.read(toastProvider.notifier).show('Scooter did not confirm ${RidingFeature.vacationMode.toastName}', type: ToastType.warning);
   }
 
   void dismissVacationPrompt() => state = state.copyWith(vacationPrompt: false);
+
+  void confirmOff() {
+    final f = state.offPrompt;
+    state = state.copyWith(offPrompt: () => null);
+    if (f == null || _refusedFor(f, 'riding_feature')) return;
+    _apply(f, false);
+  }
+
+  void dismissOffPrompt() => state = state.copyWith(offPrompt: () => null);
 
   void confirmStandBypass() {
     state = state.copyWith(standBypassPrompt: false);
@@ -436,18 +520,36 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
     logEvent('settings', 'stand_bypass_ignored', {});
     PrefsService.setBool(PrefsKeys.standBypassIgnored, true);
     state = state.copyWith(standBypassIgnored: true);
-    _apply(RidingFeature.sideStandCutOff, true, toast: false);
+    _apply(RidingFeature.sideStandCutOff, true);
     ref.read(toastProvider.notifier).show(standBypassIgnoredMessage, type: ToastType.warning, duration: const Duration(seconds: 6));
   }
 
-  static const standBypassIgnoredMessage = "This scooter doesn't allow the side stand bypass. Sensor back on";
+  static const standBypassIgnoredMessage = 'Side stand bypass not allowed: sensor back on';
 
   /// Dev panel: sets a feature without the passcode gate or warning.
   void forceFeature(RidingFeature f, bool on) => _apply(f, on);
 
   /// False when the scooter lacks the feature and nothing was switched on.
-  bool _apply(RidingFeature f, bool on, {bool send = true, bool toast = true}) {
+  /// Stock `checkValidVehicleInclination`: until hill hold has been on
+  /// once, the scooter must stand level (within 2 degrees) to switch it on.
+  bool _levelForHillHold() {
+    if (_hillHoldOnOnce || state.isOn(RidingFeature.hillHold)) return true;
+    final tilt = ref.read(vehicleProvider).inclinationDegrees;
+    if (tilt != null && tilt.abs() <= 2) return true;
+    logEvent('settings', 'hill_hold_not_level', {'tilt': tilt});
+    ref.read(toastProvider.notifier).show('Park on level ground to turn on hill hold', type: ToastType.warning);
+    return false;
+  }
+
+  late bool _hillHoldOnOnce = PrefsService.getBool(PrefsKeys.hillHoldOnOnce, false);
+
+  /// No toast on success: the switch shows it. Only a refusal is said.
+  bool _apply(RidingFeature f, bool on, {bool send = true}) {
     if (on && !_available(f.name)) return false;
+    if (f == RidingFeature.hillHold && on && !_hillHoldOnOnce) {
+      _hillHoldOnOnce = true;
+      PrefsService.setBool(PrefsKeys.hillHoldOnOnce, true);
+    }
     logSettingsChange('riding.${f.name}', state.isOn(f), on);
     state = state.copyWith(features: {...state.features, f: on});
     PrefsService.setBool(PrefsKeys.ridingFeature(f.name), on);
@@ -463,15 +565,48 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
     }
     if (f == RidingFeature.autoHeadlight) vehicle.setAutoHeadlight(on);
     if (f == RidingFeature.smartHeadlight) vehicle.setSmartHeadlight(on);
-    if (toast) ref.read(toastProvider.notifier).show('${f.toastName} ${on ? 'enabled' : 'disabled'}');
+    return true;
+  }
+
+  /// Stock `checkValidVehicleStateForAutoFallTamper` and its disclaimer
+  /// texts: until one of these has been switched on once, the scooter has
+  /// to stand level (incline within ±2°, gyro within ±5). A reading never
+  /// heard does not refuse.
+  static const flatChecked = {
+    RidingFeature.fallDetection: 'fall detection',
+    RidingFeature.tamper: 'tamper detection',
+    RidingFeature.autoTurnOff: 'auto turn-off',
+  };
+
+  bool _offLevel(RidingFeature f) {
+    final name = flatChecked[f];
+    if (name == null || _flatPassed) return false;
+    final v = ref.read(vehicleProvider);
+    final incline = v.inclinationDegrees;
+    final level = (incline == null || incline.abs() <= 2) && v.gyroSteady != false;
+    if (level) return false;
+    logEvent('settings', 'flat_check_refused', {'feature': f.name, 'incline': incline, 'gyro_steady': v.gyroSteady});
+    ref.read(toastProvider.notifier).show('Park on level ground to turn on $name', type: ToastType.warning);
     return true;
   }
 
   void _featureAck(RidingFeature f, bool ok) {
+    if (f == RidingFeature.vacationMode && _vacationTimer != null) {
+      _vacationTimer!.cancel();
+      _vacationTimer = null;
+      ok ? _apply(f, true, send: false) : _vacationUnconfirmed(false);
+      return;
+    }
     final waiting = _awaitingAck.remove(f);
     if (waiting == null) return;
     waiting.$1.cancel();
+    if (ok && waiting.$2 && flatChecked.containsKey(f) && !_flatPassed) {
+      _flatPassed = true;
+      PrefsService.setBool(PrefsKeys.flatCheckPassed, true);
+    }
     if (!ok) _unconfirmed(f, waiting.$2, false);
+    // Stock saves this one to the rider's profile itself, on the answer.
+    if (ok && f == RidingFeature.autoTurnOff) ref.read(vehicleProvider.notifier).saveAutoTurnOffToProfile(waiting.$2);
   }
 
   /// Like the regen pick: a toggle the scooter did not take goes back to
@@ -484,6 +619,11 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
     PrefsService.setBool(PrefsKeys.ridingFeature(f.name), !asked);
     if (f == RidingFeature.autoHeadlight) ref.read(vehicleProvider.notifier).setAutoHeadlight(!asked);
     ref.read(toastProvider.notifier).show('Scooter did not confirm ${f.toastName}', type: ToastType.warning);
+  }
+
+  void calibrateHillHold() {
+    if (_refused('hill_hold_calibration')) return;
+    if (ref.read(vehicleProvider.notifier).calibrateHillHold()) ref.read(calibrationProvider.notifier).asked();
   }
 
   /// Stock ACTION_HILLHOLDDISCLAIMERPOPUP_AGREE: HILL_HOLD_CONDITION_ACCEPTED
@@ -576,7 +716,6 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
     logSettingsChange('riding.speedLimitEnabled', state.speedLimitEnabled, on);
     state = state.copyWith(speedLimitEnabled: on);
     _save();
-    ref.read(toastProvider.notifier).show('Speed limit warning ${on ? 'enabled' : 'disabled'}');
   }
 
   int? _speedLimitDragFrom;

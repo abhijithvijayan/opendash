@@ -35,6 +35,11 @@ class SafetyScreenNotifier extends Notifier<SafetyScreenState> {
   /// of its alarm screen but the state change.
   static const unlockWait = Duration(seconds: 5);
 
+  /// The Emergency SOS hears each answer (`emergencySosProvider`, which
+  /// watches this one).
+  /// [sent] completes once this notifier has said what the vehicle did.
+  void Function(bool safe, Future<void> sent)? onReply;
+
   Timer? _accidentTimer;
   Timer? _unlockTimer;
   int? _unlockSentMicros;
@@ -116,6 +121,10 @@ class SafetyScreenNotifier extends Notifier<SafetyScreenState> {
     if (state.screen != SafetyScreen.accident || _busy) return;
     _busy = true;
     _update();
+    // Stock tells the contacts alongside the vehicle, whether or not the
+    // vehicle took the reply.
+    final told = Completer<void>();
+    onReply?.call(safe, told.future);
     final sent = await ref.read(vehicleProvider.notifier).accidentReply(safe: safe);
     logEvent('safety', 'accident_reply', {'reply': safe ? 'safe' : 'help', 'sent': sent});
     _busy = false;
@@ -124,11 +133,12 @@ class SafetyScreenNotifier extends Notifier<SafetyScreenState> {
       // you shortly" belongs to the cloud alert stock HHMIC raises through
       // HPMS (`sendAccidentAlerttoCCM`), which this dashboard does not send.
       ref.read(toastProvider.notifier).show(
-            safe ? 'Alert deactivated' : 'Help request sent to the scooter. Call $emergencyNumber in an emergency',
+            safe ? 'Alert cancelled' : 'Help request sent. Call $emergencyNumber if urgent',
             type: ToastType.success,
             duration: safe ? null : const Duration(seconds: 6),
           );
     }
+    told.complete();
     _update();
   }
 

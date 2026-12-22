@@ -32,6 +32,8 @@ class StockCallsTest {
             "disconnectDevice" to 0x16, "connectDevice" to 0x17, "callAction" to 0x18, "registerAllBtProfiles" to 0x19,
             "setScanMode" to 0x1c, "setAllBtProfilesPriority" to 0x1f, "getBondedDevices" to 0x25, "isBTProfileNull" to 0x33,
             "getConnectionState" to 0x35, "getScanMode" to 0x37, "enablePhoneCalls" to 0x38,
+            "setAudioRouteAllowed" to 0x2d, "connectAudio" to 0x2e, "disconnectAudio" to 0x2f, "getAudioState" to 0x30,
+            "syncPhonebookAgain" to 0x3a, "setDiscoverableName" to 0x2a,
         )
         assertEquals(data.keys, HsssCalls.ALLOWED)
         assertEquals(data, HsssCalls.ALLOWED.associateWith { HsssCalls.dataCall(builtin, it) })
@@ -62,6 +64,98 @@ class StockCallsTest {
         assertEquals(8 to 64, HpmsCalls.updateInt(read, "INT_CUSTOM_RIDE_MODE"))
         assertEquals(8 to 65, HpmsCalls.updateInt(read, "INT_DEFAULT_RIDE_MODE"))
         assertThrows(IllegalArgumentException::class.java) { HpmsCalls.updateInt(read, "INT_CUSTOM_RIDE_SPEED") }
+    }
+
+    @Test
+    fun `the tech-pack list goes only with numbers read from the scooter, cut at a name it does not know`() {
+        val list = listOf("DIY_MODE" to false, "MOODS" to true, "NOT_A_FEATURE" to false, "CALLING" to true)
+        assertThrows(NoSuchMethodException::class.java) { HpmsCalls.techPackFeatures(HpmsCalls.resolve(null), list) }
+        val read = HpmsCalls.resolve(
+            mapOf(
+                HpmsCalls.SERVICE to mapOf("sendTechPackFeatures" to 56),
+                HpmsCalls.TECH_PACK_FEATURES to mapOf("DIY_MODE" to 21, "MOODS" to 53, "CALLING" to 34),
+            ),
+        )
+        assertEquals(56 to listOf("DIY_MODE" to false, "MOODS" to true), HpmsCalls.techPackFeatures(read, list))
+    }
+
+    @Test
+    fun `the fence pushes are subscribed to only with numbers read from the scooter`() {
+        assertThrows(NoSuchMethodException::class.java) { HpmsCalls.fenceSubscription(HpmsCalls.resolve(null)) }
+        val read = HpmsCalls.resolve(
+            mapOf(
+                HpmsCalls.SERVICE to mapOf("subscribeProfileMangerCallbacks" to 12),
+                HpmsCalls.CALLBACKS to mapOf("sendGeoFenceData" to 10, "sendTimeFenceData" to 11),
+            ),
+        )
+        assertEquals(Triple(12, 11, 10), HpmsCalls.fenceSubscription(read))
+    }
+
+    private class Fake(vararg values: Any?) : HpmsCalls.Fields {
+        private val queue = ArrayDeque(values.toList())
+        override fun int() = queue.removeFirst() as Int
+        override fun string() = queue.removeFirst() as String?
+        override fun double() = queue.removeFirst() as Double
+    }
+
+    @Test
+    fun `a pushed fence says only whether it is on, and an empty one leaves the last standing`() {
+        assertEquals(true, HpmsCalls.timeFenceOn(true, Fake("06:00:00", "20:00:00", "1,2,3", 1)))
+        assertEquals(false, HpmsCalls.timeFenceOn(true, Fake("06:00:00", "20:00:00", "1,2,3", 0)))
+        assertEquals(null, HpmsCalls.timeFenceOn(true, Fake("", "20:00:00", "1,2,3", 1)))
+        assertEquals(null, HpmsCalls.timeFenceOn(false, Fake()))
+        assertEquals(true, HpmsCalls.geoFenceOn(true, Fake(12.9, 77.6, 500, 1)))
+        assertEquals(null, HpmsCalls.geoFenceOn(true, Fake(0.0, 77.6, 500, 1)))
+        assertEquals(false, HpmsCalls.geoFenceOn(true, Fake(12.9, 77.6, 500, 0)))
+    }
+
+    @Test
+    fun `the custom mode's name goes only with numbers read from the scooter, and only a name stock would take`() {
+        assertThrows(NoSuchMethodException::class.java) { HpmsCalls.updateString(HpmsCalls.resolve(null), "STR_CUSTOM_RIDE_MODE_NAME", "TOUR") }
+        val read = HpmsCalls.resolve(
+            mapOf(
+                HpmsCalls.SERVICE to mapOf("updateInt" to 8, "updateString" to 9),
+                HpmsCalls.CMD to mapOf("STR_CUSTOM_RIDE_MODE_NAME" to 70, "STR_PROFILE_PASSCODE" to 4),
+            ),
+        )
+        assertEquals(9 to 70, HpmsCalls.updateString(read, "STR_CUSTOM_RIDE_MODE_NAME", "MY MODE"))
+        assertThrows(IllegalArgumentException::class.java) { HpmsCalls.updateString(read, "STR_PROFILE_PASSCODE", "1234") }
+        for (bad in listOf("", "TOOLONGNAME", "tour", "A-B", "1234")) {
+            assertThrows(bad, IllegalArgumentException::class.java) { HpmsCalls.updateString(read, "STR_CUSTOM_RIDE_MODE_NAME", bad) }
+        }
+    }
+
+    @Test
+    fun `the Emergency SOS calls go only with numbers read from the scooter, and nothing else goes that way`() {
+        for (method in HpmsCalls.SOS) {
+            assertThrows(method, NoSuchMethodException::class.java) { HpmsCalls.sos(HpmsCalls.resolve(null), method) }
+        }
+        val read = HpmsCalls.resolve(
+            mapOf(
+                HpmsCalls.SERVICE to mapOf("updateInt" to 8, "getEmergencySOSSetting" to 51, "sendSOSToContacts" to 52, "sendMarkAsSafeToContacts" to 53, "sendLivelocationToContacts" to 54),
+                HpmsCalls.CMD to mapOf("INT_SYNC_CONTACTS" to 38),
+            ),
+        )
+        assertEquals(51, HpmsCalls.sos(read, HpmsCalls.GET_SOS_SETTING))
+        assertEquals(52, HpmsCalls.sos(read, HpmsCalls.SEND_SOS))
+        assertEquals(53, HpmsCalls.sos(read, HpmsCalls.SEND_SAFE))
+        assertThrows(IllegalArgumentException::class.java) { HpmsCalls.sos(read, "sendLivelocationToContacts") }
+        assertThrows(IllegalArgumentException::class.java) { HpmsCalls.sos(read, "updateInt") }
+    }
+
+    @Test
+    fun `the fence calls go only with numbers read from the scooter, and only the two fence alerts`() {
+        assertThrows(NoSuchMethodException::class.java) { HpmsCalls.fence(HpmsCalls.resolve(null), HpmsCalls.INSIDE_TIME_FENCE, null) }
+        val read = HpmsCalls.resolve(
+            mapOf(
+                HpmsCalls.SERVICE to mapOf("isInsideTimeFence" to 26, "isInsideGeoFence" to 27, "sendClientAlertToCCM" to 29),
+                HpmsCalls.ALERT to mapOf("TIME_FENCE_ALERT" to 0, "GEO_FENCE_ALERT" to 1, "GET_HELP_ACCIDENT_ALERT" to 4),
+            ),
+        )
+        assertEquals(26 to null, HpmsCalls.fence(read, HpmsCalls.INSIDE_TIME_FENCE, null))
+        assertEquals(29 to 1, HpmsCalls.fence(read, HpmsCalls.SEND_ALERT, "GEO_FENCE_ALERT"))
+        assertThrows(IllegalArgumentException::class.java) { HpmsCalls.fence(read, HpmsCalls.SEND_ALERT, "GET_HELP_ACCIDENT_ALERT") }
+        assertThrows(IllegalArgumentException::class.java) { HpmsCalls.fence(read, "restartScooter", null) }
     }
 
     @Test
@@ -129,5 +223,29 @@ class StockCallsTest {
 
         val profile = HpmsCalls.resolve(mapOf(HpmsCalls.SERVICE to mapOf("updateInt" to 8), HpmsCalls.CMD to mapOf("INT_PASSCODE" to 3)))
         assertThrows(IllegalArgumentException::class.java) { HpmsCalls.updateInt(profile, "INT_PASSCODE") }
+    }
+
+    @Test
+    fun `the hypercharger calls are the stock ones, and only the due statuses stock sends`() {
+        val hpms = HpmsCalls.resolve(null)
+        assertEquals(39, HpmsCalls.paymentStatus(hpms))
+        assertEquals(1 to 2, HpmsCalls.responseCodes(hpms))
+        assertEquals(42, HpmsCalls.dueStatus(hpms, HpmsCalls.DUES_PAID))
+        assertEquals(42, HpmsCalls.dueStatus(hpms, HpmsCalls.DUES_SNA))
+        assertEquals(42, HpmsCalls.dueStatus(hpms, HpmsCalls.DUES_PENDING))
+        // CONNECTION_FAILED: no stock dashboard sends it.
+        assertThrows(IllegalArgumentException::class.java) { HpmsCalls.dueStatus(hpms, 3) }
+    }
+
+    @Test
+    fun `the charge limit alert goes only with numbers read from the scooter`() {
+        assertThrows(NoSuchMethodException::class.java) { HpmsCalls.limitAlert(HpmsCalls.resolve(null)) }
+        val read = HpmsCalls.resolve(
+            mapOf(
+                HpmsCalls.SERVICE to mapOf("sendClientAlertToCCM" to 30),
+                HpmsCalls.ALERT to mapOf("TIME_FENCE_ALERT" to 8, "HYPER_CHARGING_ALERT" to 9),
+            ),
+        )
+        assertEquals(30 to 9, HpmsCalls.limitAlert(read))
     }
 }

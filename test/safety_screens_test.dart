@@ -164,7 +164,7 @@ void main() {
           expect(b.screen, isNull);
           expect(_logged('accident_reply').single, {'reply': reply, 'sent': true});
           final toast = b.container.read(toastProvider)!.message;
-          expect(toast, safe ? 'Alert deactivated' : contains('Call $emergencyNumber'));
+          expect(toast, safe ? 'Alert cancelled' : contains('Call $emergencyNumber'));
           expect(toast, isNot(contains('get in touch')), reason: 'the cloud alert is not ours to promise');
         });
       });
@@ -477,19 +477,19 @@ void main() {
       await settle(tester);
     }
 
-    testWidgets('accident: stock content, and each button answers', (tester) async {
+    testWidgets('accident: content, and each button answers', (tester) async {
       await pumpReady(tester);
       v().setAccident(true);
       await settle(tester);
       expect(k('safety-accident'), findsOneWidget);
-      expect(find.text('Are you safe?'), findsOneWidget);
-      expect(find.text('Looks like you had an accident.'), findsOneWidget);
-      expect(find.text('Let us know if you are safe or need any help.'), findsOneWidget);
+      expect(find.text('Are you OK?'), findsOneWidget);
+      expect(find.text('The scooter sensed a possible crash.'), findsOneWidget);
+      expect(find.text("Tell us if you're fine or need help."), findsOneWidget);
       expect(k('safety-accident-help').hitTestable(), findsOneWidget);
       await tester.tap(k('safety-accident-safe'));
       await settle(tester);
       expect(k('safety-accident'), findsNothing);
-      expect(find.text('Alert deactivated'), findsOneWidget);
+      expect(find.text('Alert cancelled'), findsOneWidget);
       await tester.pump(const Duration(seconds: 4));
     });
 
@@ -499,7 +499,7 @@ void main() {
       await settle(tester);
       expect(k('safety-fall'), findsOneWidget);
       expect(find.text('Fall detected'), findsOneWidget);
-      expect(find.text('Live location tracking on'), findsOneWidget);
+      expect(find.text('Sharing your live location'), findsOneWidget);
       v().setFall(false);
       await settle(tester);
       expect(k('safety-fall'), findsNothing);
@@ -510,8 +510,8 @@ void main() {
       v().setAlarm(true);
       await settle(tester);
       expect(k('safety-alarm'), findsOneWidget);
-      expect(find.text('Tamper detected'), findsOneWidget);
-      expect(find.text('Unlock scooter to deactivate the alert'), findsOneWidget);
+      expect(find.text('Tamper alert'), findsOneWidget);
+      expect(find.text('Unlock to stop the alarm'), findsOneWidget);
       expect(find.byType(LockedScreen).hitTestable(), findsNothing, reason: 'covered');
       expect(find.text('Stop alarm'), findsNothing, reason: 'stock offers no silence button here');
       await tester.tap(k('safety-alarm-unlock'));

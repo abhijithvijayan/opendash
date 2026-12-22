@@ -56,10 +56,10 @@ class QrCardDialog extends ConsumerWidget {
                           const SizedBox(height: 10),
                           Text(
                             card.caption,
-                            style: DashText.caption(18, color: DashColors.bone),
+                            style: DashText.caption(DashType.floor, color: DashColors.bone),
                           ),
                           const SizedBox(height: 10),
-                          Text(card.shown, key: const ValueKey('qr-card-url'), style: DashText.caption(18)),
+                          Text(card.shown, key: const ValueKey('qr-card-url'), style: DashText.caption(DashType.floor)),
                           const SizedBox(height: 20),
                           PrimaryButton('Close', key: const ValueKey('qr-card-close'), onTap: close),
                         ],

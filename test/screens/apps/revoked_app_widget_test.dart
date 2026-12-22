@@ -14,9 +14,15 @@ import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/passcode_gate.dart';
 
+import '../../conformance/support.dart' show loadDashFonts;
+
 /// An app the catalogue has withdrawn, on the head unit of a rider who has
 /// it: the tile says so and leads to Android's page for removing it.
 void main() {
+  // The real typeface: the test font's square glyphs make the group chips
+  // wider than the sheet once System and Not trusted are both there.
+  setUpAll(loadDashFonts);
+
   late ProviderContainer container;
   late MockPlatformService platform;
   Finder k(String id) => find.byKey(ValueKey(id));
@@ -57,7 +63,10 @@ void main() {
     await settle(tester);
     container.read(appLauncherOpenProvider.notifier).open();
     await settle(tester);
-    container.read(appsSectionProvider.notifier).set(AppSection.parked);
+    await tester.tap(find.byKey(const ValueKey('apps-group-store')));
+    await settle(tester);
+    final card = find.byKey(const ValueKey('app-weather'));
+    if (card.evaluate().isNotEmpty) await tester.ensureVisible(card);
     await settle(tester);
   }
 

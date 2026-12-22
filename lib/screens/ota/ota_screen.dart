@@ -7,10 +7,10 @@ import '../../services/build_info.dart';
 import '../../providers/mock_provider.dart';
 import '../../state/firmware_state.dart';
 import '../../state/helper_status.dart';
-import '../../state/ota_shield_state.dart';
 import '../../state/ota_state.dart';
 import '../../state/qr_card.dart';
 import '../../state/usage_ping.dart';
+import '../../state/view_keep.dart';
 import '../../services/analytics_logger.dart';
 import '../../theme/colors.dart';
 import '../../theme/typography.dart';
@@ -20,12 +20,11 @@ import '../../widgets/overlays/call_overlay.dart';
 import '../settings/widgets.dart';
 import 'firmware_card.dart';
 import 'helper_card.dart';
-import 'ota_shield_card.dart';
+import 'link_card.dart';
 import '../../theme/tokens.dart';
 
-/// Settings → Updates. OpenDash itself, OpenDash Helper (`HelperCard`), the
-/// firmware block (OTA Shield, `OtaShieldCard`) and scooter firmware (real values from the
-/// scooter, `FirmwareCard`). Calm, precise, always
+/// Settings → Updates. OpenDash itself, OpenDash Helper (`HelperCard`) and
+/// scooter firmware (real values from the scooter, `FirmwareCard`). Calm, precise, always
 /// recoverable.
 class OtaScreen extends ConsumerWidget {
   const OtaScreen({super.key});
@@ -41,7 +40,7 @@ class OtaScreen extends ConsumerWidget {
       top: shift,
       width: 1280,
       height: 768 - shift,
-      child: open ? const _Body() : const SizedBox.shrink(),
+      child: ViewKeep(id: 'ota', reset: open, child: open ? const _Body() : const SizedBox.shrink()),
     );
   }
 }
@@ -52,9 +51,9 @@ class _Body extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ackOpen = ref.watch(firmwareProvider.select((f) => f.ackOpen));
-    final shield = ref.watch(otaShieldShownProvider);
     final helper = ref.watch(helperStatusProvider.select((h) => h.carried));
     final helperFirst = helper && ref.read(otaScreenOpenProvider.notifier).helperFirst;
+    final firmwareFirst = ref.read(otaScreenOpenProvider.notifier).firmwareFirst;
     return ColoredBox(
       key: const ValueKey('ota-body'),
       color: DashColors.ink,
@@ -66,18 +65,21 @@ class _Body extends ConsumerWidget {
             top: DashSpace.overlayTop,
             bottom: 0,
             child: SingleChildScrollView(
+              key: const PageStorageKey('ota'),
               padding: const EdgeInsets.only(bottom: DashSpace.bodyBottom),
               child: ackOpen
                   ? const FirmwareAckPage()
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (firmwareFirst) ...const [FirmwareCard(), SizedBox(height: 16)],
                         if (helperFirst) ...const [HelperCard(), SizedBox(height: 16)],
                         const _OpenDashCard(),
                         const SizedBox(height: 16),
+                        const LinkCard(),
+                        const SizedBox(height: 16),
                         if (helper && !helperFirst) ...const [HelperCard(), SizedBox(height: 16)],
-                        if (shield) ...const [OtaShieldCard(), SizedBox(height: 16)],
-                        const FirmwareCard(),
+                        if (!firmwareFirst) const FirmwareCard(),
                       ],
                     ),
             ),
@@ -109,7 +111,7 @@ class _OpenDashCard extends ConsumerWidget {
         children: [
           Text('OpenDash', style: DashText.title(24)),
           const SizedBox(height: 6),
-          Text('Installed: ${BuildInfo.label}', key: const ValueKey('opendash-installed'), style: DashText.caption(18)),
+          Text('Installed: ${BuildInfo.label}', key: const ValueKey('opendash-installed'), style: DashText.caption(DashType.floor)),
           const SizedBox(height: 14),
           AnimatedSwitcher(
             duration: DashMotion.fast,
@@ -129,7 +131,7 @@ class _OpenDashCard extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Text('Check for OpenDash updates', style: DashText.caption(18)),
+          Text('Check for OpenDash updates', style: DashText.caption(DashType.floor)),
           const SizedBox(height: 8),
           ChipRow<bool>(
             key: const ValueKey('ota-auto'),
@@ -150,9 +152,9 @@ class _OpenDashCard extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
                 ota.auto
-                    ? 'The OpenDash Companion app on your phone also sends new versions here by itself. Tap for the download.'
-                    : 'With "Only when I ask", the OpenDash Companion app on your phone sends a new version only when you tell it to. Tap for the download.',
-                style: DashText.caption(18),
+                    ? 'The OpenDash Companion phone app also sends new versions here by itself. Tap here to get the app.'
+                    : 'With "Only when I ask", the OpenDash Companion phone app sends a new version only when you tell it to. Tap here to get the app.',
+                style: DashText.caption(DashType.floor),
               ),
             ),
           ),
@@ -238,7 +240,7 @@ class _UpToDate extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (ota.unreachable)
-          Text("Couldn't reach GitHub", key: const ValueKey('ota-unreachable'), style: DashText.title(20))
+          Text("Couldn't check for updates", key: const ValueKey('ota-unreachable'), style: DashText.title(20))
         else
           Text('OpenDash is up to date', key: const ValueKey('ota-up-to-date'), style: DashText.title(20)),
         const SizedBox(height: 4),
@@ -248,7 +250,7 @@ class _UpToDate extends ConsumerWidget {
               : checked == null
                   ? 'Not checked yet'
                   : 'Last checked $checked',
-          style: DashText.caption(18),
+          style: DashText.caption(DashType.floor),
         ),
         const SizedBox(height: 14),
         _BigButton(
@@ -278,7 +280,7 @@ class _ReleaseHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('OpenDash ${release.version}', style: DashText.title(22)),
-        Text(['build ${release.build}', if (facts.isNotEmpty) facts].join(' · '), style: DashText.caption(18)),
+        Text(['build ${release.build}', if (facts.isNotEmpty) facts].join(' · '), style: DashText.caption(DashType.floor)),
       ],
     );
   }
@@ -299,13 +301,17 @@ class _Available extends ConsumerWidget {
         _ReleaseHeader(release),
         if (release.notes.trim().isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text("What's new", style: DashText.caption(18)),
+          Text("What's new", style: DashText.caption(DashType.floor)),
           const SizedBox(height: 6),
-          Text(release.notes.trim(), key: const ValueKey('ota-notes'), style: DashText.caption(18, color: DashColors.bone)),
+          Text(release.notes.trim(), key: const ValueKey('ota-notes'), style: DashText.caption(DashType.floor, color: DashColors.bone)),
         ],
         if (release.url.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text(release.url, style: DashText.caption(18)),
+          Text(release.url, style: DashText.caption(DashType.floor)),
+        ],
+        if (ota.auto) ...[
+          const SizedBox(height: 8),
+          Text('It downloads by itself the next time the scooter is parked on Wi-Fi.', key: const ValueKey('ota-auto-download'), style: DashText.caption(DashType.floor)),
         ],
         const SizedBox(height: 16),
         _BigButton(
@@ -349,6 +355,10 @@ class _Downloading extends ConsumerWidget {
         OtaProgressBar(progress: ota.progress, color: DashColors.normal, active: true),
         const SizedBox(height: 8),
         Text('Downloading · ${ota.progress}%', style: DashText.value(18)),
+        if (ota.background) ...[
+          const SizedBox(height: 4),
+          Text('Started by itself on Wi-Fi. It stops if Wi-Fi goes.', key: const ValueKey('ota-background'), style: DashText.caption(DashType.floor)),
+        ],
         const SizedBox(height: 8),
         Center(
           child: TextButtonLink(
@@ -379,15 +389,23 @@ class _Ready extends ConsumerWidget {
       children: [
         _ReleaseHeader(release),
         const SizedBox(height: 8),
-        Text('Downloaded and checked. Ready to install.', key: const ValueKey('ota-ready'), style: DashText.caption(18, color: DashColors.bone)),
+        Text(
+          switch (ref.watch(otaProvider.select((o) => (o.fromPhone, o.background)))) {
+            (true, _) => 'Sent from your phone and checked. Ready to install.',
+            (_, true) => 'Downloaded by itself on Wi-Fi and checked. Ready to install.',
+            _ => 'Downloaded and checked. Ready to install.',
+          },
+          key: const ValueKey('ota-ready'),
+          style: DashText.caption(DashType.floor, color: DashColors.bone),
+        ),
         const SizedBox(height: 4),
         Text(
           'OpenDash closes for a few seconds while Android installs it, then comes back by itself. Your settings are kept.',
-          style: DashText.caption(18),
+          style: DashText.caption(DashType.floor),
         ),
         if (refusal != null) ...[
           const SizedBox(height: 8),
-          Text(OtaNotifier.refusalText(refusal), key: const ValueKey('ota-install-held'), style: DashText.caption(18, color: DashColors.warning)),
+          Text(OtaNotifier.refusalText(refusal), key: const ValueKey('ota-install-held'), style: DashText.caption(DashType.floor, color: DashColors.warning)),
         ],
         const SizedBox(height: 14),
         _BigButton(
@@ -418,7 +436,7 @@ class _Installing extends StatelessWidget {
         const SizedBox(height: 10),
         Text('Android will ask you to confirm', key: const ValueKey('ota-installing'), style: DashText.title(20, color: DashColors.warning)),
         const SizedBox(height: 4),
-        Text('Confirm on Android\'s screen to install. OpenDash restarts when it is done.', style: DashText.caption(18)),
+        Text('Confirm on Android\'s screen to install. OpenDash restarts when it is done.', style: DashText.caption(DashType.floor)),
       ],
     );
   }
@@ -435,9 +453,9 @@ class _Failed extends ConsumerWidget {
       children: [
         Text('The update was not installed', style: DashText.title(20, color: DashColors.critical)),
         const SizedBox(height: 4),
-        Text(ota.error, key: const ValueKey('ota-error'), style: DashText.caption(18, color: DashColors.bone)),
+        Text(ota.error, key: const ValueKey('ota-error'), style: DashText.caption(DashType.floor, color: DashColors.bone)),
         const SizedBox(height: 4),
-        Text('The build that is running is untouched.', style: DashText.caption(18)),
+        Text('The build that is running is untouched.', style: DashText.caption(DashType.floor)),
         const SizedBox(height: 14),
         _BigButton(
           'Try again',

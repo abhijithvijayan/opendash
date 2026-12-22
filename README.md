@@ -47,7 +47,8 @@
 - [Before You Install](#before-you-install)
 - [Installing](#installing)
 - [Updating](#updating)
-- [Scooter Firmware Updates and OTA Shield](#scooter-firmware-updates-and-ota-shield)
+- [Scooter Firmware Updates](#scooter-firmware-updates)
+- [Incoming Connections over Mobile Data](#incoming-connections-over-mobile-data)
 - [Going Back to the Stock Dashboard](#going-back-to-the-stock-dashboard)
 - [Pulling Logs for a Bug Report](#pulling-logs-for-a-bug-report)
 - [Privacy](#privacy)
@@ -73,7 +74,7 @@ OpenDash is only a screen. It shows what the scooter reports and asks the scoote
 - **Safety screens**: side stand, fall, accident prompt, alarm, tow and tamper, emergency sheet, and on MoveOS 5 the low-battery notices the scooter waits for a **Got it** on before it rides on. They always draw on top, even over another app
 - **Charging**: time to full, charger type, charging power, energy added, charge history
 - **Settings**: riding features, sounds, display, formats, vehicle information
-- **Themes**: two dashboard designs, Classic and Apex, with eleven light and dark palettes between them, switched by time of day, custom accents, automatic brightness. See [Themes](#themes)
+- **Themes**: Classic built in with nine palettes, more designs from the [theme gallery](https://github.com/abhijithvijayan/opendash-themes), light by day and dark by night, custom accents, automatic brightness. See [Themes](#themes)
 - **Bluetooth, media and calls**: pair a phone, now-playing controls, incoming and active call screens
 - **Control panel**: quick actions, trip statistics, a performance page; pull down from the top for lights, brightness, Wi-Fi, hotspot and Bluetooth, and a hotspot key beside Wi-Fi in the status bar
 - **Diagnostics**: live battery cells and temperatures, fault flags, stored trouble codes (read only, never cleared), and OpenDash's and the head unit's memory use
@@ -109,61 +110,9 @@ Minimal, the dashboard you know: a round speed dial, the drive modes beside it a
 | <img src="screenshots/themes/classic-carbon-gt.png" width="280" alt="Classic theme, Carbon GT palette" /><br />Carbon GT | <img src="screenshots/themes/classic-neon-pulse.png" width="280" alt="Classic theme, Neon Pulse palette" /><br />Neon Pulse | <img src="screenshots/themes/classic-emerald-stealth.png" width="280" alt="Classic theme, Emerald Stealth palette" /><br />Emerald Stealth |
 | <img src="screenshots/themes/classic-crimson-track.png" width="280" alt="Classic theme, Crimson Track palette" /><br />Crimson Track | <img src="screenshots/themes/classic-light.png" width="280" alt="Classic theme, Light palette" /><br />Light | <img src="screenshots/themes/classic-glacier-light.png" width="280" alt="Classic theme, Glacier Light palette" /><br />Glacier Light |
 
-### Apex
+### More themes
 
-Bold, segmented and orange: a large speed readout, a segmented power bar across the top, the drive mode and battery in a block on the right, and media and shortcuts along the bottom. Light by day. By [hrishiuttekar](https://github.com/hrishiuttekar), from the [Apex layout](https://github.com/hrishiuttekar/opendash/tree/feat/apex-layout) ([changes](https://github.com/abhijithvijayan/opendash/compare/main...hrishiuttekar:opendash:feat/apex-layout)). From OpenDash 0.4.0.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/apex-apex.png" width="420" alt="Apex theme, dark palette" /><br />Apex | <img src="screenshots/themes/apex-apex-light.png" width="420" alt="Apex theme, light palette" /><br />Apex Light |
-
-### Cockpit
-
-Twin chevrons around a big speed: speed fills the left chevron, power and regen the right, scaled to what your scooter has done. Trip and odometer at the sides, battery and range along the bottom. Light by day. By [Yatin Manjunath](https://github.com/Yatinmanjunath8), from [#9](https://github.com/abhijithvijayan/opendash/pull/9). Beta, from OpenDash 0.5.0-beta.3.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/cockpit-cockpit.png" width="420" alt="Cockpit theme, dark palette" /><br />Cockpit | <img src="screenshots/themes/cockpit-cockpit-light.png" width="420" alt="Cockpit theme, light palette" /><br />Cockpit Light |
-
-### Pulse
-
-Rings of dots around the speed that light with it, calm on the move and livelier at a stop. Battery and range either side, trip, odometer, power and motor below. By [Nivas](https://github.com/Nivas001), from [#8](https://github.com/abhijithvijayan/opendash/pull/8). Beta, from OpenDash 0.5.0-beta.3.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/pulse-pulse.png" width="420" alt="Pulse theme, dark palette" /><br />Pulse | <img src="screenshots/themes/pulse-pulse-light.png" width="420" alt="Pulse theme, light palette" /><br />Pulse Light |
-
-### Ember
-
-A capsule of light over a sunset road around the speed, its ticks lighting with it. The same layout as Pulse. By [Nivas](https://github.com/Nivas001), from [#8](https://github.com/abhijithvijayan/opendash/pull/8). Beta, from OpenDash 0.5.0-beta.3.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/ember-ember-dusk.png" width="420" alt="Ember theme, dark palette" /><br />Ember Dusk | <img src="screenshots/themes/ember-ember-day.png" width="420" alt="Ember theme, light palette" /><br />Ember Day |
-
-### Blades
-
-Mirrored banks of glass blades lean in toward the speed and light from the dial out as it rises; on a mode change they flip over one by one. The same layout as Pulse. By [Nivas](https://github.com/Nivas001), from [#8](https://github.com/abhijithvijayan/opendash/pull/8). Beta, from OpenDash 0.5.0-beta.3.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/blades-blades.png" width="420" alt="Blades theme, dark palette" /><br />Blades | <img src="screenshots/themes/blades-blades-light.png" width="420" alt="Blades theme, light palette" /><br />Blades Light |
-
-### Ribbon
-
-Strands of light arch over the dash and fill from the left with the speed, swaying with the power. The same layout as Pulse. By [Nivas](https://github.com/Nivas001), from [#8](https://github.com/abhijithvijayan/opendash/pull/8). Beta, from OpenDash 0.5.0-beta.3.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/ribbon-ribbon.png" width="420" alt="Ribbon theme, dark palette" /><br />Ribbon | <img src="screenshots/themes/ribbon-ribbon-light.png" width="420" alt="Ribbon theme, light palette" /><br />Ribbon Light |
-
-### Terrain
-
-Ridgelines under the speed that roll toward you as you ride and rise with the power, the nearer ones in the mode's colour. The same layout as Pulse. By [Nivas](https://github.com/Nivas001), from [#8](https://github.com/abhijithvijayan/opendash/pull/8). Beta, from OpenDash 0.5.0-beta.3.
-
-| | |
-|:---:|:---:|
-| <img src="screenshots/themes/terrain-terrain.png" width="420" alt="Terrain theme, dark palette" /><br />Terrain | <img src="screenshots/themes/terrain-terrain-light.png" width="420" alt="Terrain theme, light palette" /><br />Terrain Light |
+Every other theme lives in the [OpenDash theme gallery](https://github.com/abhijithvijayan/opendash-themes#themes), with pictures of each: Apex, Cockpit, Pulse, Ember, Blades, Ribbon, Terrain, Wild Mood, Paper, Chrono, Segment and Nocturne, by their authors. Browse and get them on the scooter in **Settings → Display → Themes**, or from [OpenDash Companion](#with-your-phone-recommended). Anyone can make one: the gallery's guide starts from an empty folder.
 
 New themes can arrive between updates, from OpenDash's signed list of apps and themes.
 
@@ -202,7 +151,7 @@ Ride as you would with the stock dashboard. If anything on screen looks wrong, s
 
 - **You need adb access to the scooter's head unit.** The scooter does not offer this out of the box. How to get it on a Gen 1 is described in [ola-s1-pro-gen1](https://github.com/abhijithvijayan/ola-s1-pro-gen1#getting-access). [OpenDash Companion](#with-your-phone-recommended) shows the phone's adb key to add once you have it. Only do this on a scooter you own.
 - **The stock dashboard stops while OpenDash is the home screen.** On Gen 1, a few stock services are started only by the stock dashboard and do not run under OpenDash: cloud notifications, AI range, AI indicator auto-off, group rides and the built-in navigation.
-- **Everything behind the dashboard keeps running as before**: the scooter's telemetry and its uploads to the manufacturer, remote commands from the phone app, the scooter's firmware updater, the motor sound and chimes. The one exception is OTA Shield, a separate app you can choose to install; see [Scooter Firmware Updates and OTA Shield](#scooter-firmware-updates-and-ota-shield).
+- **Everything behind the dashboard keeps running as before**: the scooter's telemetry and its uploads to the manufacturer, remote commands from the phone app, the motor sound and chimes. The scooter's firmware updater runs too, but OpenDash keeps it from installing updates by default; see [Scooter Firmware Updates](#scooter-firmware-updates).
 - **It may affect your warranty.** Read the [disclaimer](#disclaimer).
 
 ## Installing
@@ -309,19 +258,28 @@ Apps and themes can also arrive between updates, from OpenDash's signed list: ne
 
 OpenDash Companion also tells you when a new version is out, each time you open it, and installs it from your phone. From a computer, install a newer APK with `scripts/install.sh` as above, at any time.
 
-## Scooter Firmware Updates and OTA Shield
+## Scooter Firmware Updates
 
-OpenDash never downloads, installs or accepts a firmware update for the scooter. When the scooter says one is waiting, OpenDash tells you, and you can open the stock dashboard to install it.
+OpenDash never downloads, installs or accepts a firmware update for the scooter, and by default it **keeps the manufacturer's firmware updates off the scooter**: an update can put the stock dashboard back and remove OpenDash for good.
 
-Some riders want to stop firmware updates from arriving at all. [OTA Shield](https://codeberg.org/pitzel/ota-shield) is a separate, optional app that does this. It is made by another developer, not by OpenDash. OpenDash can install it from its Apps screen, shows its status in **Settings → Updates**, and can switch it on, but turning it off is done in OTA Shield itself.
+How: the scooter's own updater only downloads and installs by itself when the battery charge is between two numbers in its settings file. OpenDash sets both to 101, which no charge reaches, and locks the file so the manufacturer's cloud cannot change it back. Nothing else in the file changes, the original is kept beside it, and turning the block off puts the file back exactly as it was. OpenDash checks it every hour.
 
-Before you install it, know what it does:
+- **It holds back every firmware update**, including ones that fix safety problems or that the manufacturer sends as part of a recall. Keep an eye on the manufacturer's notices and recalls.
+- **To install an update** from the manufacturer: **Settings → Updates**, turn **Block firmware updates** off (it asks for the passcode), then follow the update notice to the stock dashboard. Turn the block on again afterwards.
+- It needs the scooter's diagnostics service to run commands; where it cannot, **Settings → Updates** says so and nothing is changed.
+- **Uninstall OpenDash** in OpenDash Companion takes the block off first. If OpenDash is removed another way, the block stays until it is installed again and turned off.
 
-- **It holds back every firmware update**, including ones that fix safety problems or that the manufacturer sends as part of a recall. If you use it, keep an eye on the manufacturer's notices and recalls, and install important updates yourself.
-- **It sits between the scooter and the manufacturer's cloud.** It needs root on the head unit, adds its own certificate to the ones the system trusts, and reads the scooter's encrypted traffic to the manufacturer so that it can drop update messages. Everything else is passed on, so the phone app keeps working.
-- This goes further than replacing the dashboard. It may break the terms of the scooter's connected services and affect your warranty more than OpenDash alone.
+OTA Shield, a separate app some riders used for this, is no longer maintained; OpenDash asks riders who have it to remove it.
 
-If OTA Shield cannot start its block when the scooter powers on, its fail-safe may cut the scooter off from the manufacturer's cloud completely, and the phone app stops working until the block starts. OpenDash shows this in **Settings → Updates**.
+## Incoming Connections over Mobile Data
+
+The scooter's mobile data (its eSIM) gives it an address on the mobile network, and the head unit answers some connections there, among them its debugging port (adb, 5555) and its diagnostics service (50005). By default **OpenDash blocks every incoming connection over mobile data**.
+
+- **What still works**: everything the scooter starts itself (the manufacturer's cloud, the phone app, downloads), Wi-Fi, the scooter's own hotspot and USB. Only connections that arrive unasked over mobile data are refused.
+- **To turn it off**, for example to reach the scooter over the mobile network for a project: **Settings → Connections → Mobile data**, **Off** (it asks for the passcode). Turn it on again afterwards.
+- It needs the scooter's diagnostics service to run commands; where it cannot, that page says so and nothing is changed.
+- How: OpenDash adds a firewall chain of its own for the mobile data interfaces (Qualcomm `rmnet` and MediaTek `ccmni`, their IPv4 translation links, and any other name Android gives a mobile data network; never Wi-Fi, hotspot, USB or Ethernet), through the scooter's own diagnostics service. Turning it off removes only that chain and its rules; Android's rules and other tools' rules are left alone.
+- OpenDash puts it back when the scooter starts, after OpenDash is updated, and checks it every minute. Until it has started after a power-on there is a short gap. If OpenDash is force-stopped or removed, the rules stay until the scooter restarts and are then gone; turn it off first to remove them at once.
 
 ## Going Back to the Stock Dashboard
 
@@ -340,6 +298,11 @@ adb -s <scooter-ip>:5555 shell cmd package set-home-activity com.olaelectric.hmi
 ```
 
 OpenDash can also open the stock dashboard from **Settings → Developer**.
+
+## Android Auto troubleshooting
+
+- If Android Auto connects while the scooter is locked, open the head unit app's Wi-Fi settings and set **Server Mode** to **Manual**. After unlocking, select the phone from the network list or enter its address. In Auto mode the head unit searches for the phone's server whenever they share a network.
+- If apps immediately close in **Map & Media**, try **150 DPI** in the head unit's display settings. On an S1 Pro Gen 1 running MoveOS 5.0.0, the rider saw this at 165 DPI and confirmed that 150 DPI worked. Compact and One App also worked on that scooter. [Issue #15](https://github.com/abhijithvijayan/opendash/issues/15)
 
 ## Pulling Logs for a Bug Report
 
@@ -367,18 +330,23 @@ The log is written so that it can be shared: identifiers such as the VIN, serial
 
 ## Privacy
 
-- OpenDash has no account and no analytics service. Nothing that identifies you or the scooter is in anything OpenDash sends, whether from the scooter or, through OpenDash Companion, from your phone. Its only report is the install-count message below: it carries no identifier of any kind, and you can turn it off in Settings → Updates.
+- OpenDash has no account and no analytics service. The install-count message below is the only report OpenDash itself sends automatically, whether from the scooter or, through OpenDash Companion, from your phone. Theme ratings are optional and separate from install counts. A rating sends the theme ID, stars and a random app ID so that one vote can be edited; it sends no scooter details. See the [Companion privacy notes](https://github.com/abhijithvijayan/opendash-companion#privacy) for the shared rating service.
 - **Anonymous install count.** So we know how many scooters run OpenDash and which versions are still in use, OpenDash sends one small message at most once a week to a server of ours ([`server/usage`](server/usage)). If OpenDash was installed from OpenDash Companion, the companion can send the first message over the phone's connection when the scooter cannot reach the server. This follows the same **Count this install** setting and uses the same request as the scooter, so a later retry cannot count it twice. This is the whole message:
 
   ```json
-  {"v":2,"week":"2026-W48","new":false,"app":"0.3.5","build":30500,"gen":"1","model":"S1 Pro","moveos":"4.6.14","stock":"4.6.14","android":"10","theme":"classic",
+  {"v":2,"week":"2026-W48","new":false,"wcode":"3f9c0a…(32 hex)","app":"0.3.5","build":30500,"gen":"1","model":"S1 Pro","moveos":"4.6.14","stock":"4.6.14","android":"10","theme":"classic",
    "screen":"1280x768","density":"236","density_default":"480","maker":"…","device":"…","board":"…","soc":"…","abi":"arm64-v8a","ram_gb":"4","fw":"…","patch":"2021-10-05",
-   "emmc_chip":"GX6BAB","emmc_year":"2023","emmc_life":"11","emmc_eol":"1"}
+   "emmc_chip":"GX6BAB","emmc_year":"2023","emmc_life":"11","emmc_eol":"1",
+   "fw_block":"locked","cell_fw":"on","upd_src":"gh","link":"wifi","lte":"clear"}
   ```
 
-  `new` is true only on the first message after an install. `theme` is the dashboard theme in use, by its short name from OpenDash's own list (`classic`, `apex`): never free text, never your colours or accents, and the same for everyone who picked that theme, so it shows how many riders use each theme and nothing about who they are. The second line describes the head unit: its screen, its make, board and chip as Android reports them, memory rounded to whole gigabytes, and its firmware build and security patch. These are the same on every head unit of one model and firmware, so they show when a new variant appears and nothing about which scooter sent them. The third line is the head unit's storage chip as it reports itself: its model, the year it was made (never the month or a serial), how much of its rated life it says it has used (1 to 10 in tenths, 11 past it) and how many of its spare blocks are left (1 normal, 2 warning, 3 urgent). It shows whether scooters of one age wear out their storage alike. No VIN, serial number, MAC address or other per-unit value is read. The app also attaches a few seconds' worth of proof of work to each message, so that faking many messages costs real computing time. There is no ID of any kind, so two messages cannot be told to come from the same scooter. The server keeps the country the message arrived from and does not keep the IP address; when the companion sends the message, that is the country of the phone's connection, and the message is the same one, with nothing about the phone in it. Turn it off in **Settings → Updates → Count this install**; once off, neither app sends this message.
+  `new` is true only on the first message after an install. `wcode` is a random code OpenDash makes afresh for each week, on the scooter, from the system's secure random source and from nothing about you or the scooter; it is kept only until the week ends and never used for another week. If OpenDash or the scooter's software is updated later in the same week, OpenDash sends the same message again with the new versions, the same `wcode` and `new` false, at most three times a week, and the server updates that week's entry instead of counting the scooter twice. So the server can tell that one install changed version within a week; it cannot link one week to another. `theme` is the dashboard theme in use, by its short name from OpenDash's own list (`classic`, `apex`): never free text, never your colours or accents, and the same for everyone who picked that theme, so it shows how many riders use each theme and nothing about who they are. The second line describes the head unit: its screen, its make, board and chip as Android reports them, memory rounded to whole gigabytes, and its firmware build and security patch. These are the same on every head unit of one model and firmware, so they show when a new variant appears and nothing about which scooter sent them. The third line is the head unit's storage chip as it reports itself: its model, the year it was made (never the month or a serial), how much of its rated life it says it has used (1 to 10 in tenths, 11 past it) and how many of its spare blocks are left (1 normal, 2 warning, 3 urgent). It shows whether scooters of one age wear out their storage alike. The fourth line says, one word each, whether the protections OpenDash keeps on hold: `fw_block` for the [firmware block](#scooter-firmware-updates) (`locked`; `unlocked` where the head unit cannot lock the setting; or `off`, `waiting`, `unreadable`, `unavailable`, `failed`, `unknown`) and `cell_fw` for the block on incoming mobile-data connections (`on`, `off`, `unavailable`, `failed`, `unknown`). They are the same on every scooter in the same state, and show whether the protections work on every model. No VIN, serial number, MAC address or other per-unit value is read. The app also attaches a few seconds' worth of proof of work to each message, so that faking many messages costs real computing time. For these install-count pings, there is no lasting ID: apart from that week's corrections, two pings cannot be told to come from the same scooter. The server keeps the country the message arrived from and does not keep the IP address; when the companion sends the message, that is the country of the phone's connection, and the message is the same one, with nothing about the phone in it. Turn it off in **Settings → Updates → Count this install**; once off, neither app sends this message. `upd_src` is which of OpenDash's update sources last answered a check, as a short label (`gh`, `mirror1`, `ip1`, `none`): never an address. `link` is how far over-the-air updates got in the week, in one word: `off`, `none` (on, not connected yet), `wifi` (connected, only with Wi-Fi there), `m-fail` (tried on the scooter's mobile data and could not connect), or connected on mobile data (`m-udp`, `m-port`, `m-tcp`, `m-up`, by the kind of connection). It says nothing of where the scooter is, which network it is on or any address, and it is the same for every scooter the same thing happened to; it shows whether updates reach scooters on mobile data. `lte` is whether Ola's software was switching mobile data off for rides after a 12 V dip, in one word: `off` (you turned "Keep mobile data while riding" off), `none` (could not be read), `clear` (it was not), `held` (it was not, and is set so a dip cannot turn it on), `fixed` (found on this week and turned back off) or `stuck` (found on and still on); it shows how many scooters have that fault and whether the fix works. When it moves on within the week, the week's entry is updated as above.
 - Apart from that message, OpenDash only talks to GitHub (to check for its own updates and those of the apps it offers, and to fetch its signed list of apps from GitHub Pages, `abhijithvijayan.github.io`) and uses Cloudflare's public DNS to look up addresses when the mobile network's own DNS fails. None of these requests carries anything about the rider or the scooter.
-- The stock software behind the dashboard keeps reporting to the manufacturer exactly as it does with the stock dashboard. OpenDash neither adds to nor blocks that. If you install [OTA Shield](#scooter-firmware-updates-and-ota-shield), that app reads the scooter's traffic to the manufacturer and drops firmware update messages; OpenDash only reads its status.
+- **What gets through on mobile data.** On some SIMs an update never arrives over the scooter's own mobile data, and "timed out" is all a check can say. So that a log you share can say where it stops, OpenDash measures it: at most once a day, parked and on mobile data alone, it asks the places it already gets its updates from (GitHub, the project's mirror below, and the page of its signed list of apps) for the first 256 KB of a file each, with the same plain request as an update check, and writes how far each got to its own log on the scooter. That is about 0.6 MB a day at the very most. Nothing of it is sent anywhere.
+- **Whether an update exists, on mobile data.** An update cannot arrive over the scooter's own mobile data, but a version number can. Off Wi-Fi, at most once in six hours, OpenDash asks the project's mirror (below) for the newest release in a few bytes (its version and build number, nothing else), with the same plain request as an update check and nothing about you or the scooter. When that is newer than what runs, a card asks you for Wi-Fi or a hotspot.
+- **Update mirror.** OpenDash may also send its update check and its request for the signed list of apps to the project's mirror ([`server/mirror`](server/mirror), `opendash-releases.abhijithvijayan.workers.dev`): the same request it sends GitHub for its newest release, with the same three headers (`User-Agent: OpenDash`, `Accept`, and the answer's `ETag` it already has), no query beyond the page size and nothing about you or the scooter, then the release file and the APK from the addresses the answer gives, and the same signed list of apps. The mirror keeps no addresses and no logs. The signed list may name other places to ask in the same form, some reached by address with their certificate fixed in that list. Wherever an update comes from, OpenDash installs it only if it is signed with OpenDash's own key, and only through Android's confirmation screen; the list of apps is used only if its signature checks out.
+- **A phone on the same network.** While the scooter is parked or locked, on Wi-Fi or with its hotspot on, and **Automatically** is chosen in Settings → Updates, OpenDash listens on the local network for OpenDash Companion offering an update (`_opendash-update._tcp`) and fetches it from the phone directly. It announces nothing itself, opens no port, and checks the file as it checks any update.
+- The stock software behind the dashboard keeps reporting to the manufacturer exactly as it does with the stock dashboard. OpenDash neither adds to nor blocks that; it only keeps firmware updates from installing ([Scooter Firmware Updates](#scooter-firmware-updates)).
 
 ## Building from Source
 
@@ -390,6 +358,17 @@ flutter run -d chrome     # the dashboard in a browser, on mock data
 flutter test
 flutter analyze
 ```
+
+For a local parallel test run:
+
+```bash
+bash scripts/test-parallel.sh
+```
+
+The script defaults to two shards and adjusts test concurrency to the available
+CPUs. Set `OPENDASH_TEST_SHARDS=4` to use CI's shard count. Pass a test path or
+other `flutter test` arguments after the script to narrow the run, for example
+`bash scripts/test-parallel.sh test/state/`.
 
 To build and install your own build on a scooter (adb authorised as above):
 
@@ -405,10 +384,10 @@ The screenshots in this README are drawn by the app itself, from its demo data, 
 
 ```bash
 flutter test tool/screenshots/render_test.dart --dart-define=OPENDASH_NO_DEV_PANEL=true
-cp build/screenshots/*.png screenshots/ && cp build/screenshots/themes/*.png screenshots/themes/
+cp build/screenshots/*.png screenshots/ && cp build/screenshots/themes/classic-*.png screenshots/themes/
 ```
 
-A new theme or palette gets its shot in `build/screenshots/themes/` without a change to the tool; add it to [Themes](#themes). For every screen on both panel sizes, as a check before a release, use `tool/display_review/render_test.dart`.
+A new Classic palette gets its shot in `build/screenshots/themes/` without a change to the tool; add it to [Themes](#themes). Gallery themes are pictured in the gallery, from its own check. For every screen on both panel sizes, as a check before a release, use `tool/display_review/render_test.dart`.
 
 ## Related Projects
 
@@ -420,6 +399,8 @@ A new theme or palette gets its shot in `build/screenshots/themes/` without a ch
 ## Credits
 
 - The **Carbon GT**, **Neon Pulse**, **Emerald Stealth**, **Crimson Track** and **Glacier Light** themes were adapted from a community theme patch by [@jbadboy007](https://github.com/jbadboy007).
+- Blocking incoming connections over mobile data was written by [@abhinavm24](https://github.com/abhinavm24).
+- Keeping mobile data on while riding comes from [@iLagTooMuch](https://github.com/iLagTooMuch), who found that one 12 V dip makes Ola's software switch it off for every ride ([ola-s1-drive-lte-fix](https://github.com/iLagTooMuch/ola-s1-drive-lte-fix)).
 
 ## Issues
 
@@ -438,7 +419,7 @@ OpenDash is provided **as is**, without warranty of any kind, and you use it **e
 - It is an independent, free and open-source community project. It is not made, endorsed, sponsored or supported by Ola Electric Mobility Ltd. or any of its affiliates.
 - Installing it requires access to your scooter's head unit that the manufacturer does not offer. Doing so, or running a third-party dashboard, may void your warranty, and the manufacturer or its service centres may refuse support while it is installed.
 - A manufacturer software update may change or remove OpenDash, or stop it from working.
-- Blocking firmware updates with a third-party app such as OTA Shield also blocks safety fixes and recall updates. That is your choice and your responsibility.
+- OpenDash's firmware block also holds back safety fixes and recall updates. Turning it off to install them is your choice and your responsibility.
 - A dashboard shows information that matters while riding. OpenDash may show something wrong or miss something the stock dashboard would show. Do not rely on it alone, keep your eyes on the road, and follow the traffic laws where you ride.
 - Use it only on a scooter you own, or with the owner's permission.
 - The authors and contributors are not liable for any damage to your scooter, injury, loss, fine, or any other consequence of using it.

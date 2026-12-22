@@ -12,6 +12,7 @@ import '../../services/recovery_service.dart';
 import '../../state/memory_guard.dart';
 import '../../state/riding_lockout.dart';
 import '../../theme/colors.dart';
+import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 import '../settings/widgets.dart';
 import 'battery_tab.dart';
@@ -86,11 +87,22 @@ class _MemoryTabState extends ConsumerState<MemoryTab> {
     final swap = l['swap_mb'] as int?;
     final notice = ref.watch(memoryGuardProvider);
 
-    return SingleChildScrollView(
+    // Opaque: the whole section is one target, gaps between its rows too.
+    return ColoredBox(
       key: const ValueKey('diag-memory'),
+      color: const Color(0x00000000),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const SizedBox(height: 12),
+          Text('Memory', style: DashText.value(22)),
+          const SizedBox(height: 12),
+          _UseBar(rss: rss, ceiling: MemoryGuard.ceilingMb, restartsIn: notice?.secondsLeft),
+          if (available != null) ...[
+            const SizedBox(height: 14),
+            _FreeBar(available: available, total: total),
+          ],
+          const SizedBox(height: 12),
           const SectionHeader('OpenDash'),
           DiagLine('In use now', rss == null ? '—' : '$rss MB${swap != null && swap > 0 ? ' · $swap MB more in swap' : ''}',
               ok: rss == null ? null : rss < MemoryGuard.pressureRssMb),
@@ -131,7 +143,7 @@ class _MemoryTabState extends ConsumerState<MemoryTab> {
               const SizedBox(width: 28),
               _Key(DashColors.warning, 'Restart limit'),
               const Spacer(),
-              Text('Last ${_span(stats.samples)}', style: DashText.caption(18, color: DashColors.ash)),
+              Text('Last ${_span(stats.samples)}', style: DashText.caption(DashType.floor, color: DashColors.ash)),
             ],
           ),
           const SizedBox(height: BatteryTab.gap),
@@ -158,7 +170,7 @@ class _MemoryTabState extends ConsumerState<MemoryTab> {
           Opacity(
             opacity: riding || _reading ? 0.4 : 1,
             child: PrimaryButton(
-              _reading ? 'Reading…' : 'Read every app',
+              _reading ? 'Reading…' : riding ? 'Stop to read every app' : "See every app's memory",
               key: const ValueKey('diag-memory-read'),
               onTap: _read,
             ),
@@ -204,7 +216,7 @@ class _Key extends StatelessWidget {
         children: [
           Container(width: 18, height: 3, color: color),
           const SizedBox(width: 8),
-          Text(label, style: DashText.caption(18, color: DashColors.ash)),
+          Text(label, style: DashText.caption(DashType.floor, color: DashColors.ash)),
         ],
       );
 }
@@ -257,4 +269,102 @@ class _MemoryChart extends CustomPainter {
 
   @override
   bool shouldRepaint(_MemoryChart old) => true;
+}
+
+/// OpenDash's memory against the line it restarts itself past.
+class _UseBar extends StatelessWidget {
+  const _UseBar({required this.rss, required this.ceiling, this.restartsIn});
+  final int? rss;
+  final int ceiling;
+  final int? restartsIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = rss;
+    // The bar reaches a little past the line, so the line stands inside it.
+    final top = ceiling * 1.2;
+    // Amber from where the guard starts watching, as the dot below is red.
+    final over = r != null && r >= MemoryGuard.pressureRssMb;
+    return Column(
+      key: const ValueKey('diag-memory-bar'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('OpenDash uses', style: DashText.caption(DashType.floor)),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, c) => SizedBox(
+            height: 28,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 6,
+                  height: 16,
+                  child: DecoratedBox(decoration: BoxDecoration(color: DashColors.slate, borderRadius: BorderRadius.circular(DashRadius.chip))),
+                ),
+                if (r != null)
+                  Positioned(
+                    left: 0,
+                    top: 6,
+                    height: 16,
+                    width: c.maxWidth * (r / top).clamp(0.0, 1.0),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: over ? DashColors.warning : DashColors.bone, borderRadius: BorderRadius.circular(DashRadius.chip)),
+                    ),
+                  ),
+                Positioned(left: c.maxWidth * ceiling / top - 2, top: 0, width: 4, height: 28, child: ColoredBox(color: DashColors.warning)),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            Text(r == null ? '—' : '$r MB', style: DashText.value(20)),
+            const Spacer(),
+            Text(
+              restartsIn != null ? 'Restarts itself in $restartsIn s' : 'Restarts itself past $ceiling MB, parked',
+              style: DashText.caption(DashType.floor, color: DashColors.warning),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// How much of the head unit's memory is free.
+class _FreeBar extends StatelessWidget {
+  const _FreeBar({required this.available, required this.total});
+  final int available;
+  final int? total;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = total;
+    final low = available <= MemoryGuard.pressureAvailableMb;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Head unit free', style: DashText.caption(DashType.floor)),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(DashRadius.chip),
+          child: SizedBox(
+            height: 16,
+            child: LinearProgressIndicator(
+              value: t == null || t <= 0 ? 0 : (available / t).clamp(0.0, 1.0),
+              backgroundColor: DashColors.slate,
+              color: low ? DashColors.warning : DashColors.eco,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(t == null ? '$available MB free' : '${(available / 1000).toStringAsFixed(1)} GB of ${(t / 1000).toStringAsFixed(1)} GB free',
+            style: DashText.value(20)),
+      ],
+    );
+  }
 }

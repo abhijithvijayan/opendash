@@ -1,12 +1,15 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dev_theme_preview.dart';
 import '../services/analytics_logger.dart';
 import '../themes/engine/theme_api.dart';
 import '../themes/registry.dart';
 import 'theme_choice.dart';
+import 'theme_states.dart' show installedThemesProvider;
 import 'theme_trial.dart';
 import 'toast_state.dart';
+import 'pack_inbox.dart' show logThemeId;
 
 /// The theme the rider has kept (`ThemeChoice.theme`).
 final storedThemeIdProvider = NotifierProvider<StoredThemeId, String>(StoredThemeId.new);
@@ -20,6 +23,12 @@ class StoredThemeId extends Notifier<String> {
 
 /// The theme meant to be on screen: one on trial, else the kept one.
 final chosenSkinProvider = Provider<DashSkin>((ref) {
+  if (kDebugMode) {
+    final preview = ref.watch(devThemePreviewProvider).theme;
+    if (preview != null) return preview;
+  }
+  // An official gallery theme replaces the same public id when installed.
+  ref.watch(installedThemesProvider);
   final trial = ref.watch(themeTrialProvider);
   return themeById(trial?.to ?? ref.watch(storedThemeIdProvider));
 });
@@ -42,15 +51,17 @@ class ThemeFailure extends Notifier<String?> {
 
   /// Where a theme's own code lives, as it appears in a stack trace.
   @visibleForTesting
-  static String Function(DashSkin) sourceOf = (t) => '/themes/${t.id}/';
+  static String Function(DashSkin) sourceOf = themeSource;
 
   void fail(DashSkin theme, Object error) {
     if (theme.id == classicTheme.id || state == theme.id) return;
     state = theme.id;
-    logEvent('theme', 'failed', {'theme': theme.id, 'error': error.runtimeType.toString()});
+    logEvent('theme', 'failed', {'theme': logThemeId(theme.id), 'error': error.runtimeType.toString()});
     ref.read(toastProvider.notifier).show('${theme.name} failed; showing Classic', type: ToastType.warning);
   }
 }
+
+String themeSource(DashSkin t) => '/themes/${themeFolder(t)}/';
 
 /// True when [stack] runs through the active theme's own code: that error is
 /// the theme's, and Classic takes over instead of the error screen.

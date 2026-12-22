@@ -10,11 +10,13 @@ import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/presence_hold.dart';
 import 'package:opendash/state/riding_settings.dart';
+import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/sound_settings.dart';
 import 'package:opendash/state/sun_times.dart';
 import 'package:opendash/state/toast_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/stock.dart';
+import 'package:opendash/state/backup_controls.dart';
 
 class _Harness {
   _Harness() {
@@ -66,6 +68,9 @@ const _trigger = 'sendBoolCmd ${HhmisCmd.triggerSmartLight}';
 const _toggleOn = 'sendIntCmd SMART_HEADLIGHT_TOGGLE=1';
 
 void main() {
+  // These tests are about the beam key, a backup control that is off by default.
+  setUp(() => BackupControls.debugInitial = {BackupControl.highBeam});
+  tearDown(() => BackupControls.debugInitial = null);
   setUp(() {
     AnalyticsLogger.instance.resetForTest();
     AidlVehicleNotifier.clock = () => DateTime(2026, 11, 12, 12);
@@ -550,6 +555,27 @@ void main() {
       });
     });
 
+    test('a manual high beam that outlived the process is still put out at LOCK', () async {
+      SharedPreferences.setMockInitialValues({});
+      await PrefsService.init();
+      addTearDown(PrefsService.resetForTest);
+      final first = _Harness();
+      first.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4});
+      first.notifier.toggleHighBeam();
+      await Future<void>.delayed(Duration.zero);
+      expect(first.calls, contains(beamOn));
+      first.dispose();
+
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4});
+      expect(state(h).highBeam, isTrue, reason: 'the lamp this dashboard lit before it died');
+      h.notifier.onEvent({'INT_VEHICLE_STATE': 0});
+      await Future<void>.delayed(Duration.zero);
+      expect(h.calls, contains(beamOff));
+      expect(PrefsService.getBool(PrefsKeys.highBeamOverride, true), isFalse);
+      h.dispose();
+    });
+
     test('a pause that outlived the process: the profile\'s 0 is ignored and the next park resumes', () async {
       SharedPreferences.setMockInitialValues({PrefsKeys.smartHeadlightPaused: true});
       await PrefsService.init();
@@ -620,6 +646,50 @@ void main() {
       h.dispose();
     });
 
+    test('the Motor Sound slider is the switch: down to 0 sends 0 and reads off, BOOL_ENGINE_SOUND is never sent', () async {
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, '_motorVolume': 5});
+      expect(h.container.read(soundSettingsProvider).motorSoundOn, isTrue);
+      final n = h.container.read(soundSettingsProvider.notifier);
+      n.setMotorVolume(0);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.calls, ['setMotorVolume 0']);
+      expect(h.container.read(soundSettingsProvider).motorSoundOn, isFalse);
+      h.calls.clear();
+      n.setMotorVolume(60);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.calls, ['setMotorVolume ${SoundSettingsNotifier.vehicleLevel(60)}']);
+      expect(h.calls.any((c) => c.contains('ENGINE_SOUND')), isFalse);
+      h.dispose();
+    });
+
+    test('a slider position the scooter hears as 0 reads off', () async {
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, '_motorVolume': 5});
+      final n = h.container.read(soundSettingsProvider.notifier);
+      n.setMotorVolume(3);
+      await Future<void>.delayed(Duration.zero);
+      expect(SoundSettingsNotifier.vehicleLevel(3), 0);
+      expect(h.calls, ['setMotorVolume 0']);
+      expect(h.container.read(soundSettingsProvider).motorSoundOn, isFalse, reason: 'the 2026-12-06 log: on, but silent');
+      h.calls.clear();
+      n.setMotorVolume(4);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.calls, ['setMotorVolume 1']);
+      expect(h.container.read(soundSettingsProvider).motorSoundOn, isTrue, reason: 'HHMIS rounds 1 / 2 up to an audible 1');
+      h.dispose();
+    });
+
+    test('Motor Sound follows the scooter: a stored 0 reads off, a later level on', () {
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, '_motorVolume': 0});
+      expect(h.container.read(soundSettingsProvider).motorSoundOn, isFalse);
+      h.notifier.onEvent({'_motorVolume': 3});
+      expect(h.container.read(soundSettingsProvider).motorSoundOn, isTrue);
+      expect(h.calls, isEmpty);
+      h.dispose();
+    });
+
     test('a preset is the stock mood id on INT_MODE_UPDATE', () async {
       final h = _Harness();
       h.notifier.onEvent({'_connected': true});
@@ -659,12 +729,37 @@ void main() {
       h.dispose();
     });
 
+    test('opening the battery health card acknowledges it, as stock does on showing its own', () async {
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, '_unlocked': true, 'INT_VEHICLE_STATE': 3, 'INT_VEHICLE_SPEED': 0});
+      h.container.read(sohPopupOpenProvider.notifier).open();
+      await pumpEventQueue();
+      expect(h.container.read(sohPopupOpenProvider), isTrue);
+      expect(h.calls, contains('acknowledgePopup null'));
+      expect(_events('hhmis', 'popup_ack'), hasLength(1));
+      h.dispose();
+    });
+
     test('null fields do not break the log line', () {
       final h = _Harness();
       h.notifier.onEvent({
         '_popupCommand': {'id': null, 'header': null, 'content': null, 'icon': null},
       });
       expect(_data(_events('hhmis', 'popup_command').single)['content_len'], isNull);
+      h.dispose();
+    });
+  });
+
+  group('driver access (the profile service\'s time fence)', () {
+    test('the fence ending revokes access, a changed or deleted one restores it, as stock', () async {
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 3});
+      h.calls.clear();
+      h.notifier.onEvent({'_accessRevoke': true});
+      h.notifier.onEvent({'_accessRevoke': false});
+      await pumpEventQueue();
+      expect(h.calls, ['sendVoidCmd DRIVER_ACCESS_REVOKED_ENABLE=null', 'sendVoidCmd DRIVER_ACCESS_REVOKED_DISABLE=null']);
+      expect(_events('hhmis', 'driver_access'), hasLength(2));
       h.dispose();
     });
   });
@@ -740,6 +835,32 @@ void main() {
           async.elapse(after * 3);
           expect(h.notifier.standUpHint.value, isFalse, reason: 'once for each time it is left like that');
           expect(_events('safety', 'stand_up_hint'), hasLength(1));
+        });
+      });
+    });
+
+    // 2026-12-10, a Gen 3 rider: unlocked from the phone 47 s after a tap on
+    // the lock screen, with the stand down, and "Locking in 14 s" came up
+    // at once; a rider saw it start at 3 s. The scooter's minute starts at
+    // the unlock, however it comes.
+    test('an unlock starts the minute, whatever touched the screen before it', () {
+      _onFakeClock((async, h) {
+        clock(async, () {
+          final locked = Map.of(unlockedParked)
+            ..remove('_unlocked')
+            ..['INT_VEHICLE_STATE'] = 0;
+          h.notifier.onEvent(locked);
+          expect(h.notifier.state.locked, isTrue);
+          h.notifier.markTouched();
+          async.elapse(const Duration(seconds: 50));
+          h.notifier.onEvent({'_unlocked': true, 'INT_VEHICLE_STATE': 3});
+          expect(h.notifier.state.locked, isFalse);
+          async.elapse(const Duration(seconds: 1));
+          expect(h.notifier.idleLockIn.value, isNull, reason: 'no countdown right after an unlock');
+          async.elapse(after - warn - const Duration(seconds: 3));
+          expect(h.notifier.idleLockIn.value, isNull, reason: 'the minute runs from the unlock');
+          async.elapse(const Duration(seconds: 4));
+          expect(h.notifier.idleLockIn.value, isNotNull, reason: 'and the warning comes at its end');
         });
       });
     });

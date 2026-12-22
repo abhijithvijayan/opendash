@@ -24,11 +24,15 @@ import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/active_theme.dart';
 
 import 'themes/host_test_themes.dart';
+import 'package:opendash/state/backup_controls.dart';
 
 // The round-key edge panel: Classic's until its quick controls moved to the
 // top, an engine option now, run on a test theme that keeps it.
 
 void main() {
+  // These tests are about the beam key, a backup control that is off by default.
+  setUp(() => BackupControls.debugInitial = {BackupControl.highBeam});
+  tearDown(() => BackupControls.debugInitial = null);
   late ProviderContainer container;
   VehicleNotifier v() => container.read(vehicleProvider.notifier);
   Finder k(String id) => find.byKey(ValueKey(id));
@@ -392,8 +396,9 @@ void main() {
       await tester.tap(k('ctl-handle'));
       await settle(tester);
       expect(tester.widget<ControlButton>(k('ctl-beam')).enabled, isFalse, reason: 'the DRL switch never moved the lamp');
-      expect(k('status-position-light'), findsOneWidget, reason: 'status bar shows the halo');
-      expect(k('tt-positionLight'), findsNothing, reason: 'the status bar carries it, not the strip');
+      // The scooter's own lamp status, drawn in the strip as stock does.
+      expect(k('status-position-light'), findsOneWidget);
+      expect(k('tt-positionLight'), findsNothing);
       v().setLowBeam(true);
       await settle(tester);
       expect(find.descendant(of: k('ctl-beam'), matching: find.text('LOW')), findsOneWidget);
@@ -406,38 +411,41 @@ void main() {
       await tester.tap(k('ctl-handle'));
       await settle(tester);
       expect(find.descendant(of: k('ctl-beam'), matching: find.text('LOW')), findsOneWidget);
-      expect(k('status-position-light'), findsOneWidget, reason: 'the DRL stays on with a beam');
-      BeamIcon bar(bool high) => tester.widget<BeamIcon>(
-          find.descendant(of: find.byType(StatusBar), matching: find.byWidgetPredicate((w) => w is BeamIcon && w.high == high)));
-      expect(bar(false).on, isTrue);
-      expect(bar(true).on, isFalse);
+      // One indicator switches shape with the reported beam.
+      Finder bar(bool high) => find.descendant(of: find.byType(StatusBar), matching: find.byWidgetPredicate((w) => w is BeamIcon && w.high == high));
+      expect(tester.widget<BeamIcon>(bar(false)).on, isTrue);
+      expect(bar(true), findsNothing);
       await tester.tap(k('ctl-beam'));
       await settle(tester);
       expect(container.read(vehicleProvider).highBeam, isTrue);
       expect(find.descendant(of: k('ctl-beam'), matching: find.text('HIGH')), findsOneWidget);
-      expect(bar(true).on, isTrue);
-      expect(bar(false).on, isFalse);
+      expect(tester.widget<BeamIcon>(bar(true)).on, isTrue);
+      expect(bar(false), findsNothing);
       await tester.tap(k('ctl-beam'));
       await settle(tester);
       expect(container.read(vehicleProvider).lowBeam, isTrue);
       expect(find.descendant(of: k('ctl-beam'), matching: find.text('LOW')), findsOneWidget);
+      expect(tester.widget<BeamIcon>(bar(false)).on, isTrue);
     });
 
-    testWidgets('position light indicator stays with a lit beam, and goes only with the DRL', (tester) async {
+    testWidgets('the dim-beam glyph follows the low beam and the ring lamp follows its own status', (tester) async {
       await pumpApp(tester);
       v().setVehicleState(VehicleState.ready);
-      await settle(tester);
-      expect(k('status-position-light'), findsOneWidget);
-      v().setHighBeam(true);
-      await settle(tester);
-      expect(k('status-position-light'), findsOneWidget);
-      v().setHighBeam(false);
+      v().setPositionLight(true);
       v().setLowBeam(true);
       await settle(tester);
       expect(k('status-position-light'), findsOneWidget);
-      v().setPositionLight(false);
+      Finder bar(bool high) => find.descendant(of: find.byType(StatusBar), matching: find.byWidgetPredicate((w) => w is BeamIcon && w.high == high));
+      expect(bar(false), findsOneWidget);
+      expect(bar(true), findsNothing);
+      v().setHighBeam(true);
       await settle(tester);
-      expect(k('status-position-light'), findsNothing);
+      expect(bar(true), findsOneWidget);
+      expect(bar(false), findsNothing);
+      v().setHighBeam(false);
+      await settle(tester);
+      expect(bar(false), findsOneWidget);
+      expect(k('status-position-light'), findsOneWidget);
     });
   });
 }

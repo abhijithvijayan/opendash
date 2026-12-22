@@ -9,30 +9,42 @@ import 'prompt_surface.dart';
 import 'riding_lockout.dart';
 import 'toast_state.dart';
 
-final recoveryPanelProvider = NotifierProvider<RecoveryPanel, bool>(RecoveryPanel.new);
+final recoveryPanelProvider = NotifierProvider<RecoveryPanel, RecoveryAsk?>(RecoveryPanel.new);
+
+/// The stock dashboard action whose confirm card is up.
+enum RecoveryAsk {
+  restart('recovery_restart_stock'),
+  stop('recovery_stop_stock'),
+  open('recovery_open_stock');
+
+  const RecoveryAsk(this.flow);
+  final String flow;
+}
 
 /// Settings → Developer → Recovery: the whitelisted `RecoveryService` shell
 /// actions, for a head unit or stock dashboard that is stuck with no laptop
-/// around. The state is whether the Restart stock dashboard confirm is up.
+/// around. The state is which stock dashboard confirm is up, if any.
 /// Nothing runs unless the scooter is proven stopped.
-class RecoveryPanel extends Notifier<bool> {
+class RecoveryPanel extends Notifier<RecoveryAsk?> {
   @override
-  bool build() {
+  RecoveryAsk? build() {
     onLock(ref, () => _closePrompt('locked'));
     ref.listen(vehicleProvider.select((v) => (v.speed > 0, v.speedTrusted)), (_, _) {
-      if (!state || _stopped) return;
+      final ask = state;
+      if (ask == null || _stopped) return;
       final v = ref.read(vehicleProvider);
-      if (v.speed == 0) untrustedCancel(ref, v, 'recovery_restart_stock');
+      if (v.speed == 0) untrustedCancel(ref, v, ask.flow);
       _closePrompt(v.speed > 0 ? 'riding' : 'untrusted');
     });
     // Confirming closes the prompt before the stock dashboard is launched,
     // so the launch that takes the foreground never lands here.
     onOwnScreenLost(ref, () {
-      if (!state) return;
-      untrustedCancel(ref, ref.read(vehicleProvider), 'recovery_restart_stock', ownScreen: true);
+      final ask = state;
+      if (ask == null) return;
+      untrustedCancel(ref, ref.read(vehicleProvider), ask.flow, ownScreen: true);
       _closePrompt(noPromptSurfaceReason);
     });
-    return false;
+    return null;
   }
 
   CatalogApp get _stock => appCatalog.firstWhere((a) => a.id == CatalogApp.stockDashboardId);
@@ -58,12 +70,17 @@ class RecoveryPanel extends Notifier<bool> {
         failed: "Couldn't wake the display",
       );
 
-  Future<void> stopStock() => _shell(
-        'stop-stock',
-        recoveryService.forceStopStockDashboard,
-        done: 'Stock dashboard stopped',
-        failed: "Couldn't stop the stock dashboard",
-      );
+  Future<void> stopStock() async {
+    if (!_allowed('stop-stock')) return;
+    await _stopStock();
+  }
+
+  Future<void> _stopStock() async {
+    final ok = await recoveryService.forceStopStockDashboard();
+    if (!ref.mounted) return;
+    ref.read(toastProvider.notifier).show(ok ? 'Stock dashboard stopped' : "Couldn't stop the stock dashboard",
+        type: ok ? ToastType.success : ToastType.error);
+  }
 
   /// Through Apps, so the overlay permission, the return pill and the
   /// force-stop on the way back are the same as for a launch from there.
@@ -72,24 +89,41 @@ class RecoveryPanel extends Notifier<bool> {
     await ref.read(appManagerProvider.notifier).openStock(_stock);
   }
 
-  void askRestartStock() {
-    if (ref.read(vehicleProvider).locked || ref.read(stockMissingProvider) != null || !_allowed('restart-stock') || state) return;
-    logModalShow('recovery_restart_stock', reason: 'user');
-    state = true;
+  void askRestartStock() => _ask(RecoveryAsk.restart, 'restart-stock');
+
+  void askStopStock() => _ask(RecoveryAsk.stop, 'stop-stock');
+
+  void askOpenStock() => _ask(RecoveryAsk.open, 'open-stock');
+
+  void _ask(RecoveryAsk ask, String action) {
+    if (ref.read(vehicleProvider).locked || state != null) return;
+    if (ask != RecoveryAsk.stop && ref.read(stockMissingProvider) != null) return;
+    if (!_allowed(action)) return;
+    logModalShow(ask.flow, reason: 'user');
+    state = ask;
   }
 
-  void cancelRestartStock() => _closePrompt('user');
+  void cancel() => _closePrompt('user');
 
-  Future<void> confirmRestartStock() async {
-    if (!state) return;
-    _closePrompt('restart');
+  Future<void> confirm() async {
+    final ask = state;
+    if (ask == null) return;
+    _closePrompt(ask.name);
     if (!_stopped) return;
-    await ref.read(appManagerProvider.notifier).openStock(_stock, restart: true);
+    switch (ask) {
+      case RecoveryAsk.restart:
+        await ref.read(appManagerProvider.notifier).openStock(_stock, restart: true);
+      case RecoveryAsk.stop:
+        await _stopStock();
+      case RecoveryAsk.open:
+        await ref.read(appManagerProvider.notifier).openStock(_stock);
+    }
   }
 
   void _closePrompt(String reason) {
-    if (!state) return;
-    logModalDismiss('recovery_restart_stock', reason: reason);
-    state = false;
+    final ask = state;
+    if (ask == null) return;
+    logModalDismiss(ask.flow, reason: reason);
+    state = null;
   }
 }

@@ -34,7 +34,11 @@ class BtWatcher extends Notifier<bool> {
       final toast = ref.read(toastProvider.notifier);
       final projecting =
           (ref.read(outsideAppProvider)?.projection ?? false) || (ref.read(projectionResumeProvider)?.projection ?? false);
-      if (connected) {
+      if (ref.read(btSettingsProvider.notifier).switchedForLock) {
+        // OpenDash switched Bluetooth off at the lock, or on at the unlock:
+        // the lock screen, or the rider's own unlock, already says so.
+        logEvent('bt', connected ? 'connect_quiet' : 'disconnect_quiet', {'reason': 'bt_lock'});
+      } else if (connected) {
         toast.show(name.isEmpty ? 'Bluetooth connected' : 'Bluetooth connected: $name',
             type: ToastType.success, logAs: 'Bluetooth connected');
       } else if (projecting) {
@@ -78,6 +82,36 @@ class BtScreenOpen extends Notifier<bool> {
   }
 
   void close() => state = false;
+}
+
+final callVolumeFlashProvider = NotifierProvider<CallVolumeFlash, int?>(CallVolumeFlash.new);
+
+/// Stock's call-volume popup (`CURRENT_CALL_VOLUME_LEVEL`): the call
+/// stream's level for 3 s after each handlebar press in an answered call.
+class CallVolumeFlash extends Notifier<int?> {
+  static const shown = Duration(seconds: 3);
+  Timer? _timer;
+
+  @override
+  int? build() {
+    ref.onDispose(() => _timer?.cancel());
+    ref.read(vehicleProvider.notifier).onCallVolume = show;
+    ref.listen(vehicleProvider.select((v) => v.callActive), (_, active) {
+      if (!active) _hide();
+    });
+    return null;
+  }
+
+  void show(int level) {
+    _timer?.cancel();
+    _timer = Timer(shown, _hide);
+    state = level;
+  }
+
+  void _hide() {
+    _timer?.cancel();
+    state = null;
+  }
 }
 
 final volumeOverlayProvider = NotifierProvider<VolumeOverlayState, bool>(VolumeOverlayState.new);
@@ -134,8 +168,26 @@ class VolumeOverlayState extends Notifier<bool> {
     touch();
   }
 
+  /// A level moved by the scooter with nothing playing and no call is taken
+  /// for the phone, not the handlebar buttons: a notification moved it one
+  /// step and back about 7 s later, and the bar came up each time with no
+  /// hand on the switch (owner, 2026-12-07). A second step within
+  /// [pressedWithin] is the rider pressing, and shows it.
+  static const pressedWithin = Duration(seconds: 3);
+  int? _quietStepMicros;
+
   void flash() {
-    if (_block != null || ref.read(vehicleProvider).locked) return;
+    final v = ref.read(vehicleProvider);
+    if (_block != null || v.locked) return;
+    if (!state && !v.mediaPlaying && !v.callActive) {
+      final now = AnalyticsLogger.instance.monoMicros;
+      final last = _quietStepMicros;
+      _quietStepMicros = now;
+      if (last == null || now - last > pressedWithin.inMicroseconds) {
+        logEvent('media', 'volume_quiet', {'level': v.volume});
+        return;
+      }
+    }
     state = true;
     touch();
   }

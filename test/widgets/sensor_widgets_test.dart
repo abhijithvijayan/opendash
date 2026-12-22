@@ -138,7 +138,7 @@ void main() {
       expect(k('status-service'), findsNothing);
       container.read(settingsScreenOpenProvider.notifier).open();
       await settle(tester);
-      await tester.tap(k('section-vehicleInfo'));
+      await tester.tap(k('section-myScooter'));
       await settle(tester);
       expect(find.text('Service due'), findsNothing);
     });

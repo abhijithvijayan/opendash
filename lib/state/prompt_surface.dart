@@ -15,8 +15,9 @@ const noPromptSurfaceReason = 'background';
 /// trusted is `VehicleData.speedTrusted`, whichever surface shows the prompt.
 ///
 /// Prompts that need the whole screen (restart confirm, lock countdown,
-/// passcode, recovery, Bluetooth pairing) read [ownScreenVisibleProvider]
-/// instead: the island cannot host them.
+/// passcode, recovery) read [ownScreenVisibleProvider] instead: the island
+/// cannot host them. Bluetooth pairing, which a phone starts, brings the
+/// dashboard forward over an app for the ride instead of refusing.
 /// True while a tap on the island is being carried out. The island is
 /// only trusted as a surface for prompts over an app for the ride, because
 /// some system pages hide overlays without saying so; but a finger on it

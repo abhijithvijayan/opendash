@@ -1,10 +1,8 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/state/touch_watch.dart';
 import 'package:opendash/widgets/overlays/toast_overlay.dart';
-import 'package:opendash/widgets/overlays/touch_lost_notice.dart';
 
 class FakeBridge implements TouchWatchBridge {
   void Function(String, Map<Object?, Object?>)? handler;
@@ -28,7 +26,6 @@ void main() {
     bridge = FakeBridge();
     c = ProviderContainer(overrides: [
       touchWatchBridgeProvider.overrideWithValue(bridge),
-      messagePlaceProvider.overrideWithValue((top: 636.0, centerX: 640.0)),
     ]);
     c.read(touchWatchProvider);
   });
@@ -117,19 +114,18 @@ void main() {
     expect(c.read(touchWatchProvider), isNull);
   });
 
-  testWidgets('the notice shows the reason and takes no touch', (tester) async {
-    await tester.pumpWidget(UncontrolledProviderScope(
-      container: c,
-      child: const Directionality(textDirection: TextDirection.ltr, child: Stack(children: [TouchLostNotice()])),
-    ));
-    expect(find.byKey(const ValueKey('touch-lost')), findsNothing);
+  testWidgets('the notice is the message shown, over any toast, until touch is back', (tester) async {
+    final sub = c.listen(shownMessageProvider, (_, _) {});
+    expect(sub.read(), isNull);
     bridge.send('screens', {'count': 1});
     bridge.send('screens', {'count': 0});
     await tester.pump(const Duration(seconds: 3));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text(TouchLostNotice.messageFor(TouchLoss.screenGone)), findsOneWidget);
-    expect(find.byKey(const ValueKey('touch-lost')).hitTestable(), findsNothing);
+    expect(sub.read()?.message, ToastOverlay.touchLostMessage(TouchLoss.screenGone));
+    expect(sub.read()?.id, ToastOverlay.touchLostId);
     bridge.send('screens', {'count': 1});
     await tester.pump(const Duration(seconds: 1));
+    expect(sub.read(), isNull);
+    sub.close();
   });
 }

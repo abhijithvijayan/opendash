@@ -111,7 +111,7 @@ class _AutoParkModalState extends ConsumerState<AutoParkModal> {
           Text('Locking…', style: DashText.title(26, color: DashColors.bone)),
           const SizedBox(height: 12),
           Text('Waiting for the scooter to confirm',
-              style: DashText.caption(18, color: DashColors.bone)),
+              style: DashText.caption(DashType.floor, color: DashColors.bone)),
         ],
       );
 
@@ -123,7 +123,7 @@ class _AutoParkModalState extends ConsumerState<AutoParkModal> {
           Text('Lock failed', style: DashText.title(26, color: DashColors.critical)),
           const SizedBox(height: 12),
           Text("The scooter didn't confirm the lock. Retry, or keep riding.",
-              style: DashText.caption(18, color: DashColors.bone)),
+              style: DashText.caption(DashType.floor, color: DashColors.bone)),
           const SizedBox(height: 24),
           Row(
             mainAxisAlignment: MainAxisAlignment.end,

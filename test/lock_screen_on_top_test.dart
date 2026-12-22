@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/main.dart';
 import 'package:opendash/models/app_catalog.dart';
 import 'package:opendash/providers/mock_provider.dart';
-import 'package:opendash/screens/apps/app_launcher_screen.dart';
+import 'package:opendash/screens/apps/apps_sheet.dart';
 import 'package:opendash/screens/apps/app_placeholder_screen.dart';
 import 'package:opendash/screens/bluetooth/bt_devices_screen.dart';
 import 'package:opendash/screens/diagnostics/diagnostics_screen.dart';
@@ -34,13 +34,12 @@ import 'package:opendash/widgets/overlays/trip_reset_dialog.dart';
 import 'package:opendash/widgets/overlays/terms_prompt.dart';
 import 'package:opendash/widgets/overlays/unchecked_scooter_dialog.dart';
 import 'package:opendash/widgets/overlays/volume_overlay.dart';
-import 'package:opendash/widgets/overlays/wifi_details_dialog.dart';
 import 'package:opendash/screens/safety/safety_overlay.dart';
 
 void main() {
   late ProviderContainer container;
   late MockPlatformService platform;
-  final shield = appCatalog.firstWhere((a) => a.id == CatalogApp.otaShieldId);
+  final terminal = appCatalog.firstWhere((a) => a.id == 'terminal');
   VehicleNotifier v() => container.read(vehicleProvider.notifier);
   Finder k(String key) => find.byKey(ValueKey(key));
   Finder lockKey(int digit) => find.descendant(of: find.byType(LockedScreen), matching: find.text('$digit'));
@@ -52,7 +51,7 @@ void main() {
 
   Future<void> pumpUnlocked(WidgetTester tester) async {
     AnalyticsLogger.instance.resetForTest();
-    platform = MockPlatformService()..setInstalled(shield.package);
+    platform = MockPlatformService()..setInstalled(terminal.package);
     await tester.pumpWidget(ProviderScope(
       overrides: [platformServiceProvider.overrideWithValue(platform)],
       child: const OpenDashApp(),
@@ -65,27 +64,25 @@ void main() {
     await settle(tester);
   }
 
-  // 2026-11-28, the owner's scooter: Apps, the OTA Shield tile, its passcode
+  // 2026-11-28, the owner's scooter: Apps, a passcode app's tile (OTA Shield then), its passcode
   // prompt left unanswered; the idle lock came 63 s later. Apps closed, the
   // prompt did not, and the next key press on the lock screen went to it.
   testWidgets('a passcode prompt left up at an idle lock is gone, and the lock screen has the keys', (tester) async {
     await pumpUnlocked(tester);
     container.read(appLauncherOpenProvider.notifier).open();
     await settle(tester);
-    container.read(appsSectionProvider.notifier).set(AppSection.advanced);
-    await settle(tester);
-    await tester.ensureVisible(k('app-${shield.id}'));
-    await tester.tap(k('app-${shield.id}'));
+    await tester.ensureVisible(k('apps-tile-${terminal.id}'));
+    await tester.tap(k('apps-tile-${terminal.id}'));
     await settle(tester);
     expect(k('passcode-gate'), findsOneWidget);
-    expect(find.text('Enter passcode to open ${shield.name}'), findsOneWidget);
+    expect(find.text('Enter passcode to open ${terminal.name}'), findsOneWidget);
 
     v().setLocked(true);
     await settle(tester);
     expect(find.byType(LockedScreen), findsOneWidget);
     expect(k('passcode-gate'), findsNothing);
     expect(find.byType(PasscodeGateOverlay), findsNothing);
-    expect(k('apps-body'), findsNothing);
+    expect(k('apps-sheet'), findsNothing);
     expect(find.byType(Keypad), findsOneWidget, reason: 'the lock screen\'s own, and only that');
 
     await tester.tap(lockKey(1));
@@ -114,8 +111,8 @@ void main() {
             w is SettingsLookScope ? w.child.runtimeType : w.runtimeType,
         };
     const optional = <Type>{
-      SettingsScreen, OtaScreen, AppLauncherScreen, DiagnosticsScreen, BtDevicesScreen, AppPlaceholderScreen,
-      VolumeOverlay, TripResetDialog, SohDialog, WifiDetailsDialog, FirmwareChangeDialog, BtPairingOverlay,
+      SettingsScreen, OtaScreen, DashAppsSheet, DiagnosticsScreen, BtDevicesScreen, AppPlaceholderScreen,
+      VolumeOverlay, TripResetDialog, SohDialog, FirmwareChangeDialog, BtPairingOverlay,
       ServiceModeScreen, AccessPromptOverlay, PasscodeGateOverlay, RestartConfirmOverlay, TermsPrompt,
     };
     expect(root().containsAll(optional), isTrue, reason: 'unlocked: all there');

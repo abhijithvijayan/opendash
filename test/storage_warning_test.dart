@@ -80,7 +80,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(container.read(diagnosticsOpenProvider), isTrue);
-    expect(container.read(diagTabProvider), DiagTab.storage);
+    expect(container.read(diagTabProvider), DiagTab.system);
     expect(PrefsService.getInt(PrefsKeys.storageWarned, 0), 2);
   });
 

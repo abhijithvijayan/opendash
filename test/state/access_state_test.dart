@@ -7,6 +7,7 @@ import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
+import 'package:opendash/services/platform_service.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/services/trusted_clock.dart';
 import 'package:opendash/state/access_state.dart';
@@ -310,9 +311,39 @@ void main() {
 
     tearDown(PrefsService.resetForTest);
 
-    test('once it was on, it is asked about again when it is found off, and Continue puts it back', () async {
+    // 2026-12-14, a Gen 3 after a memory crash: Android kept both services
+    // listed as "Not working". The rider had them on; putting them back
+    // needs no question.
+    test('once it was on and is found off, it is put back without a question', () async {
       await prefs({PrefsKeys.islandBackWanted: true});
       access(before: (p) => p.islandBackOn = false, (async, c, platform, n) {
+        async.flushMicrotasks();
+        expect(platform.islandBackOn, isTrue);
+        expect(view(c).request, isNull);
+        expect(_data(AnalyticsLogger.instance.recent('access', 'repair').single), {'access': 'back', 'sent': true, 'on': true});
+      });
+    });
+
+    // On the emulator after a crash dialog: Android also dropped the home
+    // app, and its prompt held the repair back.
+    test('repaired under the home prompt too', () async {
+      await prefs({PrefsKeys.islandBackWanted: true});
+      access(before: (p) => p
+        ..islandBackOn = false
+        ..defaultHome = false, (async, c, platform, n) {
+        async.flushMicrotasks();
+        expect(platform.islandBackOn, isTrue);
+        expect(view(c).request!.title, 'OpenDash is not the home app');
+      });
+    });
+
+    test('where the quiet repair cannot put it back, it is asked about, and Continue puts it back', () async {
+      await prefs({PrefsKeys.islandBackWanted: true});
+      access(before: (p) => p
+        ..islandBackOn = false
+        ..grantsRefused = true, (async, c, platform, n) {
+        async.flushMicrotasks();
+        platform.grantsRefused = false;
         final request = view(c).request!;
         expect(request.title, "The island's Back button went off");
         expect(request.accesses, [Access.back]);
@@ -340,7 +371,11 @@ void main() {
 
     test('switched off in that prompt, it is not asked about again', () async {
       await prefs({PrefsKeys.islandBackWanted: true});
-      access(before: (p) => p.islandBackOn = false, (async, c, platform, n) {
+      access(before: (p) => p
+        ..islandBackOn = false
+        ..grantsRefused = true, (async, c, platform, n) {
+        async.flushMicrotasks();
+        platform.grantsRefused = false;
         n.allow(skip: {Access.back});
         async.flushMicrotasks();
         expect(platform.islandBackOn, isFalse);
@@ -370,8 +405,8 @@ void main() {
       await PrefsService.init();
     }
 
-    void report(ProviderContainer c, {int installed = -1, int bundled = 2, bool on = false}) =>
-        c.read(helperStatusProvider.notifier).report({'connected': on, 'a11y': on, 'installed': installed, 'bundled': bundled});
+    void report(ProviderContainer c, {int installed = -1, int bundled = 2, bool on = false, bool running = false}) =>
+        c.read(helperStatusProvider.notifier).report({'connected': on, 'a11y': on, 'running': running, 'installed': installed, 'bundled': bundled});
 
     /// One start of OpenDash on a parked, unlocked scooter: Kotlin reports
     /// the helper after the first frame.
@@ -425,6 +460,36 @@ void main() {
           async.flushMicrotasks();
           expect(platform.helperInstalls, 1);
           expect([for (final e in AnalyticsLogger.instance.recent('access', 'grant')) (e['data']! as Map)['access']], contains('helper'));
+        });
+      });
+    });
+
+    // 2026-12-14, a Gen 3 after a memory crash: the helper was listed as
+    // "Not working". The rider had it on: put back without a question.
+    test('on before and found off: put back quietly, and nothing is asked while it comes back', () async {
+      await prefs({PrefsKeys.helperWanted: true});
+      fakeAsync((async) {
+        start(installed: 2, async, (c, platform, n) {
+          async.flushMicrotasks();
+          expect(_data(AnalyticsLogger.instance.recent('access', 'repair').single), containsPair('access', 'helper'));
+          expect(view(c).request, isNull);
+          async.elapse(const Duration(seconds: 2));
+          report(c, installed: 2, on: true);
+          async.elapse(AccessNotifier.repairSettles);
+          expect(view(c).request, isNull);
+        });
+      });
+    });
+
+    test('put back quietly but still off: asked about, once', () async {
+      await prefs({PrefsKeys.helperWanted: true});
+      fakeAsync((async) {
+        start(installed: 2, async, (c, platform, n) {
+          async.flushMicrotasks();
+          expect(view(c).request, isNull);
+          async.elapse(AccessNotifier.repairSettles);
+          expect(view(c).request!.title, 'Dashboard and Back over apps went off');
+          expect(AnalyticsLogger.instance.recent('access', 'repair'), hasLength(1));
         });
       });
     });
@@ -548,6 +613,53 @@ void main() {
       });
     });
 
+    // 2026-12-15, a Gen 3 rider: Turn on did nothing. The command said
+    // it was done, so Android's page was never opened, and the helper never
+    // answered. Now the helper is given a few seconds, then the page opens.
+    test('Settings → Updates: switched on but the helper does not answer, Android\'s page opens', () async {
+      await prefs({});
+      fakeAsync((async) {
+        start(installed: 2, async, (c, platform, n) {
+          n.setUpHelper();
+          async.flushMicrotasks();
+          expect(platform.systemPages, isEmpty, reason: 'it may still be coming');
+          async.elapse(AccessNotifier.repairSettles);
+          expect(platform.systemPages, contains('accessibility'));
+        });
+      });
+    });
+
+    test('Settings → Updates: the helper answers in time, no page', () async {
+      await prefs({});
+      fakeAsync((async) {
+        start(installed: 2, async, (c, platform, n) {
+          n.setUpHelper();
+          async.flushMicrotasks();
+          async.elapse(const Duration(seconds: 2));
+          report(c, installed: 2, on: true);
+          async.elapse(AccessNotifier.repairSettles);
+          expect(platform.systemPages, isEmpty);
+        });
+      });
+    });
+
+    // The same rider: Android had the helper on and working, OpenDash's link
+    // to it never came up, and OpenDash said it went off, and kept saying it
+    // after he switched it on by hand.
+    test('Android says the helper runs: not "went off", whatever the link says', () async {
+      await prefs({PrefsKeys.helperWanted: true});
+      fakeAsync((async) {
+        start(installed: 2, async, (c, platform, n) {
+          async.elapse(AccessNotifier.repairSettles);
+          expect(view(c).request!.title, 'Dashboard and Back over apps went off');
+          report(c, installed: 2, running: true);
+          async.flushMicrotasks();
+          expect(view(c).request, isNull, reason: 'the prompt goes by itself');
+          expect(view(c).has(Access.helper), isTrue);
+        });
+      });
+    });
+
     test('Settings → Updates does nothing while locked', () async {
       await prefs({PrefsKeys.helperRefused: true, PrefsKeys.helperDeclinedVersion: 2});
       fakeAsync((async) {
@@ -570,7 +682,7 @@ void main() {
           (c, platform, n) {
             platform.onInstallHelper = () async {
               report(c, installed: 2, bundled: 2, on: false);
-              return true;
+              return HelperInstall.installed;
             };
             n.setUpHelper();
             async.flushMicrotasks();
@@ -592,5 +704,90 @@ void main() {
         });
       });
     });
+
+    // The scooter, 2026-12-05: Android's confirmation hid behind the
+    // dashboard and never answered. The prompt stayed "Setting up…" and some
+    // 40 taps on Allow and on Settings → Updates did nothing.
+    test('an install Android never answers ends, and the next tap asks again', () async {
+      await prefs({});
+      fakeAsync((async) {
+        start(before: (p) => p.neverAnswer = true, async, (c, platform, n) {
+          expect(view(c).request!.title, 'Add Dashboard and Back over every app');
+          n.allow();
+          async.flushMicrotasks();
+          expect(view(c).busy, isTrue);
+          expect(platform.helperInstalls, 1);
+
+          n.allow();
+          n.openPage(Access.helper);
+          n.setUpHelper();
+          async.flushMicrotasks();
+          expect(platform.helperInstalls, 1, reason: 'a second tap while it is handed over is not sent');
+
+          async.elapse(AccessNotifier.helperInstallWaits);
+          expect(view(c).busy, isFalse);
+          expect(view(c).failed, {Access.helper});
+          expect(view(c).helperInstall, HelperInstall.waiting);
+          expect(AnalyticsLogger.instance.recent('access', 'helper_install').last['data'], containsPair('result', 'waiting'));
+
+          platform.neverAnswer = false;
+          n.allow();
+          async.flushMicrotasks();
+          expect(platform.helperInstalls, 2);
+          expect([for (final e in AnalyticsLogger.instance.recent('access', 'grant')) (e['data']! as Map)['access']], ['helper']);
+        });
+      });
+    });
+
+    test('Settings → Updates: a confirmation left without an answer is told, and Install brings it back', () async {
+      await prefs({});
+      fakeAsync((async) {
+        start(async, (c, platform, n) {
+          n.done();
+          async.flushMicrotasks();
+          platform.onInstallHelper = () async => HelperInstall.waiting;
+          n.setUpHelper(retry: 'Update');
+          async.flushMicrotasks();
+          expect(platform.helperInstalls, 1);
+          expect(c.read(toastProvider)!.message, 'Install screen closed. Tap Update to reopen');
+          expect(AnalyticsLogger.instance.recent('access', 'grant'), isEmpty);
+
+          platform.onInstallHelper = null;
+          n.setUpHelper(retry: 'Update');
+          async.flushMicrotasks();
+          expect(platform.helperInstalls, 2);
+          expect([for (final e in AnalyticsLogger.instance.recent('access', 'grant')) (e['data']! as Map)['access']], ['helper']);
+        });
+      });
+    });
+
+    test('Settings → Updates: a cancel at Android\'s screen is the rider\'s answer, said nothing about', () async {
+      await prefs({});
+      fakeAsync((async) {
+        start(async, (c, platform, n) {
+          n.done();
+          async.flushMicrotasks();
+          final before = c.read(toastProvider);
+          platform.onInstallHelper = () async => HelperInstall.cancelled;
+          n.setUpHelper();
+          async.flushMicrotasks();
+          expect(c.read(toastProvider), before);
+          platform.onInstallHelper = () async => HelperInstall.refused;
+          n.setUpHelper();
+          async.flushMicrotasks();
+          expect(c.read(toastProvider)!.message, 'Helper not installed. Tap Install to retry');
+        });
+      });
+    });
+
+    test('Kotlin\'s answers reach Dart by name', () {
+      for (final h in HelperInstall.values) {
+        expect(HelperInstall.of(h.name), h);
+      }
+      expect(HelperInstall.of(null), HelperInstall.failed);
+      expect(HelperInstall.of(true), HelperInstall.failed);
+    });
   });
 }
+
+Map<String, Object?> _data(Map<String, Object?> e) => (e['data'] as Map).cast<String, Object?>();

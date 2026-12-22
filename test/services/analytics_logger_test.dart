@@ -104,12 +104,50 @@ void main() {
     l.log('while', 'lost');
     await blocker.delete();
     await Directory(blocker.path).create();
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final retryDeadline = DateTime.now().add(const Duration(seconds: 3));
+    while (l.currentFilePath == null && DateTime.now().isBefore(retryDeadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
     expect(l.currentFilePath, isNotNull);
     await l.dispose();
     final rows = lines(File(l.currentFilePath!)).map((r) => '${r['cat']}.${r['evt']}').toList();
     expect(rows, ['before.open', 'log.file_lost', 'while.lost', 'log.reopened'],
         reason: 'nothing had reached the file: all of it is written once it opens');
+  });
+
+  test('a log folder deleted while running is made again at the next write, nothing lost', () async {
+    final l = AnalyticsLogger();
+    await l.init(directory: tmp);
+    l.log('a', 'before');
+    await l.flush();
+    await Directory('${tmp.path}${Platform.pathSeparator}analytics').delete(recursive: true);
+    l.log('b', 'after');
+    await l.flush();
+    l.log('c', 'later');
+    await l.dispose();
+    final rows = lines(current(l)).map((r) => '${r['cat']}.${r['evt']}').toList();
+    expect(rows, ['b.after', 'log.recreated', 'c.later']);
+  });
+
+  test('a log folder that cannot be made again is given up on and tried later, with what was lost', () async {
+    final l = AnalyticsLogger(retryAfter: const Duration(milliseconds: 50));
+    await l.init(directory: tmp);
+    l.log('a', 'before');
+    await l.flush();
+    final dir = Directory('${tmp.path}${Platform.pathSeparator}analytics');
+    await dir.delete(recursive: true);
+    final blocker = File(dir.path);
+    await blocker.writeAsString('x');
+    l.log('b', 'lost');
+    await l.flush();
+    expect(l.recent('log', 'file_lost'), isNotEmpty);
+    await blocker.delete();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(l.currentFilePath, isNotNull);
+    await l.dispose();
+    final rows = lines(current(l)).map((r) => '${r['cat']}.${r['evt']}').toList();
+    expect(rows.first, 'b.lost', reason: 'the line whose write failed is carried into the reopened file');
+    expect(rows, containsAll(['log.file_lost', 'log.reopened']));
   });
 
   test('recentDump keeps the last 500 in order, with monotonic mono', () {

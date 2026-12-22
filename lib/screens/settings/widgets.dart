@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import '../../state/qr_card.dart';
@@ -20,7 +21,7 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = SettingsLook.of(context);
-    final label = Text(text.toUpperCase(), style: s.label(DashText.caption(18, color: s.headerColor).copyWith(letterSpacing: 1.2), 24, spacing: 3));
+    final label = Text(text.toUpperCase(), style: s.label(DashText.caption(20, color: s.headerColor).copyWith(letterSpacing: 1.2), 24, spacing: 3));
     return Padding(
       padding: const EdgeInsets.only(bottom: 12, top: 12),
       child: s.slanted
@@ -73,9 +74,12 @@ class DashSwitch extends StatelessWidget {
           duration: DashMotion.fast,
           width: 52,
           height: 30,
-          padding: const EdgeInsets.all(3),
+          padding: const EdgeInsets.all(1.5),
+          // The edge is what shows an off switch: a slate track alone is
+          // 1.4:1 on the page, so only the grey thumb said it was there.
           decoration: BoxDecoration(
             color: value ? s.accentColor : DashColors.slate,
+            border: Border.all(color: value ? s.accentColor : DashColors.ash, width: 1.5),
             borderRadius: BorderRadius.circular(radius ?? DashRadius.button),
           ),
           child: AnimatedAlign(
@@ -134,10 +138,12 @@ class ToggleRow extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(label, style: DashText.caption(20, color: DashColors.bone)),
+                    Text(label, style: DashText.caption(22, color: DashColors.bone)),
+                    // In full: a consent (the bus log's) cut at two lines
+                    // hid the part that mattered.
                     if (caption != null) ...[
                       const SizedBox(height: 4),
-                      Text(caption!, style: DashText.caption(18), maxLines: 2, overflow: TextOverflow.ellipsis),
+                      Text(caption!, style: DashText.caption(20)),
                     ],
                   ],
                 ),
@@ -202,6 +208,14 @@ class SliderRow extends StatelessWidget {
   final ValueChanged<double>? onChanged;
   final ValueChanged<double>? onChangeEnd;
 
+  /// A press of + or − moves at least one division: on the chime (7 steps
+  /// of the scooter's scale) one percent rounded back to the same step, and
+  /// only dragging worked (owner, 2026-12-07).
+  double get _buttonStep {
+    final d = divisions;
+    return d == null || d <= 0 ? step : math.max(step, (_top - min) / d);
+  }
+
   Widget _stepButton(SettingsStyle s, IconData icon, double by) {
     final next = (value + by).clamp(min, _top).toDouble();
     final live = onChanged != null && next != value.clamp(min, _top);
@@ -246,7 +260,9 @@ class SliderRow extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(label, style: DashText.caption(20, color: DashColors.bone)),
+              // Wraps in a narrow card (the charge limit's) rather than overflow.
+              Flexible(child: Text(label, style: DashText.caption(22, color: DashColors.bone))),
+              const SizedBox(width: 12),
               Text(display ?? '${value.round()}', style: DashText.value(20)),
             ],
           ),
@@ -255,12 +271,12 @@ class SliderRow extends StatelessWidget {
             height: DashTouch.min,
             child: Row(
               children: [
-                _stepButton(s, Icons.remove_rounded, -step),
+                _stepButton(s, Icons.remove_rounded, -_buttonStep),
                 Expanded(
                   child: SliderTheme(
                     data: SliderThemeData(
                       activeTrackColor: s.accentColor,
-                      inactiveTrackColor: DashColors.slate,
+                      inactiveTrackColor: DashColors.ash,
                       thumbColor: DashColors.bone,
                       overlayColor: DashColors.bone.withValues(alpha: 0.13),
                       trackHeight: 6,
@@ -282,7 +298,7 @@ class SliderRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                _stepButton(s, Icons.add_rounded, step),
+                _stepButton(s, Icons.add_rounded, _buttonStep),
               ],
             ),
           ),
@@ -358,8 +374,8 @@ class ChipRow<T> extends StatelessWidget {
     final s = SettingsLook.of(context);
     final accent = s.accentColor;
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: 16,
+      runSpacing: 16,
       children: [
         for (final o in options)
           GestureDetector(
@@ -370,20 +386,34 @@ class ChipRow<T> extends StatelessWidget {
             },
             child: AnimatedContainer(
               duration: DashMotion.fast,
-              height: 48,
+              height: DashTouch.control,
+              constraints: const BoxConstraints(minWidth: DashTouch.min),
               padding: const EdgeInsets.symmetric(horizontal: 20),
               decoration: BoxDecoration(
                 color: s.filled ? (o == value ? accent : DashColors.inkLift) : (o == value ? accent.withValues(alpha: 0.14) : Colors.transparent),
-                border: Border.all(color: o == value ? accent : DashColors.slate, width: 1.5),
+                border: Border.all(color: o == value ? accent : DashColors.ash, width: 1.5),
                 borderRadius: BorderRadius.circular(s.radius ?? DashRadius.chip),
               ),
               child: Center(
                 widthFactor: 1,
-                child: Text(
-                  s.cased(label(o)),
-                  style: s.fontFamily == null
-                      ? DashText.caption(18, color: o == value ? DashColors.bone : DashColors.ash)
-                      : s.label(DashText.caption(18), 22).copyWith(color: o == value ? (s.filled ? DashColors.ink : accent) : DashColors.bone),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // The chosen one says so in a shape, not only an edge:
+                    // a faint fill and a bone border read as one colour in sun.
+                    if (o == value) ...[
+                      Icon(Icons.check_rounded, key: const ValueKey('chip-chosen'), size: 22, color: s.filled ? DashColors.ink : (s.fontFamily == null ? DashColors.bone : accent)),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        s.cased(label(o)),
+                        style: s.fontFamily == null
+                            ? DashText.caption(20, color: o == value ? DashColors.bone : DashColors.ash)
+                            : s.label(DashText.caption(20), 22).copyWith(color: o == value ? (s.filled ? DashColors.ink : accent) : DashColors.ash),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -506,7 +536,7 @@ class _MaskedValueRowState extends State<MaskedValueRow> {
               Icon(_revealed ? Icons.visibility_rounded : Icons.visibility_off_outlined, size: 20, color: DashColors.ash),
               if (!_revealed) ...[
                 const SizedBox(width: 8),
-                Text('Hold to show', style: DashText.caption(18, color: DashColors.ash)),
+                Text('Hold to show', style: DashText.caption(20, color: DashColors.ash)),
               ],
             ],
           ),
@@ -590,9 +620,10 @@ class ConfirmCard extends StatelessWidget {
     this.primaryColor,
     this.secondaryLabel,
     this.onSecondary,
-    this.tertiaryLabel,
-    this.onTertiary,
+    this.onDismiss,
     this.width = 400,
+    this.extraLabel,
+    this.onExtra,
   });
   final String title;
   final String body;
@@ -603,17 +634,26 @@ class ConfirmCard extends StatelessWidget {
   final String? secondaryLabel;
   final VoidCallback? onSecondary;
 
-  /// A third, leftmost text action; when present it is the dismiss action
-  /// (a backdrop tap) instead of the secondary one.
-  final String? tertiaryLabel;
-  final VoidCallback? onTertiary;
+  /// What a tap outside the card does. Unset, it is the secondary action
+  /// only where that is a plain Cancel; any other secondary does something
+  /// (a stray tap once opened the stock dashboard from the firmware card),
+  /// so the tap does nothing.
+  final VoidCallback? onDismiss;
   final double width;
+
+  /// A third, lesser way on, at the row's left (App info beside Remove).
+  final String? extraLabel;
+  final VoidCallback? onExtra;
+
+  static const cancelLabel = 'Cancel';
+
+  VoidCallback? get dismiss => onDismiss ?? (secondaryLabel == cancelLabel ? onSecondary : null);
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTertiary ?? onSecondary,
+      onTap: dismiss,
       child: ColoredBox(
         color: DashModal.scrim(),
         child: Center(
@@ -629,7 +669,7 @@ class ConfirmCard extends StatelessWidget {
                 children: [
                   Text(title, style: DashText.title(22, color: titleColor ?? DashColors.bone)),
                   const SizedBox(height: 10),
-                  Text(body, style: DashText.caption(18, color: DashColors.bone)),
+                  Text(body, style: DashText.caption(20, color: DashColors.bone)),
                   const SizedBox(height: 24),
                   Align(
                     alignment: Alignment.centerRight,
@@ -638,8 +678,8 @@ class ConfirmCard extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (tertiaryLabel != null) ...[
-                            TextButtonLink(tertiaryLabel!, onTap: onTertiary ?? () {}),
+                          if (extraLabel != null) ...[
+                            TextButtonLink(extraLabel!, key: const ValueKey('confirm-extra'), onTap: onExtra ?? () {}),
                             const SizedBox(width: 8),
                           ],
                           if (secondaryLabel != null) ...[
@@ -680,7 +720,7 @@ class TimeStepField extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: DashText.caption(18)),
+        Text(label, style: DashText.caption(20)),
         const SizedBox(height: 6),
         Row(
           children: [
@@ -712,7 +752,9 @@ class StepButton extends StatelessWidget {
         child: Container(
           width: DashTouch.min,
           height: DashTouch.min,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: DashColors.slate),
+          decoration: SettingsLook.of(context).radius == null
+              ? BoxDecoration(shape: BoxShape.circle, color: DashColors.slate)
+              : BoxDecoration(borderRadius: BorderRadius.circular(SettingsLook.of(context).radius!), color: DashColors.slate),
           child: Icon(icon, size: 26, color: DashColors.bone),
         ),
       );
@@ -780,7 +822,7 @@ class BackArrow extends StatelessWidget {
 class ReportIssueButton extends ConsumerWidget {
   const ReportIssueButton({super.key, required this.from});
 
-  static const label = 'Report Issue';
+  static const label = 'Report an issue';
 
   /// Where it was tapped, for the log.
   final String from;
@@ -824,8 +866,10 @@ class SettingsRailItem extends StatelessWidget {
         HapticFeedback.selectionClick();
         onTap();
       },
-      child: SizedBox(
-        height: DashTouch.row,
+      // A theme's wider type can need two lines for a long section name
+      // ("SAFETY & SECU…" on Cockpit): the row grows rather than cut it.
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: DashTouch.row),
         child: Row(
           children: [
             if (s.slanted)
@@ -856,7 +900,7 @@ class SettingsRailItem extends StatelessWidget {
               child: AnimatedDefaultTextStyle(
                 duration: DashMotion.fast,
                 style: s.label(DashText.value(20, color: active ? on : DashColors.ash), 24),
-                child: Text(s.cased(label), maxLines: 1, overflow: TextOverflow.ellipsis),
+                child: Text(s.cased(label), maxLines: 2, overflow: TextOverflow.ellipsis),
               ),
             ),
             if (badge) ...[
@@ -874,4 +918,58 @@ class SettingsRailItem extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A row that opens what is under it: for what a rider seldom needs
+/// (addresses, version numbers), kept off the page until asked for.
+class FoldRow extends StatefulWidget {
+  const FoldRow({super.key, required this.label, required this.child, this.id});
+  final String label;
+  final Widget child;
+
+  /// Names the fold in the `ui.tap` event.
+  final String? id;
+
+  @override
+  State<FoldRow> createState() => _FoldRowState();
+}
+
+class _FoldRowState extends State<FoldRow> {
+  var _open = false;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            key: ValueKey('fold-${widget.id ?? widget.label}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              uiTap('settings-fold', {'fold': widget.id ?? widget.label, 'open': !_open});
+              setState(() => _open = !_open);
+            },
+            child: SizedBox(
+              height: DashTouch.control,
+              child: Row(
+                children: [
+                  Expanded(child: Text(widget.label, style: DashText.caption(22, color: DashColors.bone))),
+                  AnimatedRotation(
+                    turns: _open ? 0.5 : 0,
+                    duration: DashMotion.fast,
+                    child: Icon(Icons.expand_more_rounded, size: 28, color: DashColors.ash),
+                  ),
+                  const SizedBox(width: 16),
+                ],
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: DashMotion.fast,
+            curve: DashMotion.valueCurve,
+            alignment: Alignment.topLeft,
+            child: _open ? widget.child : const SizedBox(width: double.infinity),
+          ),
+        ],
+      );
 }

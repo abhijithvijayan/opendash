@@ -7,6 +7,17 @@ import org.json.JSONObject
 /// map Dart sends (strings, numbers, booleans, nulls, lists and maps), as
 /// JSON in one Bundle string.
 object IslandModel {
+    /// Dart's countdown deadline (`ends_at`) comes in Dart's own clock, with
+    /// that clock's `now` beside it: turned into SystemClock.uptimeMillis
+    /// ([uptimeNow]), the one clock OpenDash and its helper share.
+    fun onUptime(model: Map<String, Any?>, uptimeNow: Long): Map<String, Any?> {
+        if (!model.containsKey("now") && !model.containsKey("ends_at")) return model
+        val at = (model["ends_at"] as? Number)?.toLong()
+        val now = (model["now"] as? Number)?.toLong()
+        val rest = model - "now" - "ends_at"
+        return if (at == null || now == null) rest else rest + ("ends_at" to uptimeNow + (at - now))
+    }
+
     fun encode(model: Map<String, Any?>): String = JSONObject(model).toString()
 
     fun decode(json: String): Map<String, Any?> {

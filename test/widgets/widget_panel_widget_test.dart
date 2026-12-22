@@ -50,8 +50,11 @@ void main() {
     await pumpApp(tester);
     await swipeLeft(tester);
     expect(tester.widget<Text>(k('rpm-value')).data, '0');
-    // Starting to ride leaves the selected performance page in place.
+    // Setting off from PARK brings the battery back; turned to again on the move.
     v().setSpeed(100);
+    await settle(tester);
+    expect(container.read(widgetPageProvider), 0);
+    container.read(widgetPageProvider.notifier).set(1);
     await settle(tester);
     expect(container.read(vehicleProvider).rpm, 31);
     expect(tester.widget<Text>(k('rpm-value')).data, '3,100');
@@ -281,10 +284,13 @@ void main() {
   });
 
   testWidgets(
-    'stopping, parking, and setting off again leaves the page where the rider put it',
+    'stopping at a light keeps the page where the rider put it; setting off after PARK brings the battery back',
     (tester) async {
       await pumpApp(tester);
       v().setVehicleState(VehicleState.ready);
+      v().setSpeed(30);
+      await settle(tester);
+      v().setSpeed(0);
       await settle(tester);
       await swipeLeft(tester);
       expect(container.read(widgetPageProvider), 1);
@@ -306,6 +312,12 @@ void main() {
       await settle(tester);
       expect(container.read(widgetPageProvider), 1);
       expect(AnalyticsLogger.instance.recent('ui', 'panel_reset'), isEmpty);
+      // 2026-12-06 audit R5: a new ride starts on the battery.
+      v().setVehicleState(VehicleState.ready);
+      v().setSpeed(30);
+      await settle(tester);
+      expect(container.read(widgetPageProvider), 0);
+      expect(AnalyticsLogger.instance.recent('ui', 'panel_reset').last['data'], containsPair('cause', 'ride'));
     },
   );
 

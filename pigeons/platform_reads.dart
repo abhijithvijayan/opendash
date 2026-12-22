@@ -40,8 +40,17 @@ abstract class PlatformReadsApi {
   bool isDefaultHome();
   String? externalFilesDir();
 
+  /// The app's own files folder: there at once at a start, and one neither
+  /// adb nor another app can write. Where installed theme packs are kept.
+  String? internalFilesDir();
+
   /// The package in front, null without usage access.
   String? foregroundPackage();
   Map<String, String> deviceInfo();
   Map<String, Object?> updateRecord();
+
+  /// Android's own levels for the streams HHMIS sets: `chime` /
+  /// `chime_max` (notification stream), `motor` / `motor_max` (alarm
+  /// stream). Empty when Android does not answer.
+  Map<String, int> soundStreams();
 }

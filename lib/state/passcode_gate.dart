@@ -85,6 +85,14 @@ class PasscodeGate extends Notifier<PasscodeGateState> {
   Timer? _clearTimer;
   Timer? _lockoutTimer;
   Timer? _graceTimer;
+  Timer? _unseenTimer;
+
+  /// A gate asked for while OpenDash's screen is not in front (an app
+  /// opened from the island over another app) that is still not seen by
+  /// then is dropped: riders found a stale PIN screen for that app when
+  /// they next came back to the dashboard (rider report, 2026-12-12). Long
+  /// enough for the dashboard brought forward for it to arrive.
+  static const unseenFor = Duration(seconds: 3);
 
   int get attemptsRemaining => _attempts;
 
@@ -94,6 +102,7 @@ class PasscodeGate extends Notifier<PasscodeGateState> {
       _clearTimer?.cancel();
       _lockoutTimer?.cancel();
       _graceTimer?.cancel();
+      _unseenTimer?.cancel();
     });
     ref.listen(vehicleProvider.select((v) => v.speed > 0), (_, riding) {
       if (!riding) return;
@@ -133,6 +142,13 @@ class PasscodeGate extends Notifier<PasscodeGateState> {
     _allowUnknown = allowUnknown;
     if (!state.open) logModalShow('lock_passcode_gate', reason: purpose);
     state = PasscodeGateState(open: true, purpose: purpose, lockoutEndTime: state.lockoutEndTime);
+    _unseenTimer?.cancel();
+    if (!ref.read(ownScreenVisibleProvider)) {
+      _unseenTimer = Timer(unseenFor, () {
+        if (!ref.mounted || !state.open || ref.read(ownScreenVisibleProvider)) return;
+        _cancel(noPromptSurfaceReason);
+      });
+    }
   }
 
   void enterDigit(int digit) {
@@ -157,6 +173,12 @@ class PasscodeGate extends Notifier<PasscodeGateState> {
   void deleteDigit() {
     if (state.enteredDigits.isEmpty || state.failed) return;
     state = state.copyWith(enteredDigits: state.enteredDigits.sublist(0, state.enteredDigits.length - 1));
+  }
+
+  void clearEntry() {
+    if (state.enteredDigits.isEmpty || state.failed) return;
+    uiTap('passcode-clear', {'screen': 'gate', 'count': state.enteredDigits.length});
+    state = state.copyWith(enteredDigits: const []);
   }
 
   void cancel() => _cancel('user');

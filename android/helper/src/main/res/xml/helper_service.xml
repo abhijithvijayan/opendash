@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Which app came to the front; never its content, nor the window list. -->
+<!-- Which app came to the front; never its content, nor the window list.
+     No notificationTimeout: Android keeps only the last event of a type
+     within it, and OpenDash's island window, added as the app it opened
+     comes up, often was that last one: the app's own event never came
+     and nothing was drawn over Android Settings (api29, 2026-12-07). -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="false"
     android:description="@string/service_description"
-    android:notificationTimeout="100" />
+    android:notificationTimeout="0" />

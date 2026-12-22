@@ -5,8 +5,6 @@ import 'package:opendash/main.dart';
 import 'package:opendash/models/app_catalog.dart';
 import 'package:opendash/models/catalog_format.dart';
 import 'package:opendash/providers/mock_provider.dart';
-import 'package:opendash/services/build_info.dart';
-import 'package:opendash/screens/apps/app_launcher_screen.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/ota_state.dart';
@@ -67,7 +65,30 @@ void main() {
     expect(find.text('Navigation dismissed'), findsOneWidget);
   });
 
-  testWidgets('apps launcher shows catalog cards with status and coming-soon label', (tester) async {
+  testWidgets('the nav bar starts beside a way back to CarPlay, never over it', (tester) async {
+    await pumpApp(tester);
+    Rect bar() => tester.getRect(k('nav-bar'));
+    v().setNavActive(true);
+    await settle(tester);
+    expect(bar().left, 0);
+
+    container.read(projectionResumeProvider.notifier).offer(appCatalog.firstWhere((a) => a.id == 'carplay'));
+    await settle(tester);
+    await settle(tester);
+    final key = tester.getRect(k('resume-projection'));
+    expect(bar().left, greaterThan(key.right), reason: 'the key stands in the strip\'s band');
+    expect(key.overlaps(bar()), isFalse);
+    expect(k('resume-projection').hitTestable(), findsOneWidget);
+    expect(find.text('Turn right onto MG Road'), findsOneWidget);
+
+    container.read(projectionResumeProvider.notifier).clear();
+    await settle(tester);
+    await settle(tester);
+    expect(bar().left, 0, reason: 'the whole width again once the key is gone');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the Apps sheet shows the catalogue cards in its Store, with status and what each is for', (tester) async {
     await pumpApp(tester);
     v().setSpeed(20);
     await tester.pump();
@@ -77,51 +98,27 @@ void main() {
     await tester.tap(k('status-apps'));
     await settle(tester);
     expect(container.read(appLauncherOpenProvider), isTrue);
-    // Opens on what may stay open on the move.
-    expect(container.read(appsSectionProvider), AppSection.ride);
-    // On Apps: the dashboard's shortcut key under it says Maps as well.
-    for (final name in ['Android Auto', 'CarPlay', 'Maps']) {
-      expect(find.descendant(of: find.byType(AppLauncherScreen), matching: find.text(name)), findsOneWidget);
+    expect(k('apps-sheet'), findsOneWidget);
+    // Installed or not, the stock dashboard is a way out, with a tile of its own.
+    expect(k('apps-tile-${CatalogApp.stockDashboardId}'), findsOneWidget);
+    await tester.tap(k('apps-group-store'));
+    await settle(tester);
+    for (final id in ['android-auto', 'carplay', 'maps', 'brave', 'browser', 'newpipe', 'weather', 'terminal']) {
+      expect(k('app-$id'), findsOneWidget, reason: id);
     }
-    expect(find.text('Browser'), findsNothing);
     expect(find.text('Coming soon'), findsNothing);
     expect(find.text('Screen Mirror'), findsNothing);
     // Every tile says what it is for, in words.
     expect(k('app-description-carplay'), findsOneWidget);
     expect(find.text('Needs an iPhone'), findsOneWidget);
-    final screen = Offset.zero & (tester.view.physicalSize / tester.view.devicePixelRatio);
-    void onGlass(AppSection section) {
-      final tiles = [
-        for (final a in appCatalog.where((a) => a.section == section && a.shownWith(container.read(appManagerProvider)[a.id], build: BuildInfo.number ?? 0, beta: false)))
-          tester.getRect(k('app-${a.id}')),
-      ];
-      expect(tiles, isNotEmpty);
-      for (final t in tiles) {
-        expect(screen.contains(t.topLeft) && screen.contains(t.bottomRight - const Offset(0.5, 0.5)), isTrue, reason: '$section $t');
-      }
-    }
-
-    onGlass(AppSection.ride);
-    await tester.tap(k('apps-section-parked'));
-    await settle(tester);
-    onGlass(AppSection.parked);
-    expect(find.text('Browser'), findsNWidgets(2));
-    for (final name in ['Brave', 'DuckDuckGo', 'NewPipe', 'Weather', 'Send Files']) {
-      expect(find.text(name), findsOneWidget);
-    }
     expect(k('app-recommended-brave'), findsOneWidget, reason: 'the browser to pick');
-    expect(find.text('Not installed'), findsNWidgets(5));
-
-    await tester.tap(k('apps-section-advanced'));
-    await settle(tester);
-    onGlass(AppSection.advanced);
-    for (final name in ['File Manager', 'Terminal', 'Android Settings']) {
-      expect(find.text(name), findsOneWidget);
-    }
     // OTA Shield is not offered while it is not installed.
     expect(find.text('OTA Shield'), findsNothing);
-    // The stock dashboard is a way out, not an app: its own link.
-    expect(k('app-${CatalogApp.stockDashboardId}'), findsOneWidget);
+    final screen = Offset.zero & (tester.view.physicalSize / tester.view.devicePixelRatio);
+    for (final id in ['android-auto', 'carplay']) {
+      final t = tester.getRect(k('app-$id'));
+      expect(screen.contains(t.topLeft) && screen.contains(t.bottomRight - const Offset(0.5, 0.5)), isTrue, reason: '$id $t');
+    }
   });
 
   testWidgets('flipping the channel shows or hides a beta app on Apps', (tester) async {
@@ -139,7 +136,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.tap(k('status-apps'));
     await settle(tester);
-    await tester.tap(k('apps-section-parked'));
+    await tester.tap(k('apps-group-store'));
     await settle(tester);
     expect(k('app-weather'), findsNothing);
     container.read(otaProvider.notifier).setBeta(true);
@@ -158,6 +155,9 @@ void main() {
     container.read(autoDarkModeProvider.notifier).setMode(AutoThemeMode.off);
     container.read(settingsScreenOpenProvider.notifier).open();
     await settle(tester);
+    await tester.ensureVisible(k('theme-library-link'));
+    await tester.tap(k('theme-library-link'));
+    await settle(tester);
     await tester.ensureVisible(k('theme-ember'));
     await settle(tester);
     await tester.tap(k('theme-ember'));
@@ -174,6 +174,9 @@ void main() {
     await pumpApp(tester);
     container.read(settingsScreenOpenProvider.notifier).open();
     await settle(tester);
+    await tester.ensureVisible(k('theme-library-link'));
+    await tester.tap(k('theme-library-link'));
+    await settle(tester);
     expect(k('accent-popover'), findsNothing);
     await tester.ensureVisible(k('accent-SPORT'));
     await tester.tap(k('accent-SPORT'));
@@ -186,20 +189,50 @@ void main() {
     expect(find.text('SPORT accent updated'), findsOneWidget);
   });
 
+  testWidgets('the DIY accent is offered only on a scooter with the mode, under its own name', (tester) async {
+    await pumpApp(tester);
+    container.read(settingsScreenOpenProvider.notifier).open();
+    await settle(tester);
+    await tester.ensureVisible(k('theme-library-link'));
+    await tester.tap(k('theme-library-link'));
+    await settle(tester);
+    await tester.ensureVisible(k('accent-SPORT'));
+    await settle(tester);
+    expect(k('accent-DIY'), findsNothing);
+    v().setCustomRideSetUp(true);
+    await settle(tester);
+    await tester.ensureVisible(k('accent-DIY'));
+    await settle(tester);
+    final label = container.read(vehicleProvider).customRide.label.toUpperCase();
+    expect(find.descendant(of: k('accent-DIY'), matching: find.text(label)), findsOneWidget);
+    await tester.tap(k('accent-DIY'));
+    await settle(tester);
+    expect(find.text('$label accent'), findsOneWidget);
+    await tester.ensureVisible(k('preset-2'));
+    await tester.tap(k('preset-2'));
+    await settle(tester);
+    expect(container.read(themeProvider).diy, accentPresets[2]);
+    expect(find.text('$label accent updated'), findsOneWidget);
+  });
+
   testWidgets('About credits open the author and repo links as QR codes', (tester) async {
     await pumpApp(tester);
     container.read(settingsScreenOpenProvider.notifier).open();
     await settle(tester);
-    await tester.tap(k('section-about'));
+    await tester.tap(k('section-help'));
     await settle(tester);
     expect(find.text('MoveOS+ Unlocked'), findsNothing);
     expect(find.text('Open-source replacement dashboard for electric scooters'), findsOneWidget);
+    await tester.ensureVisible(k('about-author'));
+    await tester.pump();
     await tester.tap(k('about-author'));
     await settle(tester);
     expect(k('qr-card-code'), findsOneWidget);
     expect(find.text('abhijithvijayan.in'), findsOneWidget);
     await tester.tap(k('qr-card-close'));
     await settle(tester);
+    await tester.ensureVisible(k('about-repo'));
+    await tester.pump();
     await tester.tap(k('about-repo'));
     await settle(tester);
     expect(k('qr-card-code'), findsOneWidget);
@@ -216,4 +249,16 @@ class _Catalog extends CatalogNotifier {
   // The dash reads theme states on every calm stop now (`ThemeWithdrawal`).
   @override
   List<Map<String, Object?>> get themes => parseCatalog(CatalogStore.bundledJson)!.themes;
+
+  // The prompt turn asks for notices at every calm stop.
+  @override
+  List<CatalogNotice> get notices => const [];
+
+  // And the packs it withdraws.
+  @override
+  List<CatalogWithdrawnPack> get withdrawnPacks => const [];
+
+  // The parts watch asks which parts the list names as the app starts.
+  @override
+  List<CatalogPart> get parts => const [];
 }

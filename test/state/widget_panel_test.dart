@@ -25,7 +25,7 @@ void main() {
   tearDown(() => c.dispose());
 
   group('widget page', () {
-    test('defaults to 0, wraps, preserves the page through rides, and resets on lock', () {
+    test('defaults to 0, wraps, returns to the battery when a ride starts, and resets on lock', () {
       expect(c.read(widgetPageProvider), 0);
       expect(WidgetPage.count, 3);
       final p = c.read(widgetPageProvider.notifier);
@@ -58,9 +58,15 @@ void main() {
       v.setSpeed(20);
       expect(
         c.read(widgetPageProvider),
-        1,
-        reason: 'starting to ride must preserve the selected page',
+        0,
+        reason: 'setting off after PARK brings the battery back (2026-12-06 audit R5)',
       );
+      p.set(1);
+      v.setSpeed(30);
+      expect(c.read(widgetPageProvider), 1, reason: 'a page turned on the move stays');
+      v.setSpeed(0);
+      v.setSpeed(25);
+      expect(c.read(widgetPageProvider), 1, reason: 'a stop at a light is not a new ride');
       v.setSpeed(0);
       v.setVehicleState(VehicleState.parked);
       expect(

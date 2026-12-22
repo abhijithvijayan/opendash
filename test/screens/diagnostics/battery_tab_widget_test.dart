@@ -5,7 +5,10 @@ import 'package:opendash/models/battery_diagnostics.dart';
 import 'package:opendash/providers/battery_diagnostics_provider.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/screens/diagnostics/battery_tab.dart';
+import 'package:opendash/screens/diagnostics/diagnostics_screen.dart';
+import 'package:opendash/services/diagnostics_methods.dart';
 import 'package:opendash/state/charge_energy_state.dart';
+import 'package:opendash/state/diagnostics_absent.dart';
 
 class _Fixed extends BatteryDiagnosticsNotifier {
   _Fixed(this.d);
@@ -37,7 +40,7 @@ void main() {
     await tester.pump();
   }
 
-  BatteryDiagnostics pack({int? rate, int? etaFast, int? etaSlow, int? fast80, int? slow80, int? cycles, double? usableKwh}) => BatteryDiagnostics.compute(
+  BatteryDiagnostics pack({int? rate, int? etaFast, int? etaSlow, int? fast80, int? slow80, int? cycles, double? usableAh}) => BatteryDiagnostics.compute(
         cellVoltages: List.filled(14, 3.9),
         temps: const [],
         chargingRatePercent: rate,
@@ -46,16 +49,17 @@ void main() {
         etaFastTo80Min: fast80,
         etaSlowTo80Min: slow80,
         cycleCount: cycles,
-        usableKwh: usableKwh,
-        cellsInSeries: usableKwh == null ? null : 14,
-        cellsInParallel: usableKwh == null ? null : 16,
+        usableAh: usableAh,
+        cellsInSeries: usableAh == null ? null : 14,
+        cellsInParallel: usableAh == null ? null : 16,
       );
 
   group('capacity tile', () {
     testWidgets('the battery\'s own figure is the design capacity, and says so', (tester) async {
-      await pumpTab(tester, pack(usableKwh: 3.53), measured: false);
-      expect(has(k('diag-capacity'), 'Design capacity  ·  14S16P'), isTrue);
-      expect(has(k('diag-capacity'), '3.53 kWh'), isTrue);
+      await pumpTab(tester, pack(usableAh: 69.12), measured: false);
+      expect(has(k('diag-capacity'), 'Usable'), isTrue);
+      expect(has(k('diag-capacity'), '14S16P'), isTrue);
+      expect(has(k('diag-capacity'), '69 Ah') && has(k('diag-capacity'), '≈ 3.5 kWh'), isTrue, reason: "the battery's amp-hours, the kWh an estimate");
       expect(find.textContaining('Capacity (BMS)'), findsNothing);
       await tester.tap(k('diag-capacity'));
       await tester.pumpAndSettle();
@@ -63,9 +67,9 @@ void main() {
     });
 
     testWidgets('a measured capacity takes its place', (tester) async {
-      await pumpTab(tester, pack(usableKwh: 3.53));
-      expect(has(k('diag-capacity'), 'Capacity (measured)  ·  14S16P'), isTrue);
-      expect(has(k('diag-capacity'), '3.53'), isFalse);
+      await pumpTab(tester, pack(usableAh: 69.12));
+      expect(has(k('diag-capacity'), 'from your charges · 14S16P'), isTrue);
+      expect(has(k('diag-capacity'), '69 Ah'), isFalse);
       await tester.tap(k('diag-capacity'));
       await tester.pumpAndSettle();
       expect(find.textContaining('measured over your own charges'), findsOneWidget);
@@ -135,6 +139,45 @@ void main() {
       expect(k('diag-charge-rate'), findsNothing);
       expect(k('diag-eta-full'), findsNothing);
       expect(k('diag-eta-80'), findsNothing);
+    });
+  });
+
+  group('cells card', () {
+    BatteryDiagnostics cells(List<double> v) => BatteryDiagnostics.compute(cellVoltages: v, temps: const []);
+
+    testWidgets('says the verdict in words: balanced', (tester) async {
+      await pumpTab(tester, cells(List.filled(14, 3.9)));
+      expect(tester.widget<Text>(k('diag-cells-verdict')).data, 'Balanced');
+    });
+
+    testWidgets('says the verdict in words: uneven', (tester) async {
+      await pumpTab(tester, cells([...List.filled(13, 3.9), 3.82]));
+      expect(tester.widget<Text>(k('diag-cells-verdict')).data, 'Uneven');
+    });
+
+    testWidgets('Every cell opens the cells page', (tester) async {
+      await pumpTab(tester, cells(List.filled(14, 3.9)));
+      await tester.ensureVisible(k('diag-open-cells'));
+      await tester.tap(k('diag-open-cells'));
+      await tester.pump();
+      expect(container.read(diagCellsOpenProvider), isTrue);
+      expect(tester.getSize(k('diag-open-cells')).height, greaterThanOrEqualTo(64));
+    });
+
+    testWidgets('a scooter that does not share the bus gets a card that says so, and no cells page', (tester) async {
+      await pumpTab(tester, cells(List.filled(14, 3.9)));
+      container.read(diagnosticsAbsentProvider.notifier).markAbsent(DiagMethod.init);
+      await tester.pump();
+      expect(k('diag-battery-no-bus'), findsOneWidget);
+      expect(find.textContaining("doesn't share its cells"), findsOneWidget);
+      expect(k('diag-open-cells'), findsNothing);
+      expect(k('diag-cells-verdict'), findsNothing);
+    });
+  
+    testWidgets('cells still coming in: waiting, with no green summary under it', (tester) async {
+      await pumpTab(tester, cells([...List.filled(13, 3.9), 0]));
+      expect(tester.widget<Text>(k('diag-cells-verdict')).data, 'Waiting for the battery');
+      expect(k('diag-cells-summary'), findsNothing);
     });
   });
 }

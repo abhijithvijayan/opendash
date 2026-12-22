@@ -61,6 +61,9 @@ class StockContract(
                 val same = fixtures.firstOrNull { it.digest == read.digest && it.version == version }
                 return read.copy(name = same?.name ?: "", checked = same?.checked ?: false)
             }
+            // The recording of this very version first: a prefix's build
+            // has the same lists at best, and is not the build that was ridden.
+            fixtures.firstOrNull { it.version == version }?.let { return it }
             val stand = fixtures.firstOrNull { it.fallbackFor.isNotEmpty() && version.startsWith(it.fallbackFor) }
             if (stand != null) return stand.copy(version = version, checked = stand.checked && stand.version == version)
             return fixtures.first { it.checked }.copy(name = "", version = version, source = "assumed", checked = false)

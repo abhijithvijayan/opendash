@@ -13,6 +13,7 @@ import 'package:opendash/providers/vehicle_provider.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/state/riding_settings.dart';
 import 'package:opendash/state/scooter_capabilities.dart';
+import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/theme/colors.dart';
 import 'package:opendash/theme/dash_theme.dart';
@@ -23,11 +24,17 @@ import 'package:opendash/widgets/panel/performance_page.dart';
 import 'package:opendash/widgets/panel/rpm_gauge.dart';
 import 'dart:convert';
 import 'package:opendash/services/prefs_service.dart';
+import 'package:opendash/services/trusted_clock.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'helpers/stock.dart';
+import 'package:opendash/state/backup_controls.dart';
 
 /// Scales that follow the scooter instead
 /// of one model's data sheet, and the guard for a scooter nobody checked.
 void main() {
+  // These tests are about the beam key, a backup control that is off by default.
+  setUp(() => BackupControls.debugInitial = {BackupControl.highBeam});
+  tearDown(() => BackupControls.debugInitial = null);
   group('the highest values the scooter has reported', () {
     test('grow, never shrink, and round so they are saved rarely', () {
       var p = const ScooterPeaks();
@@ -125,11 +132,11 @@ void main() {
   group('units', () {
     test('the speed limit and cruise tell-tales follow the miles setting', () {
       final r = RidingSettings(speedLimitEnabled: true, speedLimit: 80);
-      final km = speedLimitTelltale(const VehicleData(speed: 10), r)!;
+      final km = speedLimitTelltale(const VehicleData(speed: 75), r)!;
       expect((km.label, km.description), ('80', 'Speed limit warning — 80 km/h'));
-      final mi = speedLimitTelltale(const VehicleData(speed: 10), r, DashTheme.dark, true)!;
+      final mi = speedLimitTelltale(const VehicleData(speed: 75), r, DashTheme.dark, true)!;
       expect((mi.label, mi.description), ('50', 'Speed limit warning — 50 mph'));
-      final cruise = telltalesFor(const VehicleData(cruiseMode: CruiseMode.active, speed: 64), DashTheme.dark, true).single;
+      final cruise = telltalesFor(const VehicleData(cruiseMode: CruiseMode.active, speed: 70, cruiseSetSpeed: 64), DashTheme.dark, true).single;
       expect(cruise.description, 'Cruise control — active at 40 mph');
     });
   });
@@ -160,9 +167,9 @@ void main() {
       }
     });
 
-    ({AidlVehicleNotifier n, StreamController<dynamic> events, List<String> calls, ProviderContainer c}) bridge() {
+    ({AidlVehicleNotifier n, StreamController<dynamic> events, List<String> calls, ProviderContainer c}) bridge({bool keepPrefs = false}) {
       AnalyticsLogger.instance.resetForTest();
-      PrefsService.resetForTest();
+      if (!keepPrefs) PrefsService.resetForTest();
       final events = StreamController<dynamic>();
       final calls = <String>[];
       final c = ProviderContainer(overrides: [
@@ -180,6 +187,15 @@ void main() {
     void run(void Function(FakeAsync async, ({AidlVehicleNotifier n, StreamController<dynamic> events, List<String> calls, ProviderContainer c}) b) body) {
       fakeAsync((async) {
         final b = bridge();
+        body(async, b);
+        b.c.dispose();
+        b.events.close();
+      });
+    }
+
+    void run2(void Function(FakeAsync async, ({AidlVehicleNotifier n, StreamController<dynamic> events, List<String> calls, ProviderContainer c}) b) body) {
+      fakeAsync((async) {
+        final b = bridge(keepPrefs: true);
         body(async, b);
         b.c.dispose();
         b.events.close();
@@ -322,6 +338,75 @@ void main() {
       });
     });
 
+    test('the card reads two plain lines; the details are behind More', () {
+      expect(UncheckedScooterDialog.summary(const UncheckedScooter(serviceVersion: '5.0.2')),
+          "OpenDash hasn't been tested on this scooter's software yet. Scooter buttons stay off until you allow them.");
+      expect(UncheckedScooterDialog.summary(const UncheckedScooter(vehicleType: 8)), isNot(contains('buttons stay off')));
+    });
+
+    // Asked at every start was a nag (UX audit 2026-12-06, G2): "Not now"
+    // holds a week for the same build, by a clock that can be trusted.
+    group('"Not now" is kept per build for a week', () {
+      late DateTime now;
+      setUp(() async {
+        SharedPreferences.setMockInitialValues({});
+        await PrefsService.init();
+        TrustedClock.resetForTest();
+        now = DateTime(2026, 12, 6, 10);
+        TrustedClock.wall = () => now;
+      });
+      tearDown(TrustedClock.resetForTest);
+
+      UncheckedScooter? startWith(String build) {
+        UncheckedScooter? shown;
+        run2((async, b) {
+          b.events.add({'_connected': true, '_contract': stockContract(build, checked: false)});
+          async.flushMicrotasks();
+          shown = b.n.unchecked.value;
+          if (shown != null) b.n.dismissUnchecked();
+        });
+        return shown;
+      }
+
+      test('not asked again at the next start, asked again after 7 days, and for another build', () {
+        expect(startWith('gen1-moveos5-5.0.2'), isNotNull);
+        expect(PrefsService.getString(PrefsKeys.uncheckedLater, ''), startsWith('hhmis:digest-of-gen1-m|'));
+        now = now.add(const Duration(days: 6));
+        expect(startWith('gen1-moveos5-5.0.2'), isNull, reason: 'the same build within the week');
+        now = now.add(const Duration(days: 2));
+        expect(startWith('gen1-moveos5-5.0.2'), isNotNull, reason: 'a week on: asked again');
+        expect(startWith('gen2-moveos5-5.0.4'), isNotNull, reason: 'another build is its own question');
+      });
+
+      test('the commands stay held all the same', () {
+        startWith('gen1-moveos5-5.0.2');
+        run2((async, b) {
+          b.events.add({'_connected': true, '_contract': stockContract('gen1-moveos5-5.0.2', checked: false)});
+          async.flushMicrotasks();
+          expect(b.n.unchecked.value, isNull);
+          b.calls.clear();
+          b.n.debugSend('sendIntCmd', mode);
+          async.flushMicrotasks();
+          expect(b.calls, isEmpty);
+        });
+      });
+
+      test('while the clock is not trusted, only this run remembers it', () {
+        TrustedClock.debugSetLastGood(now.add(const Duration(days: 30)));
+        expect(TrustedClock.trusted, isFalse);
+        run2((async, b) {
+          b.events.add({'_connected': true, '_contract': stockContract('gen1-moveos5-5.0.2', checked: false)});
+          async.flushMicrotasks();
+          b.n.dismissUnchecked();
+          b.events.add({'_contract': stockContract('gen1-moveos5-5.0.2', checked: false)});
+          async.flushMicrotasks();
+          expect(b.n.unchecked.value, isNull, reason: 'this run: not asked again');
+        });
+        expect(PrefsService.has(PrefsKeys.uncheckedLater), isFalse, reason: 'nothing decided by an untrusted clock');
+        expect(startWith('gen1-moveos5-5.0.2'), isNotNull, reason: 'the next start asks again');
+      });
+    });
+
     test('an unchecked model is announced and holds nothing', () {
       run((async, b) {
         b.events.add({'_connected': true, '_contract': stockContract('gen1-moveos4-4.6.14'), 'INT_PROFILE_VEHICLE_TYPE': 8});
@@ -380,6 +465,7 @@ void main() {
       expect(on5({'STR_VEHICLE_DRIVE_MODE': 'PARKED'})['BOOL_VEHICLE_ADAPTIVE_POWER_BOOST_STATUS'], isFalse);
       expect(on5({'INT_VEHICLE_SPEED': 12}), {'INT_VEHICLE_SPEED': 12});
       expect(on5({'INT_VEHICLE_COMMAND': 0}), {'INT_VEHICLE_COMMAND': 0, 'BOOL_ACCIDENT_SEVERITY_STAT': false});
+      expect(on5({'INT_TECH_PACH_REGEN': 2}), {'INT_TECH_PACH_REGEN': 1}, reason: '5.0.x stock offers regen whatever the tech pack says');
       final four = {'INT_BOOST_HYPER_CHARGE_STATUS': 3, 'INT_VEHICLE_SPEED': 0, 'INT_VEHICLE_COMMAND': 152, 'INT_VEHICLE_MOTOR_RPM': 17};
       const StockProfile().normalise(four);
       expect(four, {'INT_BOOST_HYPER_CHARGE_STATUS': 3, 'INT_VEHICLE_SPEED': 0, 'INT_VEHICLE_COMMAND': 152, 'INT_VEHICLE_MOTOR_RPM': 17},
@@ -403,6 +489,9 @@ void main() {
       expect(delta['INT_VEHICLE_MOTOR_RPM'], 36);
       expect(delta['_chimeVolume'], 7);
       expect(delta['_motorVolume'], 5);
+      final pack = <Object?, Object?>{'INT_TECH_PACH_REGEN': 2};
+      p.normalise(pack);
+      expect(pack['INT_TECH_PACH_REGEN'], 2, reason: '7.1.30 obeys the tech pack, as 4.6.14 does');
       final five = <Object?, Object?>{'_chimeVolume': 7};
       StockProfile.of(stockIdentity('gen1-moveos5-5.0.2')).normalise(five);
       expect(five['_chimeVolume'], 7, reason: '5.0.2 already echoes 0-7');
@@ -460,7 +549,7 @@ void main() {
         b.events.add({'INT_VEHICLE_STATE': 4, 'STR_VEHICLE_DRIVE_MODE': 'Ravi12'});
         async.flushMicrotasks();
         expect(b.c.read(vehicleProvider).customRideActive, isTrue);
-        expect(b.c.read(accentProvider), DashTheme.dark.custom);
+        expect(b.c.read(accentProvider), b.c.read(uiThemeProvider).diy);
 
         b.events.add({'STR_VEHICLE_DRIVE_MODE': 'NORMAL'});
         async.flushMicrotasks();
@@ -481,7 +570,7 @@ void main() {
         async.flushMicrotasks();
         b.n.setSoundMood(1);
         async.flushMicrotasks();
-        expect(lastToast(), 'Still reading the scooter\'s software. Try again in a moment');
+        expect(lastToast(), 'Still reading the scooter. Try again shortly');
 
         b.events.add({'_contract': stockContract('gen1-moveos5-5.0.2', checked: false)});
         async.flushMicrotasks();

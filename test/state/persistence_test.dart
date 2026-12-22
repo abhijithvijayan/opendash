@@ -7,6 +7,7 @@ import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/format_settings.dart';
+import 'package:opendash/services/rider_prefs.dart';
 import 'package:opendash/state/riding_settings.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/sound_settings.dart';
@@ -20,6 +21,9 @@ Future<void> boot(Map<String, Object> stored) async {
 }
 
 Future<SharedPreferences> stored() => SharedPreferences.getInstance();
+
+/// Where [key] is on disk for the rider in use.
+String at(String key) => RiderPrefs.storedAs(PrefsService.rider, key);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -55,7 +59,7 @@ void main() {
         'allowedModes': ['eco', 'sport'],
         'week': {'1': {'enabled': false, 'from': '07:00', 'to': '21:00'}},
       }),
-      'sound': jsonEncode({'preset': 'eclipse', 'chimeVolume': 15, 'motorVolume': 80}),
+      'sound': jsonEncode({'preset': 'eclipse', 'chimeVolume': 15, 'motorVolume': 80, 'boltBite': 90, 'systemSound': false}),
     });
     final c = ProviderContainer();
     final riding = c.read(ridingSettingsProvider);
@@ -73,6 +77,7 @@ void main() {
     expect(c.read(use24HourProvider), isTrue);
     expect(c.read(useMilesProvider), isTrue);
     expect(c.read(useFahrenheitProvider), isTrue);
+    expect(c.read(chargingPercentDecimalProvider), isFalse);
     expect(c.read(dateOrderProvider), DateOrder.monthDay);
     final auto = c.read(autoDarkModeProvider);
     expect(auto.enabled, isTrue);
@@ -83,7 +88,8 @@ void main() {
     expect(sound.preset, SoundPreset.eclipse);
     expect(sound.chimeVolume, 15);
     expect(sound.motorVolume, 80);
-    expect(sound.boltBite, 50, reason: 'unsaved fields keep their default');
+    expect(sound, const SoundSettings(preset: SoundPreset.eclipse, chimeVolume: 15, motorVolume: 80),
+        reason: 'keys of controls that were removed are ignored');
     c.dispose();
   });
 
@@ -98,27 +104,29 @@ void main() {
     c.read(use24HourProvider.notifier).set(true);
     c.read(useMilesProvider.notifier).set(true);
     c.read(useFahrenheitProvider.notifier).set(true);
+    c.read(chargingPercentDecimalProvider.notifier).set(true);
     c.read(dateOrderProvider.notifier).set(DateOrder.monthDay);
     c.read(autoDarkModeProvider.notifier).setEnabled(true);
     c.read(autoDarkModeProvider.notifier).setDarkAfter(const TimeOfDay(hour: 20, minute: 0));
     c.read(vehicleProvider.notifier).setVolume(12, announce: false);
     c.read(soundSettingsProvider.notifier).setChimeVolume(73);
     final p = await stored();
-    expect(p.getBool('riding_tamper'), isFalse);
-    expect(jsonDecode(p.getString('riding')!)['regenMode'], 'highway');
-    expect(jsonDecode(p.getString('riding')!), isNot(contains('autoTurnOffMinutes')), reason: 'the unused duration is not written back');
-    expect(p.getInt('brightness'), 70);
+    expect(p.getBool(at('riding_tamper')), isFalse);
+    expect(jsonDecode(p.getString(at('riding'))!)['regenMode'], 'highway');
+    expect(jsonDecode(p.getString(at('riding'))!), isNot(contains('autoTurnOffMinutes')), reason: 'the unused duration is not written back');
+    expect(p.getInt(at('brightness')), 70);
     // One value since themes; the keys before it are only read to migrate.
-    final choice = jsonDecode(p.getString('theme.choice')!);
+    final choice = jsonDecode(p.getString(at('theme.choice'))!);
     expect(choice['palette'], 'midnight');
     expect(choice['overrides']['accents'], {'ECO': 0xFF123456});
-    expect(p.getBool('use24h'), isTrue);
-    expect(p.getBool('useMiles'), isTrue);
-    expect(p.getBool('useFahrenheit'), isTrue);
-    expect(p.getString('lockDate'), 'monthDay');
-    expect(jsonDecode(p.getString('autoDark')!), {'mode': 'timeBased', 'darkAfter': '20:00', 'lightAfter': '06:30', 'followSun': false});
-    expect(p.getInt('volume'), 12);
-    expect(jsonDecode(p.getString('sound')!)['chimeVolume'], 73);
+    expect(p.getBool(at('use24h')), isTrue);
+    expect(p.getBool(at('useMiles')), isTrue);
+    expect(p.getBool(at('useFahrenheit')), isTrue);
+    expect(p.getBool(at('chargingPercentDecimal')), isTrue);
+    expect(p.getString(at('lockDate')), 'monthDay');
+    expect(jsonDecode(p.getString(at('autoDark'))!), {'mode': 'timeBased', 'darkAfter': '20:00', 'lightAfter': '06:30', 'followSun': false});
+    expect(p.getInt(at('volume')), 12);
+    expect(jsonDecode(p.getString(at('sound'))!)['chimeVolume'], 73);
     c.dispose();
   });
 
@@ -127,7 +135,7 @@ void main() {
     final c = ProviderContainer();
     expect(c.read(themeProvider).eco, const Color(0xFF123456));
     c.read(themeProvider.notifier).setTheme(DashTheme.light);
-    expect(jsonDecode((await stored()).getString('theme.choice')!)['overrides']['accents'], isEmpty);
+    expect(jsonDecode((await stored()).getString(at('theme.choice'))!)['overrides']['accents'], isEmpty);
     c.dispose();
   });
 

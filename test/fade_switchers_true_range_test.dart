@@ -87,7 +87,7 @@ void main() {
       await openSettings(tester);
       container.read(diagnosticsOpenProvider.notifier).open();
       await settle(tester);
-      final diag = find.ancestor(of: k('diag-battery'), matching: find.byType(AnimatedSwitcher));
+      final diag = find.ancestor(of: k('diag-overview'), matching: find.byType(AnimatedSwitcher));
       expect(tester.widget<AnimatedSwitcher>(diag.first).transitionBuilder, DashMotion.fadeThrough);
       container.read(diagnosticsOpenProvider.notifier).close();
       container.read(otaScreenOpenProvider.notifier).open();
@@ -207,8 +207,11 @@ void main() {
   group('toolbar, call bar and peek fixes', () {
     testWidgets('overlay toolbar back closes the passcode screen first', (tester) async {
       await openSettings(tester);
-      await tester.ensureVisible(k('section-passcode'));
-      await tester.tap(k('section-passcode'));
+      await tester.tap(k('section-safety'));
+      await settle(tester);
+      await tester.ensureVisible(k('safety-change-passcode'));
+      await settle(tester);
+      await tester.tap(k('safety-change-passcode'));
       await settle(tester);
       expect(container.read(changePasscodeOpenProvider), isTrue);
       expect(k('passcode-back'), findsNothing);
@@ -243,14 +246,15 @@ void main() {
       expect(k('active-call'), findsNothing);
     });
 
-    testWidgets('display section opens on the brightness controls', (tester) async {
+    testWidgets('display section opens on Themes, with the brightness controls on the same screen', (tester) async {
       await openSettings(tester);
       container.read(settingsSectionProvider.notifier).set(SettingsSection.display);
       await settle(tester);
       final brightness = tester.getRect(find.text('Brightness'));
-      final theme = tester.getRect(find.text('THEME'));
-      expect(brightness.top, lessThan(theme.top));
-      expect(designTop(tester, find.text('Auto brightness')), lessThan(200));
+      final appearance = tester.getRect(find.text('APPEARANCE'));
+      expect(brightness.top, lessThan(appearance.top));
+      expect(designTop(tester, k('theme-library-link')), lessThan(200));
+      expect(designTop(tester, find.text('Auto brightness')), lessThan(400));
     });
 
     testWidgets('auto brightness swaps the one slider for a day and a night level', (tester) async {
@@ -276,7 +280,7 @@ void main() {
       await settle(tester);
       expect(find.text('Day brightness'), findsNothing, reason: 'a working light sensor sets the level instead');
       expect(find.byKey(const ValueKey('auto-brightness-note')), findsNothing);
-      expect(find.textContaining("Following your day and night levels. Now"), findsOneWidget);
+      expect(find.text(RidingFeature.autoBrightness.caption!), findsOneWidget, reason: 'the level is said once, under the sliders');
     });
   });
 }

@@ -13,7 +13,7 @@ import 'package:opendash/state/hotspot_state.dart';
 import 'package:opendash/state/passcode_gate.dart';
 
 /// The scooter's hotspot: switched from the quick shade's card (and from
-/// the strip's icon, which shows only while it is on); a long press opens
+/// the strip's icon, which shows only while it is on and opens the shade); a long press opens
 /// Android's hotspot page behind the passcode.
 void main() {
   late ProviderContainer container;
@@ -50,7 +50,7 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('the strip shows it only while on: the card switches it on, the icon off', (tester) async {
+  testWidgets('the strip shows it only while on: the card switches it on; a tap on the icon opens the shade, never switches it off', (tester) async {
     await pumpApp(tester);
     expect(hotspot(), isFalse);
     expect(k('status-hotspot'), findsNothing);
@@ -60,12 +60,18 @@ void main() {
     expect(k('status-hotspot'), findsOneWidget);
     await tester.tap(k('status-hotspot'));
     await settle(tester);
+    // 2026-12-06 audit R9: a tap switched it off at once, with no undo.
+    expect(platform.hotspotSwitches, [true]);
+    expect(hotspot(), isTrue);
+    expect(k('shade-hotspot').hitTestable(), findsOneWidget);
+    expect(platform.systemPages, isEmpty);
+    await tester.tap(k('shade-hotspot'));
+    await settle(tester);
     expect(platform.hotspotSwitches, [true, false]);
     expect(hotspot(), isFalse);
     expect(k('status-hotspot'), findsNothing);
-    expect(platform.systemPages, isEmpty);
     expect(AnalyticsLogger.instance.recent('hotspot', 'toggle').last['data'],
-        allOf(containsPair('on', false), containsPair('from', 'status_bar'), containsPair('result', 'ok')));
+        allOf(containsPair('on', false), containsPair('from', 'quick_shade'), containsPair('result', 'ok')));
   });
 
   testWidgets('without the access it is asked for, then the switch goes ahead', (tester) async {

@@ -21,7 +21,6 @@ import 'package:opendash/state/scooter_restart.dart';
 import 'package:opendash/state/screen_state.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/toast_state.dart';
-import 'package:opendash/state/wifi_state.dart';
 
 /// Nothing of OpenDash's own stays over the lock screen, and nothing can be
 /// opened there: every screen, dialog and prompt closes when the scooter
@@ -43,7 +42,7 @@ void main() {
       for (final p in [
         settingsScreenOpenProvider, appLauncherOpenProvider, diagnosticsOpenProvider, btScreenOpenProvider,
         otaScreenOpenProvider, licensesScreenOpenProvider, touchTestOpenProvider, serviceModeOpenProvider,
-        sohPopupOpenProvider, wifiDetailsOpenProvider, changePasscodeOpenProvider, tripResetProvider,
+        sohPopupOpenProvider, changePasscodeOpenProvider, tripResetProvider,
         volumeOverlayProvider, passcodeGateProvider, ridingSettingsProvider, scooterRestartProvider,
         recoveryPanelProvider, qrCardProvider, chargeLimitPopupProvider, mockAppProvider, btSettingsProvider,
       ]) {
@@ -71,7 +70,6 @@ void main() {
     'Touch test': ((c) => c.read(touchTestOpenProvider), (c) => c.read(touchTestOpenProvider.notifier).open()),
     'Service mode': ((c) => c.read(serviceModeOpenProvider), (c) => c.read(serviceModeOpenProvider.notifier).open()),
     'Battery health popup': ((c) => c.read(sohPopupOpenProvider), (c) => c.read(sohPopupOpenProvider.notifier).open()),
-    'Wi-Fi details': ((c) => c.read(wifiDetailsOpenProvider), (c) => c.read(wifiDetailsOpenProvider.notifier).open()),
     'Change passcode': ((c) => c.read(changePasscodeOpenProvider), (c) => c.read(changePasscodeOpenProvider.notifier).open()),
     'Trip reset': ((c) => c.read(tripResetProvider), (c) => c.read(tripResetProvider.notifier).open()),
     'Volume': ((c) => c.read(volumeOverlayProvider), (c) => c.read(volumeOverlayProvider.notifier).open()),
@@ -108,7 +106,7 @@ void main() {
       (c) => c.read(ridingSettingsProvider.notifier).setFeature(RidingFeature.vacationMode, true),
     ),
     'Restart stock dashboard prompt': (
-      (c) => c.read(recoveryPanelProvider),
+      (c) => c.read(recoveryPanelProvider) != null,
       (c) => c.read(recoveryPanelProvider.notifier).askRestartStock(),
     ),
     'Phone pairing request': (

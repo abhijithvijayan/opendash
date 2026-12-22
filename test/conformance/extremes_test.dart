@@ -3,10 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/state/crash_recovery.dart';
+import 'package:opendash/state/format_settings.dart';
+import 'package:opendash/state/temp_readout.dart';
+import 'package:opendash/state/trip_readout.dart';
 import 'package:opendash/state/theme_state.dart';
+import 'package:opendash/state/widget_panel_state.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
 
+import '../theme_pack/fixture_packs.dart';
 import '../themes/host_test_themes.dart';
 import 'support.dart';
 
@@ -21,6 +26,17 @@ final long = List.filled(12, 'Thiruvananthapuram').join(' ');
 void riding(Dash d) {
   d.vehicle.setVehicleState(VehicleState.ready);
   d.vehicle.setSideStand(false);
+}
+
+/// The theme's panel on its last page, as a rider may leave it.
+void offBattery(Dash d) {
+  final panel = d.container.read(activeSkinProvider).tour?.panel;
+  if (panel == null) return;
+  if (panel.id == ClassicParts.widgetPagesId) {
+    d.container.read(widgetPageProvider.notifier).set(panel.names.length - 1);
+  } else {
+    d.container.read(clusterPageRequestProvider.notifier).show(panel.id, panel.names.length - 1);
+  }
 }
 
 void edit(Dash d, VehicleData Function(VehicleData) f) => d.vehicle.state = f(d.vehicle.state);
@@ -49,8 +65,52 @@ final dashboard = <String, Extreme>{
     d.vehicle.setOdometer(999999);
     d.vehicle.setTrip(99999.9);
   },
+  'battery tenths at their widest, riding, the longest range': (d) {
+    riding(d);
+    d.vehicle.setSpeed(199);
+    d.container.read(chargingPercentDecimalProvider.notifier).set(true);
+    edit(d, (v) => v.copyWith(batterySoc: 99, rawBatterySoc: 99.9, range: 999));
+  },
+  'the panel off its battery page, a full battery, the longest range, this ride and odometer, in miles': (d) {
+    d.vehicle.setVehicleState(VehicleState.ready);
+    d.container.read(useMilesProvider.notifier).set(true);
+    d.vehicle.setBattery(100);
+    edit(d, (v) => v.copyWith(range: 1608, odometer: 999999, tripMeter: 99999.9, rideDistanceKm: 16093.4));
+    d.container.read(tripShowsRideProvider.notifier).toggle();
+    offBattery(d);
+  },
+  'the panel off its battery page, nothing known yet': (d) {
+    edit(d, (v) => v.copyWith(socSeen: false, rangeSeen: false, odometer: 0, tripMeter: 0));
+    offBattery(d);
+  },
   'nothing known yet': (d) {
     edit(d, (v) => v.copyWith(socSeen: false, rangeSeen: false, odometer: 0, tripMeter: 0));
+  },
+  'this ride unknown, on the move': (d) {
+    riding(d);
+    d.vehicle.setSpeed(40);
+    edit(d, (v) => v.copyWith(rideDistanceSeen: false));
+    d.container.read(tripShowsRideProvider.notifier).toggle();
+  },
+  'this ride and the trip at their longest, in miles, all four temperatures': (d) {
+    d.vehicle.setVehicleState(VehicleState.ready);
+    d.container.read(useMilesProvider.notifier).set(true);
+    d.vehicle.setTrip(99999.9);
+    edit(d, (v) => v.copyWith(rideDistanceKm: 999.999));
+    d.container.read(tempsAllProvider.notifier).toggle();
+    d.container.read(tripShowsRideProvider.notifier).toggle();
+  },
+  // Smart park (MoveOS 5): its word in the state word's place and its own
+  // label in the mode slot, then backing up as reverse.
+  'smart park creeping forward': (d) {
+    d.vehicle.setVehicleState(VehicleState.ready);
+    d.vehicle.debugSetMotion(parkAssist: true);
+    d.vehicle.setSpeed(3);
+  },
+  'smart park backing up': (d) {
+    d.vehicle.setVehicleState(VehicleState.ready);
+    d.vehicle.debugSetMotion(parkAssist: true, reverse: true);
+    d.vehicle.setSpeed(3);
   },
   'stale data on the move': (d) {
     riding(d);
@@ -82,6 +142,22 @@ final dashboard = <String, Extreme>{
     d.vehicle.setCruise(CruiseMode.active);
     d.vehicle.setTrunkOpen(true);
   },
+  'every temperature unknown, all four shown': (d) {
+    riding(d);
+    edit(d, (v) => v.copyWith(motorTempSeen: false, batteryTempSeen: false, pduTempSeen: false, mcuTempSeen: false));
+    d.container.read(tempsAllProvider.notifier).toggle();
+  },
+  'temperatures at their edges in °F, all four shown': (d) {
+    riding(d);
+    d.container.read(useFahrenheitProvider.notifier).set(true);
+    edit(d, (v) => v.copyWith(motorTemp: 199, mcuTemp: -40, mcuTempSeen: true, pduTemp: 0, pduTempSeen: true, batteryTemp: 120));
+    d.container.read(tempsAllProvider.notifier).toggle();
+  },
+  'one part far past its limit, in °F': (d) {
+    riding(d);
+    d.container.read(useFahrenheitProvider.notifier).set(true);
+    edit(d, (v) => v.copyWith(motorTemp: 0, batteryTemp: 120, mcuTemp: -40, mcuTempSeen: true));
+  },
   'a call from a long name': (d) {
     d.vehicle.setVehicleState(VehicleState.ready);
     d.vehicle.setBtConnected(true, name: long);
@@ -91,6 +167,10 @@ final dashboard = <String, Extreme>{
 };
 
 final lock = <String, Extreme>{
+  'locked, battery tenths at their widest, the longest range': (d) {
+    d.container.read(chargingPercentDecimalProvider.notifier).set(true);
+    edit(d, (v) => v.copyWith(batterySoc: 99, rawBatterySoc: 99.9, range: 999));
+  },
   'locked, empty and stale': (d) {
     d.vehicle.setBattery(0);
     edit(d, (v) => v.copyWith(range: 0, hhmisStale: true));
@@ -104,6 +184,10 @@ final lock = <String, Extreme>{
 };
 
 final charging = <String, Extreme>{
+  'charging, battery tenths at their widest': (d) {
+    d.container.read(chargingPercentDecimalProvider.notifier).set(true);
+    edit(d, (v) => v.copyWith(batterySoc: 98, rawBatterySoc: 98.8, range: 999));
+  },
   'charging from empty': (d) {
     d.vehicle.setBattery(0);
     edit(d, (v) => v.copyWith(range: 0));
@@ -119,7 +203,7 @@ final charging = <String, Extreme>{
 void main() {
   setUpAll(loadDashFonts);
 
-  for (final theme in <DashSkin>[...themeRegistry, ...hostTestThemes]) {
+  for (final theme in <DashSkin>[...themeRegistry, ...hostTestThemes, ...packFixtureThemes]) {
     final palettes = [theme.defaultNight, ?theme.defaultDay];
     for (final palette in palettes) {
       for (final profile in profiles) {

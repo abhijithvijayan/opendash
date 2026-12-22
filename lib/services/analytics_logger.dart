@@ -177,8 +177,10 @@ class AnalyticsLogger {
   }
 
   /// Stops writing to the file and tries it again after [retryAfter].
-  void _lost(String reason) {
-    if (_file != null) _carryFrom ??= monoMicros;
+  /// [from]: the oldest event that did not reach the file, when lines were
+  /// handed to it and lost.
+  void _lost(String reason, {int? from}) {
+    if (_file != null) _carryFrom ??= from ?? monoMicros;
     _file = null;
     _lostAtMicros ??= monoMicros;
     log('log', 'file_lost', {'reason': reason});
@@ -272,6 +274,26 @@ class AnalyticsLogger {
       if (identical(file, _file)) _lost('write_timeout');
     } catch (e) {
       debugPrint('[analytics] write failed: $e');
+      // The folder was deleted under us (a rider cleared it over adb, 2026-12-07):
+      // every later write failed the same way and nothing came back until a restart.
+      if (!identical(file, _file)) return;
+      try {
+        await file.parent.create(recursive: true).timeout(openTimeout);
+        final text = '${lines.join('\n')}\n';
+        await file.writeAsString(text, mode: FileMode.append, flush: sync).timeout(writeTimeout);
+        _bytes = await file.length();
+        log('log', 'recreated');
+      } catch (_) {
+        if (identical(file, _file)) _lost('write_failed', from: _firstMono(lines));
+      }
+    }
+  }
+
+  static int? _firstMono(List<String> lines) {
+    try {
+      return (jsonDecode(lines.first) as Map<String, Object?>)['mono'] as int?;
+    } catch (_) {
+      return null;
     }
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,6 +31,31 @@ void main() {
       expect(PrefsService.getDouble('geo', 1), 2.5);
       await PrefsService.remove('theme');
       expect(PrefsService.getString('theme', 'Dark'), 'Dark');
+    });
+
+    test('a value of another type reads as unset, also for the rider keys read at start', () async {
+      AnalyticsLogger.instance.resetForTest();
+      SharedPreferences.setMockInitialValues({
+        'brightness': 'forty',
+        'use24h': 1,
+        'theme': 3,
+        'geo': 'x',
+        'rider.owner': 5,
+        'rider.last': true,
+        'rider.known': 7,
+        'rider.migrating': 1.5,
+      });
+      await PrefsService.init();
+      expect(PrefsService.ready, isTrue);
+      expect(PrefsService.getInt('brightness', 80), 80);
+      expect(PrefsService.getBool('use24h', false), isFalse);
+      expect(PrefsService.getString('theme', 'Dark'), 'Dark');
+      expect(PrefsService.getDouble('geo', 1), 1);
+      PrefsService.getInt('brightness', 80);
+      final logged = AnalyticsLogger.instance.recent('prefs', 'wrong_type');
+      expect(logged.where((e) => (e['data'] as Map?)?['key'] == 'brightness'), hasLength(1));
+      await PrefsService.setInt('brightness', 40);
+      expect(PrefsService.getInt('brightness', 80), 40);
     });
   });
 }

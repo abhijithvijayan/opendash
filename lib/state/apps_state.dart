@@ -15,13 +15,17 @@ import '../services/mock_platform_service.dart';
 import '../services/platform_provider.dart';
 import '../services/analytics_logger.dart';
 import '../services/recovery_service.dart';
+import 'apps_sheet_state.dart';
 import 'catalog_state.dart';
 import 'dash_island.dart';
+import 'outside_apps.dart';
 import 'passcode_gate.dart';
 import 'presence_hold.dart';
 import 'prompt_surface.dart';
+import 'apps_passcode.dart';
 import 'riding_lockout.dart';
 import 'safety_screen.dart';
+import 'dash_snapshot.dart';
 import 'screen_state.dart';
 import 'settings_state.dart';
 import 'toast_state.dart';
@@ -47,12 +51,22 @@ class AppLauncherOpen extends Notifier<bool> {
     closeAllOverlays(ref, self: appLauncherOpenProvider);
     ref.read(appsFocusProvider.notifier).set(focus);
     ref.read(appsSectionProvider.notifier).set(appCatalog.where((x) => x.id == focus).firstOrNull?.section ?? AppSection.ride);
+    if (!state) {
+      openedMicros = AnalyticsLogger.instance.monoMicros;
+      ref.read(dashSnapshotProvider.notifier).takeSoon();
+    }
     state = true;
   }
 
+  /// When the sheet over the dash was asked for: its first frame is timed
+  /// from here (`apps.sheet_open`).
+  int? openedMicros;
+
   void close() {
+    final was = state;
     state = false;
     ref.read(appsFocusProvider.notifier).set(null);
+    if (was) ref.read(dashSnapshotProvider.notifier).drop();
   }
 
   /// The swipe up from the dashboard's bottom edge. Refused as [open] is,
@@ -149,10 +163,77 @@ final appManagerProvider =
       AppManagerNotifier.new,
     );
 
+/// The head unit's apps have been looked at once this run: before that,
+/// every app reads as not installed.
+final appsScannedProvider = NotifierProvider<AppsScanned, bool>(AppsScanned.new);
+
+class AppsScanned extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void done() {
+    if (!state) state = true;
+  }
+}
+
+/// What the rider reads when an app's download failed for [reason]: a
+/// [FetchFailure] reason, or `verify` for a file that was refused.
+/// [mobileData]: GitHub has connected and then never answered on the
+/// scooter's mobile data, where Wi-Fi works.
+String downloadFailureText(String reason, {required bool mobileData}) => switch (reason) {
+      'offline' => 'No internet. Connect to Wi-Fi and try again.',
+      'rate_limited' => 'GitHub is busy right now. Try again in an hour.',
+      'timeout' => mobileData ? 'The download timed out on mobile data. Try again, or on Wi-Fi.' : 'The download timed out. Try again.',
+      'not_found' => 'This app has no download for your scooter right now.',
+      'no_space' => 'Not enough space on the scooter for this app.',
+      'verify' => "The file didn't check out, so it wasn't installed.",
+      _ => 'Download failed. Try again.',
+    };
+
+/// How far each app's download has got, 0 to 1, while it runs and GitHub
+/// gave its size; absent otherwise (the card then says only Downloading).
+final appDownloadProgressProvider = NotifierProvider<AppDownloadProgress, Map<String, double>>(AppDownloadProgress.new);
+
+class AppDownloadProgress extends Notifier<Map<String, double>> {
+  @override
+  Map<String, double> build() => const {};
+
+  void set(String id, double fraction) {
+    if (state[id] != fraction) state = {...state, id: fraction};
+  }
+
+  void clear(String id) {
+    if (state.containsKey(id)) state = {...state}..remove(id);
+  }
+}
+
+/// The rider's text for each app whose last download failed this session
+/// (`downloadFailureText`). In memory only: a new attempt, a success or
+/// the next start clears it.
+final appFailuresProvider = NotifierProvider<AppFailures, Map<String, String>>(AppFailures.new);
+
+class AppFailures extends Notifier<Map<String, String>> {
+  @override
+  Map<String, String> build() => const {};
+
+  void set(String id, String text) => state = {...state, id: text};
+
+  void clear(String id) {
+    if (state.containsKey(id)) state = {...state}..remove(id);
+  }
+}
+
+/// Free space a download needs besides the APK and the installer's copy.
+const downloadSpaceMargin = 32 * 1000 * 1000;
+
+/// What must be free for an APK whose size GitHub did not give.
+const downloadSpaceUnknownSize = 100 * 1000 * 1000;
+
 /// An app the island may offer and open over another app: one installed
 /// from Apps without the passcode, whose prompt would be on OpenDash's
 /// screen behind the app. Not Android's own screens or the stock dashboard.
-bool islandSwitchable(CatalogApp app) => app.downloadable && !app.passcode;
+bool islandSwitchable(CatalogApp app, {bool askPasscode = true}) =>
+    (app.downloadable || app.outside) && !(app.passcode && askPasscode);
 
 /// Withdrawn in the catalogue as it is now, whatever an older copy of the
 /// entry in hand says. OpenDash opens, installs and updates none of these.
@@ -169,15 +250,19 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       ];
 
   void _noteRecent(CatalogApp app) {
-    if (!islandSwitchable(app)) return;
+    if (!islandSwitchable(app, askPasscode: ref.read(appsPasscodeProvider))) return;
     _recent = [app.id, ...recent.where((id) => id != app.id)].take(recentKept).toList();
     PrefsService.setString(PrefsKeys.islandRecentApps, _recent!.join(','));
   }
 
   @override
   Map<String, AppStatus> build() {
-    ref.onDispose(() => _recheck?.cancel());
+    ref.onDispose(() {
+      _recheck?.cancel();
+      _frontTimer?.cancel();
+    });
     ref.listen(ridingLockoutProvider, (_, moving) => _returnIfMoving(moving));
+    ref.listen(ownScreenVisibleProvider, (_, shown) => _watchFront(!shown));
     ref.listen(vehicleProvider.select(_criticalKinds), (prev, next) {
       final fresh = next.difference(prev ?? const {});
       if (fresh.isNotEmpty) _emergencyReturn(fresh);
@@ -186,6 +271,8 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       if (screen != null) _emergencyReturn({screen.name}, screen: true);
     }, fireImmediately: true);
     ref.listen(vehicleProvider.select((v) => v.locked), (_, locked) {
+      _returnedFromLockedProjection = false;
+      _lockReturnFront = null;
       if (locked) _lockReturn();
     });
     ref.listen(vehicleProvider.select(_awaitingAnswer), (_, _) => _answerReturn());
@@ -217,19 +304,27 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
             : AppStatus.notInstalled;
         continue;
       }
-      final installed = await tracedPlatformCall(
+      var installed = await tracedPlatformCall(
         'isInstalled',
         () => platform.isInstalled(app.package),
         args: app.package,
         ok: (_) => true,
       );
+      // An outside app is the catalogue's only when its developer signed
+      // the copy there: any APK can take the name. Matched by any key in
+      // its history, as the Apps list does: a key the app rotated to on
+      // a newer Android still carries the one the entry names.
+      if (installed && app.outside) {
+        final info = await platform.installedInfo(app.package);
+        installed = info != null && (info.signer == app.signer || info.signers.contains(app.signer));
+      }
       // One question per catalog entry: the notifier can be gone before
       // the last answer is in.
       if (!ref.mounted) return;
       updated[app.id] = installed
           ? AppStatus.installed
           : AppStatus.notInstalled;
-      if (installed) _remember(app);
+      if (installed && !app.outside) _remember(app);
       // Back on a version, or still on the old one with no way back in
       // hand: nothing is owed for an earlier uninstall.
       if ((installed && !_armed.containsKey(app.id)) || !_owedFor(app.id)) _clearPendingRollback(app.id);
@@ -279,6 +374,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     _rollbackTo.removeWhere((id, _) => !held.containsKey(id));
     _noFixYet.removeWhere((id) => !held.containsKey(id));
     state = updated;
+    ref.read(appsScannedProvider.notifier).done();
     _dropGoneWayBack();
     unawaited(_lookBackThenCheck());
   }
@@ -344,7 +440,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   Future<bool> _lookBack(CatalogApp app) async {
     final from = _held[app.id];
     if (from == null || !app.pinned) return true;
-    final ({Release? release, bool answered}) found;
+    final ({Release? release, bool answered, String? failure}) found;
     try {
       found = await _release(app, app.assetFor(await _abis()));
     } catch (_) {
@@ -539,8 +635,9 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   /// question to GitHub (60 an hour).
   Future<Release?> _newest(CatalogApp app, String asset) async => (await _release(app, asset)).release;
 
-  /// [_newest], and whether GitHub answered at all.
-  Future<({Release? release, bool answered})> _release(CatalogApp app, String asset) async {
+  /// [_newest], whether GitHub answered at all, and why there is no release
+  /// (a [FetchFailure] reason) when there is none.
+  Future<({Release? release, bool answered, String? failure})> _release(CatalogApp app, String asset) async {
     final now = AnalyticsLogger.instance.monoMicros;
     final seen = _looked[app.id];
     if (seen != null &&
@@ -548,18 +645,27 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
         now - seen.at < lookupKeptFor.inMicroseconds &&
         // Not one a catalogue since has held.
         app.offered([seen.release]) == seen.release) {
-      return (release: seen.release, answered: true);
+      return (release: seen.release, answered: true, failure: null);
     }
-    final listed = await ref
-        .read(platformServiceProvider)
-        .appReleases(app.releaseUrl, asset: asset, count: app.releasesToSearch)
-        .timeout(releaseAnswerWithin, onTimeout: () => null);
-    if (listed == null) return (release: null, answered: false);
+    List<Release>? listed;
+    var failure = 'other';
+    try {
+      listed = await ref
+          .read(platformServiceProvider)
+          .appReleases(app.releaseUrl, asset: asset, count: app.releasesToSearch)
+          .timeout(releaseAnswerWithin, onTimeout: () {
+        failure = 'timeout';
+        return null;
+      });
+    } on FetchFailure catch (e) {
+      failure = e.reason;
+    }
+    if (listed == null) return (release: null, answered: false, failure: failure);
     final r = app.offered(listed);
     final passed = r == null ? listed.length : listed.indexOf(r);
     if (passed > 0) logEvent('apps', 'release_pick', {'id': app.id, 'picked': r?.version, 'passed_over': passed});
     if (r != null) _looked[app.id] = (release: r, asset: asset, at: now);
-    return (release: r, answered: true);
+    return (release: r, answered: true, failure: r == null ? 'not_found' : null);
   }
 
   final _looked = <String, ({Release release, String asset, int at})>{};
@@ -690,9 +796,10 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   /// is what an install has to be (the catalog's package, signed with the
   /// catalog's certificate), signed like the copy that is installed, and
   /// newer than it. Android checks the signer again itself.
-  Future<void> update(CatalogApp app) async {
+  Future<void> update(CatalogApp app, {bool overApp = false}) async {
     final version = _newer[app.id];
     if (version == null || state[app.id] != AppStatus.updateAvailable) return;
+    if (overApp) _askOver(app);
     if (_refuseRevoked(app)) return;
     if (app.holds(version)) {
       _newer.remove(app.id);
@@ -724,22 +831,42 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     final job = _jobs[app.id] = Object();
     bool cancelled() => _jobs[app.id] != job;
     state = {...state, app.id: AppStatus.queued};
+    var reason = 'other';
     final path = await _inTurn(() async {
       if (cancelled()) return null;
       state = {...state, app.id: AppStatus.downloading};
-      return tracedPlatformCall(
-        'downloadFile',
-        () => platform.downloadFile(
-          app.releaseUrl,
+      final seen = _looked[app.id]?.release;
+      if (await _noSpaceFor(seen?.version == version ? seen : null)) {
+        reason = 'no_space';
+        return null;
+      }
+      if (cancelled()) return null;
+      try {
+        return await _counted(
+          app.id,
           '${app.id}-update.apk',
-          version: version,
-          asset: asset,
-        ),
-        args: app.releaseUrl,
-      );
+          seen?.version == version ? seen?.size : null,
+          () => tracedPlatformCall(
+            'downloadFile',
+            () => platform.downloadFile(
+              app.releaseUrl,
+              '${app.id}-update.apk',
+              version: version,
+              asset: asset,
+            ),
+            args: app.releaseUrl,
+          ),
+        );
+      } on FetchFailure catch (e) {
+        reason = e.reason;
+        return null;
+      }
     });
     if (cancelled()) return;
-    if (path == null) return refuse('download', '${app.name}: download failed');
+    if (path == null) {
+      final text = downloadFailureText(reason, mobileData: !ref.read(vehicleProvider).wifiConnected);
+      return refuse(reason == 'no_space' ? 'no_space' : 'download', '${app.name}: $text');
+    }
     _jobs.remove(app.id);
     // A file that will not be installed goes at once.
     Future<void> drop(String reason, String message) async {
@@ -829,8 +956,30 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   /// Waiting on Android's "Install unknown apps" switch for OpenDash.
   (CatalogApp, String)? _awaitingPermission;
 
-  /// The system installer is up for these; the result is known on resume.
+  /// The system installer is up for these; the result is known on resume,
+  /// or, for one opened over an app, once that app is back in front.
   final Set<String> _awaitingInstaller = {};
+
+  /// The app the rider was in when they asked for an install or an update
+  /// from the Apps sheet over it: the installer opens over that app, not
+  /// over the dashboard, and they are back in it after. Taking them to the
+  /// dash first and opening the installer there was what riders saw as
+  /// "Install took me to the dashboard" (owner, 2026-12-12).
+  final Map<String, CatalogApp> _askedOver = {};
+
+  /// The app an installer was opened over, until the installer has gone.
+  CatalogApp? _installerOver;
+
+  /// An installer may open over what is in front: an app the rider opened,
+  /// not one of Android's pages (their own flows) or the stock dashboard.
+  bool get installsOverApp {
+    final over = _outside;
+    return over != null && over.package.isNotEmpty && over.id != CatalogApp.stockDashboardId;
+  }
+
+  void _askOver(CatalogApp app) {
+    if (installsOverApp) _askedOver[app.id] = _outside!;
+  }
 
   /// When the installer was opened for each, for `install_result`.
   final Map<String, int> _installerOpenedAt = {};
@@ -840,7 +989,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   void _holdForInstaller() =>
       ref.read(presenceHoldProvider.notifier).set('install', _awaitingInstaller.isNotEmpty);
 
-  Future<void> install(CatalogApp app) async {
+  Future<void> install(CatalogApp app, {bool overApp = false}) async {
     if (app.comingSoon || _refuseRevoked(app)) return;
     final current = state[app.id];
     if (current == AppStatus.queued ||
@@ -848,6 +997,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
         current == AppStatus.installing) {
       return;
     }
+    if (overApp) _askOver(app);
     final toast = ref.read(toastProvider.notifier);
 
     // Nothing reaches the
@@ -857,12 +1007,13 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     if (!app.pinned) {
       logEvent('apps', 'install_refused', {'id': app.id, 'reason': 'unpinned'});
       toast.show(
-        '${app.name} is unverified: no signing key on record, not installing',
+        '${app.name} is unverified: not installing',
         type: ToastType.warning,
       );
       return;
     }
 
+    ref.read(appFailuresProvider.notifier).clear(app.id);
     final had = _downloaded[app.id];
     if (had != null) {
       await _installFrom(app, had);
@@ -921,6 +1072,30 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     return before.then((_) => job()).whenComplete(done.complete);
   }
 
+  static const progressEvery = Duration(milliseconds: 500);
+
+  /// [run], a download of [file], with its bytes read every
+  /// [progressEvery] into [appDownloadProgressProvider] when [size] is
+  /// known. Never 100 % before the file is checked.
+  Future<String?> _counted(String id, String file, int? size, Future<String?> Function() run) async {
+    final progress = ref.read(appDownloadProgressProvider.notifier);
+    Timer? timer;
+    if (size != null && size > 0) {
+      progress.set(id, 0);
+      timer = Timer.periodic(progressEvery, (_) {
+        if (!ref.mounted) return;
+        final bytes = ref.read(platformServiceProvider).downloadProgress(file);
+        progress.set(id, (bytes / size).clamp(0.0, 0.99));
+      });
+    }
+    try {
+      return await run();
+    } finally {
+      timer?.cancel();
+      if (ref.mounted) progress.clear(id);
+    }
+  }
+
   /// The newest release of [app], downloaded and checked: the file's path,
   /// or null when there is nothing to install (the rider has been told).
   Future<String?> _fetch(CatalogApp app, Object job) async {
@@ -930,49 +1105,64 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     if (cancelled()) return null;
     {
       state = {...state, app.id: AppStatus.downloading};
-      String? failed(String reason, String message) {
+      // [reason] is what the rider is told (`downloadFailureText`), [step]
+      // where it stopped.
+      String? failed(String reason, String step) {
         _jobs.remove(app.id);
         final v = ref.read(vehicleProvider);
         logEvent('apps', 'install_refused', {
           'id': app.id,
           'reason': reason,
+          'step': step,
           'wifi': v.wifiConnected,
           'signal': v.signalBars,
         });
-        if (reason == 'release') unawaited(_logNetwork());
+        if (step == 'release') unawaited(_logNetwork());
         state = {...state, app.id: AppStatus.notInstalled};
-        toast.show(message, type: ToastType.error);
+        final text = downloadFailureText(reason, mobileData: !v.wifiConnected);
+        ref.read(appFailuresProvider.notifier).set(app.id, text);
+        toast.show('${app.name}: $text', type: ToastType.error);
         return null;
       }
 
       final asset = app.assetFor(await _abis());
-      final latest = await tracedPlatformCall(
+      final found = await tracedPlatformCall(
         'appReleases',
-        () => _newest(app, asset),
+        () => _release(app, asset),
         args: app.releaseUrl,
-        ok: (r) => r != null,
+        ok: (r) => r.release != null,
       );
       if (cancelled()) return null;
-      if (latest == null) {
-        return failed(
-          'release',
-          "Couldn't find ${app.name} to download. Check the connection",
-        );
+      final latest = found.release;
+      if (latest == null) return failed(found.failure ?? 'other', 'release');
+      if (await _noSpaceFor(latest)) {
+        if (cancelled()) return null;
+        return failed('no_space', 'space');
       }
-      final path = await tracedPlatformCall(
-        'downloadFile',
-        () => platform.downloadFile(
-          app.releaseUrl,
+      if (cancelled()) return null;
+      String? path;
+      var reason = 'other';
+      try {
+        path = await _counted(
+          app.id,
           '${app.id}.apk',
-          version: latest.version,
-          asset: asset,
-        ),
-        args: app.releaseUrl,
-      );
-      if (cancelled()) return null;
-      if (path == null) {
-        return failed('download', '${app.name}: download failed');
+          latest.size,
+          () => tracedPlatformCall(
+            'downloadFile',
+            () => platform.downloadFile(
+              app.releaseUrl,
+              '${app.id}.apk',
+              version: latest.version,
+              asset: asset,
+            ),
+            args: app.releaseUrl,
+          ),
+        );
+      } on FetchFailure catch (e) {
+        reason = e.reason;
       }
+      if (cancelled()) return null;
+      if (path == null) return failed(reason, 'download');
       final refusal = await _refusal(
         app,
         path,
@@ -982,10 +1172,23 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       if (cancelled()) return null;
       if (refusal != null) {
         await platform.deleteFile(path);
-        return failed(refusal.$1, refusal.$2);
+        return failed('verify', refusal.$1);
       }
+      ref.read(appFailuresProvider.notifier).clear(app.id);
       return path;
     }
+  }
+
+  /// Whether [release]'s APK will not fit where downloads go: told before a
+  /// byte is fetched, not when a download half the size of the storage
+  /// breaks off. Free space that cannot be read is not held against it.
+  Future<bool> _noSpaceFor(Release? release) async {
+    final free = await ref.read(platformServiceProvider).apkSpace();
+    if (free == null) return false;
+    final size = release?.size;
+    // Twice the APK: Android's installer copies it onto the same storage
+    // while the download is still there.
+    return free < (size == null ? downloadSpaceUnknownSize : 2 * size + downloadSpaceMargin);
   }
 
   /// Downloaded, and Android's installer has not been opened for them yet:
@@ -997,13 +1200,14 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   /// screen, not over another app or another installer. One that opens by
   /// itself ([auto], a download that just finished) also waits for the
   /// scooter to be parked: stopped at a light is not the time.
-  String? _installerHeld({required bool auto}) {
+  String? _installerHeld({required bool auto, CatalogApp? over}) {
     final v = ref.read(vehicleProvider);
     if (ref.read(ridingLockoutProvider)) return 'riding';
     if (v.locked) return 'locked';
-    if (_outside != null ||
-        _awaitingPermission != null ||
-        !ref.read(ownScreenVisibleProvider)) {
+    // Asked for over an app the rider is still in: the installer opens over it.
+    final inIt = over != null && _outside?.id == over.id && _awaitingInstaller.isEmpty;
+    if (_awaitingPermission != null ||
+        (!inIt && (_outside != null || !ref.read(ownScreenVisibleProvider)))) {
       return 'busy';
     }
     if (auto &&
@@ -1123,7 +1327,9 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       return false;
     }
     final waiting = update ? AppStatus.updateAvailable : AppStatus.ready;
-    final held = _installerHeld(auto: auto);
+    final asked = _askedOver.remove(app.id);
+    final held = _installerHeld(auto: auto, over: asked);
+    final over = held == null && asked != null && !ref.read(ownScreenVisibleProvider) ? asked : null;
     if (held != null) {
       logEvent('apps', 'install_held', {
         'id': app.id,
@@ -1159,6 +1365,10 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       _outside = _systemFlow('system-install-permission', 'Install permission');
       return true;
     }
+    // Android's installer hides app overlays: the sheet goes first, and the
+    // installer opens over the app (Kotlin starts it in a task of its own
+    // while the dashboard is not in front).
+    if (over != null) await ref.read(overlaySheetProvider.notifier).close('installer');
     final ok = await tracedPlatformCall(
       'installApk',
       () => platform.installApk(path),
@@ -1182,6 +1392,8 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     _awaitingInstaller.add(app.id);
     _installerOpenedAt[app.id] = AnalyticsLogger.instance.monoMicros;
     _holdForInstaller();
+    _installerOver = over;
+    if (over != null) logEvent('apps', 'installer_over', {'id': app.id, 'over': over.id});
     _outside = _systemFlow('system-installer', 'Installer');
     // Where installing is instant (the mock). An update's package is
     // installed already: its answer is the version, read on the way back.
@@ -1191,70 +1403,12 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
 
   Timer? _recheck;
 
-  /// OpenDash is no longer the resumed activity but not yet stopped. When
-  /// it launched what is now in front, the rider is with that, not gone:
-  /// Android stops OpenDash only once the new app settles (seconds later
-  /// for some), and a dialog over it never does.
-  void onInactive() {
-    if (_outside != null) ref.read(presenceHoldProvider.notifier).set('launched', true);
-  }
-
-  /// The dashboard is back in front: from the permission screen, the system
-  /// installer, or anything else. Picks up where an install left off and
-  /// re-reads what is installed, so the button doesn't stay on "Install"
-  /// until the Apps screen is reopened.
-  Future<void> onResume() async {
+  /// Reads what each installer OpenDash opened did, once the rider is out
+  /// of it: back on the dashboard, or back in the app it was opened over.
+  Future<void> _settleInstallers() async {
     final platform = ref.read(platformServiceProvider);
     final toast = ref.read(toastProvider.notifier);
-    ref.read(presenceHoldProvider.notifier).set('launched', false);
-    _backFromUninstall.addAll(_armed.keys);
-    final outside = _outside;
-    if (outside != null) {
-      _outside = null;
-      logEvent('apps', 'returned', {'id': outside.id});
-      // On return from the stock dashboard, force-
-      // stop HHMIC and re-attach HHMIS at once. Otherwise HHMIC keeps
-      // the callback slot and the first 3 s of our own data goes to it;
-      // the rider sees a frozen cluster while OpenDash reconnects.
-      if (outside.id == CatalogApp.stockDashboardId) {
-        unawaited(recoveryService.forceStopStockDashboard());
-        ref.read(vehicleProvider.notifier).reattachNow();
-      }
-    }
-    final musicWait = _awaitingMusicAccess;
-    if (musicWait != null) {
-      _awaitingMusicAccess = null;
-      logEvent('apps', 'music_access', {
-        'stage': 'answered',
-        'granted': platform.hasNotificationAccess(),
-      });
-      await _openWithWayBack(musicWait.$1, musicWait.$2);
-      return;
-    }
-    final overlayWait = _awaitingOverlay;
-    if (overlayWait != null) {
-      _awaitingOverlay = null;
-      if (platform.canDrawOverlays()) {
-        await _openWithWayBack(overlayWait.$1, overlayWait.$2);
-        return;
-      }
-      toast.show(
-        'Not opening ${overlayWait.$1.name}: without the permission there is no way back',
-        type: ToastType.warning,
-      );
-    }
-    final waiting = _awaitingPermission;
-    if (waiting != null) {
-      _awaitingPermission = null;
-      if (platform.canInstallApks()) {
-        await _installFrom(waiting.$1, waiting.$2);
-        return;
-      }
-      toast.show(
-        "OpenDash isn't allowed to install apps",
-        type: ToastType.warning,
-      );
-    }
+    _installerOver = null;
     for (final id in _awaitingInstaller.toList()) {
       final app = _entry(id);
       // The file stays: the installer may still be reading it. OpenDash
@@ -1325,6 +1479,73 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
         });
       }
     }
+  }
+
+  /// OpenDash is no longer the resumed activity but not yet stopped. When
+  /// it launched what is now in front, the rider is with that, not gone:
+  /// Android stops OpenDash only once the new app settles (seconds later
+  /// for some), and a dialog over it never does.
+  void onInactive() {
+    if (_outside != null) ref.read(presenceHoldProvider.notifier).set('launched', true);
+  }
+
+  /// The dashboard is back in front: from the permission screen, the system
+  /// installer, or anything else. Picks up where an install left off and
+  /// re-reads what is installed, so the button doesn't stay on "Install"
+  /// until the Apps screen is reopened.
+  Future<void> onResume() async {
+    final platform = ref.read(platformServiceProvider);
+    final toast = ref.read(toastProvider.notifier);
+    ref.read(presenceHoldProvider.notifier).set('launched', false);
+    _backFromUninstall.addAll(_armed.keys);
+    final outside = _outside;
+    if (outside != null) {
+      _outside = null;
+      logEvent('apps', 'returned', {'id': outside.id});
+      // On return from the stock dashboard, force-
+      // stop HHMIC and re-attach HHMIS at once. Otherwise HHMIC keeps
+      // the callback slot and the first 3 s of our own data goes to it;
+      // the rider sees a frozen cluster while OpenDash reconnects.
+      if (outside.id == CatalogApp.stockDashboardId) {
+        unawaited(recoveryService.forceStopStockDashboard());
+        ref.read(vehicleProvider.notifier).reattachNow();
+      }
+    }
+    final musicWait = _awaitingMusicAccess;
+    if (musicWait != null) {
+      _awaitingMusicAccess = null;
+      logEvent('apps', 'music_access', {
+        'stage': 'answered',
+        'granted': platform.hasNotificationAccess(),
+      });
+      await _openWithWayBack(musicWait.$1, musicWait.$2);
+      return;
+    }
+    final overlayWait = _awaitingOverlay;
+    if (overlayWait != null) {
+      _awaitingOverlay = null;
+      if (platform.canDrawOverlays()) {
+        await _openWithWayBack(overlayWait.$1, overlayWait.$2);
+        return;
+      }
+      toast.show(
+        'Not opening ${overlayWait.$1.name}: no way back yet',
+        type: ToastType.warning,
+      );
+    }
+    final waiting = _awaitingPermission;
+    if (waiting != null) {
+      _awaitingPermission = null;
+      if (platform.canInstallApks()) {
+        await _installFrom(waiting.$1, waiting.$2);
+        return;
+      }
+      toast.show(
+        "OpenDash isn't allowed to install apps",
+        type: ToastType.warning,
+      );
+    }
+    await _settleInstallers();
     unawaited(ref.read(stockMissingProvider.notifier).check());
     await _refreshAll();
     await _offerNext();
@@ -1352,6 +1573,12 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     _openGated('app_info', 'App info for ${app.name}', 'openAppInfo', () => platform.openAppInfo(app.package));
   }
 
+  /// [openAppInfo] for an app the catalogue does not list.
+  void openAppInfoFor(String package, String label) {
+    final platform = ref.read(platformServiceProvider);
+    _openGated('app_info', 'App info for $label', 'openAppInfo', () => platform.openAppInfo(package));
+  }
+
   void _openGated(String page, String name, String method, Future<bool> Function() open) {
     if (refuseUnlessStopped(
       ref,
@@ -1359,6 +1586,15 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       'system_page',
       'Stop to open $name',
     )) {
+      return;
+    }
+    if (!ref.read(appsPasscodeProvider)) {
+      // The rider turned the passcode off for opening apps and pages.
+      unawaited(() async {
+        final ok = await tracedPlatformCall(method, open);
+        logEvent('apps', 'system_page', {'page': page, 'opened': ok, 'passcode': false});
+        if (!ok) ref.read(toastProvider.notifier).show('Could not open $name', type: ToastType.error);
+      }());
       return;
     }
     ref
@@ -1379,9 +1615,13 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
         );
   }
 
-  /// Android's Wi-Fi panel, from the status bar's Wi-Fi icon or Settings →
-  /// Connectivity. No passcode: unlike Android Settings it offers only the
-  /// network list, so it cannot change the home app or reset anything.
+  /// Android's Wi-Fi panel, from the status bar's Wi-Fi icon, the quick
+  /// shade or Settings → Connectivity. No passcode: it offers the network list.
+  /// From Android 12 (Gen 3's Android 13) the panel is a title with Settings
+  /// and Done and no networks (a rider's log, 2026-12-07): Android moved the
+  /// list to its own Internet dialog. There the Wi-Fi settings page opens,
+  /// behind the passcode like Android Settings, since it is a page of
+  /// Android's settings (owner, 2026-12-07).
   Future<void> openWifiPanel(String from) async {
     if (refuseUnlessStopped(
       ref,
@@ -1391,23 +1631,27 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     )) {
       return;
     }
-    final ok = await tracedPlatformCall(
-      'openWifiPanel',
-      ref.read(platformServiceProvider).openWifiPanel,
-    );
-    if (!ref.mounted) return;
-    logEvent('apps', 'system_page', {
-      'page': 'wifi_panel',
-      'from': from,
-      'opened': ok,
-    });
-    if (!ok) {
-      ref
-          .read(toastProvider.notifier)
-          .show('Could not open Wi-Fi', type: ToastType.error);
-      return;
+    final fullPage = wifiPanelEmpty(ref.read(androidSdkProvider));
+    Future<void> open() async {
+      final ok = await tracedPlatformCall(
+        'openWifiPanel',
+        () => ref.read(platformServiceProvider).openWifiPanel(fullPage: fullPage),
+      );
+      if (!ref.mounted) return;
+      logEvent('apps', 'system_page', {
+        'page': fullPage ? 'wifi_settings' : 'wifi_panel',
+        'from': from,
+        'opened': ok,
+      });
+      if (!ok) {
+        ref.read(toastProvider.notifier).show('Could not open Wi-Fi', type: ToastType.error);
+        return;
+      }
+      _outside = _systemFlow('system-wifi', 'Wi-Fi');
     }
-    _outside = _systemFlow('system-wifi', 'Wi-Fi');
+
+    if (!fullPage || !ref.read(appsPasscodeProvider)) return open();
+    ref.read(passcodeGateProvider.notifier).request(purpose: 'Enter passcode to open Wi-Fi', onSuccess: open);
   }
 
   /// One of Android's permission pages, opened from the access prompt: in
@@ -1421,6 +1665,154 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     logEvent('apps', 'system_page', {'page': 'access_$id', 'opened': ok});
     if (ok) _outside = _systemFlow('system-access-$id', name);
     return ok;
+  }
+
+  /// How often Android is asked which app is in front while OpenDash's own
+  /// screen is covered.
+  static const frontEvery = Duration(seconds: 1);
+  Timer? _frontTimer;
+  String? _frontSeen;
+  bool _returnedFromLockedProjection = false;
+
+  /// Android's own screens, the stock dashboard (which has its own
+  /// handling) and OpenDash's helper: never taken for the rider's app.
+  /// The app in front a lock last brought the dashboard back over.
+  String? _lockReturnFront;
+
+  /// What in front of a locked scooter leaves the rider without the lock
+  /// screen: anything but OpenDash, the stock dashboard (it locks by
+  /// itself), Android's shade and the installer (an update the rider
+  /// confirmed).
+  bool _strandsWhenLocked(String front) =>
+      front != DashIsland.ownPackage &&
+      front != '${DashIsland.ownPackage}.helper' &&
+      front != 'android' &&
+      front != 'com.android.systemui' &&
+      !isStockPackage(front) &&
+      !DashIsland.androidDialogPackages.contains(front);
+
+  /// Android Settings keeps the way back it has when opened from here.
+  static const _neverAdopted = {
+    DashIsland.ownPackage,
+    '${DashIsland.ownPackage}.helper',
+    'android',
+    'com.android.systemui',
+    'com.android.settings',
+    'com.android.packageinstaller',
+    'com.google.android.packageinstaller',
+    'com.android.permissioncontroller',
+    'com.google.android.permissioncontroller',
+    'com.android.intentresolver',
+    stockDashboardPackage,
+  };
+
+  void _watchFront(bool covered) {
+    // Back in front, the next app over a locked scooter is returned from too.
+    if (!covered) _lockReturnFront = null;
+    _frontTimer?.cancel();
+    _frontTimer = null;
+    _frontSeen = null;
+    _returnedFromLockedProjection = false;
+    if (!covered) return;
+    // Android's list of apps, for what is in front to be known by.
+    ref.read(outsideAppsProvider);
+    _frontTimer = Timer.periodic(frontEvery, (_) => _readFront());
+  }
+
+  /// An app OpenDash did not open can come to the front by itself (a
+  /// notification, Android's app info, another app): without this it ran
+  /// on the move with no island, no speed and no way back (2026-12-07).
+  /// Read twice alike before it is taken, so a screen passing through on
+  /// the way to another is not. Without usage access nothing is known and
+  /// nothing changes.
+  void _readFront() {
+    if (ref.read(ownScreenVisibleProvider)) return;
+    String? front;
+    try {
+      front = ref.read(platformServiceProvider).foregroundPackage();
+    } catch (_) {
+      return;
+    }
+    final seen = _frontSeen;
+    _frontSeen = front;
+    if (front != openHeadunitPackage) _returnedFromLockedProjection = false;
+    if (front == null || front.isEmpty || front != seen) return;
+    // An installer opened over an app has gone: what it did is read now, as
+    // the dashboard never came forward to read it, and the island is the
+    // app's again.
+    final over = _installerOver;
+    if (over != null && _awaitingInstaller.isNotEmpty && !DashIsland.androidDialogPackages.contains(front)) {
+      logEvent('apps', 'installer_left', {'back_in_app': front == over.package});
+      if (front == over.package) _outside = over;
+      unawaited(_settleInstallers());
+      if (front == over.package) return;
+    }
+    final current = _outside;
+    // The stock dashboard holds the scooter's feed and is force-stopped on
+    // the way back: what it opens is its own.
+    if (current?.id == CatalogApp.stockDashboardId) return;
+    // A phone on the same Wi-Fi can start Android Auto after the lock
+    // transition, when there was no outside app for _lockReturn to see.
+    if (ref.read(vehicleProvider).locked) {
+      if (front == openHeadunitPackage && !_returnedFromLockedProjection) {
+        _returnedFromLockedProjection = true;
+        logEvent('apps', 'lock_return', {'id': 'android-auto'});
+        _bringBack();
+      } else if (front != openHeadunitPackage && _strandsWhenLocked(front) && front != _lockReturnFront) {
+        // Any app in front of a locked scooter: the lock screen is
+        // OpenDash's, and the helper and island show nothing while locked,
+        // so a rider who woke the scooter found the app with no way back
+        // (rider report, 2026-12-12). Read while the screen is lit, so the
+        // wake after standby is caught too. Once per covering, so a return
+        // Android refuses is not retried every second.
+        _lockReturnFront = front;
+        logEvent('apps', 'lock_return', {'id': _adoptable(front)?.id ?? 'other', 'via': 'front'});
+        _bringBack();
+      }
+      return;
+    }
+    if (current?.package == front) return;
+    final app = _adoptable(front);
+    if (app == null) return;
+    _outside = app;
+    logEvent('apps', 'adopted', {
+      'id': app.id,
+      'auto_return': !app.usableWhileRiding,
+      if (current != null) 'replaced': current.id,
+    });
+    _returnIfMoving(ref.read(ridingLockoutProvider));
+  }
+
+  /// [package] as Apps would have opened it: a flagged app as the warning
+  /// opens it, an app without a tile of its own (or a copy its developer
+  /// did not sign) as `other`, a catalogue app as itself. Null for what
+  /// is never the rider's app ([_neverAdopted], the scooter's software)
+  /// and for anything Android does not list as launchable.
+  CatalogApp? _adoptable(String package) {
+    if (_neverAdopted.contains(package) || isStockPackage(package)) return null;
+    final outside = ref.read(outsideAppsProvider);
+    CatalogApp untiled(String id, String name) => CatalogApp(
+      id: id,
+      name: name,
+      package: package,
+      description: '',
+      releaseUrl: '',
+      license: '',
+      systemApp: true,
+    );
+    for (final w in outside.warned) {
+      if (w.app.package == package) return untiled('flagged-${w.id}', w.app.label);
+    }
+    for (final a in outside.other) {
+      if (a.package == package) return untiled('other', a.label);
+    }
+    final listed = ref.read(outsideAppsProvider.notifier);
+    final entry = appCatalog.where((a) => a.package == package && !a.comingSoon).firstOrNull;
+    // An outside entry is the catalogue's only once Android has said whose
+    // key signed it.
+    if (entry != null && (!entry.outside || listed.listed)) return entry;
+    final installed = listed.installed.where((a) => a.package == package).firstOrNull;
+    return installed == null ? null : untiled('other', installed.label);
   }
 
   /// The app opened from Apps that is in front right now.
@@ -1456,6 +1848,9 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
 
   /// Waiting on "Display over other apps" before opening this one.
   (CatalogApp, Future<bool> Function())? _awaitingOverlay;
+
+  /// [app] asks for the passcode before it opens.
+  bool needsPasscode(CatalogApp app) => app.passcode && ref.read(appsPasscodeProvider);
 
   Future<void> launch(CatalogApp app) async {
     if (app.comingSoon) {
@@ -1495,7 +1890,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       );
     }
 
-    if (app.passcode) {
+    if (needsPasscode(app)) {
       ref
           .read(passcodeGateProvider.notifier)
           .request(
@@ -1505,6 +1900,67 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       return;
     }
     await _openWithWayBack(app, start);
+  }
+
+  /// An app Apps has no tile for (`lib/state/outside_apps.dart`), opened
+  /// as an app for a stop, with the island only as the way back: pulled
+  /// back on the move, never on the island's list or the shortcut key.
+  /// [id] is what the log names it by; its package and name are not
+  /// logged, nor put in a toast that is.
+  /// An app the catalogue flags opens only once [WarnedOpenNotifier] has
+  /// cleared it ([warned]): every other way in is refused and logged.
+  Future<void> launchOutside(InstalledApp app, {required String id, bool warned = false}) async {
+    final platform = ref.read(platformServiceProvider);
+    final toast = ref.read(toastProvider.notifier);
+    if (!warned && ref.read(outsideAppsProvider).warned.any((w) => w.app.package == app.package)) {
+      logEvent('apps', 'flagged_launch_refused', {'via': id});
+      return;
+    }
+    if (refuseUnlessStopped(ref, ref.read(vehicleProvider), 'app_launch', 'Stop to open apps')) return;
+    if (!platform.canDrawOverlays()) {
+      toast.show('Allow display over apps, for a way back');
+      await tracedPlatformCall('openOverlayPermissionSettings', platform.openOverlayPermissionSettings);
+      return;
+    }
+    final entry = CatalogApp(
+      id: id,
+      name: app.label,
+      package: app.package,
+      description: '',
+      releaseUrl: '',
+      license: '',
+      systemApp: true,
+    );
+    final bool started;
+    if (platform is MockPlatformService) {
+      ref.read(mockAppProvider.notifier).show(entry);
+      started = true;
+    } else {
+      started = await tracedPlatformCall('launchApp', () => platform.launchApp(app.package));
+    }
+    if (!ref.mounted) return;
+    if (!started) {
+      toast.show("Couldn't open ${app.label}", type: ToastType.error, logAs: "Couldn't open $id");
+      return;
+    }
+    _outside = entry;
+    logEvent('apps', 'opened', {'id': id, 'auto_return': true});
+    ref.read(appLauncherOpenProvider.notifier).close();
+  }
+
+  /// Android's own "Uninstall?" dialog for [package], at a stop: no silent
+  /// removal. True when it opened.
+  Future<bool> requestRemoval(String package) async {
+    if (refuseUnlessStopped(ref, ref.read(vehicleProvider), 'app_remove', 'Stop to remove apps')) return false;
+    final platform = ref.read(platformServiceProvider);
+    final opened = await tracedPlatformCall('requestUninstall', () => platform.requestUninstall(package));
+    if (!ref.mounted) return false;
+    if (!opened) {
+      ref.read(toastProvider.notifier).show("Couldn't open Android's uninstall", type: ToastType.error);
+      return false;
+    }
+    _outside = _systemFlow('system-uninstall', 'Uninstall');
+    return true;
   }
 
   /// The stock dashboard opens through the recovery shell, not a launch
@@ -1583,7 +2039,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     )) {
       _awaitingOverlay = (app, start);
       toast.show(
-        'Allow OpenDash to display over other apps, so there is a way back from ${app.name}',
+        'Allow display over apps to return from ${app.name}',
       );
       await tracedPlatformCall(
         'openOverlayPermissionSettings',
@@ -1610,7 +2066,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
         _outside = _systemFlow('system-notification_access', 'Music access');
         logEvent('apps', 'music_access', {'stage': 'asked', 'id': app.id});
         toast.show(
-          'Allow "OpenDash: music from CarPlay and Android Auto" to see ${app.name}\'s music on the dashboard, then come back',
+          'Allow OpenDash music access for ${app.name}',
         );
         return;
       }
@@ -1719,6 +2175,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     if (app == null || ref.read(safetyScreenProvider).screen != null) return;
     logEvent('apps', 'lock_return', {'id': app.id});
     _lockReturned = true;
+    _returnedFromLockedProjection = app.package == openHeadunitPackage;
     _bringBack();
   }
 
@@ -1792,6 +2249,9 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     logEvent('apps', 'auto_return', {'id': app.id, 'reason': reason});
     _offerWayBack(app);
     _bringBack();
+    // Without a word the app seemed to vanish. An outside app's name is
+    // not logged.
+    ref.read(toastProvider.notifier).show("${app.name} closed: it isn't for riding", logAs: "App closed: it isn't for riding");
   }
 }
 
@@ -1804,7 +2264,23 @@ class OutsideApp extends Notifier<CatalogApp?> {
   @override
   CatalogApp? build() => null;
 
-  void set(CatalogApp? app) => state = app;
+  /// When an app was last named (monotonic), and what Android said was in
+  /// front just then: its word on what is in front lags a launch by a
+  /// second or two, and names the page that was there before.
+  int setAtMicros = 0;
+  String? frontAtSet;
+
+  void set(CatalogApp? app) {
+    if (app != null) {
+      setAtMicros = AnalyticsLogger.instance.monoMicros;
+      try {
+        frontAtSet = ref.read(platformServiceProvider).foregroundPackage();
+      } catch (_) {
+        frontAtSet = null;
+      }
+    }
+    state = app;
+  }
 }
 
 final projectionResumeProvider =
@@ -1851,3 +2327,16 @@ class MockAppNotifier extends Notifier<CatalogApp?> {
   void show(CatalogApp app) => state = app;
   void close() => state = null;
 }
+
+/// The head unit's Android API level, read once; null where it is not known
+/// (Chrome, a platform that does not say).
+final androidSdkProvider = Provider<int?>((ref) {
+  try {
+    return int.tryParse(ref.read(platformServiceProvider).deviceInfo()['sdk'] ?? '');
+  } catch (_) {
+    return null;
+  }
+});
+
+/// Android 12 and later show the Wi-Fi panel without its network list.
+bool wifiPanelEmpty(int? sdk) => sdk != null && sdk >= 31;

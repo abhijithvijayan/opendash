@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:cryptography/dart.dart' show DartSha256;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../constants.dart';
 import '../models/app_catalog.dart';
 import '../models/catalog_format.dart';
 import '../providers/mock_provider.dart';
@@ -32,6 +33,88 @@ final catalogThemesProvider = Provider<List<Map<String, Object?>>>((ref) {
   return ref.read(catalogProvider.notifier).themes;
 });
 
+/// The notices of the catalogue in use (`CatalogNotifier.notices`).
+/// The catalogue's theme sources, for the companion to read: OpenDash only
+/// parses them.
+final catalogThemeSourcesProvider = Provider<List<CatalogThemeSource>>((ref) {
+  ref.watch(catalogProvider);
+  return ref.read(catalogProvider.notifier).doc.themeSources;
+});
+
+final catalogFlaggedThemeSourcesProvider = Provider<List<CatalogFlaggedSource>>((ref) {
+  ref.watch(catalogProvider);
+  return ref.read(catalogProvider.notifier).doc.flaggedThemeSources;
+});
+
+/// Installed packs the catalogue takes off (`ThemeWithdrawal`).
+final catalogWithdrawnPacksProvider = Provider<List<CatalogWithdrawnPack>>((ref) {
+  ref.watch(catalogProvider);
+  return ref.read(catalogProvider.notifier).withdrawnPacks;
+});
+
+final catalogNoticesProvider = Provider<List<CatalogNotice>>((ref) {
+  ref.watch(catalogProvider);
+  return ref.read(catalogProvider.notifier).notices;
+});
+
+/// The build's own update sources: [kUpdateSources], then the pinned
+/// bare-IP mirror(s) from [ipSource] (`UPDATE_IP_SOURCE`, injected by the
+/// release workflow from a secret so the addresses are not in the repository).
+/// [ipSource] reads as one pinned source `{"url":…,"certSha256":…}` or a JSON
+/// array of them; only entries that carry a pin are kept (a bare IP is never
+/// trusted by name).
+List<UpdateSource> builtInUpdateSources({String ipSource = kUpdateIpSource}) {
+  List<UpdateSource>? ip;
+  if (ipSource.isNotEmpty) {
+    try {
+      final m = jsonDecode(ipSource);
+      final parsed = m is List
+          ? readUpdateSources(m)
+          : m is Map && m['certSha256'] != null
+          ? readUpdateSources([m])
+          : null;
+      ip = parsed?.where((s) => s.certSha256 != null).toList();
+      if (ip != null && ip.isEmpty) ip = null;
+    } on FormatException {
+      ip = null;
+    }
+  }
+  return [for (final url in kUpdateSources) UpdateSource(url), ...?ip];
+}
+
+final builtInUpdateSourcesProvider = Provider<List<UpdateSource>>((_) => builtInUpdateSources());
+
+/// Where OpenDash checks for its own updates, in order: the catalogue's
+/// list when it names one, else the build's ([builtInUpdateSources]).
+final updateSourcesProvider = Provider<({List<UpdateSource> list, bool catalog})>((ref) {
+  ref.watch(catalogProvider);
+  final named = ref.read(catalogProvider.notifier).updateSources;
+  return named == null ? (list: ref.watch(builtInUpdateSourcesProvider), catalog: false) : (list: named, catalog: true);
+});
+
+/// Where the catalogue is asked for, in order: [kCatalogUrl], then each
+/// update source that is a mirror (its base ends in `/gh`), which serves
+/// the same signed file beside it at `/catalog/v1/catalog.json`: the
+/// build's own sources, then those the last verified catalogue names (as
+/// the companion does). GitHub Pages does not answer on the scooter's
+/// mobile data either. The signature is what makes any of them safe.
+List<UpdateSource> catalogSources(List<UpdateSource>? named, List<UpdateSource> builtIn) {
+  final out = <UpdateSource>[UpdateSource(kCatalogUrl)];
+  for (final s in [...builtIn, ...?named]) {
+    final base = s.url.replaceFirst(RegExp(r'/+$'), '');
+    if (!base.endsWith('/gh')) continue;
+    final url = '${base.substring(0, base.length - 3)}/catalog/v1/catalog.json';
+    if (out.every((o) => o.url != url)) out.add(UpdateSource(url, certSha256: s.certSha256));
+  }
+  return out;
+}
+
+/// Where the project posts its news (`CatalogNotifier.links`).
+final followLinksProvider = Provider<Map<String, String>>((ref) {
+  ref.watch(catalogProvider);
+  return ref.read(catalogProvider.notifier).links;
+});
+
 /// SHA-256 of [json]'s bytes, in hex: the mark of a copy that verified.
 String catalogDigest(String json) =>
     [for (final b in const DartSha256().hashSync(utf8.encode(json)).bytes) b.toRadixString(16).padLeft(2, '0')].join();
@@ -40,15 +123,18 @@ String catalogDigest(String json) =>
 /// signature: the kept copy if those exact bytes verified on an earlier run
 /// and it is not older than [bundledJson], else the bundled copy's. Trusting
 /// a copy a new key would refuse only ever moves a rider to Classic.
-List<Map<String, Object?>> bootCatalogThemes({String? bundledJson}) {
+List<Map<String, Object?>> bootCatalogThemes({String? bundledJson}) => bootCatalog(bundledJson: bundledJson).themes;
+
+/// The catalogue [bootCatalogThemes] goes by.
+CatalogDoc bootCatalog({String? bundledJson}) {
   final bundled = parseCatalog(bundledJson ?? CatalogStore.bundledJson)!;
   final json = PrefsService.getString(PrefsKeys.catalogJson, '');
   final mark = PrefsService.getString(PrefsKeys.catalogVerified, '');
   if (json.isNotEmpty && mark.isNotEmpty && mark == catalogDigest(json)) {
     final doc = parseCatalog(json);
-    if (doc != null && notOlder(doc, bundled.issued)) return doc.themes;
+    if (doc != null && notOlder(doc, bundled.issued)) return doc;
   }
-  return bundled.themes;
+  return bundled;
 }
 
 /// [doc]'s entries, then every entry the code reads by id that [doc] left
@@ -148,6 +234,49 @@ class CatalogNotifier extends Notifier<List<CatalogApp>> {
   /// The theme entries of the catalogue in use.
   List<Map<String, Object?>> get themes => _bootThemes ?? (_held ?? _bundled).themes;
 
+  /// The catalogue in use.
+  CatalogDoc get doc => _held ?? _bundled;
+
+  /// The parts of OpenDash the catalogue in use names (`part_update.dart`).
+  List<CatalogPart> get parts => (_held ?? _bundled).parts;
+
+  /// Installed packs the catalogue in use takes off.
+  List<CatalogWithdrawnPack> get withdrawnPacks => doc.withdrawnPacks;
+
+  /// The apps riders are warned about, from the catalogue in use.
+  List<Map<String, Object?>> get flagged => (_held ?? _bundled).flagged;
+
+  /// The notices of the catalogue in use that read; each one that does not
+  /// is logged once, by id and reason only.
+  List<CatalogNotice> get notices {
+    final doc = _held ?? _bundled;
+    if (!identical(doc, _noticesOf)) {
+      _noticesOf = doc;
+      final read = readNotices(doc.notices);
+      for (final (id, reason) in read.dropped) {
+        logEvent('notices', 'dropped', {'id': id, 'reason': reason});
+      }
+      for (final (id, part) in read.ignored) {
+        logEvent('notices', 'dropped', {'id': id, 'reason': part, 'kept': true});
+      }
+      _notices = read.notices;
+    }
+    return _notices;
+  }
+
+  CatalogDoc? _noticesOf;
+  List<CatalogNotice> _notices = const [];
+
+  /// The project's pages from the catalogue in use, or the build's own when
+  /// it names none.
+  Map<String, String> get links {
+    final l = (_held ?? _bundled).links;
+    return l.isEmpty ? kDefaultFollowLinks : l;
+  }
+
+  /// The update sources of the catalogue in use, or null for the build's own.
+  List<UpdateSource>? get updateSources => (_held ?? _bundled).updateSources;
+
   @override
   List<CatalogApp> build() {
     ref.onDispose(() {
@@ -231,53 +360,83 @@ class CatalogNotifier extends Notifier<List<CatalogApp>> {
   }
 
   /// One look. True when it got nothing it could use, so it is worth
-  /// trying again soon; not for an older copy, which is an answer.
+  /// trying again soon; not for an older copy, which is an answer. Each
+  /// place in [catalogSources] in turn until one gives a copy that verifies,
+  /// or an answer: "not modified" or an older copy.
   Future<bool> _refresh(String key) async {
     final platform = ref.read(platformServiceProvider);
-    // The ETag only stands for the kept copy while that copy is in use. One
-    // that no longer verifies (a new key, a lost signature) would otherwise
-    // get a 304 for the same bytes, and the bundled copy forever.
-    final etag = _held == null ? '' : PrefsService.getString(PrefsKeys.catalogEtag, '');
-    final file = await _fetch(platform, kCatalogUrl, etag.isEmpty ? null : etag);
-    if (!ref.mounted) return false;
-    if (file.status == 304) {
-      logEvent('catalog', 'unchanged', {'issued': _issued});
+    final sources = catalogSources(_held?.updateSources, ref.read(builtInUpdateSourcesProvider));
+    // What is logged if none gives a copy: the most telling reason seen (a
+    // page in its place or a bad signature over no answer), and where.
+    ({String reason, int? status, int? issued, int source})? worst;
+    void failed(String reason, int source, {int? status, int? issued}) {
+      if (worst == null || (worst!.reason == 'unreachable' && reason != 'unreachable')) {
+        worst = (reason: reason, status: status, issued: issued, source: source);
+      }
+    }
+
+    for (final (i, source) in sources.indexed) {
+      // The ETag only stands for the kept copy while that copy is in use,
+      // and only where it came from (GitHub Pages; a mirror's differs). One
+      // that no longer verifies (a new key, a lost signature) would otherwise
+      // get a 304 for the same bytes, and the bundled copy forever.
+      final etag = i == 0 && _held != null ? PrefsService.getString(PrefsKeys.catalogEtag, '') : '';
+      final file = await _fetch(platform, source.url, etag.isEmpty ? null : etag, source.certSha256);
+      if (!ref.mounted) return false;
+      if (file.status == 304) {
+        logEvent('catalog', 'unchanged', {'issued': _issued, if (i > 0) 'source': i});
+        return false;
+      }
+      final body = file.body;
+      if (file.status != 200 || body == null) {
+        failed('unreachable', i, status: file.status);
+        continue;
+      }
+      final sig = await _fetch(platform, '${source.url}.sig', null, source.certSha256);
+      if (!ref.mounted) return false;
+      final signature = sig.body;
+      if (sig.status != 200 || signature == null) {
+        failed('unreachable', i, status: sig.status);
+        continue;
+      }
+      final doc = parseCatalog(body);
+      if (doc == null) {
+        failed('parse', i);
+        continue;
+      }
+      final signed = await verifyCatalog(utf8.encode(body), signature, key);
+      if (!ref.mounted) return false;
+      if (!signed) {
+        failed('signature', i, issued: doc.issued);
+        continue;
+      }
+      if (!notOlder(doc, _issued)) return _reject('older', issued: doc.issued, source: i);
+      await PrefsService.setString(PrefsKeys.catalogJson, body);
+      await PrefsService.setString(PrefsKeys.catalogSig, signature);
+      // Last: a run cut short before this leaves the new bytes unmarked, and
+      // the next boot goes by the bundled copy.
+      await _mark(body);
+      final newEtag = i == 0 ? file.etag : null;
+      await (newEtag == null
+          ? PrefsService.remove(PrefsKeys.catalogEtag)
+          : PrefsService.setString(PrefsKeys.catalogEtag, newEtag));
+      if (!ref.mounted) return false;
+      _use(doc);
+      logEvent('catalog', 'loaded', {'issued': doc.issued, if (i > 0) 'source': i});
       return false;
     }
-    final body = file.body;
-    if (file.status != 200 || body == null) return _reject('unreachable', status: file.status);
-    final sig = await _fetch(platform, '$kCatalogUrl.sig', null);
-    if (!ref.mounted) return false;
-    final signature = sig.body;
-    if (sig.status != 200 || signature == null) return _reject('unreachable', status: sig.status);
-    final doc = parseCatalog(body);
-    if (doc == null) return _reject('parse');
-    final signed = await verifyCatalog(utf8.encode(body), signature, key);
-    if (!ref.mounted) return false;
-    if (!signed) return _reject('signature', issued: doc.issued);
-    if (!notOlder(doc, _issued)) return _reject('older', issued: doc.issued);
-    await PrefsService.setString(PrefsKeys.catalogJson, body);
-    await PrefsService.setString(PrefsKeys.catalogSig, signature);
-    // Last: a run cut short before this leaves the new bytes unmarked, and
-    // the next boot goes by the bundled copy.
-    await _mark(body);
-    final newEtag = file.etag;
-    await (newEtag == null
-        ? PrefsService.remove(PrefsKeys.catalogEtag)
-        : PrefsService.setString(PrefsKeys.catalogEtag, newEtag));
-    if (!ref.mounted) return false;
-    _use(doc);
-    logEvent('catalog', 'loaded', {'issued': doc.issued});
-    return false;
+    final w = worst!;
+    return _reject(w.reason, issued: w.issued, status: w.status, source: w.source);
   }
 
   static Future<({int status, String? etag, String? body})> _fetch(
     PlatformService platform,
     String url,
     String? etag,
+    String? cert,
   ) async {
     try {
-      return await platform.fetchText(url, etag: etag);
+      return await platform.fetchText(url, etag: etag, cert: cert);
     } catch (_) {
       return (status: 0, etag: null, body: null);
     }
@@ -285,8 +444,9 @@ class CatalogNotifier extends Notifier<List<CatalogApp>> {
 
   /// Logs why a look was turned down; true for the reasons worth another
   /// look soon. `parse` is mostly a Wi-Fi login page in its place.
-  bool _reject(String reason, {int? issued, int? status}) {
-    logEvent('catalog', 'rejected', {'issued': ?issued, 'reason': reason, 'status': ?status});
+  /// [source]: by its place in [catalogSources], never its address.
+  bool _reject(String reason, {int? issued, int? status, int? source}) {
+    logEvent('catalog', 'rejected', {'issued': ?issued, 'reason': reason, 'status': ?status, if (source != null && source > 0) 'source': source});
     return reason != 'older';
   }
 }

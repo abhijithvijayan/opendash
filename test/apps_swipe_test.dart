@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/main.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
+import 'package:opendash/screens/charging/charging_screen.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
@@ -41,7 +42,7 @@ void main() {
   }
 
   double grabber(WidgetTester tester) =>
-      tester.widget<AnimatedOpacity>(find.ancestor(of: k('apps-swipe-grabber'), matching: find.byType(AnimatedOpacity))).opacity;
+      tester.widget<AnimatedOpacity>(find.ancestor(of: k('apps-handle'), matching: find.byType(AnimatedOpacity))).opacity;
 
   testWidgets('a flick up from the bottom edge opens Apps, and a flick down puts it away', (tester) async {
     await pumpApp(tester);
@@ -50,10 +51,23 @@ void main() {
     expect(container.read(appLauncherOpenProvider), isTrue);
     expect(AnalyticsLogger.instance.recent('ui', 'swipe').last['data'], containsPair('target', 'apps-swipe-up'));
 
-    await tester.fling(k('app-android-auto'), const Offset(0, 300), 1000);
+    await tester.fling(k('apps-group-all'), const Offset(0, 300), 1000);
     await settle(tester);
     expect(container.read(appLauncherOpenProvider), isFalse);
     expect(AnalyticsLogger.instance.recent('ui', 'swipe').last['data'], containsPair('target', 'apps-swipe-down'));
+  });
+
+  testWidgets('it opens Apps from the charging screen too, and what is under the edge keeps its taps', (tester) async {
+    await pumpApp(tester);
+    container.read(vehicleProvider.notifier).setCharging(true);
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+    expect(find.byType(ChargingScreen), findsOneWidget);
+    expect(k('apps-swipe-zone'), findsOneWidget, reason: 'the gesture a rider learnt on the dashboard');
+    await swipeUp(tester);
+    expect(container.read(appLauncherOpenProvider), isTrue);
+    expect(find.byType(ChargingScreen), findsOneWidget, reason: 'Apps lies over the charging screen, which stays');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a tap on the edge opens nothing, and a downward drag there does nothing', (tester) async {
@@ -87,6 +101,6 @@ void main() {
     expect(grabber(tester), 1);
     container.read(vehicleProvider.notifier).setLocked(true);
     await settle(tester);
-    expect(k('apps-swipe-grabber'), findsNothing, reason: 'the lock screen takes the dashboard away');
+    expect(k('apps-handle'), findsNothing, reason: 'the lock screen takes the dashboard away');
   });
 }

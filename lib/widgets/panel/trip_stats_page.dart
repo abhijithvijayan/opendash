@@ -14,6 +14,8 @@ import 'widget_panel.dart';
 /// One "By mode" bar: its label, colour, distance today and bar fraction.
 class ModeBar {
   const ModeBar(this.key, this.label, this.color, this.km, this.fraction);
+
+  static const labelWidth = 88.0;
   final String key;
   final String label;
   final Color color;
@@ -54,7 +56,7 @@ List<ModeBar> modeBars(VehicleData v) {
       (
         'custom',
         v.customRide.label.toUpperCase(),
-        DashColors.current.custom,
+        DashColors.current.diy,
         v.customRide.todayKm ?? 0,
       ),
   ];
@@ -139,7 +141,7 @@ class TripStatsPage extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          Text('This ride', style: DashText.caption(18)),
+          Text('This ride', style: DashText.caption(20)),
           const SizedBox(height: 6),
           _StatRow(
             key: const ValueKey('trip-this-ride'),
@@ -149,7 +151,7 @@ class TripStatsPage extends ConsumerWidget {
             unit: distanceUnit(useMiles),
           ),
           const SizedBox(height: 14),
-          Text('Today', style: DashText.caption(18)),
+          Text('Today', style: DashText.caption(20)),
           const SizedBox(height: 6),
           _StatRow(
             key: const ValueKey('trip-today-km'),
@@ -199,36 +201,36 @@ class TripStatsPage extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: 14),
-          Text('By mode', style: DashText.caption(18)),
+          Text('By mode', style: DashText.caption(20)),
           const SizedBox(height: 8),
-          // Label, bar and distance in the 200 px column, with "6 804 km"
-          // whole: the bar gave up 12 px and its gap 6.
+          // Label, bar and distance in the 200 px column at the 20 px text
+          // floor: "NORMAL" (86 px) and "6 804 km" (81 px) whole.
           for (final (i, bar) in bars.indexed) ...[
             if (i > 0) const SizedBox(height: 6),
             Row(
               key: ValueKey('mode-bar-${bar.key}'),
               children: [
                 SizedBox(
-                  width: 80,
+                  width: ModeBar.labelWidth,
                   child: Text(
                     bar.label,
-                    style: DashText.caption(18, color: bar.color),
+                    style: DashText.caption(20, color: bar.color),
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.fade,
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 4),
                 DataBar(
                   fraction: bar.fraction,
                   color: bar.color,
-                  width: 24,
+                  width: 16,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     '${_modeDistance(toDisplayDistanceD(bar.km, useMiles))} ${distanceUnit(useMiles)}',
-                    style: DashText.caption(18, color: DashColors.bone),
+                    style: DashText.caption(20, color: DashColors.bone),
                     textAlign: TextAlign.right,
                     maxLines: 1,
                     softWrap: false,
@@ -280,7 +282,7 @@ class _StatRow extends StatelessWidget {
         Flexible(
           child: Text(
             unit,
-            style: DashText.caption(18),
+            style: DashText.caption(DashType.floor),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),

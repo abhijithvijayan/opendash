@@ -7,6 +7,7 @@ import '../services/analytics_logger.dart';
 import '../services/platform_provider.dart';
 import '../services/prefs_service.dart';
 import '../services/trusted_clock.dart';
+import 'companion_setup.dart';
 
 /// Raised whenever [termsText] changes, so every rider accepts the new text.
 /// The companion app carries the same number and text (its
@@ -15,6 +16,10 @@ import '../services/trusted_clock.dart';
 const kTermsVersion = 1;
 
 const termsTitle = 'Terms of use';
+
+/// The terms in one plain line, above them. Not part of [termsText]: the
+/// legal text, and its version, are unchanged.
+const termsSummary = 'Unofficial dashboard. Use at your own risk. Keep the stock dashboard handy.';
 
 const termsText = [
   'OpenDash and OpenDash Companion are independent, free and open-source community projects. They are not made, endorsed, sponsored or supported by Ola Electric Mobility Ltd. or any of its affiliates.',
@@ -58,6 +63,7 @@ class Terms extends Notifier<bool> {
   }
 
   Future<void> look() async {
+    if (!ref.mounted) return;
     if (_busy) return;
     _busy = true;
     try {
@@ -69,6 +75,7 @@ class Terms extends Notifier<bool> {
       final version = companionTermsVersion(raw);
       logEvent('terms', 'handoff', {'terms': version, 'taken': version != null && version >= kTermsVersion});
       if (version != null && version >= kTermsVersion && !accepted) _record('companion');
+      ref.read(companionSetupProvider.notifier).took('terms');
     } catch (_) {
       // Left for the next look, or the next start.
     } finally {
@@ -80,7 +87,11 @@ class Terms extends Notifier<bool> {
 
   /// Nothing is unlocked by it: the stock dashboard opening takes OpenDash
   /// off the screen, and the prompt is there again when it comes back.
-  void decline() => logEvent('terms', 'declined', {'terms': kTermsVersion});
+  void decline() {
+    logEvent('terms', 'declined', {'terms': kTermsVersion});
+    PrefsService.setBool(PrefsKeys.termsDeclined, true);
+    ref.read(stockChosenProvider.notifier).refresh();
+  }
 
   /// What is kept is the version, where it was accepted and, when the clock
   /// can be trusted, when; the event in the log says the same.
@@ -90,6 +101,8 @@ class Terms extends Notifier<bool> {
     if (TrustedClock.trusted) {
       PrefsService.setInt(PrefsKeys.termsAcceptedAt, TrustedClock.now().millisecondsSinceEpoch);
     }
+    PrefsService.remove(PrefsKeys.termsDeclined);
+    ref.read(stockChosenProvider.notifier).refresh();
     logEvent('terms', 'accepted', {'terms': kTermsVersion, 'via': via});
     _timer?.cancel();
     state = false;
@@ -109,4 +122,18 @@ int? companionTermsVersion(String raw) {
   if (json is! Map || json['v'] != 1) return null;
   final terms = json['terms'];
   return terms is int && terms > 0 ? terms : null;
+}
+
+/// The rider declined the terms, so the stock dashboard is their choice
+/// until they accept: OpenDash Helper then draws no "Dashboard" over it and
+/// does not take "not the home screen" for a fault (`Rules.kt`).
+final stockChosenProvider = NotifierProvider<StockChosen, bool>(StockChosen.new);
+
+class StockChosen extends Notifier<bool> {
+  @override
+  bool build() => _read();
+
+  bool _read() => PrefsService.getBool(PrefsKeys.termsDeclined, false) && !Terms.accepted;
+
+  void refresh() => state = _read();
 }

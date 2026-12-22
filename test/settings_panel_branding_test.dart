@@ -7,6 +7,7 @@ import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/screens/dashboard/dashboard_screen.dart';
+import 'package:opendash/screens/diagnostics/diagnostics_screen.dart';
 import 'package:opendash/screens/safe_mode/safe_mode_screen.dart';
 import 'package:opendash/screens/settings/widgets.dart';
 import 'package:opendash/state/control_panel.dart';
@@ -28,11 +29,15 @@ import 'package:opendash/widgets/overlays/toast_overlay.dart';
 import 'package:opendash/state/active_theme.dart';
 
 import 'themes/host_test_themes.dart';
+import 'package:opendash/state/backup_controls.dart';
 
 // The round-key edge panel: Classic's until its quick controls moved to the
 // top, an engine option now, run on a test theme that keeps it.
 
 void main() {
+  // These tests are about the beam key, a backup control that is off by default.
+  setUp(() => BackupControls.debugInitial = {BackupControl.highBeam});
+  tearDown(() => BackupControls.debugInitial = null);
   late ProviderContainer container;
   VehicleNotifier v() => container.read(vehicleProvider.notifier);
   Finder k(String id) => find.byKey(ValueKey(id));
@@ -155,12 +160,12 @@ void main() {
   });
 
   group('position light', () {
-    testWidgets('lives in the status bar, not the tell-tale strip or the panel', (tester) async {
+    testWidgets('drawn in the strip while the scooter says it is lit, as stock; no switch for it', (tester) async {
       await pumpApp(tester);
       v().setPositionLight(true);
       await settle(tester);
       expect(k('status-position-light'), findsOneWidget);
-      expect(k('tt-positionLight'), findsNothing);
+      expect(k('tt-positionLight'), findsNothing, reason: 'in the strip only, not the tell-tale row');
       await tester.tap(k('ctl-handle'));
       await settle(tester);
       expect(tester.widget<ControlButton>(k('ctl-beam')).enabled, isFalse, reason: 'no DRL switch: it never moved the lamp');
@@ -196,9 +201,9 @@ void main() {
       await pumpApp(tester);
       container.read(settingsScreenOpenProvider.notifier).open();
       await settle(tester);
-      expect(tester.getSize(k('section-profile')).height, greaterThanOrEqualTo(56 * scale(tester) - 0.5));
+      expect(tester.getSize(k('section-myScooter')).height, greaterThanOrEqualTo(56 * scale(tester) - 0.5));
       final label = tester.widget<AnimatedDefaultTextStyle>(
-          find.descendant(of: k('section-profile'), matching: find.byType(AnimatedDefaultTextStyle)));
+          find.descendant(of: k('section-myScooter'), matching: find.byType(AnimatedDefaultTextStyle)));
       expect(label.style.fontSize, 20);
     });
 
@@ -216,15 +221,16 @@ void main() {
       expect(container.read(settingsSectionProvider), SettingsSection.display);
     });
 
-    testWidgets('display puts the screen group first and the theme under a divider', (tester) async {
+    testWidgets('display puts the screen group first and Appearance under a divider', (tester) async {
       await pumpApp(tester);
       await openSettings(tester, 'display');
       final screen = tester.getRect(find.text('SCREEN'));
-      final theme = tester.getRect(find.text('THEME', skipOffstage: false));
-      expect(screen.top, lessThan(theme.top));
+      final appearance = tester.getRect(find.text('APPEARANCE', skipOffstage: false));
+      expect(screen.top, lessThan(appearance.top));
       final divider = find.byType(SettingsDivider, skipOffstage: false);
       expect(tester.getRect(divider.first).top, greaterThan(screen.bottom));
-      expect(tester.getRect(divider.first).top, lessThan(theme.top));
+      expect(tester.getRect(divider.first).top, lessThan(appearance.top));
+      expect(find.byKey(const ValueKey('theme-library-link')), findsOneWidget);
     });
 
     test('date order chips show an example date', () {
@@ -246,7 +252,6 @@ void main() {
       await settle(tester);
       expect(k('error-overlay'), findsOneWidget);
       expect(k('error-trunk'), findsOneWidget);
-      expect(find.descendant(of: k('error-trunk'), matching: find.byType(TrunkOpenIcon)), findsOneWidget);
       await tester.tap(k('error-trunk'));
       await settle(tester);
       expect(container.read(vehicleProvider).trunkOpen, isTrue);
@@ -261,7 +266,7 @@ void main() {
       v().openTrunk();
       await settle(tester);
       expect(container.read(vehicleProvider).trunkOpen, isFalse, reason: 'the seat stays shut at 40 km/h');
-      expect(find.text('Stop to open the boot'), findsOneWidget);
+      expect(find.text('Stop to open the trunk'), findsOneWidget);
       v().setSpeed(0);
       container.read(appErrorProvider.notifier).report(StateError('boom'));
       await settle(tester);
@@ -273,7 +278,7 @@ void main() {
       await tester.tap(k('error-trunk'));
       await settle(tester);
       expect(container.read(vehicleProvider).trunkOpen, isTrue);
-      expect(find.text('Boot opened'), findsOneWidget);
+      expect(find.text('Trunk opened'), findsOneWidget);
     });
 
     testWidgets('safe mode opens the trunk', (tester) async {
@@ -309,24 +314,31 @@ void main() {
 
     testWidgets('the SIM row says what an ICCID is', (tester) async {
       await pumpApp(tester);
-      await openSettings(tester, 'vehicleInfo');
-      expect(find.text('SIM Card (ICCID)', skipOffstage: false), findsOneWidget);
+      await openSettings(tester, 'myScooter');
+      await tester.ensureVisible(k('fold-software-versions'));
+      await tester.tap(k('fold-software-versions'));
+      await settle(tester);
+      expect(find.text('SIM card (ICCID)', skipOffstage: false), findsOneWidget);
       expect(find.text('Battery Management', skipOffstage: false), findsOneWidget);
       expect(find.text('BMS', skipOffstage: false), findsNothing);
     });
   });
 
   group('diagnostics service mode', () {
-    testWidgets('a footer link opens the passcode gate and then service mode', (tester) async {
+    testWidgets('System carries service mode: the passcode gate, then service mode', (tester) async {
       await pumpApp(tester);
       container.read(settingsScreenOpenProvider.notifier).open();
       container.read(diagnosticsOpenProvider.notifier).open();
       await settle(tester);
-      for (final tab in ['liveData', 'faultCodes', 'battery']) {
+      for (final tab in ['overview', 'liveData', 'faultCodes', 'battery']) {
         await tester.tap(k('diag-tab-$tab'));
         await settle(tester);
-        expect(k('diag-service-mode'), findsOneWidget, reason: tab);
+        expect(k('diag-service-mode'), findsNothing, reason: '$tab: not on the tab row any more');
       }
+      await tester.tap(k('diag-tab-system'));
+      await settle(tester);
+      await tester.ensureVisible(k('diag-service-mode'));
+      await settle(tester);
       expect(tester.getSize(k('diag-service-mode')).height, greaterThanOrEqualTo(DashTouch.min * scale(tester) - 0.5));
       await tester.tap(k('diag-service-mode'));
       await settle(tester);
@@ -343,6 +355,8 @@ void main() {
       await pumpApp(tester);
       container.read(settingsScreenOpenProvider.notifier).open();
       container.read(diagnosticsOpenProvider.notifier).open();
+      await settle(tester);
+      container.read(diagTabProvider.notifier).set(DiagTab.system);
       await settle(tester);
       expect(k('diag-service-mode'), findsOneWidget);
       // Diagnostics rides, so close it before moving to prove it will not
@@ -372,7 +386,7 @@ void main() {
 
     testWidgets('no Ola in the about or emergency copy', (tester) async {
       await pumpApp(tester);
-      await openSettings(tester, 'about');
+      await openSettings(tester, 'help');
       expect(find.text('Open-source replacement dashboard for electric scooters'), findsOneWidget);
       expect(find.textContaining('Ola'), findsNothing);
       container.read(settingsScreenOpenProvider.notifier).close();

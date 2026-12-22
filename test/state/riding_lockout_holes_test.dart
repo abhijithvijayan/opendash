@@ -202,7 +202,10 @@ void main() {
 
     final actions = <String, void Function(ProviderContainer)>{
       'trip reset': (c) => c.read(tripResetProvider.notifier).confirm(),
-      'feature toggle': (c) => c.read(ridingSettingsProvider.notifier).setFeature(RidingFeature.motorCutOff, false),
+      'feature toggle': (c) {
+        c.read(ridingSettingsProvider.notifier).setFeature(RidingFeature.motorCutOff, false);
+        c.read(ridingSettingsProvider.notifier).confirmOff();
+      },
       'hill hold terms': (c) => c.read(ridingSettingsProvider.notifier).acknowledgeHillHold(),
       'vacation mode': (c) => c.read(ridingSettingsProvider.notifier).confirmVacation(),
       'stand bypass': (c) => c.read(ridingSettingsProvider.notifier).confirmStandBypass(),
@@ -214,6 +217,7 @@ void main() {
       'chime volume': (c) => c.read(soundSettingsProvider.notifier).setChimeVolume(93),
     };
 
+    const ridingSettings = {'feature toggle', 'hill hold terms', 'vacation mode', 'stand bypass', 'regen', 'alarm sound', 'sensitivity'};
     for (final MapEntry(key: name, value: act) in actions.entries) {
       test('$name: nothing is sent or changed while moving, it goes out when stopped', () {
         settings((async, c, v) {
@@ -229,6 +233,16 @@ void main() {
           expect(c.read(soundSettingsProvider).toJson(), sound.toJson());
 
           v.setSpeed(0);
+          // Riding settings change the motor and brakes: stopped with the
+          // motor on is not enough, they wait for Park.
+          if (ridingSettings.contains(name)) {
+            act(c);
+            async.flushMicrotasks();
+            expect(v.sent, isEmpty, reason: '$name with the motor on');
+            expect(toast(c), parkForRidingSettings);
+            v.setVehicleState(VehicleState.parked);
+            async.flushMicrotasks();
+          }
           act(c);
           async.flushMicrotasks();
           expect(v.sent, isNotEmpty);

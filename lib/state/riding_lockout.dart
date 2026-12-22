@@ -100,12 +100,63 @@ class RidingLockout extends Notifier<bool> {
   }
 }
 
+final lockHeldProvider = NotifierProvider<LockHeld, bool>(LockHeld.new);
+
+/// `AidlVehicleNotifier.lockHeld`, for what cannot read that notifier
+/// (the notifier itself, through [refuseUnlessStopped]).
+class LockHeld extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool held) {
+    if (state != held) state = held;
+  }
+}
+
 /// For an action that is only safe at a standstill: true (with a toast) when
 /// [v] does not prove one. Nothing is done with no surface showing
 /// ([promptSurfaceVisibleProvider]): a callback that lands behind another
 /// app is not the rider's tap.
+///
+/// While a LOCK is held back ([lockHeldProvider]) the scooter may really be
+/// locked though it reads unlocked and stopped: refused too.
+/// A lock goes only in Park (or while charging, which is parked): stopped is
+/// not enough. On 2026-12-06 the shade's LOCK, confirmed in READY at 0 km/h,
+/// sent the app's lock frame and then CTA_LOCK with the motor live.
+bool lockStateAllowed(VehicleData v) => v.vehicleState == VehicleState.parked || v.vehicleState == VehicleState.charging;
+
+bool refuseUnlessParked(
+  Ref ref,
+  VehicleData v,
+  String flow, {
+  String message = 'Switch to Park to lock the scooter',
+}) {
+  if (lockStateAllowed(v)) return false;
+  logEvent('safety', 'not_parked_refused', {'flow': flow, 'state': v.vehicleState.name});
+  if (ref.read(promptSurfaceVisibleProvider) || islandTapInHand) {
+    ref.read(toastProvider.notifier).show(message, type: ToastType.warning);
+  }
+  return true;
+}
+
+/// What the riding settings (regen, brake by wire, the DIY mode, every
+/// scooter setting under Riding and Safety) are changed in: Park (or on
+/// charge), proven stopped. At a stop with the motor on, a regen change
+/// cut the throttle and let it back with a lurch (rider report,
+/// 2026-12-12): never with the motor live.
+const parkForRidingSettings = 'Switch to Park to change riding settings';
+
+bool refuseUnlessParkedForSettings(Ref ref, VehicleData v, String flow) =>
+    refuseUnlessStopped(ref, v, flow, 'Stop to change riding settings') ||
+    refuseUnlessParked(ref, v, flow, message: parkForRidingSettings);
+
 bool refuseUnlessStopped(Ref ref, VehicleData v, String flow, String movingMessage) {
   final seen = ref.read(promptSurfaceVisibleProvider) || islandTapInHand;
+  if (ref.read(lockHeldProvider)) {
+    logEvent('safety', 'held_lock_refused', {'flow': flow});
+    if (seen) ref.read(toastProvider.notifier).show(untrustedDataMessage, type: ToastType.warning);
+    return true;
+  }
   if (seen && v.provenStopped) return false;
   final reason = v.speed > 0
       ? null

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/vehicle_data.dart';
 import '../../providers/mock_provider.dart';
 import '../../state/riding_lockout.dart';
+import '../../state/scooter_capabilities.dart';
 import '../../state/theme_state.dart';
 import '../../state/toast_state.dart';
 import '../../theme/typography.dart';
@@ -14,23 +15,31 @@ import '../../services/analytics_logger.dart';
 import '../status_bar/status_bar.dart';
 import 'telltale_strip.dart';
 
-/// Drive modes stacked like a gear indicator, HYPER at the top. Tapping a row
-/// requests that mode while stopped; on the move the ladder is read-only
-/// so a bumped row cannot change throttle response mid-corner, and only
-/// the current mode stays at full strength. A mode the
-/// VCU reports as unavailable is dimmed further and refuses the tap.
+/// Drive modes stacked like a gear indicator, HYPER at the top. On a scooter
+/// it only shows the mode: no stock service has a command to choose one (the
+/// handlebar MODE button does), so a tap says so. The mock's notifier can
+/// select one while stopped. On the move the ladder is read-only and only the
+/// current mode stays at full strength. A mode the VCU reports as unavailable
+/// is dimmed further and says so when tapped.
 class ModeLadder extends ConsumerWidget {
-  const ModeLadder({super.key, this.rowHeight = maxRowHeight});
+  const ModeLadder({
+    super.key,
+    this.rowHeight = maxRowHeight,
+    this.wallpaper = false,
+  });
 
   final double rowHeight;
+  final bool wallpaper;
 
-  static const rows = [
-    DriveMode.hyper,
+  /// HYPER is left out on a scooter without it ([ScooterCapabilities.hyper]),
+  /// unless the scooter says it is in it.
+  static List<DriveMode> rowsFor({required bool hyper, DriveMode? active}) => [
+    if (hyper || active == DriveMode.hyper) DriveMode.hyper,
     DriveMode.sport,
     DriveMode.normal,
     DriveMode.eco,
   ];
-  static const readOnlyOpacity = 0.4;
+  static const readOnlyOpacity = 1.0;
   static const unavailableOpacity = 0.2;
   static const maxRowHeight = DashTouch.min;
 
@@ -47,6 +56,10 @@ class ModeLadder extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final active = ref.watch(vehicleProvider.select((v) => v.driveMode));
+    final rows = rowsFor(
+      hyper: ref.watch(scooterCapabilitiesProvider.select((c) => c.hyper)),
+      active: active,
+    );
     final modesAvailable = ref.watch(
       vehicleProvider.select((v) => v.modesAvailable),
     );
@@ -61,6 +74,9 @@ class ModeLadder extends ConsumerWidget {
         ),
       ),
     );
+    // 5.0.x hides the custom mode with DIY_MODE off in the tech pack; the
+    // mode the scooter is in still shows.
+    final diy = ref.watch(scooterCapabilitiesProvider.select((c) => c.diyMode));
     // Each row in its own mode's colour, not the live accent: cruise turns
     // the dial green, and Normal lit in green would read as Eco.
     final theme = ref.watch(uiThemeProvider);
@@ -71,7 +87,7 @@ class ModeLadder extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (customLabel != null)
+        if (customLabel != null && (diy || customActive))
           _row(
             ref,
             key: 'custom',
@@ -79,9 +95,10 @@ class ModeLadder extends ConsumerWidget {
             active: customActive,
             riding: riding,
             available: true,
-            accent: theme.custom,
+            accent: theme.diy,
             idle: idle,
             height: height,
+            wallpaper: wallpaper,
             // Like the stock modes on the scooter, it is chosen on the
             // handlebar; OpenDash never sends the custom mode.
             onTap: () {
@@ -103,9 +120,20 @@ class ModeLadder extends ConsumerWidget {
             accent: theme.accentFor(mode),
             idle: idle,
             height: height,
+            wallpaper: wallpaper,
             onTap: () {
-              uiTap('mode-ladder', {'mode': mode.name, 'allowed': true});
-              ref.read(vehicleProvider.notifier).selectDriveMode(mode);
+              final vehicle = ref.read(vehicleProvider.notifier);
+              uiTap('mode-ladder', {
+                'mode': mode.name,
+                'allowed': vehicle.selectsDriveMode,
+              });
+              if (!vehicle.selectsDriveMode) {
+                ref
+                    .read(toastProvider.notifier)
+                    .show('Mode is on the handlebar switch');
+                return;
+              }
+              vehicle.selectDriveMode(mode);
             },
           ),
       ],
@@ -122,8 +150,10 @@ class ModeLadder extends ConsumerWidget {
     required Color accent,
     required Color idle,
     required double height,
+    required bool wallpaper,
     required VoidCallback onTap,
   }) {
+    final ink = ref.watch(uiThemeProvider).ink;
     void refused(String reason) =>
         uiTap('mode-ladder', {'mode': key, 'allowed': false, 'reason': reason});
     return Listener(
@@ -151,9 +181,8 @@ class ModeLadder extends ConsumerWidget {
         child: AnimatedOpacity(
           duration: DashMotion.normal,
           curve: Curves.easeOut,
-          // On the move the rows are read-only and stand back, but the mode
-          // the scooter is in stays at full strength: at 40 % it was about
-          // 1.5:1 on the ground.
+          // On the move the rows are read-only and stand back, but stay
+          // readable over an image or gradient ground.
           opacity: !available
               ? unavailableOpacity
               : riding && !active
@@ -186,9 +215,23 @@ class ModeLadder extends ConsumerWidget {
                 AnimatedDefaultTextStyle(
                   duration: DashMotion.slow,
                   curve: Curves.easeOut,
-                  style: active
-                      ? DashText.mode(accent)
-                      : DashText.mode(idle.withValues(alpha: 0.8), size: 24),
+                  style:
+                      (active
+                              ? DashText.mode(accent)
+                              : DashText.mode(
+                                  idle.withValues(alpha: 0.8),
+                                  size: 24,
+                                ))
+                          .copyWith(
+                            shadows: wallpaper
+                                ? [
+                                    Shadow(
+                                      color: ink.withValues(alpha: 0.9),
+                                      blurRadius: 4,
+                                    ),
+                                  ]
+                                : null,
+                          ),
                   child: Text(
                     label,
                     maxLines: 1,

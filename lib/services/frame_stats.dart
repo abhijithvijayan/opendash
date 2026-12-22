@@ -10,7 +10,15 @@ import 'analytics_logger.dart';
 /// No timer of its own: a window closes on the first frame after it has run
 /// out, so a screen that is not drawing logs nothing.
 class FrameStats {
-  FrameStats({required this.moving, required this.lockout, this.window = const Duration(seconds: 10)});
+  FrameStats({required this.moving, required this.lockout, String Function()? surface, this.window = const Duration(seconds: 10)})
+      : surface = surface ?? _dash;
+
+  static String _dash() => 'dash';
+
+  /// What drew the frames: the dash, the Apps sheet over it, or the sheet
+  /// in its overlay window over another app. A window never mixes two.
+  final String Function() surface;
+  String? _surface;
 
   /// A frame that takes longer than this missed its 60 Hz slot.
   static const budgetMicros = 16667;
@@ -33,6 +41,9 @@ class FrameStats {
 
   void onTimings(List<FrameTiming> timings) {
     final now = AnalyticsLogger.instance.monoMicros;
+    final drawing = surface();
+    if (drawing != _surface && _build.isNotEmpty) flush();
+    _surface = drawing;
     if (_build.isEmpty) _startedMicros = now;
     for (final t in timings) {
       final build = t.buildDuration.inMicroseconds;
@@ -63,6 +74,7 @@ class FrameStats {
       'vsync_max_ms': _ms(_vsync.reduce((a, b) => a > b ? a : b)),
       'moving': _movingSeen,
       'lockout': _lockoutSeen,
+      'surface': _surface ?? surface(),
     });
     _build.clear();
     _raster.clear();

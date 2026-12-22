@@ -20,11 +20,8 @@ class EmergencySheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final support = ref.watch(vehicleProvider.select((v) => v.customerSupportNumber));
-    // The head unit shows the scooter owner's real name or no owner row;
-    // the contact and blood-type placeholders pointed at a setting that does
-    // not exist.
-    final live = useAidlVehicle;
-    final owner = live ? ref.watch(profileProvider.select((p) => p.name)) : 'Owner';
+    // The scooter owner's name from the profile, or no owner row.
+    final owner = ref.watch(profileProvider.select((p) => p.name));
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onClose,
@@ -43,13 +40,9 @@ class EmergencySheet extends ConsumerWidget {
                 children: [
                   Text('Emergency', style: DashText.title(32, color: DashColors.critical)),
                   const SizedBox(height: 6),
-                  Text('If you found this scooter, contact the owner.', style: DashText.caption(18)),
+                  Text('If you found this scooter, contact the owner.', style: DashText.caption(DashType.floor)),
                   const SizedBox(height: 28),
                   if (owner.isNotEmpty) _Field(key: const ValueKey('emergency-owner'), label: 'Owner', value: owner),
-                  if (!live) ...const [
-                    _Field(label: 'Emergency contact', value: 'Add in settings'),
-                    _Field(label: 'Blood type', value: 'Add in settings'),
-                  ],
                   const _Field(label: 'Emergency number', value: emergencyNumber),
                   _Field(
                     key: const ValueKey('support-number'),
@@ -101,7 +94,7 @@ class _Field extends StatelessWidget {
         height: DashTouch.min,
         child: Row(
           children: [
-            SizedBox(width: 200, child: Text(label, style: DashText.caption(18))),
+            SizedBox(width: 200, child: Text(label, style: DashText.caption(DashType.floor))),
             Expanded(child: Text(value, style: DashText.value(24, color: onTap == null ? null : DashColors.normal))),
           ],
         ),

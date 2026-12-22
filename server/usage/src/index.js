@@ -10,10 +10,19 @@
 // - a ping must be for this week, so they cannot be made in advance;
 // - one address may send only a few a minute (Cloudflare's rate limiter,
 //   which keys on the address in memory and keeps nothing);
+// - a correction (below) is proved like any ping, and its proof taken once;
 // - the stats count apart versions that were never released, and flag a
 //   week far above the ones before it.
 
 const BITS = 22;
+
+// A random code the app makes for each ISO week, never for two, from
+// nothing about the scooter or the rider (OpenDash 0.6 on). The week's first
+// ping with it is a row; a later ping with the same code and `new` false is
+// a correction: it brings that row up to date (an OpenDash or firmware
+// update in the week) instead of being counted again. Old apps send none.
+const CODE = /^[0-9a-f]{32}$/;
+export const MAX_CORRECTIONS = 3;
 const REPO = 'abhijithvijayan/opendash';
 const WEEK = /^\d{4}-W\d{2}$/;
 const TEXT = /^[\w .()+-]{0,40}$/;
@@ -28,6 +37,15 @@ const LONG = /^[\w .()+-]{0,80}$/;
 // The theme in use, by the id it has in the app's own list (OpenDash 0.4 on):
 // a short lowercase name, never free text.
 const THEME = /^[a-z][a-z0-9-]{0,23}$/;
+const RATING_VOTER = /^[0-9a-f]{64}$/;
+// Less work than a ping: a vote is made on the head unit, where Dart's
+// SHA-256 at 22 bits took 40-90 s; 18 bits is a few seconds there and about
+// 0.3 s on a desktop. Votes from apps that still do 22 bits pass.
+export const RATING_BITS = 18;
+// The themes that may be rated: the one list. Both apps read it from
+// GET /v1/ratings (`themes`) and offer a rating only for these. Add a
+// gallery theme here when it is published.
+export const RATING_THEMES = new Set(['classic', 'apex', 'pulse', 'ember', 'cockpit', 'blades', 'ribbon', 'terrain', 'wild-mood']);
 
 // The head unit's eMMC (OpenDash 0.5 on), to see whether scooters of one age
 // wear out alike: the chip's model, the year it was made, its worse life
@@ -38,6 +56,42 @@ export const STORAGE = {
   emmc_year: /^(\d{4})?$/,
   emmc_life: /^([1-9]|1[01])?$/,
   emmc_eol: /^[1-3]?$/,
+};
+
+// The protections OpenDash keeps on (0.6.0-beta.27 on), to see that they
+// hold across generations: the firmware block (locked: thresholds at 101
+// and the file locked; unlocked: at 101 where the head unit cannot lock)
+// and the block on incoming mobile-data connections. Optional, '' when not
+// sent.
+export const PROTECTION = {
+  fw_block: /^(locked|unlocked|off|waiting|unreadable|unavailable|failed|unknown)?$/,
+  cell_fw: /^(on|off|unavailable|failed|unknown)?$/,
+};
+
+// Which update source last answered a check (OpenDash 0.6.0-beta.29 on), to
+// see which path reaches a release over the scooter's restricted mobile data:
+// 'gh' (GitHub, the single origin), 'mirror1'..'mirror99' (the Nth Worker
+// mirror) and 'ip1'..'ip99' (the Nth pinned bare-IP mirror a build carries —
+// its position, never its address), 'cat' (a source the catalogue added) or
+// 'none' (nothing yet). The number is a build-list position, so more mirrors
+// or IPs need no schema change. Optional, '' when an older app does not send it.
+export const SOURCE = {
+  upd_src: /^(gh|mirror[1-9][0-9]?|ip[1-9][0-9]?|cat|none)?$/,
+  // How far over-the-air updates got this week (OpenDash 0.6.0-beta.34 on),
+  // the furthest of: 'off' (switched off), 'none' (on, never connected),
+  // 'wifi' (connected, only ever on Wi-Fi), 'm-fail' (tried on the scooter's
+  // mobile data and never connected there), and connected on mobile data:
+  // 'm-udp' (the usual port), 'm-port' (another port), 'm-tcp' (over TCP),
+  // 'm-up' (an engine too old to say which). It only moves forward within a
+  // week, so it costs a row at most a few corrections. '' when not sent.
+  link: /^(off|none|wifi|m-fail|m-up|m-udp|m-port|m-tcp)?$/,
+  // Whether Ola's software was switching mobile data off for rides after a
+  // 12 V dip, and whether OpenDash undid it (0.6.0-beta.38 on): 'off' (the
+  // rider turned that off), 'none' (could not be read), 'clear' (not on),
+  // 'held' (not on, and set so a dip cannot turn it on), 'fixed' (found on
+  // this week, turned back off), 'stuck' (found on, still on). '' when not
+  // sent.
+  lte: /^(off|none|clear|held|fixed|stuck)?$/,
 };
 
 function text(v, pattern = TEXT) {
@@ -58,6 +112,12 @@ export function isoWeek(ms) {
 // either side of UTC, and a ping held back can arrive a few days late.
 function weeksNow(now) {
   return new Set([now - 3 * DAY, now - DAY, now, now + DAY].map(isoWeek));
+}
+
+// A correction is sent as soon as the change is seen: only this week, a day
+// either side for the scooter's local date.
+function weeksCurrent(now) {
+  return new Set([now - DAY, now, now + DAY].map(isoWeek));
 }
 
 export function leadingZeroBits(bytes) {
@@ -98,16 +158,43 @@ export async function check(raw, now) {
     // Optional: apps before it was added don't send it.
     android: b.android === undefined ? '' : text(b.android),
     theme: b.theme === undefined ? '' : text(b.theme, THEME),
+    wcode: b.wcode === undefined ? '' : typeof b.wcode === 'string' && CODE.test(b.wcode) ? b.wcode : null,
     // The firmware build name runs long; the end is the most specific part.
     ...Object.fromEntries(HARDWARE.map((k) => [k, b[k] === undefined ? '' : text(b[k], k === 'fw' ? LONG : TEXT)])),
     ...Object.fromEntries(Object.entries(STORAGE).map(([k, pattern]) => [k, b[k] === undefined ? '' : text(b[k], pattern)])),
+    ...Object.fromEntries(Object.entries(PROTECTION).map(([k, pattern]) => [k, b[k] === undefined ? '' : text(b[k], pattern)])),
+    ...Object.fromEntries(Object.entries(SOURCE).map(([k, pattern]) => [k, b[k] === undefined ? '' : text(b[k], pattern)])),
   };
   // No stock service version: the app ran where there is no stock service,
   // a phone and not a scooter (apps before 0.3.3 sent these).
   if (b.v !== 2 || Object.values(row).some((x) => x === null) || !row.app || !row.stock) return null;
   const p = await proof(outer.ping, outer.n);
   if (p.bits < BITS) return null;
-  return { ...row, proof: p.hex };
+  return { ...row, proof: p.hex, current: weeksCurrent(now).has(row.week) };
+}
+
+// What a correction may change: everything the app reports, never the week,
+// `new`, the code, the country or when the row came in.
+const CHANGEABLE = ['app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'theme', ...HARDWARE, ...Object.keys(STORAGE), ...Object.keys(PROTECTION), ...Object.keys(SOURCE)];
+
+// 409: nothing to do (a first ping sent again, or nothing changed);
+// 400: not this week; 403: this install has had its corrections this week.
+async function correct(env, row, known) {
+  if (row.new || CHANGEABLE.every((c) => known[c] === row[c])) return 409;
+  if (!row.current) return 400;
+  if (known.corrections >= MAX_CORRECTIONS) return 403;
+  try {
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO correction_proofs (proof, week) VALUES (?, ?)').bind(row.proof, row.week),
+      env.DB.prepare(
+        `UPDATE pings SET ${CHANGEABLE.map((c) => `${c} = ?`).join(', ')}, corrections = corrections + 1 WHERE week = ? AND wcode = ? AND corrections < ?`,
+      ).bind(...CHANGEABLE.map((c) => row[c]), row.week, row.wcode, MAX_CORRECTIONS),
+    ]);
+  } catch (e) {
+    if (String(e).includes('UNIQUE')) return 409;
+    throw e;
+  }
+  return 204;
 }
 
 async function ping(request, env) {
@@ -120,8 +207,18 @@ async function ping(request, env) {
   // Which deployment took it (the VIA var): the address in released apps
   // changed once, after forks had copied the old one.
   const via = text(env.VIA ?? '') ?? '';
+  if (row.wcode) {
+    // Repeat the partial-index predicate explicitly so SQLite can use
+    // pings_week_wcode for this lookup.
+    const known = await env.DB.prepare(
+      `SELECT corrections, ${CHANGEABLE.join(', ')} FROM pings WHERE week = ? AND wcode = ? AND wcode != ''`,
+    )
+      .bind(row.week, row.wcode)
+      .first();
+    if (known) return new Response(null, { status: await correct(env, row, known) });
+  }
   try {
-    const columns = ['week', 'new', 'app', 'build', 'gen', 'model', 'moveos', 'stock', 'android', 'theme', ...HARDWARE, ...Object.keys(STORAGE)];
+    const columns = ['week', 'new', 'wcode', ...CHANGEABLE];
     await env.DB.prepare(
       `INSERT INTO pings (${columns.join(', ')}, country, proof, via) VALUES (${columns.map(() => '?').join(', ')}, ?, ?, ?)`,
     )
@@ -132,6 +229,141 @@ async function ping(request, env) {
     throw e;
   }
   return new Response(null, { status: 204 });
+}
+
+async function ratingHash(theme, voter) {
+  const bytes = new TextEncoder().encode(`opendash-theme-rating-v1:${theme}:${voter}`);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function ratingVote(request, env) {
+  if (Number(request.headers.get('content-length') ?? 0) > 1024) return new Response(null, { status: 413 });
+  const address = request.headers.get('cf-connecting-ip') ?? '';
+  if (env.RATING_LIMIT && !(await env.RATING_LIMIT.limit({ key: address })).success) {
+    return new Response(null, { status: 429 });
+  }
+
+  let outer, vote;
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > 1024) return new Response(null, { status: 413 });
+  try {
+    outer = JSON.parse(raw);
+    if (typeof outer.vote !== 'string' || !Number.isSafeInteger(outer.n) || outer.n < 0) return new Response(null, { status: 400 });
+    vote = JSON.parse(outer.vote);
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+
+  const { theme, stars, voter } = vote ?? {};
+  if (
+    !RATING_THEMES.has(theme) ||
+    !Number.isInteger(stars) || stars < 1 || stars > 5 ||
+    typeof voter !== 'string' || !RATING_VOTER.test(voter)
+  ) {
+    return new Response(null, { status: 400 });
+  }
+  const p = await proof(outer.vote, outer.n);
+  if (p.bits < RATING_BITS) return new Response(null, { status: 400 });
+
+  // Hash a theme-specific token: the same app cannot add another row for this
+  // theme, and the stored hashes cannot link its ratings across themes.
+  const voterHash = await ratingHash(theme, voter);
+  await env.DB.prepare(
+    `INSERT INTO theme_ratings (theme, voter_hash, stars) VALUES (?, ?, ?)
+     ON CONFLICT(theme, voter_hash) DO UPDATE SET stars = excluded.stars, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`,
+  ).bind(theme, voterHash, stars).run();
+  return new Response(null, { status: 204 });
+}
+
+/// An app's private vote list, authenticated by its random 256-bit bearer id.
+/// The raw id is accepted only in memory and never stored or logged.
+async function myRatings(request, env) {
+  const address = request.headers.get('cf-connecting-ip') ?? '';
+  if (env.RATING_LIMIT && !(await env.RATING_LIMIT.limit({ key: address })).success) {
+    return new Response(null, { status: 429 });
+  }
+  const match = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('authorization') ?? '');
+  if (!match) return new Response(null, { status: 401 });
+  const pairs = await Promise.all([...RATING_THEMES].map(async (theme) => [theme, await ratingHash(theme, match[1])]));
+  const rows = await env.DB.prepare(
+    `SELECT theme, stars FROM theme_ratings WHERE voter_hash IN (${pairs.map(() => '?').join(', ')})`,
+  ).bind(...pairs.map(([, hash]) => hash)).all();
+  const votes = Object.fromEntries(rows.results.map(({ theme, stars }) => [theme, stars]));
+  return Response.json({ votes }, { headers: { 'cache-control': 'no-store' } });
+}
+
+/// Merges a prior id into a scooter + phone pair's id (the phone derives it,
+/// and sends this from the receipt OpenDash gave it). The pair's vote wins
+/// if both rated a theme; otherwise the prior vote moves over. Only
+/// theme-scoped hashes are written, so the raw ids remain ephemeral.
+async function pairRatings(request, env) {
+  if (Number(request.headers.get('content-length') ?? 0) > 1024) return new Response(null, { status: 413 });
+  const address = request.headers.get('cf-connecting-ip') ?? '';
+  if (env.RATING_LIMIT && !(await env.RATING_LIMIT.limit({ key: address })).success) {
+    return new Response(null, { status: 429 });
+  }
+  let outer, pair;
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).length > 1024) return new Response(null, { status: 413 });
+  try {
+    outer = JSON.parse(raw);
+    if (typeof outer.pair !== 'string' || !Number.isSafeInteger(outer.n) || outer.n < 0) return new Response(null, { status: 400 });
+    pair = JSON.parse(outer.pair);
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+  const { voter, previous } = pair ?? {};
+  if (typeof voter !== 'string' || !RATING_VOTER.test(voter) || typeof previous !== 'string' || !RATING_VOTER.test(previous)) {
+    return new Response(null, { status: 400 });
+  }
+  const p = await proof(outer.pair, outer.n);
+  if (p.bits < RATING_BITS) return new Response(null, { status: 400 });
+  if (voter === previous) return new Response(null, { status: 204 });
+
+  const changes = [];
+  for (const theme of RATING_THEMES) {
+    const [target, old] = await Promise.all([
+      ratingHash(theme, voter),
+      ratingHash(theme, previous),
+    ]);
+    const rows = await env.DB.prepare(
+      'SELECT voter_hash, stars FROM theme_ratings WHERE theme = ? AND voter_hash IN (?, ?)',
+    ).bind(theme, target, old).all();
+    const targetRow = rows.results.find((row) => row.voter_hash === target);
+    const oldRow = rows.results.find((row) => row.voter_hash === old);
+    if (targetRow || oldRow) {
+      changes.push(env.DB.prepare(
+        `INSERT INTO theme_ratings (theme, voter_hash, stars) VALUES (?, ?, ?)
+         ON CONFLICT(theme, voter_hash) DO UPDATE SET stars = excluded.stars,
+         updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`,
+      ).bind(theme, target, targetRow?.stars ?? oldRow.stars));
+      changes.push(env.DB.prepare(
+        'DELETE FROM theme_ratings WHERE theme = ? AND voter_hash = ?',
+      ).bind(theme, old));
+    }
+  }
+  if (changes.length) await env.DB.batch(changes);
+  return new Response(null, { status: 204 });
+}
+
+async function ratings(request, env) {
+  const address = request.headers.get('cf-connecting-ip') ?? '';
+  if (env.RATING_LIMIT && !(await env.RATING_LIMIT.limit({ key: address })).success) {
+    return new Response(null, { status: 429 });
+  }
+  // Without `themes`, every theme that may be rated; `themes` in the answer
+  // is always the whole list, so the apps need none of their own.
+  const requested = new URL(request.url).searchParams.get('themes');
+  const allowed = [...RATING_THEMES];
+  const themes = requested == null ? allowed : [...new Set(requested.split(',').filter((id) => RATING_THEMES.has(id)))];
+  if (themes.length === 0) return Response.json({ ratings: {}, themes: allowed }, { headers: { 'cache-control': 'no-store' } });
+  const rows = await env.DB.prepare(
+    `SELECT theme, ROUND(AVG(stars), 2) AS average, COUNT(*) AS count
+     FROM theme_ratings WHERE theme IN (${themes.map(() => '?').join(', ')}) GROUP BY theme`,
+  ).bind(...themes).all();
+  const summary = Object.fromEntries(rows.results.map(({ theme, average, count }) => [theme, { average, count }]));
+  return Response.json({ ratings: summary, themes: allowed }, { headers: { 'cache-control': 'no-store' } });
 }
 
 // Every version ever released on GitHub, or null when GitHub did not answer.
@@ -160,7 +392,7 @@ async function stats(request, env) {
   const released = await releasedVersions();
   const inReleased = released?.length ? `app IN (${released.map(() => '?').join(',')})` : '0';
   const weeks = await all(
-    `SELECT week, COUNT(*) AS users, SUM(new) AS new, SUM(${inReleased}) AS released FROM pings GROUP BY week ORDER BY week DESC LIMIT 27`,
+    `SELECT week, COUNT(*) AS users, SUM(new) AS new, SUM(${inReleased}) AS released, SUM(corrections > 0) AS corrected FROM pings GROUP BY week ORDER BY week DESC LIMIT 27`,
     ...(released ?? []),
   );
   // A week far above the four before it is worth a look before it is believed.
@@ -187,6 +419,23 @@ async function stats(request, env) {
       storage: await all(
         `SELECT gen, emmc_chip, emmc_year, emmc_life, emmc_eol, COUNT(*) AS n FROM pings WHERE ${latest} AND emmc_chip != '' GROUP BY gen, emmc_chip, emmc_year, emmc_life, emmc_eol ORDER BY n DESC`,
       ),
+      // Whether the protections hold, by generation and software.
+      protection: await all(
+        `SELECT gen, moveos, fw_block, cell_fw, COUNT(*) AS n FROM pings WHERE ${latest} AND (fw_block != '' OR cell_fw != '') GROUP BY gen, moveos, fw_block, cell_fw ORDER BY n DESC`,
+      ),
+      // Which update source reaches releases, by generation and software:
+      // how often the bare-IP mirror is what answers over mobile data.
+      sources: await all(
+        `SELECT gen, moveos, upd_src, COUNT(*) AS n FROM pings WHERE ${latest} AND upd_src != '' GROUP BY gen, moveos, upd_src ORDER BY n DESC`,
+      ),
+      // Whether over-the-air updates connect over the scooter's own mobile
+      // data, and how, by generation and software.
+      lte: await all(
+        `SELECT gen, moveos, lte, COUNT(*) AS n FROM pings WHERE ${latest} AND lte != '' GROUP BY gen, moveos, lte ORDER BY n DESC`,
+      ),
+      link: await all(
+        `SELECT gen, moveos, link, COUNT(*) AS n FROM pings WHERE ${latest} AND link != '' GROUP BY gen, moveos, link ORDER BY n DESC`,
+      ),
       hardware: await all(
         `SELECT gen, ${HARDWARE.join(', ')}, COUNT(*) AS n FROM pings WHERE ${latest} GROUP BY gen, ${HARDWARE.join(', ')} ORDER BY n DESC`,
       ),
@@ -199,6 +448,10 @@ export default {
     const { pathname } = new URL(request.url);
     if (request.method === 'POST' && pathname === '/v1/ping') return ping(request, env);
     if (request.method === 'GET' && pathname === '/v1/stats') return stats(request, env);
+    if (request.method === 'POST' && pathname === '/v1/rating') return ratingVote(request, env);
+    if (request.method === 'POST' && pathname === '/v1/rating/pair') return pairRatings(request, env);
+    if (request.method === 'GET' && pathname === '/v1/ratings') return ratings(request, env);
+    if (request.method === 'GET' && pathname === '/v1/my-ratings') return myRatings(request, env);
     return new Response(null, { status: 404 });
   },
 };

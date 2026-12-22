@@ -12,6 +12,9 @@ import 'ota_state.dart';
 
 const shortcutNone = 'none';
 
+/// Not an app: the key locks the scooter on a second tap ([ShortcutLock]).
+const shortcutLock = 'lock';
+
 /// The apps the dashboard's shortcut key may open: what is opened with one
 /// tap and nothing more (no passcode, nothing built in), and what Apps would
 /// show this rider ([CatalogApp.shownWith]), the apps for the ride first.
@@ -32,13 +35,13 @@ final shortcutChoicesProvider = Provider<List<CatalogApp>>(
 
 final shortcutChoiceProvider = NotifierProvider<ShortcutChoice, String?>(ShortcutChoice.new);
 
-/// What the rider chose in Settings → Display: an app id, [shortcutNone],
-/// or null while never chosen.
+/// What the rider chose in Settings → Display: an app id, [shortcutLock],
+/// [shortcutNone], or null while never chosen.
 class ShortcutChoice extends Notifier<String?> {
   @override
   String? build() {
     final stored = PrefsService.getString(PrefsKeys.shortcutKey, '');
-    return stored == shortcutNone || ref.watch(shortcutChoicesProvider).any((a) => a.id == stored) ? stored : null;
+    return stored.isEmpty ? null : stored;
   }
 
   void choose(String id) {
@@ -48,26 +51,35 @@ class ShortcutChoice extends Notifier<String?> {
   }
 }
 
-/// Never chosen: Maps where it is installed, else the first phone
-/// projection that is, else Maps (the key then offers to get it). Not
-/// stored, so it follows an install.
-CatalogApp defaultShortcut(Map<String, AppStatus> status) {
-  bool there(CatalogApp a) => status[a.id]?.present ?? false;
-  final maps = appCatalog.firstWhere((a) => a.id == 'maps');
-  if (there(maps)) return maps;
-  for (final a in appCatalog) {
-    if (a.projection && there(a)) return a;
-  }
-  return maps;
-}
-
-/// The app on the shortcut key; null when the rider chose none. Never
-/// chosen, Classic shows none (its dash stays as riders know it; the key is
-/// one choice away in Settings → Display) and other themes the default.
+/// The app on the shortcut key; null when the key is Lock or none.
+/// Held back until the apps have been looked at once: before that every app
+/// reads as not installed, and an app from outside the catalogue is not
+/// offered at all. An app that is no longer offered leaves no key, never
+/// Lock in its place.
 final shortcutAppProvider = Provider<CatalogApp?>((ref) {
   final chosen = ref.watch(shortcutChoiceProvider);
-  if (chosen == shortcutNone) return null;
-  if (chosen != null) return ref.watch(shortcutChoicesProvider).where((a) => a.id == chosen).firstOrNull;
-  if (ref.watch(activeSkinProvider.select((t) => t.id)) == classicTheme.id) return null;
-  return ref.watch(appManagerProvider.select(defaultShortcut));
+  if (chosen == null || chosen == shortcutNone || chosen == shortcutLock) return null;
+  final choices = ref.watch(shortcutChoicesProvider);
+  if (!ref.watch(appsScannedProvider)) return null;
+  return choices.where((a) => a.id == chosen).firstOrNull;
+});
+
+/// Never chosen (nothing stored), the key is Lock (2026-12-07, the owner's call: the one key
+/// every rider has a use for, with nothing to install); Classic shows none,
+/// its dash stays as riders know it and the key is one choice away in
+/// Settings → Display.
+final shortcutIsLockProvider = Provider<bool>((ref) {
+  final chosen = ref.watch(shortcutChoiceProvider);
+  if (chosen != null) return chosen == shortcutLock;
+  return ref.watch(activeSkinProvider.select((t) => t.id)) != classicTheme.id;
+});
+
+/// The way back to an app is on the shortcut key when that key is the app's
+/// own and the theme draws it: the Apps key and the "Back to" chip then stay
+/// as they are, rather than a second key naming the same app (2026-12-05,
+/// Apex showed Android Auto twice side by side).
+final wayBackOnShortcutProvider = Provider<bool>((ref) {
+  final resume = ref.watch(projectionResumeProvider);
+  final shortcut = ref.watch(shortcutAppProvider);
+  return resume != null && shortcut != null && resume.id == shortcut.id && (ref.watch(activeSkinProvider.select((t) => t.tour?.shortcutKey)) ?? false);
 });

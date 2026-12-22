@@ -51,7 +51,7 @@ class ConnectionBadge extends ConsumerWidget {
                       const SizedBox(width: 10),
                       Text(
                         booted ? 'Reconnecting…' : 'Connecting…',
-                        style: DashText.caption(18, color: DashColors.ash),
+                        style: DashText.caption(DashType.floor, color: DashColors.ash),
                       ),
                     ],
                   ),

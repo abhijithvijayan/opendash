@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:grpc/grpc.dart';
 
 import 'analytics_logger.dart';
+import 'protected_packages.dart';
 import 'diagnostics_methods.dart';
 import 'head_unit_memory.dart';
 import 'storage_wear.dart';
@@ -79,9 +80,10 @@ class RecoveryService {
   static const _package = 'in.abhijithvijayan.opendash';
 
   /// The commands that switch on OpenDash's own Android accesses, by
-  /// `Access` name. Like everything this service sends, a fixed list: each
-  /// one changes a setting for OpenDash's package only.
-  static const accessGrants = {
+  /// `Access` name (and `vpn`, for the link engine). Like everything this
+  /// service sends, a fixed list: each one changes a setting for OpenDash's
+  /// own packages only (OpenDash, its helper, its link engine).
+  static final accessGrants = {
     'overlay': 'appops set $_package SYSTEM_ALERT_WINDOW allow',
     'install': 'appops set $_package REQUEST_INSTALL_PACKAGES allow',
     'music': 'cmd notification allow_listener $_package/$_package.ProjectionMediaListener',
@@ -89,25 +91,59 @@ class RecoveryService {
     // "Modify system settings", for the hotspot switch (Hotspot.kt).
     'hotspot': 'appops set $_package WRITE_SETTINGS allow',
     'home': 'cmd package set-home-activity $_package/.MainActivity',
-    // Adds OpenDash's service to the list, never replaces it: another app's
-    // accessibility service may be on it. ${IFS} for spaces, as in
-    // dtcReadCommand. Not yet run on a scooter; Android's page is the
-    // fallback when it does not take.
-    'back': 'sh -c c=$_package/$_package.IslandBackService;'
-        's=\$(settings\${IFS}get\${IFS}secure\${IFS}enabled_accessibility_services);'
-        'n=\$c;[\${IFS}x\$s\${IFS}!=\${IFS}x\${IFS}-a\${IFS}x\$s\${IFS}!=\${IFS}xnull\${IFS}]&&n=\$s:\$c;'
-        'echo\${IFS}\$s|grep\${IFS}-q\${IFS}IslandBackService||'
-        'settings\${IFS}put\${IFS}secure\${IFS}enabled_accessibility_services\${IFS}\$n;'
-        'settings\${IFS}put\${IFS}secure\${IFS}accessibility_enabled\${IFS}1',
-    // OpenDash Helper's service, added the same way (never replacing the
-    // list). Its package is OpenDash's own name plus ".helper".
-    'helper': 'sh -c c=$_package.helper/$_package.helper.HelperService;'
-        's=\$(settings\${IFS}get\${IFS}secure\${IFS}enabled_accessibility_services);'
-        'n=\$c;[\${IFS}x\$s\${IFS}!=\${IFS}x\${IFS}-a\${IFS}x\$s\${IFS}!=\${IFS}xnull\${IFS}]&&n=\$s:\$c;'
-        'echo\${IFS}\$s|grep\${IFS}-q\${IFS}HelperService||'
-        'settings\${IFS}put\${IFS}secure\${IFS}enabled_accessibility_services\${IFS}\$n;'
-        'settings\${IFS}put\${IFS}secure\${IFS}accessibility_enabled\${IFS}1',
+    // OpenDash's own accessibility service and OpenDash Helper's: see
+    // [a11yOn].
+    'back': a11yOn('$_package/$_package.IslandBackService', 'IslandBackService'),
+    'helper': a11yOn('$_package.helper/$_package.helper.HelperService', 'HelperService'),
+    // Android's VPN consent for OpenDash Link, the engine of the
+    // over-the-air update link: what its consent dialog would switch on,
+    // for the rider who has the link on (lib/state/link_state.dart).
+    'vpn': 'appops set $_package.link ACTIVATE_VPN allow',
   };
+
+  /// Puts an accessibility service on Android's list, beside what is there
+  /// (another app's service may be on it), never replacing it. One already
+  /// on the list is taken off first and put back a second later: Android
+  /// keeps a service that crashed on the list and shows it "Not working"
+  /// until it is switched off and on, as Settings does (a Gen 3 after a
+  /// memory crash, 2026-12-14: adding it again changed nothing).
+  ///
+  /// The diagnostics service splits a command at spaces and runs it without
+  /// a shell, so the script reaches `sh -c` whole with \${IFS} for spaces.
+  static String a11yOn(String component, String name) {
+    const key = 'secure enabled_accessibility_services';
+    // No keyword (if, then, {), no space before an assignment and no
+    // quoted empty argument: with \${IFS} glued on, the first two are not
+    // recognised and the last is dropped. Entries hold no spaces.
+    final script = [
+      'c=$component',
+      's=\$(settings get $key)',
+      '[ x\$s = xnull ]&&s=',
+      "t=\$(echo \$s|tr : '\\n'|grep -v $name|tr '\\n' :)",
+      't=\${t%:}',
+      'w=',
+      'echo \$s|grep -q $name&&w=1',
+      '[ x\$w = x1 ]&&[ x\$t = x ]&&settings delete $key',
+      '[ x\$w = x1 ]&&[ x\$t != x ]&&settings put $key \$t',
+      '[ x\$w = x1 ]&&sleep 1',
+      'n=\$c',
+      '[ x\$t != x ]&&n=\$t:\$c',
+      'settings put $key \$n',
+      'settings put secure accessibility_enabled 1',
+    ].join(';');
+    return 'sh -c ${script.replaceAll(' ', r'${IFS}')}';
+  }
+
+  /// Force-stops an app the rider asked to close (Close, Close all, the
+  /// low-memory warning's Close): Android's polite close leaves an app with
+  /// a service running, and the memory with it. Only a plain package name,
+  /// never one of [alwaysProtected]; which apps may be closed at all is
+  /// decided by the caller. The name is not logged (what a rider installed
+  /// is theirs).
+  Future<bool> forceStopApp(String pkg) async {
+    if (!isPackageName(pkg) || alwaysProtected(pkg) || executeAbsent) return false;
+    return _run(['am force-stop $pkg'], name: 'force_stop_app');
+  }
 
   /// Switches on one of OpenDash's Android accesses, so the rider need not
   /// find Android's page for it. True when the service ran the command;
@@ -154,6 +190,54 @@ class RecoveryService {
     logEvent('recovery', 'reboot_scooter', {'via': 'shell', 'from': from});
     await AnalyticsLogger.instance.flush();
     return _run(const ['reboot'], name: 'reboot_scooter');
+  }
+
+  /// Read-only: `tech_pack_config.json` or `som_application_config.json`
+  /// when this app may not read it itself. Only the paths the stock
+  /// dashboards read; null when the
+  /// diagnostics service did not answer.
+  static const techPackPaths = {
+    '/data/ola/config/tech_pack_config.json',
+    '/vendor/etc/config/tech_pack_config.json',
+    '/data/ola/config/som_application_config.json',
+    '/vendor/etc/config/som_application_config.json',
+    '/data/vendor/ola/config/som_application_config.json',
+    '/vendor/etc/ola/config/som_application_config.json',
+  };
+
+  Future<String?> readTechPackConfig(String path) async {
+    if (!techPackPaths.contains(path) || executeAbsent) return null;
+    RecoveryClient? client;
+    try {
+      client = _clientFactory(host, port);
+      final r = await _execute(client, 'cat $path', const Duration(seconds: 10));
+      return r.ok && r.message.trim().startsWith('{') ? r.message : null;
+    } catch (e) {
+      logEvent('tech_pack', 'diagnostics_error', {'error': e.runtimeType.toString()});
+      return null;
+    } finally {
+      await client?.shutdown();
+    }
+  }
+
+  /// Read-only: the system log's lines that name OpenDash (and so its
+  /// helper), for the kills of the last processes (`exit_seen.dart`). A
+  /// filtered dump of what is in the buffer, nothing cleared.
+  static const killLogCommand = r'logcat -d -b main,system,events -v epoch -e in\.abhijithvijayan\.opendash';
+
+  Future<String?> readKillLog() async {
+    if (executeAbsent) return null;
+    RecoveryClient? client;
+    try {
+      client = _clientFactory(host, port);
+      final r = await _execute(client, killLogCommand, const Duration(seconds: 15));
+      return r.ok ? r.message : null;
+    } catch (e) {
+      logEvent('app', 'killed_read', {'ok': false, 'error': e.runtimeType.toString()});
+      return null;
+    } finally {
+      await client?.shutdown();
+    }
   }
 
   /// Read-only: every process's memory, for Diagnostics → Memory. It
@@ -298,6 +382,48 @@ class RecoveryService {
         throw const DiagMethodAbsent(DiagMethod.execute);
       }
       rethrow;
+    }
+  }
+
+  /// The firmware block's commands (`FirmwareBlock`, built only from the
+  /// profiles' own paths), each with its answer: null for one that failed
+  /// or was not reached. [stopOnFail] for a change, where a step that
+  /// failed must not be followed; reads each stand alone.
+  Future<List<String?>?> runFirmwareBlock(List<String> commands, {required String name, bool stopOnFail = true}) async {
+    if (executeAbsent) return null;
+    final start = AnalyticsLogger.instance.monoMicros;
+    RecoveryClient? client;
+    final out = <String?>[];
+    try {
+      client = _clientFactory(host, port);
+      var failed = false;
+      String? why;
+      for (final c in commands) {
+        if (failed && stopOnFail) {
+          out.add(null);
+          continue;
+        }
+        final r = await _execute(client, c, timeout);
+        out.add(r.ok ? r.message : null);
+        if (!r.ok) {
+          failed = true;
+          why ??= r.message;
+        }
+      }
+      logEvent('recovery', 'action', {
+        'name': name,
+        'success': !failed,
+        'took_ms': (AnalyticsLogger.instance.monoMicros - start) ~/ 1000,
+        if (failed) 'failed_step': out.indexOf(null),
+        // A read's missing files are its answer, not a fault to explain.
+        if (failed && stopOnFail) 'status_msg': why!.length > 200 ? why.substring(0, 200) : why,
+      });
+      return out;
+    } catch (e) {
+      logEvent('recovery', 'action', {'name': name, 'success': false, 'error': e.runtimeType.toString()});
+      return null;
+    } finally {
+      await client?.shutdown();
     }
   }
 

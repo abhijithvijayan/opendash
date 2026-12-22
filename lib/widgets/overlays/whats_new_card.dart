@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,72 +11,100 @@ import '../indicators/trip_strip.dart';
 import 'nav_bar.dart';
 import '../../state/theme_state.dart';
 import '../../state/whats_new.dart';
-import '../../theme/colors.dart';
+import '../../state/view_keep.dart';
+import '../../theme_pack/core_data.dart';
 import '../../theme/dash_theme.dart';
 import '../../theme/modal.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
+import '../follow_codes.dart';
+import '../../models/catalog_format.dart';
+import '../../state/catalog_state.dart';
+import '../../screens/settings/widgets.dart' show PrimaryButton;
+import '../../themes/pack/pack_theme.dart';
+import 'card_actions.dart';
 
-double _contrast(Color a, Color b) {
-  final la = a.computeLuminance(), lb = b.computeLuminance();
-  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+/// A line's tag: the word, outlined, in the palette's own text colours. The
+/// word says the kind; a colour per kind (or the mode's) made the card the
+/// loudest thing on the dash (UX audit 2026-12-06, C2).
+Widget _tag(DashTheme p, Key key, String word, {double? width}) => Container(
+  key: key,
+  width: width,
+  padding: const EdgeInsets.symmetric(horizontal: _tagPad, vertical: 4),
+  decoration: BoxDecoration(
+    borderRadius: BorderRadius.circular(DashRadius.chip),
+    border: Border.all(color: p.ash, width: _tagBorder),
+  ),
+  child: Text(
+    word,
+    textAlign: TextAlign.center,
+    maxLines: 1,
+    style: _tagStyle(p),
+  ),
+);
+
+const _tagPad = 10.0;
+const _tagBorder = 1.5;
+
+TextStyle _tagStyle(DashTheme p) =>
+    DashText.title(20, color: p.bone).copyWith(letterSpacing: 1);
+
+/// One width for every kind's tag, the widest word's in the theme's own
+/// type, so every line's text starts at the same x.
+double _tagWidth(DashTheme p, TextScaler scaler) {
+  var widest = 0.0;
+  for (final k in NoteKind.values) {
+    final tp = TextPainter(
+      text: TextSpan(text: k.word, style: _tagStyle(p)),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    if (tp.width > widest) widest = tp.width;
+    tp.dispose();
+  }
+  return (widest + 2 * (_tagPad + _tagBorder)).ceilToDouble();
 }
 
-/// Ink or bone, whichever reads on [fill]; black or white where neither
-/// reaches the caption floor (a mid-tone accent on a light palette).
-Color textOn(DashTheme p, Color fill) {
-  final best = _contrast(p.ink, fill) >= _contrast(p.bone, fill) ? p.ink : p.bone;
-  if (_contrast(best, fill) >= 4.5) return best;
-  const black = Color(0xFF000000), white = Color(0xFFFFFFFF);
-  return _contrast(black, fill) >= _contrast(white, fill) ? black : white;
-}
-
-/// A line's tag colour: new things wear the rider's mode, improvements the
-/// charging blue, fixes the eco green. In ECO, new things take the normal
-/// accent, so they are not the fixes' green.
-Color noteKindColour(DashTheme p, NoteKind kind, Color accent) => switch (kind) {
-      NoteKind.added => accent == p.eco ? p.normal : accent,
-      NoteKind.improved => p.charging,
-      NoteKind.fixed => p.eco,
-    };
-
-Widget _tag(DashTheme p, Key key, String word, Color fill, {double minWidth = 0}) => Container(
-      key: key,
-      constraints: BoxConstraints(minWidth: minWidth),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(DashRadius.chip)),
-      child: Text(word, textAlign: TextAlign.center, style: DashText.title(20, color: textOn(p, fill)).copyWith(letterSpacing: 1)),
-    );
-
-/// A key: the primary one filled with [accent], a Show me outlined in it.
-Widget _button(DashTheme p, Color accent, String id, String label, VoidCallback onTap,
-        {bool primary = false, bool outlined = false, double height = DashTouch.min, IconData? icon}) =>
-    GestureDetector(
-      key: ValueKey(id),
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        HapticFeedback.lightImpact();
-        uiTap(id);
-        onTap();
-      },
-      child: Container(
-        constraints: BoxConstraints(minWidth: 160, minHeight: height),
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: primary ? accent : p.slate,
-          borderRadius: BorderRadius.circular(DashRadius.card),
-          border: outlined ? Border.all(color: accent, width: 2) : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[Icon(icon, size: 24, color: p.bone), const SizedBox(width: 8)],
-            Text(label, style: DashText.value(height < DashTouch.min ? 20 : 24, color: primary ? textOn(p, accent) : p.bone)),
-          ],
-        ),
-      ),
-    );
+/// A line's Show me: outlined in the card's own edge; a tick once opened.
+Widget _showKey(
+  DashTheme p,
+  String id,
+  String label,
+  VoidCallback onTap, {
+  bool seen = false,
+}) => GestureDetector(
+  key: ValueKey(id),
+  behavior: HitTestBehavior.opaque,
+  onTap: () {
+    HapticFeedback.lightImpact();
+    uiTap(id);
+    onTap();
+  },
+  child: Container(
+    constraints: const BoxConstraints(
+      minWidth: 160,
+      minHeight: DashTouch.control,
+    ),
+    padding: const EdgeInsets.symmetric(horizontal: 24),
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: seen ? p.slate : null,
+      borderRadius: BorderRadius.circular(DashRadius.button),
+      border: seen ? null : Border.all(color: DashModal.edge(p), width: 2),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (seen) ...[
+          Icon(Icons.check_rounded, size: 24, color: p.bone),
+          const SizedBox(width: 8),
+        ],
+        Text(label, style: DashText.value(20, color: p.bone)),
+      ],
+    ),
+  ),
+);
 
 /// An update's notes: a card at a stop on the dash, the list it opens
 /// (also opened from Settings → About), and the way back to the list after
@@ -89,9 +115,15 @@ class WhatsNewOverlay extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final open = ref.watch(whatsNewListProvider);
-    if (open != null) return _List(open);
+    return ViewKeep(id: 'whats-new', reset: open, child: _shown(ref, open));
+  }
+
+  Widget _shown(WidgetRef ref, ReleaseNotes? open) {
+    if (open != null) return open.guide ? _Guide(open) : _List(open);
     if (!ref.watch(whatsNewTurnProvider)) return const SizedBox.shrink();
-    if (ref.watch(whatsNewReturnProvider) case final visit?) return _Return(visit.notes);
+    if (ref.watch(whatsNewReturnProvider) case final visit?) {
+      return _Return(visit.notes);
+    }
     final card = ref.watch(whatsNewCardProvider);
     if (card == null) return const SizedBox.shrink();
     return _Card(card);
@@ -120,7 +152,6 @@ class _CardState extends ConsumerState<_Card> {
     final p = ref.watch(uiThemeProvider);
     final notes = ref.watch(whatsNewPendingProvider);
     if (notes == null) return const SizedBox.shrink();
-    final accent = ref.watch(modeAccentProvider);
     final lines = ref.watch(whatsNewLinesProvider(notes));
     return Positioned(
       left: 200,
@@ -128,45 +159,61 @@ class _CardState extends ConsumerState<_Card> {
       top: 150,
       child: Container(
         key: const ValueKey('whats-new-card'),
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: p.inkLift,
-          borderRadius: BorderRadius.circular(DashRadius.card),
-          border: Border.all(color: accent, width: 2),
-          boxShadow: DashModal.shadow(p),
-        ),
+        padding: const EdgeInsets.all(DashSpace.dialogPad),
+        decoration: DashModal.card(palette: p),
         child: Row(
           children: [
-            Container(
-              width: 6,
-              height: 72,
-              decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(3)),
-            ),
-            const SizedBox(width: 20),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('Updated to ${notes.version}', key: const ValueKey('whats-new-title'), style: DashText.value(28, color: p.bone)),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final k in NoteKind.values)
-                        if (lines.where((n) => n.kind == k).length case final n when n > 0)
-                          _tag(p, ValueKey('whats-new-count-${k.name}'), '$n ${k.word}', noteKindColour(p, k, accent)),
-                    ],
+                  Text(
+                    notes.guide ? upgradeGuideHeading() : 'Updated to ${notes.version}',
+                    key: const ValueKey('whats-new-title'),
+                    style: DashText.value(28, color: p.bone),
                   ),
+                  const SizedBox(height: 10),
+                  if (notes.guide)
+                    Text(
+                      '${notes.items.length} short pages: the island, Apps, themes, safety and more, at your pace.',
+                      key: const ValueKey('whats-new-guide-note'),
+                      style: DashText.caption(22, color: p.ash),
+                    )
+                  else
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final k in NoteKind.values)
+                          if (lines.where((n) => n.kind == k).length
+                              case final n when n > 0)
+                            _tag(
+                              p,
+                              ValueKey('whats-new-count-${k.name}'),
+                              '$n ${k.word}',
+                            ),
+                      ],
+                    ),
                 ],
               ),
             ),
             const SizedBox(width: 16),
-            _button(p, accent, 'whats-new-dismiss', 'Dismiss', ref.read(whatsNewPendingProvider.notifier).dismiss),
-            const SizedBox(width: 16),
-            _button(p, accent, 'whats-new-open', "What's new", () => ref.read(whatsNewListProvider.notifier).open(via: 'list'),
-                primary: true),
+            CardActions(
+              links: [
+                (
+                  id: 'whats-new-dismiss',
+                  label: notes.guide ? 'Skip' : 'Got it',
+                  onTap: ref.read(whatsNewPendingProvider.notifier).dismiss,
+                ),
+              ],
+              primary: (
+                id: 'whats-new-open',
+                label: notes.guide ? 'Show me around' : "What's new",
+                onTap: () =>
+                    ref.read(whatsNewListProvider.notifier).open(via: 'list'),
+              ),
+            ),
           ],
         ),
       ),
@@ -179,33 +226,59 @@ class _CardState extends ConsumerState<_Card> {
 /// Apex: left of the hero), or the top of the dash, centred, where the
 /// theme names none or core's nav bar is up over its place.
 final whatsNewReturnAtProvider = Provider<Offset?>((ref) {
+  final skin = ref.watch(activeSkinProvider);
   final host = ref.watch(activeSkinProvider.select((t) => t.host));
   final at = host.noticeAt;
   if (at == null) return null;
-  final navBar = host.nav == NavPlacement.bar && ref.watch(vehicleProvider.select((v) => v.navActive));
-  return navBar && at.dy + DashTouch.control > 768 - TripStrip.height - NavBar.height ? null : at;
+  final navActive = ref.watch(vehicleProvider.select((v) => v.navActive));
+  final fallbackTrunk =
+      skin is PackTheme &&
+      skin.layout != null &&
+      !skin.layout!.hasDashboardTrunk &&
+      (!skin.layout!.hasNavIdleDashboardTrunk || navActive);
+  if (fallbackTrunk &&
+      at.dx < PackCore.trunkKeyRect.right + 8 &&
+      at.dy < PackCore.trunkKeyRect.bottom &&
+      at.dy + DashTouch.primary > PackCore.trunkKeyRect.top) {
+    return Offset(PackCore.trunkKeyRect.right + 8, at.dy);
+  }
+  final navBar =
+      host.nav == NavPlacement.bar &&
+      ref.watch(vehicleProvider.select((v) => v.navActive));
+  return navBar &&
+          at.dy + DashTouch.control > 768 - TripStrip.height - NavBar.height
+      ? null
+      : at;
 });
 
 /// "Back to What's new": one key at a calm stop, where [whatsNewReturnAtProvider]
-/// puts it (held apart from the cluster in `test/conformance`). It stays at
-/// each calm stop until the list is closed.
+/// puts it (held apart from the cluster in `test/conformance`). It stays
+/// until the list is closed, for [WhatsNewVisits.stopCap] stops or one ride.
 class _Return extends ConsumerWidget {
   const _Return(this.notes);
   final ReleaseNotes notes;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final p = ref.watch(uiThemeProvider);
-    final accent = ref.watch(modeAccentProvider);
     final left = ref.watch(whatsNewLeftProvider(notes));
     final at = ref.watch(whatsNewReturnAtProvider);
-    final key = IntrinsicWidth(
-      child: _button(p, accent, 'whats-new-return', left > 0 ? "Back to What's new · $left left" : "Back to What's new",
-          ref.read(whatsNewListProvider.notifier).reopen,
-          outlined: true, height: DashTouch.control),
+    final name = notes.guide ? 'the guide' : "What's new";
+    final key = PrimaryButton(
+      left > 0 ? 'Back to $name · $left to see' : 'Back to $name',
+      key: const ValueKey('whats-new-return'),
+      onTap: () {
+        uiTap('whats-new-return');
+        ref.read(whatsNewListProvider.notifier).reopen();
+      },
     );
     if (at != null) return Positioned(left: at.dx, top: at.dy, child: key);
-    return Positioned(left: 0, right: 0, top: 124, child: Center(child: key));
+    final navActive = ref.watch(vehicleProvider.select((v) => v.navActive));
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: navActive ? 108 : 116,
+      child: Center(child: key),
+    );
   }
 }
 
@@ -216,12 +289,13 @@ class _List extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = ref.watch(uiThemeProvider);
-    final accent = ref.watch(modeAccentProvider);
     final list = ref.read(whatsNewListProvider.notifier);
     final lines = ref.watch(whatsNewLinesProvider(notes));
     final here = ref.watch(showMeHereProvider);
-    final visited = ref.watch(whatsNewVisitProvider)?.of(notes) ?? const <String>{};
+    final visited =
+        ref.watch(whatsNewVisitProvider)?.of(notes) ?? const <String>{};
     final left = ref.watch(whatsNewLeftProvider(notes));
+    final tagWidth = _tagWidth(p, MediaQuery.textScalerOf(context));
     return Positioned.fill(
       child: GestureDetector(
         // Taps outside the card are swallowed, not taken as a close.
@@ -235,12 +309,7 @@ class _List extends ConsumerWidget {
               width: 1040,
               constraints: const BoxConstraints(maxHeight: 700),
               padding: const EdgeInsets.all(28),
-              decoration: BoxDecoration(
-                color: p.inkLift,
-                borderRadius: BorderRadius.circular(DashRadius.card),
-                border: Border.all(color: accent, width: 2),
-          boxShadow: DashModal.shadow(p),
-              ),
+              decoration: DashModal.card(palette: p),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -248,20 +317,33 @@ class _List extends ConsumerWidget {
                   Row(
                     children: [
                       Expanded(
-                        child: Text("What's new in ${notes.version}",
-                            key: const ValueKey('whats-new-heading'), style: DashText.value(30, color: p.bone)),
+                        child: Text(
+                          "What's new in ${notes.version}",
+                          key: const ValueKey('whats-new-heading'),
+                          style: DashText.value(30, color: p.bone),
+                        ),
                       ),
                       if (visited.isNotEmpty) ...[
-                        Text(left > 0 ? '$left left' : 'All seen',
-                            key: const ValueKey('whats-new-left'), style: DashText.caption(22, color: p.ash)),
+                        Text(
+                          left > 0 ? '$left to see' : 'All seen',
+                          key: const ValueKey('whats-new-left'),
+                          style: DashText.caption(22, color: p.ash),
+                        ),
                         const SizedBox(width: 24),
                       ],
-                      _button(p, accent, 'whats-new-close', 'Close', list.close, primary: true),
+                      CardActions(
+                        primary: (
+                          id: 'whats-new-close',
+                          label: 'Close',
+                          onTap: list.close,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
                   Flexible(
                     child: SingleChildScrollView(
+                      key: const PageStorageKey('whats-new-notes'),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -269,22 +351,39 @@ class _List extends ConsumerWidget {
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 4),
                               child: ConstrainedBox(
-                                constraints: const BoxConstraints(minHeight: DashTouch.control),
+                                constraints: const BoxConstraints(
+                                  minHeight: DashTouch.control,
+                                ),
                                 child: Row(
                                   children: [
-                                    _tag(p, ValueKey('whats-new-kind-$i'), n.kind.word, noteKindColour(p, n.kind, accent), minWidth: 128),
+                                    _tag(
+                                      p,
+                                      ValueKey('whats-new-kind-$i'),
+                                      n.kind.word,
+                                      width: tagWidth,
+                                    ),
                                     const SizedBox(width: 16),
                                     Expanded(
-                                      child: Text(n.text, key: ValueKey('whats-new-line-$i'), style: DashText.caption(22, color: p.bone)),
+                                      child: Text(
+                                        n.text,
+                                        key: ValueKey('whats-new-line-$i'),
+                                        style: DashText.caption(
+                                          22,
+                                          color: p.bone,
+                                        ),
+                                      ),
                                     ),
-                                    if (showMeLabel(n, here) case final label?) ...[
+                                    if (showMeLabel(n, here)
+                                        case final label?) ...[
                                       const SizedBox(width: 16),
                                       // Opened already: a tick and a word, not a colour; it still goes there again.
-                                      if (visited.contains(n.id))
-                                        _button(p, accent, 'whats-new-show-$i', 'Seen', () => list.act(n),
-                                            height: DashTouch.control, icon: Icons.check_rounded)
-                                      else
-                                        _button(p, accent, 'whats-new-show-$i', label, () => list.act(n), outlined: true, height: DashTouch.control),
+                                      _showKey(
+                                        p,
+                                        'whats-new-show-$i',
+                                        visited.contains(n.id) ? 'Seen' : label,
+                                        () => list.act(n),
+                                        seen: visited.contains(n.id),
+                                      ),
                                     ],
                                   ],
                                 ),
@@ -293,6 +392,159 @@ class _List extends ConsumerWidget {
                         ],
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  // Quiet, under the notes: one line to where the project is
+                  // found. The codes themselves are in Settings → About, one
+                  // at a time; the notes stay about the release.
+                  Container(
+                    key: const ValueKey('whats-new-follow'),
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      ref.watch(followLinksProvider).containsKey(kCommunityLink) ? FollowCodes.communityLine : FollowCodes.followLine,
+                      key: const ValueKey('whats-new-follow-text'),
+                      style: DashText.caption(20, color: p.ash),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// [ReleaseNotes.guide]: a page at a time, "3 of 9", the page's title and
+/// two lines, its Show me where it lands on what the page says, and Back,
+/// Next, then Done. Close is always there; it ends the guide as Done does.
+class _Guide extends ConsumerWidget {
+  const _Guide(this.notes);
+  final ReleaseNotes notes;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = ref.watch(uiThemeProvider);
+    final list = ref.read(whatsNewListProvider.notifier);
+    final pages = ref.watch(whatsNewLinesProvider(notes));
+    final here = ref.watch(showMeHereProvider);
+    final visited =
+        ref.watch(whatsNewVisitProvider)?.of(notes) ?? const <String>{};
+    final at = ref.watch(guidePageProvider).clamp(0, pages.length - 1);
+    final page = ref.read(guidePageProvider.notifier);
+    final n = pages[at];
+    final last = at == pages.length - 1;
+    final label = showMeLabel(n, here);
+    return Positioned.fill(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {},
+        child: ColoredBox(
+          color: DashModal.scrim(p),
+          child: Center(
+            child: Container(
+              key: const ValueKey('whats-new-guide'),
+              width: 1040,
+              padding: const EdgeInsets.all(28),
+              decoration: DashModal.card(palette: p),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          upgradeGuideHeading(),
+                          key: const ValueKey('whats-new-heading'),
+                          style: DashText.value(30, color: p.bone),
+                        ),
+                      ),
+                      Text(
+                        '${at + 1} of ${pages.length}',
+                        key: const ValueKey('whats-new-guide-page'),
+                        style: DashText.caption(22, color: p.ash),
+                      ),
+                      const SizedBox(width: 24),
+                      CardActions(
+                        primary: (
+                          id: 'whats-new-close',
+                          label: 'Close',
+                          onTap: list.close,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  SizedBox(
+                    height: 220,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          n.text,
+                          key: const ValueKey('whats-new-guide-title'),
+                          style: DashText.value(34, color: p.bone),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          n.detail ?? '',
+                          key: const ValueKey('whats-new-guide-detail'),
+                          style: DashText.caption(24, color: p.bone),
+                        ),
+                        const Spacer(),
+                        if (label != null)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: _showKey(
+                              p,
+                              'whats-new-show-$at',
+                              visited.contains(n.id) ? 'Seen' : label,
+                              () => list.act(n),
+                              seen: visited.contains(n.id),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      for (var i = 0; i < pages.length; i++)
+                        Container(
+                          width: i == at ? 28 : 10,
+                          height: 10,
+                          margin: const EdgeInsets.only(right: 8),
+                          decoration: BoxDecoration(
+                            color: i == at ? p.bone : p.slate,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                        ),
+                      const Spacer(),
+                      if (at > 0) ...[
+                        _showKey(
+                          p,
+                          'whats-new-guide-back',
+                          'Back',
+                          () => page.set(at - 1),
+                        ),
+                        const SizedBox(width: 16),
+                      ],
+                      CardActions(
+                        primary: last
+                            ? (
+                                id: 'whats-new-guide-done',
+                                label: 'Done',
+                                onTap: list.close,
+                              )
+                            : (
+                                id: 'whats-new-guide-next',
+                                label: 'Next',
+                                onTap: () => page.set(at + 1),
+                              ),
+                      ),
+                    ],
                   ),
                 ],
               ),

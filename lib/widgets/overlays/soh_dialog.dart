@@ -84,10 +84,10 @@ class SohDialog extends ConsumerWidget {
                     Text(
                       healthDetail(good, reportedMs),
                       key: const ValueKey('soh-description'),
-                      style: DashText.caption(18, color: good == false ? DashColors.warning : DashColors.ash),
+                      style: DashText.caption(DashType.floor, color: good == false ? DashColors.warning : DashColors.ash),
                     ),
                     const SizedBox(height: 20),
-                    Text('Best practices', style: DashText.caption(18)),
+                    Text('Best practices', style: DashText.caption(DashType.floor)),
                     const SizedBox(height: 8),
                     for (final tip in sohTips)
                       Padding(
@@ -95,8 +95,8 @@ class SohDialog extends ConsumerWidget {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('•  ', style: DashText.caption(18)),
-                            Expanded(child: Text(tip, style: DashText.caption(18))),
+                            Text('•  ', style: DashText.caption(DashType.floor)),
+                            Expanded(child: Text(tip, style: DashText.caption(DashType.floor))),
                           ],
                         ),
                       ),

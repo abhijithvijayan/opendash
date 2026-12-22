@@ -8,13 +8,16 @@ import '../services/analytics_logger.dart';
 import '../services/prefs_service.dart';
 import '../themes/engine/theme_api.dart';
 import '../themes/registry.dart';
+import 'access_state.dart';
 import 'active_theme.dart';
-import 'settings_state.dart';
 import 'prompt_turn.dart';
+import 'settings_state.dart';
+import 'terms.dart';
 import 'theme_choice.dart';
 import 'theme_states.dart';
 import 'theme_trial.dart';
 import 'whats_new.dart';
+import 'pack_inbox.dart' show logThemeId;
 
 /// A theme the rider may pick ([selectableThemesProvider]), has never been
 /// offered (`PrefsKeys.themeSeen`) and does not use. One card, once, per
@@ -22,17 +25,23 @@ import 'whats_new.dart';
 final themeOfferProvider = NotifierProvider<ThemeOffer, String?>(ThemeOffer.new);
 
 class ThemeOffer extends Notifier<String?> {
-  /// Once per start, before anything of this run is stored: every install
-  /// knows only Classic, so a theme it has not been shown gets its card at
-  /// the first calm stop. A fresh install once got none, on the idea that
-  /// the themes are in Settings → Display; a fresh install then never met
-  /// Apex (owner's install, 2026-11-30: setup, then nothing).
+  /// Once per start, before anything of this run is stored: an install that
+  /// ran before knows only Classic, so a theme it has not been shown gets
+  /// its card at the first calm stop.
   ///
   /// An install that ran before on Classic is told once where its quick
   /// controls went ([ThemeMoved]); a fresh one ([firstStart]) never knew
   /// them anywhere else.
+  ///
+  /// A fresh install has every theme it ships with as seen: its welcome
+  /// tour ([WelcomeTour]) ends at Settings → Display → Themes, and "7 new
+  /// themes" was news to nobody (UX audit 2026-12-06, §2.1). Only themes
+  /// a later update brings are offered.
   static void decideSeen({bool firstStart = false}) {
-    if (!PrefsService.has(PrefsKeys.themeSeen)) PrefsService.setString(PrefsKeys.themeSeen, classicTheme.id);
+    if (!PrefsService.has(PrefsKeys.themeSeen)) {
+      PrefsService.setString(PrefsKeys.themeSeen, firstStart ? [for (final t in themeRegistry) t.id].join(',') : classicTheme.id);
+    }
+    if (firstStart) PrefsService.setBool(PrefsKeys.welcomeTourSeen, false);
     if (!PrefsService.has(PrefsKeys.themeMoved)) {
       final kept = ThemeChoice.load().theme;
       PrefsService.setString(PrefsKeys.themeMoved, !firstStart && kept == classicTheme.id ? kept : '');
@@ -181,7 +190,7 @@ List<GuideLine> tourFor(DashSkin to, {HostChoices? before}) {
     line(HostChange.appsEntry),
     if (tour?.panel case final p?) GuideLine('Swipe ${p.place}: ${p.names.join(', ')}'),
     if (tour != null) GuideLine('Mode: on ${tour.mode}; change it on the handlebar'),
-    if (tour?.shortcutKey ?? false) const GuideLine('Shortcut key: choose it in Settings → Display'),
+    if (tour?.shortcutKey ?? false) GuideLine('Shortcut key ${tour!.shortcutPlace}: choose it in Settings → Display'),
     if (moved.contains(HostChange.nav)) line(HostChange.nav),
   ];
   while (lines.length > ThemeGuide.most) {
@@ -209,7 +218,7 @@ class ThemeGuideNotifier extends Notifier<ThemeGuide?> {
     final guided = _guided();
     if (guided[to] == tour) return;
     PrefsService.setString(PrefsKeys.themeGuided, jsonEncode({...guided, to: tour}));
-    logEvent('theme', 'guide', {'theme': to, 'changes': [for (final c in hostChanges(from, to)) c.name], 'replay': false});
+    logEvent('theme', 'guide', {'theme': logThemeId(to), 'changes': [for (final c in hostChanges(from, to)) c.name], 'replay': false});
     state = ThemeGuide(theme: to, lines: tourFor(themeById(to), before: themeById(from).host));
   }
 
@@ -225,7 +234,7 @@ class ThemeGuideNotifier extends Notifier<ThemeGuide?> {
   /// From Settings → Display: the tour of the rider's theme, nothing marked.
   void replay() {
     final to = ref.read(storedThemeIdProvider);
-    logEvent('theme', 'guide', {'theme': to, 'changes': const <String>[], 'replay': true});
+    logEvent('theme', 'guide', {'theme': logThemeId(to), 'changes': const <String>[], 'replay': true});
     state = ThemeGuide(theme: to, lines: tourFor(themeById(to)));
   }
 
@@ -257,7 +266,7 @@ class ThemeMoved extends Notifier<ThemeGuide?> {
     final g = state;
     if (g == null) return;
     PrefsService.setString(PrefsKeys.themeMoved, '');
-    logEvent('theme', 'guide', {'theme': g.theme, 'changes': [for (final c in classicTheme.host.changesFrom(classicBefore)) c.name], 'moved': true});
+    logEvent('theme', 'guide', {'theme': logThemeId(g.theme), 'changes': [for (final c in classicTheme.host.changesFrom(classicBefore)) c.name], 'moved': true});
     state = null;
   }
 }
@@ -275,6 +284,52 @@ final themeMovedWantedProvider = Provider<ThemeGuide?>((ref) {
 /// [themeMovedWantedProvider] on its turn.
 final themeMovedShownProvider = Provider<ThemeGuide?>(
     (ref) => ref.watch(promptTurnProvider) == DashPrompt.themeMoved ? ref.watch(themeMovedWantedProvider) : null);
+
+/// A fresh install's tour of its own dashboard, once: after the terms and
+/// the set-up, at the first calm stop in PARK, before any theme card
+/// (`DashPrompt.welcomeTour`). True while it has not been closed.
+final welcomeTourProvider = NotifierProvider<WelcomeTour, bool>(WelcomeTour.new);
+
+class WelcomeTour extends Notifier<bool> {
+  @override
+  bool build() => !PrefsService.getBool(PrefsKeys.welcomeTourSeen, true);
+
+  bool _logged = false;
+
+  /// Logged once a run, however often a ride hides it.
+  void shown(String theme) {
+    if (!state || _logged) return;
+    _logged = true;
+    logEvent('tour', 'shown', {'theme': theme});
+  }
+
+  void close() {
+    if (!state) return;
+    PrefsService.setBool(PrefsKeys.welcomeTourSeen, true);
+    logEvent('tour', 'closed', {'theme': ref.read(storedThemeIdProvider)});
+    state = false;
+  }
+}
+
+/// The welcome tour: where things are on [skin], then where the other
+/// looks are.
+ThemeGuide welcomeGuide(DashSkin skin) => ThemeGuide(theme: skin.id, lines: [
+      ...tourFor(skin).take(ThemeGuide.most - 1),
+      const GuideLine('Other looks: Settings → Display → Themes'),
+    ]);
+
+/// The welcome tour would be up now: the terms answered, the set-up asked
+/// and answered, the dash calm in PARK.
+final welcomeTourWantedProvider = Provider<ThemeGuide?>((ref) {
+  if (!ref.watch(welcomeTourProvider) || ref.watch(termsPendingProvider)) return null;
+  if (ref.watch(accessProvider.select((a) => a.request != null)) || !PrefsService.getBool(PrefsKeys.accessWelcomed, false)) return null;
+  if (!ref.watch(homeCalmProvider)) return null;
+  return welcomeGuide(themeById(ref.watch(storedThemeIdProvider)));
+});
+
+/// [welcomeTourWantedProvider] on its turn.
+final welcomeTourShownProvider = Provider<ThemeGuide?>(
+    (ref) => ref.watch(promptTurnProvider) == DashPrompt.welcomeTour ? ref.watch(welcomeTourWantedProvider) : null);
 
 /// The guide after a Keep on its turn.
 final themeGuideShownProvider = Provider<ThemeGuide?>(

@@ -22,7 +22,10 @@ class AppErrorNotifier extends Notifier<String?> {
 
   void report(Object error, [StackTrace? stack]) {
     debugPrint('[OpenDash] unhandled: $error\n${stack ?? ''}');
-    ref.read(crashRecoveryProvider.notifier).recordCrash();
+    // One crash per card: an error that repeats while the card is already
+    // up (a throw on every keystroke, one overflow reported five times in a
+    // frame) would otherwise reach Safe Mode with no restart in between.
+    if (state == null) ref.read(crashRecoveryProvider.notifier).recordCrash();
     state = summarize(error);
     logEvent('error', 'shown', {'error': state, 'crashes': ref.read(crashRecoveryProvider).consecutiveCrashes});
   }

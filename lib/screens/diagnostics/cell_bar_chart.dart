@@ -93,7 +93,7 @@ class _CellBarChartState extends State<CellBarChart> {
           child: Text(
             caption,
             key: const ValueKey('cell-chart-pick'),
-            style: DashText.caption(18, color: captionColor),
+            style: DashText.caption(DashType.floor, color: captionColor),
           ),
         ),
       ],

@@ -45,6 +45,7 @@ class PowerBar extends StatelessWidget {
     this.maxPower = defaultMaxPower,
     this.maxRegen = defaultMaxRegen,
     this.limited = false,
+    this.quiet = false,
   });
 
   static const defaultMaxPower = 8.5;
@@ -59,6 +60,10 @@ class PowerBar extends StatelessWidget {
   /// The battery is holding the motor back (`PowerView.limited`): the word
   /// under the bar says so, where REGEN goes.
   final bool limited;
+
+  /// The state's word is under the bar (PARKED, READY at a stop, REVERSE,
+  /// CRUISE): no REGEN or BATTERY LIMIT drawn over it.
+  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +85,9 @@ class PowerBar extends StatelessWidget {
                   width: 116,
                   child: Text(
                     regen ? 'regen' : 'power',
-                    style: DashText.caption(20, color: theme.ash),
+                    // Bone: over the dial's glow the caption grey reads about 3.5:1, as
+                    // the unit under the speed did.
+                    style: DashText.caption(20, color: theme.bone),
                     textAlign: TextAlign.right,
                   ),
                 ),
@@ -102,7 +109,9 @@ class PowerBar extends StatelessWidget {
                 duration: DashMotion.fast,
                 switchInCurve: DashMotion.valueCurve,
                 switchOutCurve: DashMotion.valueCurve,
-                child: regen
+                child: quiet
+                    ? const SizedBox.shrink()
+                    : regen
                     ? Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text('REGEN', key: const ValueKey('regen-caption'), style: DashText.mode(theme.bone, size: 18)),

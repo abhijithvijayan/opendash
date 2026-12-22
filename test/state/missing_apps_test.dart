@@ -152,7 +152,7 @@ void main() {
       expect(platform.launched, isEmpty);
       expect(toast(), StockMissing.text('disabled'));
       c.read(recoveryPanelProvider.notifier).askRestartStock();
-      expect(c.read(recoveryPanelProvider), isFalse);
+      expect(c.read(recoveryPanelProvider), isNull);
     });
 
     test('Safe Mode still leaves: Retry works with the stock dashboard gone', () async {

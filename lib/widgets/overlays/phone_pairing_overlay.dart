@@ -45,7 +45,7 @@ class PhonePairingOverlay extends ConsumerWidget {
                   ? [
                       BluetoothIcon(on: true, size: 32),
                       const SizedBox(height: 10),
-                      Text('Bluetooth Pairing Request', style: DashText.title(22), maxLines: 1),
+                      Text('Pair a phone', style: DashText.title(22), maxLines: 1),
                       const SizedBox(height: 6),
                       Text(
                         name.isEmpty ? 'Pair with this phone?' : 'Pair with $name',
@@ -58,8 +58,8 @@ class PhonePairingOverlay extends ConsumerWidget {
                       Text(
                         code.isEmpty
                             ? 'Confirm the pairing on the phone as well'
-                            : 'Make sure the pairing code shown on the phone matches the one below',
-                        style: DashText.caption(18),
+                            : 'Check that the phone shows this same code',
+                        style: DashText.caption(DashType.floor),
                         textAlign: TextAlign.center,
                       ),
                       if (code.isNotEmpty) ...[
@@ -106,14 +106,14 @@ class PhonePairingOverlay extends ConsumerWidget {
                       ),
                     ]
                   : [
-                      Text('Device pairing failed',
+                      Text('Pairing failed',
                           key: const ValueKey('phone-pairing-failed'), style: DashText.title(22, color: DashColors.warning)),
                       const SizedBox(height: 10),
-                      Text('Start the pairing again from the phone.', style: DashText.caption(18), textAlign: TextAlign.center),
+                      Text('Start the pairing again from the phone.', style: DashText.caption(DashType.floor), textAlign: TextAlign.center),
                       const SizedBox(height: 24),
                       _Button(
                         key: const ValueKey('phone-pairing-failed-ok'),
-                        label: 'OK',
+                        label: 'Got it',
                         color: DashColors.slate,
                         textColor: DashColors.bone,
                         onTap: () {

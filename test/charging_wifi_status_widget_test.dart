@@ -7,7 +7,6 @@ import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/screens/charging/charging_screen.dart';
 import 'package:opendash/state/settings_state.dart';
-import 'package:opendash/state/wifi_state.dart';
 import 'package:opendash/theme/colors.dart';
 import 'package:opendash/widgets/status_bar/status_icons.dart';
 import 'package:opendash/state/active_theme.dart';
@@ -95,7 +94,7 @@ void main() {
     container.read(vehicleProvider.notifier).setBatteryHealth(true);
     container.read(settingsScreenOpenProvider.notifier).open();
     await settle(tester);
-    await tester.tap(k('section-vehicleInfo'));
+    await tester.tap(k('section-myScooter'));
     await settle(tester);
     await tester.ensureVisible(k('soh-row'));
     await settle(tester);
@@ -108,30 +107,6 @@ void main() {
     await tester.tap(k('soh-done'));
     await settle(tester);
     expect(k('soh-popup'), findsNothing);
-  });
-
-  testWidgets('wifi rows: details popup, disconnect, scan spinner, toggle', (tester) async {
-    await pumpApp(tester);
-    container.read(settingsScreenOpenProvider.notifier).open();
-    await settle(tester);
-    await tester.tap(k('section-connectivity'));
-    await settle(tester);
-    expect(k('wifi-ServiceCenter'), findsOneWidget);
-    await tester.tap(k('wifi-HomeWifi_5G'));
-    await settle(tester);
-    expect(k('wifi-details'), findsOneWidget);
-    expect(find.text('Strong'), findsOneWidget);
-    await tester.tap(k('wifi-disconnect'));
-    await tester.pump(const Duration(milliseconds: 1100));
-    await settle(tester);
-    expect(container.read(wifiProvider).connectedSsid, isNull);
-    expect(find.text('Disconnected from HomeWifi_5G'), findsOneWidget);
-    await tester.tap(k('wifi-scan'));
-    await tester.pump();
-    expect(k('wifi-scanning'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 2100));
-    await settle(tester);
-    expect(k('wifi-scan'), findsOneWidget);
   });
 
   // The scooter's own cell limits (default 55 / 62), as the pages: amber
@@ -187,7 +162,9 @@ void main() {
     await pumpApp(tester);
     container.read(settingsScreenOpenProvider.notifier).open();
     await settle(tester);
-    await tester.tap(k('section-about'));
+    await tester.tap(k('section-help'));
+    await settle(tester);
+    await tester.ensureVisible(k('about-licenses'));
     await settle(tester);
     await tester.tap(k('about-licenses'));
     await settle(tester);
@@ -216,6 +193,8 @@ void main() {
   testWidgets('light theme is offered and the dial keeps its instruments', (tester) async {
     await pumpApp(tester);
     container.read(settingsScreenOpenProvider.notifier).open();
+    await settle(tester);
+    await tester.tap(k('theme-library-link'));
     await settle(tester);
     expect(k('theme-light'), findsOneWidget);
   });

@@ -12,6 +12,6 @@ class FallScreen extends StatelessWidget {
   Widget build(BuildContext context) => const SafetyScaffold(
         kicker: 'SAFETY ALERT',
         title: 'Fall detected',
-        lines: ['Live location tracking on'],
+        lines: ['Sharing your live location'],
       );
 }

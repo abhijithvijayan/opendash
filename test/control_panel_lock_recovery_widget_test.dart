@@ -21,11 +21,15 @@ import 'package:opendash/widgets/panel/widget_panel.dart';
 import 'package:opendash/state/active_theme.dart';
 
 import 'themes/host_test_themes.dart';
+import 'package:opendash/state/backup_controls.dart';
 
 // The round-key edge panel: Classic's until its quick controls moved to the
 // top, an engine option now, run on a test theme that keeps it.
 
 void main() {
+  // These tests are about the beam key, a backup control that is off by default.
+  setUp(() => BackupControls.debugInitial = {BackupControl.highBeam});
+  tearDown(() => BackupControls.debugInitial = null);
   // The lock button is hidden on the scooter for now; these keep it working for when it returns.
   setUp(() => ControlPanel.showLock = true);
   tearDown(() => ControlPanel.showLock = false);
@@ -117,7 +121,8 @@ void main() {
       await tester.tap(k('ctl-handle'));
       await settle(tester);
       await tester.tap(k('ctl-lock'));
-      await tester.pump();
+      // A rider's second tap, not a bounce (`confirmSettle`).
+      await tester.pump(const Duration(milliseconds: 450));
       await tester.tap(k('ctl-lock'));
       await tester.pump();
       expect(container.read(lockingProvider), isTrue);
@@ -204,7 +209,8 @@ void main() {
       await pumpApp(tester);
       container.read(settingsScreenOpenProvider.notifier).open();
       await settle(tester);
-      // The formats sit under the theme now, below the fold.
+      await tester.tap(k('section-general'));
+      await settle(tester);
       await tester.ensureVisible(find.text('12-hour'));
       await settle(tester);
       await tester.tap(find.text('12-hour'));
@@ -221,7 +227,7 @@ void main() {
       await pumpApp(tester);
       container.read(settingsScreenOpenProvider.notifier).open();
       await settle(tester);
-      await tester.tap(k('section-about'));
+      await tester.tap(k('section-help'));
       await settle(tester);
       expect(find.descendant(of: k('about-version'), matching: find.text('v$appVersion'), matchRoot: true), findsOneWidget);
       await tester.ensureVisible(k('about-report-bug'));
@@ -282,7 +288,7 @@ void main() {
       await tester.tap(k('safe-stock'));
       await settle(tester);
       expect(find.text('Stock dashboard not installed'), findsOneWidget);
-      expect(find.text('Stock Dashboard'), findsOneWidget);
+      expect(find.text('Open stock dashboard'), findsOneWidget);
     });
 
     testWidgets('boot timeout warns at 15s, offers options at 30s, continue flags no data', (tester) async {

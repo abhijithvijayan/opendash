@@ -8,7 +8,6 @@ import 'package:opendash/state/passcode_state.dart';
 import 'package:opendash/state/riding_settings.dart';
 import 'package:opendash/state/screen_state.dart';
 import 'package:opendash/state/settings_state.dart';
-import 'package:opendash/state/sound_settings.dart';
 import 'package:opendash/state/toast_state.dart';
 
 void main() {
@@ -200,31 +199,8 @@ void main() {
     });
   });
 
-  group('sound settings', () {
-    test('preset switch changes the visible parameters; reset restores defaults', () {
-      final c = ProviderContainer();
-      c.listen(toastProvider, (_, _) {});
-      final n = c.read(soundSettingsProvider.notifier);
-      expect(c.read(soundSettingsProvider).presetParams.map((p) => p.$1), ['Bite', 'Analog / Cyber']);
-      n.setPreset(SoundPreset.vintage);
-      expect(c.read(soundSettingsProvider).presetParams, [('Age', 30), ('Size', 60)]);
-      n.setPresetParam(0, 90);
-      n.setPresetParam(1, 200);
-      expect(c.read(soundSettingsProvider).vintageAge, 90);
-      expect(c.read(soundSettingsProvider).vintageSize, 100);
-      expect(c.read(soundSettingsProvider).boltBite, 50, reason: 'other presets untouched');
-      n.setSoundVolume(10);
-      n.setSystemSound(false);
-      expect(c.read(soundSettingsProvider), isNot(const SoundSettings()));
-      n.reset();
-      expect(c.read(soundSettingsProvider), const SoundSettings());
-      expect(c.read(toastProvider)!.message, 'Sound settings reset');
-      c.dispose();
-    });
-  });
-
   group('riding settings', () {
-    test('defaults, toggles with toasts, regen mode', () {
+    test('defaults, toggles without a toast, regen mode', () {
       final c = ProviderContainer();
       c.listen(toastProvider, (_, _) {});
       final n = c.read(ridingSettingsProvider.notifier);
@@ -234,7 +210,7 @@ void main() {
       expect(s0.regenMode, RegenMode.standard);
       n.setFeature(RidingFeature.adaptivePowerBoost, false);
       expect(c.read(ridingSettingsProvider).isOn(RidingFeature.adaptivePowerBoost), isFalse);
-      expect(c.read(toastProvider)!.message, 'Adaptive Power Boost disabled');
+      expect(c.read(toastProvider), isNull, reason: 'the switch shows it');
       n.setRegenMode(RegenMode.off);
       expect(c.read(ridingSettingsProvider).regenMode, RegenMode.off);
       n.setAlarmSound(AlarmSound.alert2);
@@ -257,7 +233,7 @@ void main() {
       s = c.read(ridingSettingsProvider);
       expect(s.hillHoldPrompt, isFalse);
       expect(s.isOn(RidingFeature.hillHold), isTrue);
-      expect(c.read(toastProvider)!.message, 'Hill hold enabled');
+      expect(c.read(toastProvider), isNull);
       n.setFeature(RidingFeature.hillHold, false);
       n.setFeature(RidingFeature.hillHold, true);
       expect(c.read(ridingSettingsProvider).hillHoldPrompt, isFalse, reason: 'skips the disclaimer');

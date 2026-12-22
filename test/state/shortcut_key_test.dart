@@ -10,6 +10,7 @@ import 'package:opendash/models/catalog_format.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
+import 'package:opendash/services/platform_service.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/catalog_state.dart';
@@ -84,7 +85,8 @@ void main() {
       expect(ids, isNot(contains('weather')));
       expect(ids, isNot(contains('browser')));
       expect(ids, contains('brave'));
-      expect(c.read(shortcutAppProvider)?.id, 'maps', reason: 'a stored withdrawn app reads as the default');
+      expect(c.read(shortcutAppProvider), isNull);
+      expect(c.read(shortcutIsLockProvider), isFalse, reason: 'a stored withdrawn app leaves no key, never Lock');
     });
 
     for (final beta in [false, true]) {
@@ -103,6 +105,30 @@ void main() {
       });
     }
 
+    test('Google Maps, which OpenDash never downloads, is a choice once the rider has it', () async {
+      // Tests run on a frozen catalogue older than this entry.
+      final doc = jsonDecode(CatalogStore.bundledJson) as Map<String, Object?>;
+      final entry = (jsonDecode(File('catalog/catalog.json').readAsStringSync())['apps'] as List)
+          .cast<Map<String, Object?>>()
+          .firstWhere((a) => a['id'] == 'google-maps');
+      final c = await start(bundledJson: jsonEncode({
+        ...doc,
+        'apps': [...(doc['apps']! as List).where((a) => (a as Map)['id'] != 'google-maps'), entry],
+      }));
+      await pumpEventQueue();
+      final maps = c.read(catalogProvider).firstWhere((a) => a.id == 'google-maps');
+      expect([for (final a in c.read(shortcutChoicesProvider)) a.id], isNot(contains('google-maps')), reason: 'nothing to get it from');
+      platform.setInstalled(maps.package);
+      platform.installedInfos[maps.package] =
+          ApkInfo(package: maps.package, versionCode: 1, versionName: '11.99', signer: maps.signer, signers: [maps.signer]);
+      await c.read(appManagerProvider.notifier).refresh();
+      final ids = [for (final a in c.read(shortcutChoicesProvider)) a.id];
+      expect(ids, contains('google-maps'));
+      expect(ids.indexOf('google-maps'), lessThan(ids.indexOf('brave')), reason: 'with the apps for the ride');
+      c.read(shortcutChoiceProvider.notifier).choose('google-maps');
+      expect(c.read(shortcutAppProvider)?.id, 'google-maps');
+    });
+
     test('they follow the catalogue as it is fetched', () async {
       const dir = 'test/fixtures/catalog';
       String fx(String name) => File('$dir/$name').readAsStringSync();
@@ -117,25 +143,19 @@ void main() {
     });
   });
 
-  group('never chosen: the default follows what is installed', () {
-    test('Maps installed: Maps', () async {
-      final c = await start(installed: ['maps', 'carplay']);
-      expect(c.read(shortcutAppProvider)?.id, 'maps');
-    });
+  group('never chosen: Lock, whatever is installed; Classic none', () {
+    for (final installed in [<String>[], ['maps', 'carplay'], ['android-auto']]) {
+      test('installed $installed: Lock, no app on the key', () async {
+        final c = await start(installed: installed);
+        expect(c.read(shortcutIsLockProvider), isTrue);
+        expect(c.read(shortcutAppProvider), isNull);
+      });
+    }
 
-    test('only CarPlay installed: CarPlay', () async {
-      final c = await start(installed: ['carplay', 'browser']);
-      expect(c.read(shortcutAppProvider)?.id, 'carplay');
-    });
-
-    test('only Android Auto installed: Android Auto', () async {
-      final c = await start(installed: ['android-auto']);
-      expect(c.read(shortcutAppProvider)?.id, 'android-auto');
-    });
-
-    test('nothing installed: Maps, so the key offers to get it', () async {
-      final c = await start();
-      expect(c.read(shortcutAppProvider)?.id, 'maps');
+    test('Classic: no key at all', () async {
+      final c = await start(installed: ['maps'], theme: 'classic');
+      expect(c.read(shortcutIsLockProvider), isFalse);
+      expect(c.read(shortcutAppProvider), isNull);
     });
 
     test('nothing is stored for a default', () async {
@@ -161,10 +181,11 @@ void main() {
       expect(c.read(shortcutAppProvider)?.id, 'carplay');
     });
 
-    test('None: no key', () async {
+    test('None: no key, not even Lock', () async {
       final c = await start(installed: ['maps']);
       c.read(shortcutChoiceProvider.notifier).choose(shortcutNone);
       expect(c.read(shortcutAppProvider), isNull);
+      expect(c.read(shortcutIsLockProvider), isFalse);
       expect(PrefsService.getString(PrefsKeys.shortcutKey, ''), shortcutNone);
     });
 
@@ -175,9 +196,42 @@ void main() {
       expect(c.read(shortcutAppProvider)?.id, 'maps');
     });
 
-    test('a stored id no longer offered reads as the default', () async {
+    test('Lock: always a choice, installed or not, stored and read back like an app; no app on the key', () async {
+      final c = await start();
+      c.read(shortcutChoiceProvider.notifier).choose(shortcutLock);
+      expect(c.read(shortcutIsLockProvider), isTrue);
+      expect(c.read(shortcutAppProvider), isNull);
+      expect(PrefsService.getString(PrefsKeys.shortcutKey, ''), shortcutLock);
+      expect(AnalyticsLogger.instance.recent('settings', 'change').last['data'], containsPair('key', 'shortcutKey'));
+      final again = await start(theme: 'classic', prefs: {PrefsKeys.shortcutKey: shortcutLock});
+      expect(again.read(shortcutChoiceProvider), shortcutLock);
+      expect(again.read(shortcutIsLockProvider), isTrue);
+      expect(again.read(shortcutAppProvider), isNull);
+    });
+
+    test('a stored id no longer offered leaves no key, never Lock', () async {
       final c = await start(installed: ['carplay'], prefs: {PrefsKeys.shortcutKey: 'terminal'});
-      expect(c.read(shortcutAppProvider)?.id, 'carplay');
+      expect(c.read(shortcutAppProvider), isNull);
+      expect(c.read(shortcutIsLockProvider), isFalse);
+    });
+
+    // SK4: at boot every app reads as not installed until the first look.
+    test('an app on the key waits for the first look at the apps, never Lock meanwhile', () async {
+      SharedPreferences.setMockInitialValues({PrefsKeys.shortcutKey: 'maps'});
+      await PrefsService.init();
+      final p = MockPlatformService()..setInstalled(app('maps').package);
+      final c = ProviderContainer(overrides: [
+        platformServiceProvider.overrideWithValue(p),
+        chosenSkinProvider.overrideWithValue(themeById('apex')),
+      ]);
+      addTearDown(c.dispose);
+      c.listen(shortcutAppProvider, (_, _) {});
+      expect(c.read(shortcutIsLockProvider), isFalse);
+      expect(c.read(shortcutAppProvider), isNull, reason: 'held, not "Get Maps"');
+      await pumpEventQueue();
+      expect(c.read(appsScannedProvider), isTrue);
+      expect(c.read(shortcutAppProvider)?.id, 'maps');
+      expect(c.read(shortcutIsLockProvider), isFalse);
     });
   });
 }

@@ -18,7 +18,6 @@ import 'passcode_gate.dart';
 import 'riding_lockout.dart';
 import 'settings_state.dart';
 import 'toast_state.dart';
-import 'wifi_state.dart';
 
 class CrashRecoveryState {
   const CrashRecoveryState({this.consecutiveCrashes = 0, this.safeMode = false, this.lastCrash, this.why});
@@ -104,7 +103,6 @@ class CrashRecoveryNotifier extends Notifier<CrashRecoveryState> {
     ref.read(btScreenOpenProvider.notifier).close();
     ref.read(volumeOverlayProvider.notifier).dismiss();
     ref.read(otaScreenOpenProvider.notifier).close();
-    ref.read(wifiDetailsOpenProvider.notifier).close();
     ref.read(passcodeGateProvider.notifier).cancel();
     ref.read(controlPanelOpenProvider.notifier).close();
     ref.read(diagnosticsOpenProvider.notifier).close();
@@ -155,9 +153,10 @@ final serviceModeOpenProvider = NotifierProvider<ServiceModeOpen, bool>(ServiceM
 /// Technician overlay. Closes the moment the scooter moves, or its speed
 /// can no longer be trusted.
 class ServiceModeOpen extends Notifier<bool> {
+  /// The stock dashboard starts the manufacturing app only, never the UDS
+  /// test app (U21-F3).
   static const apps = [
     ('HMFG App', 'com.ola.mfgapp'),
-    ('UDS Test', 'com.olaelectric.udstestapp'),
   ];
 
   @override
@@ -215,46 +214,4 @@ class DiagnosticsOpen extends Notifier<bool> {
   }
 
   void close() => state = false;
-}
-
-/// True during a "ride with Diagnostics open" session. Latched when the
-/// scooter first moves with the tab open, held across brief stops, and
-/// released when the tab closes or the scooter has been settled stopped for
-/// [hold]. While it is true the dash island shows the speedo over the tab
-/// (`dash_island.dart`) and the overlay toolbar stays hidden, so neither
-/// flickers on stop-and-go.
-final diagnosticsRidingProvider = NotifierProvider<DiagnosticsRiding, bool>(DiagnosticsRiding.new);
-
-class DiagnosticsRiding extends Notifier<bool> {
-  static const hold = Duration(seconds: 4);
-  Timer? _release;
-
-  @override
-  bool build() {
-    ref.onDispose(() => _release?.cancel());
-    ref.listen(diagnosticsOpenProvider, (_, open) {
-      if (!open) {
-        _release?.cancel();
-        _release = null;
-        if (state) state = false;
-      }
-    });
-    ref.listen(ridingLockoutProvider, (_, lockout) => _update(lockout));
-    return false;
-  }
-
-  void _update(bool lockout) {
-    if (!ref.read(diagnosticsOpenProvider)) return;
-    if (lockout) {
-      _release?.cancel();
-      _release = null;
-      if (!state) state = true;
-    } else if (state) {
-      // Settled, not just a stop-and-go pause: release after the hold.
-      _release ??= Timer(hold, () {
-        _release = null;
-        if (!ref.read(ridingLockoutProvider) && ref.read(diagnosticsOpenProvider)) state = false;
-      });
-    }
-  }
 }

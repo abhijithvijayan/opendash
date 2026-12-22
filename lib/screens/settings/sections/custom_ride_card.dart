@@ -5,15 +5,19 @@ import '../../../providers/mock_provider.dart';
 import '../../../providers/stock_profile.dart';
 import '../../../services/analytics_logger.dart';
 import '../../../state/format_settings.dart';
+import '../../../state/scooter_capabilities.dart';
 import '../../../state/toast_state.dart';
+import '../../../models/vehicle_data.dart';
+import '../../../theme/colors.dart';
+import '../../../theme/tokens.dart';
 import '../../../theme/typography.dart';
 import '../widgets.dart';
 
 /// The rider's own ride mode (MoveOS 5): on or off the handlebar switch,
 /// whether the scooter starts in it, and its power, top speed, throttle and
 /// regen, held to what the scooter's own dashboard allows for this model.
-/// Nothing shows on a scooter that never reports the mode. Its name is set
-/// on the stock dashboard: OpenDash has no keyboard.
+/// Nothing shows on a scooter that never reports the mode. Renamed with
+/// OpenDash's own keys where the scooter's software takes a name.
 class CustomRideCard extends ConsumerStatefulWidget {
   const CustomRideCard({super.key});
 
@@ -28,6 +32,9 @@ class _CustomRideCardState extends ConsumerState<CustomRideCard> {
   // What the rider has moved and not saved; null follows the scooter.
   int? _power, _topSpeed, _throttle, _regen;
   var _busy = false;
+
+  /// The name being typed; null while the rename keys are closed.
+  String? _naming;
 
   void _forget() => _power = _topSpeed = _throttle = _regen = null;
 
@@ -53,7 +60,7 @@ class _CustomRideCardState extends ConsumerState<CustomRideCard> {
       case false:
         toast.show('The scooter did not take the changes', type: ToastType.warning);
       case null:
-        toast.show('The scooter did not answer. Check the values after the next unlock', type: ToastType.warning);
+        toast.show('No answer. Check the values after unlocking', type: ToastType.warning);
     }
     setState(() => _busy = false);
   }
@@ -65,7 +72,8 @@ class _CustomRideCardState extends ConsumerState<CustomRideCard> {
     // The limits follow the scooter's model, which arrives after the mode.
     ref.watch(vehicleProvider.select((v) => v.vehicleType));
     final useMiles = ref.watch(useMilesProvider);
-    if (!c.known) return const SizedBox.shrink();
+    // 5.0.x hides the custom mode when the tech pack has DIY_MODE off.
+    if (!c.known || !ref.watch(scooterCapabilitiesProvider.select((s) => s.diyMode))) return const SizedBox.shrink();
     final n = ref.read(vehicleProvider.notifier);
     final limits = n.customRideLimits;
     String speed(int kmh) => '${toDisplayDistance(kmh, useMiles)} ${speedUnit(useMiles)}';
@@ -78,7 +86,22 @@ class _CustomRideCardState extends ConsumerState<CustomRideCard> {
       key: const ValueKey('custom-ride-card'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionHeader('DIY mode · ${c.label}'),
+        Row(
+          children: [
+            Expanded(child: SectionHeader('DIY mode · ${c.label}')),
+            if (n.renamesCustomRide && _naming == null)
+              TextButtonLink(
+                'Rename',
+                key: const ValueKey('custom-ride-rename'),
+                onTap: () {
+                  if (_busy) return;
+                  uiTap('custom-ride-rename');
+                  setState(() => _naming = c.label.toUpperCase());
+                },
+              ),
+          ],
+        ),
+        if (_naming != null) ..._renamer(n),
         ToggleRow(
           key: const ValueKey('custom-ride-enabled'),
           label: 'DIY mode',
@@ -104,13 +127,119 @@ class _CustomRideCardState extends ConsumerState<CustomRideCard> {
           KeyValueRow('Range', km(c.rangeKm)),
           Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 8),
-            child: Text('Its values are set on the stock dashboard for this scooter.', style: DashText.caption(18)),
+            child: Text('Its values are set on the stock dashboard for this scooter.', style: DashText.caption(DashType.floor)),
           ),
         ] else
           ..._editor(n, limits, speed, km(c.rangeKm), power: sPower, topSpeed: sSpeed, throttle: sThrottle, regen: sRegen),
         const SettingsDivider(),
       ],
     );
+  }
+
+  static const _keyRows = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+  static const _keyGap = 4.0;
+
+  Future<void> _rename(VehicleNotifier n, String name) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    uiTap('custom-ride-rename-save');
+    final ok = await n.renameCustomRide(name);
+    if (!mounted) return;
+    if (ok) {
+      ref.read(toastProvider.notifier).show('Renamed to ${name.trim()}', type: ToastType.success);
+      _naming = null;
+    }
+    setState(() => _busy = false);
+  }
+
+  List<Widget> _renamer(VehicleNotifier n) {
+    final name = _naming!;
+    final problem = CustomRideMode.nameProblem(name);
+    void type(String key) {
+      if (_busy) return;
+      // Two keys inside one frame: each builds on the last, not on the frame's.
+      setState(() {
+        final now = _naming ?? '';
+        if (key == '⌫') {
+          if (now.isNotEmpty) _naming = now.substring(0, now.length - 1);
+        } else if (now.length < CustomRideMode.maxNameLength) {
+          _naming = now + key;
+        }
+      });
+    }
+
+    Widget key(String label, {double flex = 1, String? id}) => Expanded(
+          flex: (flex * 10).round(),
+          child: GestureDetector(
+            key: ValueKey('rename-key-${id ?? label}'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => type(label == 'SPACE' ? ' ' : label),
+            child: Container(
+              height: DashTouch.control,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: DashColors.inkLift, borderRadius: BorderRadius.circular(DashRadius.card)),
+              child: Text(label, style: DashText.value(label.length > 1 && label != '⌫' ? 20 : 24)),
+            ),
+          ),
+        );
+
+    Widget row(List<Widget> keys) => Padding(
+          padding: const EdgeInsets.only(bottom: _keyGap),
+          child: Row(
+            children: [
+              for (final (i, k) in keys.indexed) ...[if (i > 0) const SizedBox(width: _keyGap), k],
+            ],
+          ),
+        );
+
+    return [
+      Container(
+        key: const ValueKey('custom-ride-name'),
+        height: DashTouch.control,
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: BoxDecoration(border: Border.all(color: DashColors.ash), borderRadius: BorderRadius.circular(DashRadius.card)),
+        child: Text(name.isEmpty ? ' ' : name, style: DashText.value(28)),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 10),
+        child: Text(
+          problem ?? 'Up to ${CustomRideMode.maxNameLength} characters, shown on the dial while you ride in it',
+          key: const ValueKey('custom-ride-name-note'),
+          style: DashText.caption(DashType.floor, color: problem == null ? DashColors.ash : DashColors.warning),
+        ),
+      ),
+      for (final (i, letters) in _keyRows.indexed)
+        row([
+          for (final ch in letters.split('')) key(ch),
+          if (i == 2) key('⌫', id: 'delete'),
+          if (i == 3) key('SPACE', flex: 3, id: 'space'),
+        ]),
+      Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 8),
+        child: Row(
+          children: [
+            PrimaryButton(
+              _busy ? 'Saving…' : 'Save name',
+              key: const ValueKey('custom-ride-rename-save'),
+              onTap: () {
+                if (problem != null || _busy) return;
+                _rename(n, name);
+              },
+            ),
+            const SizedBox(width: 20),
+            TextButtonLink(
+              'Cancel',
+              key: const ValueKey('custom-ride-rename-cancel'),
+              onTap: () {
+                if (!_busy) setState(() => _naming = null);
+              },
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
+    ];
   }
 
   List<Widget> _editor(
@@ -195,7 +324,7 @@ class _CustomRideCardState extends ConsumerState<CustomRideCard> {
         Padding(
           key: const ValueKey('custom-ride-speed-cap'),
           padding: const EdgeInsets.only(bottom: 4),
-          child: Text('Up to ${speed(cap)} at $dPower % power', style: DashText.caption(18)),
+          child: Text('Up to ${speed(cap)} at $dPower % power', style: DashText.caption(DashType.floor)),
         ),
       chips('Throttle response', 'throttle', CustomRideCard.throttleLabels, dThrottle, (i) => setState(() => _throttle = i)),
       chips('Regen', 'regen', CustomRideCard.regenLabels, dRegen, (i) => setState(() => _regen = i)),

@@ -28,8 +28,10 @@ import '../support/accepted_terms.dart';
 final _themes = NotifierProvider<_Themes, List<Map<String, Object?>>>(_Themes.new);
 
 class _Themes extends Notifier<List<Map<String, Object?>>> {
+  _Themes([this.initial = const []]);
+  final List<Map<String, Object?>> initial;
   @override
-  List<Map<String, Object?>> build() => const [];
+  List<Map<String, Object?>> build() => initial;
   void set(List<Map<String, Object?>> t) => state = t;
 }
 
@@ -38,19 +40,22 @@ const apexWithdrawn = {'id': 'apex', 'name': 'Apex', 'withdrawn': true, 'message
 final card = find.byKey(const ValueKey('theme-withdrawn-card'));
 final ok = find.byKey(const ValueKey('theme-withdrawn-ok'));
 
-Future<ProviderContainer> boot(WidgetTester tester, {bool catalogue = true}) async {
+Future<ProviderContainer> boot(WidgetTester tester, {bool catalogue = true, List<Map<String, Object?>> themes = const []}) async {
   tester.view.physicalSize = const Size(1280, 768);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
-    overrides: [if (catalogue) catalogThemesProvider.overrideWith((ref) => ref.watch(_themes))],
+    overrides: [
+      if (catalogue) catalogThemesProvider.overrideWith((ref) => ref.watch(_themes)),
+      if (themes.isNotEmpty) _themes.overrideWith(() => _Themes(themes)),
+    ],
     child: const OpenDashApp(),
   ));
   final c = ProviderScope.containerOf(tester.element(find.byType(OpenDashApp)));
   await tester.pump(const Duration(seconds: 3));
   c.read(vehicleProvider.notifier)
     ..setLocked(false)
-    ..setVehicleState(VehicleState.ready);
+    ..setVehicleState(VehicleState.parked);
   await tester.pump(const Duration(seconds: 6));
   return c;
 }
@@ -63,7 +68,9 @@ Future<void> ride(WidgetTester tester, ProviderContainer c) async {
 }
 
 Future<void> stop(WidgetTester tester, ProviderContainer c) async {
-  c.read(vehicleProvider.notifier).setSpeed(0);
+  c.read(vehicleProvider.notifier)
+    ..setSpeed(0)
+    ..setVehicleState(VehicleState.parked);
   await tester.pump(const Duration(seconds: 3));
 }
 
@@ -136,7 +143,7 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     c.read(vehicleProvider.notifier)
       ..setLocked(false)
-      ..setVehicleState(VehicleState.ready);
+      ..setVehicleState(VehicleState.parked);
     await tester.pump();
     expect(tester.takeException(), isNull);
     expect(c.read(activeSkinProvider).id, 'classic');
@@ -219,9 +226,9 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(card, findsOneWidget);
 
-    // A restart into a catalogue that says nothing of Apex any more.
+    // A restart into a catalogue that still takes Apex off, with nothing to say.
     await tester.pumpWidget(const SizedBox());
-    final again = await boot(tester);
+    final again = await boot(tester, themes: [{'id': 'apex', 'withdrawn': true}]);
     expect(again.read(themeWithdrawalProvider)?.theme, 'apex');
     expect(find.text('Apex was taken off'), findsOneWidget);
     expect(find.text('Gauges drift; a fix is coming.'), findsOneWidget);
@@ -249,6 +256,27 @@ void main() {
     expect(ThemeChoice.load().theme, 'classic');
     expect(c.read(themeOfferProvider), 'apex');
     expect(find.byKey(const ValueKey('theme-offer-card')), findsOneWidget);
+    expect(find.text('Apex is back'), findsOneWidget, reason: 'it was on this dash: not new');
+  });
+
+  testWidgets('back before the rider saw its dialog: the dialog goes, and the offer says it is back', (tester) async {
+    keptApex();
+    final c = await boot(tester);
+    await ride(tester, c);
+    c.read(_themes.notifier).set([apexWithdrawn]);
+    await stop(tester, c);
+    expect(card, findsOneWidget);
+    await ride(tester, c);
+
+    c.read(_themes.notifier).set([]);
+    await tester.pump(const Duration(seconds: 1));
+    await stop(tester, c);
+    expect(c.read(themeWithdrawalProvider), isNull);
+    expect(PrefsService.getString(PrefsKeys.themeWithdrawnPending, ''), '');
+    expect(card, findsNothing);
+    expect(find.text('Apex is back'), findsOneWidget);
+    expect(find.textContaining('New theme'), findsNothing);
+    expect(AnalyticsLogger.instance.recent('theme', 'withdrawn_back'), hasLength(1));
   });
 
   group('a theme for a newer OpenDash than this one is taken off', () {

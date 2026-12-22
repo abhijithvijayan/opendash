@@ -1,8 +1,13 @@
 package `in`.abhijithvijayan.opendash
 
+import `in`.abhijithvijayan.opendash.link.LinkContract
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -16,16 +21,25 @@ import java.io.File
 import java.io.FileInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONObject
+import `in`.abhijithvijayan.opendash.helper.HelperContract
 
 class PlatformPlugin private constructor(
-    private val activity: Activity,
+    val activity: Activity,
     private val channel: MethodChannel
 ) : MethodChannel.MethodCallHandler, PlatformReadsApi {
+    /// The package-change receiver for app icons, while this engine lives.
+    var packages: android.content.BroadcastReceiver? = null
+
 
     companion object {
+        /// The host the connection check asks at its address (`reachByAddress`).
+        private const val DIRECT_HOST = "api.github.com"
+        private const val MIRROR_HOST = "opendash-releases.abhijithvijayan.workers.dev"
+        private const val LARGE_PATH = "/repos/abhijithvijayan/opendash/releases?per_page=30"
         private val STOCK_PREFIXES = listOf("com.olaelectric", "com.ola.", "com.android.hmiserverapp")
 
         /// Read for the scooter survey, and nothing else is: what the head
@@ -39,8 +53,14 @@ class PlatformPlugin private constructor(
             "ro.build.date.utc", "ro.vendor.build.date.utc", "ro.vendor.build.version.incremental",
             "ro.sf.lcd_density", "gsm.version.baseband",
         )
+        /// Switched to `serv` by some mods: Diagnostics says so.
+        /// Read, never written.
+        private const val SCOOTER_MODE = "persist.ola.security.scootermode"
         private const val CHANNEL = "in.abhijithvijayan.opendash.platform"
         private const val FETCH_TEXT_CAP = 1L shl 20
+        /// A theme pack is at most 3 MB (`PackCore.maxBytes`); nothing
+        /// fetched as bytes is larger.
+        private const val FETCH_BYTES_CAP = 4L shl 20
 
         // Both: on Android 9 and 10 an APK file read with the newer flag
         // alone can come back with no signing info.
@@ -52,7 +72,11 @@ class PlatformPlugin private constructor(
         /// The direct reads are kept in a process-wide table, which would
         /// otherwise hold a finished activity through its plugin.
         fun unregister(engine: FlutterEngine) {
-            direct.remove(engine)?.let { PlatformReadsApiRegistrar().unregister(it, engine) }
+            direct.remove(engine)?.let {
+                PlatformReadsApiRegistrar().unregister(it, engine)
+                AppIcons.unwatch(it.activity, it.packages)
+                it.packages = null
+            }
         }
 
         /// Downloaded APKs are referred to only from the Dart side of the
@@ -73,14 +97,29 @@ class PlatformPlugin private constructor(
             channel.setMethodCallHandler(plugin)
             PlatformReadsApiRegistrar().register(plugin, engine)
             direct[engine] = plugin
+            plugin.packages = AppIcons.watch(activity, engine.dartExecutor.binaryMessenger)
             Analytics.attach(channel)
             clearApks(activity)
             Net.watch(activity)
+            CellFirewall.startIfEnabled(activity)
         }
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "cellFirewallStatus" -> result.success(CellFirewall.status(activity))
+            "cellFirewallSetEnabled" -> {
+                try {
+                    result.success(CellFirewall.setEnabled(activity, call.arguments as Boolean))
+                } catch (e: RuntimeException) {
+                    result.error("cell_firewall", "Could not change the setting", null)
+                }
+            }
+            // Dart's DiagnosticsAbsent already knows: nothing is sent.
+            "cellFirewallAbsent" -> {
+                CellFirewall.markAbsent(activity)
+                result.success(CellFirewall.status(activity))
+            }
             "isInstalled" -> result.success(isInstalled(call.arguments as String))
             "launchApp" -> launchApp(call.arguments as String, result)
             "appState" -> result.success(appState(call.arguments as String))
@@ -120,11 +159,34 @@ class PlatformPlugin private constructor(
             // Android 10's Wi-Fi panel: networks, their password prompt and
             // nothing else of Android Settings (opened on the Gen 1 head unit
             // with `am start -a android.settings.panel.action.WIFI`).
+            // Every app with a launcher or home screen entry, for Apps to
+            // sort (lib/state/outside_apps.dart). Read only: which are
+            // trusted, warned about or listed is decided in Dart.
+            "launchableApps" -> Thread {
+                val apps = launchableApps()
+                activity.runOnUiThread { result.success(apps) }
+            }.start()
+            "recentApps" -> Thread {
+                val read = RecentApps.read(activity)
+                activity.runOnUiThread { result.success(read) }
+            }.start()
+            "closeApp" -> result.success(RecentApps.close(activity, call.arguments as String))
+            "appIconSized" -> AppIcons.load(activity, call.arguments as String, AppIcons.pixelsFor(88f, panelWidth())) { result.success(it) }
+            "scooterMode" -> result.success(systemProp(SCOOTER_MODE))
+            "readTechPackConfig" -> Thread {
+                @Suppress("UNCHECKED_CAST")
+                val paths = (call.arguments as? List<String>) ?: TechPackFile.PATHS
+                val answer = TechPackFile.readDevice(paths)
+                activity.runOnUiThread { result.success(answer) }
+            }.start()
             "openWifiPanel" ->
-                if (Build.VERSION.SDK_INT >= 29) openInOurTask(result, Intent(Settings.Panel.ACTION_WIFI)) else result.success(false)
+                if (call.argument<Boolean>("fullPage") == true) openInOurTask(result, Intent(Settings.ACTION_WIFI_SETTINGS))
+                else if (Build.VERSION.SDK_INT >= 29) openInOurTask(result, Intent(Settings.Panel.ACTION_WIFI)) else result.success(false)
             "openUsageAccessSettings" -> openInOurTask(result, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             "openAccessibilitySettings" -> openInOurTask(result, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            "islandBack" -> result.success(IslandBackService.back())
+            // OpenDash's own Back service, else the helper's (which carries
+            // it: the rider never switches ours on then).
+            "islandBack" -> result.success(IslandBackService.back() || HelperBridge.back())
             "installHelper" -> HelperBridge.installBundled(activity) { result.success(it) }
             "requestWifiNameAccess" -> (activity as? MainActivity)?.requestWifiNameAccess { result.success(it) } ?: result.success(false)
             "dismissWifiNameAccess" -> {
@@ -133,6 +195,16 @@ class PlatformPlugin private constructor(
             }
             "foregroundPackage" -> result.success(foregroundPackage())
             "hasNotificationAccess" -> result.success(hasNotificationAccess())
+            "keyboardTheme" -> result.success(
+                try {
+                    activity.sendBroadcast(
+                        Intent("com.android.inputmethod.latin.DARKMODE_ENABLED").putExtra("isDarkModeEnabled", call.arguments == true),
+                    )
+                    true
+                } catch (e: Exception) {
+                    false
+                },
+            )
             "bringToFront" -> result.success(
                 try {
                     ReturnOverlay.bringToFront(activity)
@@ -150,16 +222,31 @@ class PlatformPlugin private constructor(
                 val repo = call.argument<String>("repo")!!
                 val etag = call.argument<String>("etag")
                 val beta = call.argument<Boolean>("beta") == true
+                val base = call.argument<String>("base") ?: SelfUpdate.GITHUB_API
+                val cert = call.argument<String>("cert")
+                // OpenDash's own release file, or a part's: a plain file name.
+                val file = call.argument<String>("file")?.takeIf { SelfUpdate.isReleaseFile(it) } ?: SelfUpdate.RELEASE_FILE
                 Thread {
-                    val answer = SelfUpdate.check(repo, etag, beta)
+                    val answer = SelfUpdate.check(repo, etag, beta, base, cert, file)
                     activity.runOnUiThread { result.success(answer) }
                 }.start()
             }
             "fetchText" -> {
                 val url = call.argument<String>("url")!!
                 val etag = call.argument<String>("etag")
+                val cert = call.argument<String>("cert")
+                val headers = call.argument<Map<String, String>>("headers") ?: emptyMap()
                 Thread {
-                    val answer = fetchText(url, etag)
+                    val answer = fetchText(url, etag, cert, headers)
+                    activity.runOnUiThread { result.success(answer) }
+                }.start()
+            }
+            "fetchBytes" -> {
+                val url = call.argument<String>("url")!!
+                val max = (call.argument<Int>("max") ?: 0).toLong().coerceIn(0, FETCH_BYTES_CAP)
+                val cert = call.argument<String>("cert")
+                Thread {
+                    val answer = fetchBytes(url, max, cert)
                     activity.runOnUiThread { result.success(answer) }
                 }.start()
             }
@@ -171,6 +258,14 @@ class PlatformPlugin private constructor(
                     activity.runOnUiThread { result.success(status) }
                 }.start()
             }
+            "linkConfigPost" -> {
+                val url = call.argument<String>("url")!!
+                val body = call.argument<String>("body")!!
+                Thread {
+                    val answer = LinkConfigFetch.post(url, body)
+                    activity.runOnUiThread { result.success(answer) }
+                }.start()
+            }
             "usagePingStaged" -> {
                 val url = call.argument<String>("url")!!
                 val body = call.argument<String>("body")!!
@@ -179,7 +274,20 @@ class PlatformPlugin private constructor(
                     activity.runOnUiThread { result.success(status) }
                 }.start()
             }
-            "selfUpdateDownload" -> downloadDirect(call.arguments as String, SelfUpdate.APK_FILE, result)
+            "selfUpdateDownload" -> downloadDirect(call.argument<String>("url")!!, SelfUpdate.APK_FILE, result, call.argument<String>("cert"))
+            "partDownload" -> {
+                val id = call.argument<String>("id").orEmpty()
+                if (!SelfUpdate.isPartId(id)) result.success(null)
+                else downloadDirect(call.argument<String>("url")!!, SelfUpdate.partFile(id), result, call.argument<String>("cert"))
+            }
+            "partInstalledVersion" -> result.success(PartInstall.installedVersion(activity.applicationContext, call.arguments as String))
+            "partInstall" -> PartInstall.install(
+                activity.applicationContext,
+                File(call.argument<String>("path")!!),
+                call.argument<String>("package")!!,
+            ) { result.success(it) }
+            "linkConsent" -> result.success(LinkEngineBridge.consent)
+            "linkAskConsent" -> result.success(LinkEngineBridge.askConsent(activity.applicationContext))
             "downloadProgress" -> result.success(downloadProgress(call.arguments as String))
             "fileSha256" -> {
                 val file = File(call.arguments as String)
@@ -200,8 +308,9 @@ class PlatformPlugin private constructor(
                 val file = File(call.argument<String>("path")!!)
                 val to = (call.argument<Number>("build")!!).toLong()
                 val withHelper = call.argument<Boolean>("helper") == true
+                val parts = call.argument<Map<String, String>>("parts").orEmpty().map { (pkg, path) -> pkg to File(path) }
                 Thread {
-                    val error = SelfUpdate.install(activity.applicationContext, file, to, withHelper)
+                    val error = SelfUpdate.install(activity.applicationContext, file, to, withHelper, parts)
                     activity.runOnUiThread { result.success(error) }
                 }.start()
             }
@@ -224,6 +333,21 @@ class PlatformPlugin private constructor(
                 val ok = CompanionInbox.clear(activity.applicationContext)
                 activity.runOnUiThread { result.success(ok) }
             }.start()
+            "lanUpdateBrowse" -> {
+                LanUpdate.browse(activity.applicationContext, call.arguments == true)
+                result.success(true)
+            }
+            "lanUpdateOffers" -> result.success(LanUpdate.offers())
+            "lanUpdateFetch" -> {
+                val host = call.argument<String>("host")!!
+                val port = call.argument<Number>("port")!!.toInt()
+                val build = call.argument<Number>("build")!!.toLong()
+                val max = call.argument<Number>("max")!!.toLong()
+                Thread {
+                    val fetched = LanUpdate.fetch(activity.applicationContext, host, port, build, max)
+                    activity.runOnUiThread { result.success(fetched) }
+                }.start()
+            }
             "companionUsagePending" -> Thread {
                 val json = CompanionInbox.usagePending(activity.applicationContext)
                 activity.runOnUiThread { result.success(json) }
@@ -256,6 +380,71 @@ class PlatformPlugin private constructor(
                 val ok = CompanionInbox.termsPendingClear(activity.applicationContext)
                 activity.runOnUiThread { result.success(ok) }
             }.start()
+            "companionNoticesPending" -> Thread {
+                val json = CompanionInbox.noticesPending(activity.applicationContext)
+                activity.runOnUiThread { result.success(json) }
+            }.start()
+            "companionNoticesPendingClear" -> Thread {
+                val ok = CompanionInbox.noticesPendingClear(activity.applicationContext)
+                activity.runOnUiThread { result.success(ok) }
+            }.start()
+            "companionNoticesHandledPublish" -> {
+                val json = call.arguments as String
+                Thread {
+                    val ok = CompanionInbox.publishNoticesHandled(activity.applicationContext, json)
+                    activity.runOnUiThread { result.success(ok) }
+                }.start()
+            }
+            "companionLinkPending" -> Thread {
+                val json = CompanionInbox.linkPending(activity.applicationContext)
+                activity.runOnUiThread { result.success(json) }
+            }.start()
+            "companionLinkPendingClear" -> Thread {
+                val ok = CompanionInbox.linkPendingClear(activity.applicationContext)
+                activity.runOnUiThread { result.success(ok) }
+            }.start()
+            "linkStart" -> {
+                LinkEngineBridge.start(activity.applicationContext, call.arguments as String)
+                result.success(true)
+            }
+            "linkEngineInstalled" -> result.success(LinkEngineBridge.installed(activity.applicationContext))
+            "linkCarrying" -> result.success(LinkEngineBridge.state == LinkContract.STATE_UP)
+            "smallGet" -> {
+                val url = call.argument<String>("url").orEmpty()
+                val cap = (call.argument<Int>("cap") ?: 0).coerceIn(16, 4096)
+                if (!url.startsWith("https://")) result.success(null)
+                else Thread {
+                    val body = FlowProbe.small(url, cap)
+                    activity.runOnUiThread { result.success(body) }
+                }.start()
+            }
+            "flowProbe" -> {
+                val names = call.argument<List<String>>("names").orEmpty()
+                val urls = call.argument<List<String>>("urls").orEmpty()
+                val cap = (call.argument<Int>("cap") ?: 0).coerceIn(1024, 512 * 1024)
+                // Only https, and never more than a handful.
+                val targets = names.zip(urls).filter { it.second.startsWith("https://") }.take(4)
+                Thread {
+                    val r = try {
+                        FlowProbe.run(activity.applicationContext, targets, cap)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    activity.runOnUiThread { result.success(r) }
+                }.start()
+            }
+            "linkReach" -> result.success(LinkReach.read(activity.applicationContext))
+            "linkReachClear" -> {
+                // A link that stays up across the week's turn makes no new
+                // event: what it is on now is where the new week starts.
+                LinkReach.clear(activity.applicationContext, stillUp = LinkEngineBridge.state == LinkContract.STATE_UP)
+                result.success(true)
+            }
+            "linkStop" -> {
+                LinkEngineBridge.stop(activity.applicationContext)
+                result.success(true)
+            }
+            "companionHandoffTake" -> result.success(CompanionQuery.takeHandoff())
             "updateRecord" -> result.success(updateRecord())
             "uiAlive" -> {
                 UiWatchdog.alive(activity, call.arguments as? String ?: "")
@@ -286,9 +475,6 @@ class PlatformPlugin private constructor(
                 },
             )
             "networkCheck" -> networkCheck(result)
-            "otaShieldStatus" -> OtaShield.status(activity, result, call.arguments as? Boolean ?: true)
-            "otaShieldActivate" -> OtaShield.activate(activity, result)
-            "otaShieldDisableFailsafe" -> OtaShield.disableFailsafe(activity, result)
             "appReleases" -> appReleases(
                 call.argument<String>("url")!!,
                 call.argument<String>("asset").orEmpty(),
@@ -296,7 +482,9 @@ class PlatformPlugin private constructor(
                 result,
             )
             "externalFilesDir" -> result.success(externalFilesDir())
+            "apkSpace" -> result.success(File(activity.cacheDir, "apks").apply { mkdirs() }.usableSpace)
             "deviceInfo" -> result.success(deviceInfo())
+            "setChimeStream" -> result.success(setChimeStream((call.arguments as? Number)?.toInt()))
             "analyticsReady" -> {
                 Analytics.ready()
                 result.success(null)
@@ -320,6 +508,34 @@ class PlatformPlugin private constructor(
     }
 
     override fun updateRecord(): Map<String, Any?> = UpdateRecord.read(activity)
+
+    // HHMIS puts the chime level on the notification stream and the motor
+    // level on the alarm stream; what Android holds is what the rider hears.
+    override fun soundStreams(): Map<String, Long> {
+        val audio = activity.getSystemService(AudioManager::class.java) ?: return emptyMap()
+        return mapOf(
+            "chime" to audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION).toLong(),
+            "chime_max" to audio.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION).toLong(),
+            "motor" to audio.getStreamVolume(AudioManager.STREAM_ALARM).toLong(),
+            "motor_max" to audio.getStreamMaxVolume(AudioManager.STREAM_ALARM).toLong(),
+        )
+    }
+
+    // Some builds store the chime level without moving the stream
+    // (2026-12-06 rider log), so Dart sets it here. Flags 0: no volume
+    // panel, no sound. Do Not Disturb refuses it with a SecurityException.
+    private fun setChimeStream(level: Int?): Map<String, Any?> {
+        val audio = activity.getSystemService(AudioManager::class.java)
+            ?: return mapOf("ok" to false, "level" to null)
+        val stream = AudioManager.STREAM_NOTIFICATION
+        val ok = level != null && try {
+            audio.setStreamVolume(stream, level.coerceIn(0, audio.getStreamMaxVolume(stream)), 0)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+        return mapOf("ok" to ok, "level" to audio.getStreamVolume(stream))
+    }
 
     // build_time_ms / elapsed_realtime_ms: Android starts a clock that was
     // never set at the firmware build date (ro.build.date.utc), so "wall -
@@ -370,6 +586,14 @@ class PlatformPlugin private constructor(
         (external ?: activity.filesDir)?.absolutePath
     }.also { Thread(it, "opendash-external-dir").apply { isDaemon = true }.start() }
 
+    // Already made by Android when the process starts: no wait, unlike the
+    // external folder above.
+    override fun internalFilesDir(): String? = try {
+        activity.filesDir?.absolutePath
+    } catch (_: Exception) {
+        null
+    }
+
     override fun externalFilesDir(): String? = try {
         externalDir.get(400, java.util.concurrent.TimeUnit.MILLISECONDS)
     } catch (_: Exception) {
@@ -393,7 +617,7 @@ class PlatformPlugin private constructor(
         Settings.Secure.getString(activity.contentResolver, "enabled_notification_listeners")
             .orEmpty().split(":").any { it.startsWith(activity.packageName + "/") }
 
-    override fun hasIslandBack(): Boolean = IslandBackService.connected
+    override fun hasIslandBack(): Boolean = IslandBackService.connected || HelperBridge.canBack
 
     override fun canWriteSettings(): Boolean = Hotspot.canWriteSettings(activity)
 
@@ -426,6 +650,7 @@ class PlatformPlugin private constructor(
         val intent = launchIntent(packageName)
         if (intent != null) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            FrontApp.opened(System.currentTimeMillis())
             activity.startActivity(intent)
             result.success(true)
         } else {
@@ -516,10 +741,14 @@ class PlatformPlugin private constructor(
                 file
             )
             // In our task, like the permission screens, so finishing or
-            // cancelling the installer lands back on the dashboard.
+            // cancelling the installer lands back on the dashboard. Asked
+            // for from the Apps sheet over another app (the dashboard not in
+            // front), in a task of its own: our task would bring the
+            // dashboard up under it, and the rider is back in their app after.
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                if ((activity as? MainActivity)?.let { it.covered || it.stopped } == true) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             activity.startActivity(intent)
             result.success(true)
@@ -533,41 +762,56 @@ class PlatformPlugin private constructor(
     /// package". Resolve a release page to the APK asset of the catalog's
     /// tested version, require HTTP 200, and only hand over a file that
     /// starts like a zip (an APK is one). Dart then checks its SHA-256.
-    private var front = ""
-    private var frontReadUntil = 0L
 
     /// The package whose screen is in front, as Android's usage log has it:
     /// null without "Usage access" for OpenDash, "" when it has not said
-    /// yet. Only the events since the last call are read.
+    /// yet. Only the events since the last call are read ([FrontApp]).
     private fun readForegroundPackage(): String? {
         val ops = activity.getSystemService(android.app.AppOpsManager::class.java)
         @Suppress("DEPRECATION")
         val mode = ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), activity.packageName)
         if (mode != android.app.AppOpsManager.MODE_ALLOWED) return null
+        // The last resumed package can outlive the lit screen. It must
+        // not trigger a return from projection while the display is off.
+        if (activity.getSystemService(android.os.PowerManager::class.java)?.isInteractive == false) return ""
         val usage = activity.getSystemService(android.app.usage.UsageStatsManager::class.java) ?: return null
         val now = System.currentTimeMillis()
-        // The clock is set from the network after boot and can jump.
-        val from = if (frontReadUntil in (now - 60_000)..now) frontReadUntil else now - 60_000
+        val (from, gap) = FrontApp.from(now)
         val events = usage.queryEvents(from, now)
         val event = android.app.usage.UsageEvents.Event()
+        val resumed = mutableListOf<String>()
+        var at = 0L
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             @Suppress("DEPRECATION")
-            if (event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) front = event.packageName
+            if (event.eventType == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                resumed += event.packageName
+                at = event.timeStamp
+            }
         }
-        frontReadUntil = now
-        return front
+        // How old the event behind each answer is: a stale answer and an app
+        // that really came forward again read the same without it.
+        if (FrontApp.take(now, gap, resumed)) {
+            Analytics.log(
+                "apps",
+                "front_read",
+                mapOf("package" to FrontApp.front, "age_ms" to if (resumed.isEmpty()) null else now - at, "gap" to gap, "events" to resumed.size),
+            )
+        }
+        return FrontApp.front
     }
 
     /// The download in flight for each file name, for "cancelDownload".
     private val downloads = java.util.concurrent.ConcurrentHashMap<String, okhttp3.Call>()
 
-    /// Bytes written so far for each direct download, for "downloadProgress".
+    /// Bytes written so far for each download (an app's or OpenDash's own),
+    /// for "downloadProgress".
     private val progress = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
 
     /// [url] as it is, to the downloads folder: OpenDash's own update,
-    /// whose address came from the release it was found in. No resume.
-    private fun downloadDirect(url: String, filename: String, result: MethodChannel.Result) {
+    /// whose address came from the release it was found in, through the
+    /// pinned client when its source is pinned ([cert]). No resume.
+    private fun downloadDirect(url: String, filename: String, result: MethodChannel.Result, cert: String? = null) {
         Thread {
             val written = java.util.concurrent.atomic.AtomicLong(0)
             progress[filename] = written
@@ -576,7 +820,8 @@ class PlatformPlugin private constructor(
                 dir.mkdirs()
                 val outFile = File(dir, filename)
                 outFile.delete()
-                val download = Net.download.newCall(request(url).build())
+                val client = if (cert.isNullOrEmpty()) Net.download else PinnedSource.client(Net.download, cert)
+                val download = client.newCall(request(url).build())
                 downloads[filename] = download
                 try {
                     download.execute().use { response ->
@@ -614,6 +859,9 @@ class PlatformPlugin private constructor(
 
     private fun downloadFile(url: String, filename: String, version: String, asset: String, result: MethodChannel.Result) {
         Thread {
+            var failure: String? = null
+            val written = java.util.concurrent.atomic.AtomicLong(0)
+            progress[filename] = written
             val path = try {
                 val apkUrl = resolveApkUrl(url, version, asset)
                 val dir = File(activity.cacheDir, "apks")
@@ -624,8 +872,18 @@ class PlatformPlugin private constructor(
                 downloads[filename] = download
                 try {
                     download.execute().use { response ->
-                        if (response.code != HttpURLConnection.HTTP_OK) throw IllegalStateException("HTTP ${response.code}")
-                        response.body!!.byteStream().use { input -> outFile.outputStream().use { input.copyTo(it) } }
+                        if (response.code != HttpURLConnection.HTTP_OK) throw HttpStatusException(response.code, api = false, response.request.url.host)
+                        response.body!!.byteStream().use { input ->
+                            outFile.outputStream().use { out ->
+                                val buffer = ByteArray(1 shl 16)
+                                while (true) {
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    out.write(buffer, 0, n)
+                                    written.addAndGet(n.toLong())
+                                }
+                            }
+                        }
                     }
                 } catch (e: Exception) {
                     // Cancelled or cut off: what was written is no use.
@@ -641,10 +899,11 @@ class PlatformPlugin private constructor(
                 Analytics.log("platform", "apk_download", mapOf("ok" to true, "bytes" to outFile.length()))
                 outFile.absolutePath
             } catch (e: Exception) {
-                Analytics.log("platform", "apk_download", mapOf("ok" to false, "error" to LogText.error(e)))
+                failure = FetchFailure.reason(e, online())
+                Analytics.log("platform", "apk_download", mapOf("ok" to false, "reason" to failure, "error" to LogText.error(e)))
                 null
             }
-            activity.runOnUiThread { result.success(path) }
+            activity.runOnUiThread { if (path == null) result.error(failure ?: "other", null, null) else result.success(path) }
         }.start()
     }
 
@@ -656,16 +915,34 @@ class PlatformPlugin private constructor(
 
     /// A small text file (the app catalogue and its signature): `status`,
     /// `etag`, and `body` on a 200. Status 0 for no answer, or for a body
-    /// over [FETCH_TEXT_CAP], which no catalogue comes near.
-    private fun fetchText(url: String, etag: String?): Map<String, Any?> = try {
+    /// over [FETCH_TEXT_CAP], which no catalogue comes near. [cert]: the
+    /// host is an update source pinned to that certificate ([PinnedSource.client]).
+    private fun fetchText(url: String, etag: String?, cert: String? = null, headers: Map<String, String> = emptyMap()): Map<String, Any?> = try {
         val builder = request(url)
         if (etag != null) builder.header("If-None-Match", etag)
-        Net.quick.newCall(builder.build()).execute().use { response ->
+        headers.forEach { (name, value) -> builder.header(name, value) }
+        (if (cert.isNullOrEmpty()) Net.quick else PinnedSource.client(Net.quick, cert)).newCall(builder.build()).execute().use { response ->
             val tag = response.header("ETag")
             if (response.code != 200) return@use mapOf<String, Any?>("status" to response.code, "etag" to tag)
             val body = response.body!!
             if (body.source().request(FETCH_TEXT_CAP + 1)) return@use mapOf<String, Any?>("status" to 0, "error" to "too-large")
             mapOf<String, Any?>("status" to 200, "etag" to tag, "body" to body.string())
+        }
+    } catch (e: Exception) {
+        mapOf<String, Any?>("status" to 0, "error" to e.javaClass.simpleName)
+    }
+
+    /// A small binary file (a theme pack or its preview from the gallery):
+    /// `status` and `body` on a 200. Status 0 for no answer, or for a body
+    /// over [max] bytes. Through [Net.download]: a pack is a few MB on a
+    /// slow link, and its read timeout is per read.
+    private fun fetchBytes(url: String, max: Long, cert: String?): Map<String, Any?> = try {
+        if (!url.startsWith("https://")) throw IllegalArgumentException("https only")
+        (if (cert.isNullOrEmpty()) Net.download else PinnedSource.client(Net.download, cert)).newCall(request(url).build()).execute().use { response ->
+            if (response.code != 200) return@use mapOf<String, Any?>("status" to response.code)
+            val source = response.body!!.source()
+            if (source.request(max + 1)) return@use mapOf<String, Any?>("status" to 0, "error" to "too-large")
+            mapOf<String, Any?>("status" to 200, "body" to source.readByteArray())
         }
     } catch (e: Exception) {
         mapOf<String, Any?>("status" to 0, "error" to e.javaClass.simpleName)
@@ -684,20 +961,29 @@ class PlatformPlugin private constructor(
     private val found = java.util.concurrent.ConcurrentHashMap<Triple<String, String, String>, String>()
 
     private fun resolveApkUrl(url: String, version: String, asset: String): String {
+        MozillaArchive.product(url)?.let { product ->
+            found[Triple(url, version, asset)]?.let { return it }
+            val v = version.ifEmpty {
+                MozillaArchive.versions(githubJson(MozillaArchive.listingUrl(product)) ?: "", product).firstOrNull()
+                    ?: throw NoDownloadException("no releases")
+            }
+            val name = MozillaArchive.asset(product, v, asset) ?: throw NoDownloadException("no APK in release $v")
+            return MozillaArchive.url(product, v, name)
+        }
         val api = releasesApi(url) ?: return url
         if (version.isNotEmpty()) {
             found[Triple(url, version, asset)]?.let { return it }
-            val release = taggedRelease(api, version) ?: throw IllegalStateException("no release $version")
-            return apkAsset(release, asset) ?: throw IllegalStateException("no APK in release $version")
+            val release = taggedRelease(api, version) ?: throw NoDownloadException("no release $version")
+            return apkAsset(release, asset) ?: throw NoDownloadException("no APK in release $version")
         }
         githubJson("$api/latest")?.let { latest -> apkAsset(JSONObject(latest), asset)?.let { return it } }
-        val all = JSONArray(githubJson(page(api, 10)) ?: throw IllegalStateException("no releases"))
+        val all = JSONArray(githubJson(page(api, 10)) ?: throw NoDownloadException("no releases"))
         for (i in 0 until all.length()) {
             val r = all.getJSONObject(i)
             if (r.optBoolean("draft")) continue
             apkAsset(r, asset)?.let { return it }
         }
-        throw IllegalStateException("no APK in any recent release")
+        throw NoDownloadException("no APK in any recent release")
     }
 
     /// Upstream tag styles differ: `v0.2.22` (DiPlay), `v.4.0.0-beta2`
@@ -733,6 +1019,15 @@ class PlatformPlugin private constructor(
     /// GitHub pages with `per_page`, Forgejo with `limit`; each ignores the other's.
     private fun page(api: String, n: Int) = "$api?per_page=$n&limit=$n"
 
+    /// Whether Android's network in use has been validated as reaching the
+    /// internet, for [FetchFailure]. With no ConnectivityManager it is not
+    /// said to be offline.
+    private fun online(): Boolean {
+        val cm = activity.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
     /// The body for HTTP 200, null for 404, an error otherwise.
     private fun githubJson(url: String): String? {
         val call = Net.quick.newCall(request(url).header("Accept", "application/vnd.github+json").build())
@@ -740,7 +1035,7 @@ class PlatformPlugin private constructor(
             return when (response.code) {
                 HttpURLConnection.HTTP_OK -> response.body!!.string()
                 HttpURLConnection.HTTP_NOT_FOUND -> null
-                else -> throw IllegalStateException("${response.request.url.host} HTTP ${response.code}")
+                else -> throw HttpStatusException(response.code, api = true, response.request.url.host)
             }
         }
     }
@@ -807,6 +1102,60 @@ class PlatformPlugin private constructor(
         ""
     }
 
+    private fun systemProp(name: String): String = try {
+        val get = Class.forName("android.os.SystemProperties").getMethod("get", String::class.java)
+        (get.invoke(null, name) as? String).orEmpty().trim()
+    } catch (_: Exception) {
+        ""
+    }
+
+    private fun launchableApps(): List<Map<String, Any?>>? = try {
+        val pm = activity.packageManager
+        // OpenDash's own parts are not apps to list: the helper, the link
+        // engine, and any other app under OpenDash's package signed like it.
+        val own = setOf(activity.packageName, HelperContract.HELPER, LinkContract.ENGINE)
+        val isOwnPart = { pkg: String -> PartInstall.isPart(activity, pkg) && PartInstall.signedLikeUs(activity, pkg) }
+        val packages = linkedSetOf<String>()
+        for (category in listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_HOME)) {
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(category), 0)
+                .mapTo(packages) { it.activityInfo.packageName }
+        }
+        packages.filter { it !in own && !isOwnPart(it) }.mapNotNull { name ->
+            try {
+                val info = pm.getPackageInfo(name, SIGNER_FLAGS)
+                val app = info.applicationInfo ?: return@mapNotNull null
+                mapOf(
+                    "package" to name,
+                    "label" to app.loadLabel(pm).toString(),
+                    "system" to (app.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0),
+                    "audio" to (app.category == ApplicationInfo.CATEGORY_AUDIO),
+                    "signers" to signersOf(info),
+                )
+            } catch (_: PackageManager.NameNotFoundException) {
+                null
+            }
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    /// Every certificate the package is signed with, and those it rotated
+    /// from: a mod is matched by any of them.
+    private fun signersOf(info: android.content.pm.PackageInfo): List<String> {
+        val s = if (Build.VERSION.SDK_INT >= 28) info.signingInfo else null
+        @Suppress("DEPRECATION")
+        val certs = (s?.apkContentsSigners.orEmpty().toList() + s?.signingCertificateHistory.orEmpty().toList())
+            .ifEmpty { info.signatures.orEmpty().toList() }
+        return certs.map { c -> MessageDigest.getInstance("SHA-256").digest(c.toByteArray()).joinToString("") { "%02x".format(it) } }.distinct()
+    }
+
+    /// The panel's long side: the icons are drawn for it.
+    private fun panelWidth(): Int {
+        val size = android.graphics.Point()
+        @Suppress("DEPRECATION") activity.windowManager.defaultDisplay.getRealSize(size)
+        return maxOf(size.x, size.y, 1)
+    }
+
     /// `type name (vendor)` for each sensor the head unit has: the ambient
     /// light value is not a light sensor on every scooter.
     private fun sensors(): String = try {
@@ -838,6 +1187,7 @@ class PlatformPlugin private constructor(
             "signer" to cert?.let { c ->
                 MessageDigest.getInstance("SHA-256").digest(c.toByteArray()).joinToString("") { "%02x".format(it) }
             },
+            "signers" to signersOf(info),
         )
     }
 
@@ -849,9 +1199,13 @@ class PlatformPlugin private constructor(
     /// downloads anything.
     private fun appReleases(url: String, asset: String, count: Int, result: MethodChannel.Result) {
         Thread {
+            var failure: String? = null
             val listed: List<Map<String, Any?>>? = try {
                 val api = releasesApi(url)
-                if (api == null) {
+                val product = MozillaArchive.product(url)
+                if (product != null) {
+                    archiveReleases(url, product, asset, count)
+                } else if (api == null) {
                     emptyList()
                 } else {
                     val all = JSONArray(githubJson(page(api, count)) ?: "[]")
@@ -868,11 +1222,39 @@ class PlatformPlugin private constructor(
                     }
                 }
             } catch (e: Exception) {
-                Analytics.log("platform", "latest_release", mapOf("ok" to false, "error" to LogText.error(e)))
+                failure = FetchFailure.reason(e, online())
+                Analytics.log("platform", "latest_release", mapOf("ok" to false, "reason" to failure, "error" to LogText.error(e)))
                 null
             }
-            activity.runOnUiThread { result.success(listed) }
+            activity.runOnUiThread { if (listed == null) result.error(failure ?: "other", null, null) else result.success(listed) }
         }.start()
+    }
+
+    /// [appReleases] for Mozilla's archive: the newest [count] versions in
+    /// its listing, each with the APK [asset] names. Its size is asked of the
+    /// newest alone (one HEAD), for the install dialog.
+    private fun archiveReleases(url: String, product: String, asset: String, count: Int): List<Map<String, Any?>> {
+        val versions = MozillaArchive.versions(githubJson(MozillaArchive.listingUrl(product)) ?: "", product).take(count)
+        return versions.mapIndexed { i, version ->
+            val name = MozillaArchive.asset(product, version, asset)
+            name?.let { found[Triple(url, version, asset)] = MozillaArchive.url(product, version, it) }
+            mapOf(
+                "version" to version,
+                "title" to version,
+                "prerelease" to false,
+                "asset" to name,
+                "size" to if (i == 0 && name != null) contentLength(MozillaArchive.url(product, version, name)) else null,
+            )
+        }
+    }
+
+    /// The size a HEAD says, or null.
+    private fun contentLength(url: String): Long? = try {
+        Net.quick.newCall(request(url).head().build()).execute().use { r ->
+            if (r.code == HttpURLConnection.HTTP_OK) r.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 } else null
+        }
+    } catch (_: Exception) {
+        null
     }
 
     /// What each network the head unit is on can reach of GitHub, a stage at
@@ -897,13 +1279,16 @@ class PlatformPlugin private constructor(
     private fun checkNetworks(): List<Map<String, Any?>> {
         run {
             val cm = activity.getSystemService(android.net.ConnectivityManager::class.java)
-            // GitHub's three, then four that are not GitHub, to tell "GitHub
-            // is not let through" from "nothing is": two ordinary sites,
-            // and Cloudflare by address over IPv4 and over IPv6 (GitHub has
-            // IPv4 only). On mobile data, GitHub's names have
-            // resolved and connected, and then nothing came back.
+            // GitHub's three, the update mirror (`server/mirror`, where
+            // updates are asked when GitHub does not answer), then four that
+            // are not GitHub, to tell "GitHub is not let through" from
+            // "nothing is": two ordinary sites, and Cloudflare by address
+            // over IPv4 and over IPv6 (GitHub has IPv4 only). On mobile
+            // data, GitHub's names have resolved and connected, and then
+            // nothing came back.
             val hosts = listOf(
                 "api.github.com", "github.com", "release-assets.githubusercontent.com",
+                "opendash-releases.abhijithvijayan.workers.dev",
                 "www.google.com", "example.com", "1.1.1.1", "2606:4700:4700::1111",
             )
             val rows = mutableListOf<Pair<Map<String, Any?>, List<java.util.concurrent.ConcurrentHashMap<String, Any>>>>()
@@ -937,17 +1322,129 @@ class PlatformPlugin private constructor(
                     threads += Thread { reach(network, host, row) }.also { it.isDaemon = true; it.start() }
                     row
                 }
-                rows += (facts + ("cloudflare" to fallback)) to checks
+                // GitHub asked at its address with no SNI, as OpenDash's own
+                // requests are when GitHub by name stalls (DirectTls).
+                val direct = java.util.concurrent.ConcurrentHashMap<String, Any>(mapOf("host" to DIRECT_HOST, "stage" to "dns"))
+                threads += Thread { reachByAddress(network, direct) }.also { it.isDaemon = true; it.start() }
+                // Each resolver OpenDash asks names of, at its own address.
+                val resolvers = Net.RESOLVERS.map { (name, address) ->
+                    val row = java.util.concurrent.ConcurrentHashMap<String, Any>(mapOf("name" to name))
+                    threads += Thread {
+                        val t = android.os.SystemClock.elapsedRealtime()
+                        try {
+                            row["addresses"] = Net.resolverAt(address, network.socketFactory).lookup(DIRECT_HOST).size
+                            row["ok"] = true
+                        } catch (e: Exception) {
+                            row["ok"] = false
+                            row["error"] = LogText.error(e.cause ?: e, 80)
+                        }
+                        row["took_ms"] = android.os.SystemClock.elapsedRealtime() - t
+                    }.also { it.isDaemon = true; it.start() }
+                    row
+                }
+                // The release list asked whole, each way OpenDash asks for
+                // it: how much of a large answer this network lets through.
+                val volume = listOf("github_by_address", "mirror").map { what ->
+                    val row = java.util.concurrent.ConcurrentHashMap<String, Any>(mapOf("what" to what))
+                    threads += Thread { largeAnswer(network, what == "github_by_address", row) }.also { it.isDaemon = true; it.start() }
+                    row
+                }
+                rows += (facts + ("cloudflare" to fallback) + ("direct" to direct) + ("resolvers" to resolvers) + ("volume" to volume)) to checks
             }
             // A name lookup has no timeout of its own: what has not answered
             // by now is reported as stuck at the stage it reached.
             val until = android.os.SystemClock.elapsedRealtime() + 20_000
             for (t in threads) t.join(maxOf(1, until - android.os.SystemClock.elapsedRealtime()))
             val found = rows.map { (facts, checks) ->
-                facts + ("cloudflare" to HashMap(facts["cloudflare"] as Map<*, *>)) + ("hosts" to checks.map { HashMap(it) })
+                facts + ("cloudflare" to HashMap(facts["cloudflare"] as Map<*, *>)) +
+                    ("direct" to HashMap(facts["direct"] as Map<*, *>)) +
+                    ("resolvers" to (facts["resolvers"] as List<*>).map { HashMap(it as Map<*, *>) }) +
+                    ("volume" to (facts["volume"] as List<*>).map { HashMap(it as Map<*, *>) }) +
+                    ("hosts" to checks.map { HashMap(it) })
             }
             return found
         }
+    }
+
+    /// [DIRECT_HOST] at its address over one network, no SNI, its certificate
+    /// checked against the name; stages as [reach]. The address is looked up
+    /// as OpenDash's requests look it up (Cloudflare first), never logged.
+    private fun reachByAddress(network: android.net.Network, row: MutableMap<String, Any>) {
+        fun now() = android.os.SystemClock.elapsedRealtime()
+        var t = now()
+        try {
+            val addresses = try {
+                Net.resolverAt(Net.RESOLVERS.first().second, network.socketFactory).lookup(DIRECT_HOST)
+            } catch (_: Exception) {
+                network.getAllByName(DIRECT_HOST).toList()
+            }
+            val address = addresses.firstOrNull { it is java.net.Inet4Address } ?: addresses.first()
+            row["dns_ms"] = now() - t
+            row["stage"] = "https"
+            t = now()
+            val url = okhttp3.HttpUrl.Builder().scheme("https").host(address.hostAddress!!).build()
+            Net.byAddressClient(DIRECT_HOST, network.socketFactory)
+                .newCall(okhttp3.Request.Builder().url(url).head().header("Host", DIRECT_HOST).header("User-Agent", "OpenDash").build())
+                .execute().use { row["status"] = it.code }
+            row["https_ms"] = now() - t
+            row["stage"] = "done"
+        } catch (e: Exception) {
+            row["error"] = LogText.error(e, 80)
+            row["failed_ms"] = now() - t
+        }
+    }
+
+    /// OpenDash's release list read to its end over one network, from GitHub
+    /// at its address ([byAddress], as `DirectTls`) or from the update mirror
+    /// by name, uncompressed so the count is the size: `bytes` is how much
+    /// had arrived when it ended or stopped. On the scooter's mobile data
+    /// (2026-12-07) the small requests of this check all answered while the
+    /// same list, asked for an update, never arrived whole.
+    private fun largeAnswer(network: android.net.Network, byAddress: Boolean, row: MutableMap<String, Any>) {
+        fun now() = android.os.SystemClock.elapsedRealtime()
+        val t = now()
+        row["bytes"] = 0
+        row["done"] = false
+        try {
+            val body: java.io.InputStream
+            val closing: java.io.Closeable
+            if (byAddress) {
+                val addresses = network.getAllByName(DIRECT_HOST)
+                val address = addresses.firstOrNull { it is java.net.Inet4Address } ?: addresses.first()
+                val url = "https://$DIRECT_HOST$LARGE_PATH".toHttpUrl().newBuilder().host(address.hostAddress!!).build()
+                val response = Net.byAddressClient(DIRECT_HOST, network.socketFactory).newCall(
+                    okhttp3.Request.Builder().url(url).header("Host", DIRECT_HOST).header("User-Agent", "OpenDash")
+                        .header("Accept", "application/vnd.github+json").header("Accept-Encoding", "identity").build(),
+                ).execute()
+                row["status"] = response.code
+                body = response.body!!.byteStream()
+                closing = response
+            } else {
+                val conn = network.openConnection(URL("https://$MIRROR_HOST/gh$LARGE_PATH")) as HttpURLConnection
+                conn.connectTimeout = 8_000
+                conn.readTimeout = 8_000
+                conn.setRequestProperty("User-Agent", "OpenDash")
+                conn.setRequestProperty("Accept-Encoding", "identity")
+                row["status"] = conn.responseCode
+                body = if (conn.responseCode < 400) conn.inputStream else (conn.errorStream ?: java.io.ByteArrayInputStream(ByteArray(0)))
+                closing = java.io.Closeable { conn.disconnect() }
+            }
+            row["headers_ms"] = now() - t
+            closing.use {
+                val buffer = ByteArray(4096)
+                var total = 0
+                while (true) {
+                    val n = body.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    row["bytes"] = total
+                }
+            }
+            row["done"] = true
+        } catch (e: Exception) {
+            row["error"] = LogText.error(e, 80)
+        }
+        row["ms"] = now() - t
     }
 
     /// One host over one network. `stage` is where it is, or where it

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/vehicle_data.dart';
 import '../providers/mock_provider.dart';
+import 'backup_controls.dart';
 import 'overlay_state.dart';
 import 'riding_lockout.dart';
 import 'riding_settings.dart';
@@ -89,7 +90,10 @@ class SpeedLimitOver extends Notifier<bool> {
 final activeAlertsProvider = Provider<List<DashAlert>>((ref) {
   final riding = ref.watch(ridingSettingsProvider);
   final over = ref.watch(speedLimitOverProvider);
-  return ref.watch(vehicleProvider.select((v) => AlertSnapshot(allAlerts(v, riding, overSpeedLimit: over)))).alerts;
+  final alerts = ref.watch(vehicleProvider.select((v) => AlertSnapshot(allAlerts(v, riding, overSpeedLimit: over)))).alerts;
+  // A broken handlebar lock would say so at every lock: the rider's choice.
+  if (ref.watch(handlebarLockCheckProvider)) return alerts;
+  return [for (final a in alerts) if (a.kind != AlertKind.lockFailed) a];
 });
 
 final dismissedAlertsProvider =

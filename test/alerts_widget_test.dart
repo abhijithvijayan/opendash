@@ -8,8 +8,11 @@ import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/state/alert_state.dart';
 import 'package:opendash/state/passcode_gate.dart';
 import 'package:opendash/state/toast_state.dart';
+import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/theme/colors.dart';
 import 'package:opendash/theme/dash_theme.dart';
+import 'package:opendash/theme/tokens.dart';
+import 'package:opendash/widgets/indicators/telltale_icons.dart';
 import 'package:opendash/widgets/indicators/telltale_strip.dart';
 import 'package:opendash/widgets/overlays/toast_overlay.dart';
 
@@ -68,6 +71,22 @@ void main() {
       expect(find.text('3 of 3'), findsOneWidget);
     });
 
+    testWidgets('tapping the counter steps to the next alert, and its cell is a full touch target', (tester) async {
+      await pumpApp(tester);
+      v().setBrakeWorn(true);
+      v().setBattery(8);
+      v().setLimpMode(true);
+      await settle(tester);
+      expect(find.text('1 of 3'), findsOneWidget);
+      final cell = tester.getSize(find.byKey(const ValueKey('alert-counter')));
+      expect(cell.width, greaterThanOrEqualTo(DashTouch.min));
+      expect(cell.height, greaterThanOrEqualTo(DashTouch.min));
+      await tester.tap(find.byKey(const ValueKey('alert-counter')));
+      await settle(tester);
+      expect(find.text('2 of 3'), findsOneWidget);
+      expect(find.text('Battery low'), findsOneWidget);
+    });
+
     testWidgets('info alert disappears on its own after four seconds', (tester) async {
       await pumpApp(tester);
       v().setCharging(true);
@@ -87,7 +106,7 @@ void main() {
     testWidgets('a restart fault carries a Restart button into the restart flow', (tester) async {
       await pumpApp(tester);
       AnalyticsLogger.instance.resetForTest();
-      v().setNotice(const VehicleNotice(72, 'Scooter issue', 'Restart the scooter', AlertPriority.critical,
+      v().setNotice(const VehicleNotice(72, 'Scooter fault', 'Restart to clear it', AlertPriority.critical,
           action: AlertAction.restartScooter));
       await settle(tester);
       expect(find.text('Restart'), findsOneWidget);
@@ -154,26 +173,29 @@ void main() {
       await pumpApp(tester);
       v().toggleTrunk();
       await settle(tester);
-      expect(find.text('Boot opened'), findsOneWidget);
+      expect(find.text('Trunk opened'), findsOneWidget);
       v().setDriveMode(DriveMode.eco);
       await settle(tester);
-      expect(find.text('Boot opened'), findsNothing);
+      expect(find.text('Trunk opened'), findsNothing);
       expect(find.text('Drive mode: ECO'), findsOneWidget);
       await tester.pump(const Duration(seconds: 3));
       await settle(tester);
       expect(find.text('Drive mode: ECO'), findsNothing);
     });
 
-    testWidgets('toast pill carries the type colour', (tester) async {
+    testWidgets('a toast in the strip marks an error with an icon in the palette\'s colour', (tester) async {
       await pumpApp(tester);
       container.read(toastProvider.notifier).show('Something went wrong', type: ToastType.error);
       await settle(tester);
-      final pill = tester.widget<ToastPill>(find.byType(ToastPill));
-      expect(pill.toast.type.color, DashColors.critical);
       final icon = tester.widget<Icon>(
-        find.descendant(of: find.byType(ToastPill), matching: find.byType(Icon)),
+        find.descendant(of: find.byType(MessageCapsule), matching: find.byType(Icon)),
       );
-      expect(icon.color, DashColors.critical);
+      expect(icon.color, container.read(uiThemeProvider).critical);
+      // An error is given two seconds before an info takes its slot.
+      await tester.pump(ToastNotifier.readTime);
+      container.read(toastProvider.notifier).show('Trunk opened');
+      await settle(tester);
+      expect(find.descendant(of: find.byType(MessageCapsule), matching: find.byType(Icon)), findsNothing, reason: 'no icon for news');
     });
   });
 
@@ -197,6 +219,18 @@ void main() {
       expect(find.byKey(const ValueKey('tt-tamper')), findsNothing);
     });
 
+    testWidgets('the ABS lamp and a low tyre are drawn in the strip, not only listed', (tester) async {
+      await pumpApp(tester);
+      final n = v();
+      n.state = n.state.copyWith(absLamp: true, tyrePressureLow: () => true);
+      await settle(tester);
+      expect(find.byKey(const ValueKey('tt-abs')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tt-tyrePressure')), findsOneWidget);
+      n.state = n.state.copyWith(tpmsOn: () => false);
+      await settle(tester);
+      expect(find.byKey(const ValueKey('tt-tyrePressure')), findsNothing, reason: 'the rider turned the alert off');
+    });
+
     testWidgets('strip is absent on charging and lock screens', (tester) async {
       await pumpApp(tester);
       v().setCharging(true);
@@ -216,6 +250,9 @@ void main() {
       expect(active.color, DashColors.eco);
       expect(telltalesFor(const VehicleData(brakeWorn: true)).single.color, DashColors.warning);
       expect(telltalesFor(const VehicleData(fallDetected: true)).single.color, DashColors.critical);
+      // 7.1.30 `ABS_ICON` from BOOL_ABS_STATUS: the VCU's ABS lamp output.
+      final abs = telltalesFor(const VehicleData(absLamp: true)).single;
+      expect((abs.id, abs.glyph, abs.color), ('abs', TelltaleGlyph.abs, DashColors.warning));
       for (final m in RegenMode.values) {
         expect(
           telltalesFor(VehicleData(regenActive: true, regenNotification: true, regenMode: m, regenAvailability: 1, regenAvailabilityKnown: true))

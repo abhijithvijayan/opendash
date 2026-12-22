@@ -166,10 +166,21 @@ interface PlatformReadsApi {
   fun isInstalled(packageName: String): Boolean
   fun isDefaultHome(): Boolean
   fun externalFilesDir(): String?
+  /**
+   * The app's own files folder: there at once at a start, and one neither
+   * adb nor another app can write. Where installed theme packs are kept.
+   */
+  fun internalFilesDir(): String?
   /** The package in front, null without usage access. */
   fun foregroundPackage(): String?
   fun deviceInfo(): Map<String, String>
   fun updateRecord(): Map<String, Any?>
+  /**
+   * Android's own levels for the streams HHMIS sets: `chime` /
+   * `chime_max` (notification stream), `motor` / `motor_max` (alarm
+   * stream). Empty when Android does not answer.
+   */
+  fun soundStreams(): Map<String, Long>
 }
 @Keep
 class PlatformReadsApiRegistrar private constructor(private val engineKey: Long) {
@@ -395,6 +406,16 @@ class PlatformReadsApiRegistrar private constructor(private val engineKey: Long)
       }
     }
   }
+  fun internalFilesDir(): String? {
+    val pigeonVar_api = this.api ?: throw PlatformReadsError("unregistered-instance", "PlatformReadsApi has not been registered.")
+    try {
+      return pigeonVar_api.internalFilesDir()
+    } catch (e: PlatformReadsError) {
+      throw PlatformReadsError(e.code, e.message, PlatformReadsPigeonInteropCodec.encodeOrNull(e.details)).apply {
+        stackTrace = e.stackTrace
+      }
+    }
+  }
   fun foregroundPackage(): String? {
     val pigeonVar_api = this.api ?: throw PlatformReadsError("unregistered-instance", "PlatformReadsApi has not been registered.")
     try {
@@ -419,6 +440,16 @@ class PlatformReadsApiRegistrar private constructor(private val engineKey: Long)
     val pigeonVar_api = this.api ?: throw PlatformReadsError("unregistered-instance", "PlatformReadsApi has not been registered.")
     try {
       return PlatformReadsPigeonInteropCodec.encodeOrNull(pigeonVar_api.updateRecord())
+    } catch (e: PlatformReadsError) {
+      throw PlatformReadsError(e.code, e.message, PlatformReadsPigeonInteropCodec.encodeOrNull(e.details)).apply {
+        stackTrace = e.stackTrace
+      }
+    }
+  }
+  fun soundStreams(): ByteArray? {
+    val pigeonVar_api = this.api ?: throw PlatformReadsError("unregistered-instance", "PlatformReadsApi has not been registered.")
+    try {
+      return PlatformReadsPigeonInteropCodec.encodeOrNull(pigeonVar_api.soundStreams())
     } catch (e: PlatformReadsError) {
       throw PlatformReadsError(e.code, e.message, PlatformReadsPigeonInteropCodec.encodeOrNull(e.details)).apply {
         stackTrace = e.stackTrace

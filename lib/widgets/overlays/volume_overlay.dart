@@ -99,7 +99,7 @@ class VolumeOverlay extends ConsumerWidget {
                     Icon(volumeIconFor(volume), size: 20, color: DashColors.ash),
                     SizedBox(
                       key: const ValueKey('volume-slider-target'),
-                      width: 130,
+                      width: 114,
                       height: DashTouch.control,
                       child: SliderTheme(
                         data: SliderThemeData(
@@ -117,9 +117,16 @@ class VolumeOverlay extends ConsumerWidget {
                         ),
                       ),
                     ),
+                    // "100%" on one line: at 40 px the % fell to a second
+                    // one (owner, 2026-12-07).
                     SizedBox(
-                      width: 40,
-                      child: Text('$volume%', style: DashText.value(18), textAlign: TextAlign.right),
+                      width: 56,
+                      child: Text('$volume%',
+                          key: const ValueKey('volume-popup-level'),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: DashText.value(20),
+                          textAlign: TextAlign.right),
                     ),
                   ],
                 ),

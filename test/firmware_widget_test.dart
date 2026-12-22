@@ -1,3 +1,8 @@
+import 'package:opendash/services/prefs_service.dart';
+import 'package:opendash/state/passcode_gate.dart';
+import 'package:opendash/state/firmware_block_state.dart';
+import 'support/accepted_terms.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -22,7 +27,12 @@ void main() {
   FirmwareNotifier fw() => container.read(firmwareProvider.notifier);
   Finder k(String id) => find.byKey(ValueKey(id));
 
-  setUp(AnalyticsLogger.instance.resetForTest);
+  setUp(() async {
+    AnalyticsLogger.instance.resetForTest();
+    SharedPreferences.setMockInitialValues({...acceptedTerms, PrefsKeys.firmwareBlockOff: true});
+    await PrefsService.init();
+  });
+  tearDown(PrefsService.resetForTest);
 
   Future<void> settle(WidgetTester tester) async {
     await tester.pump();
@@ -43,8 +53,11 @@ void main() {
   Future<void> openUpdates(WidgetTester tester) async {
     container.read(settingsScreenOpenProvider.notifier).open();
     await settle(tester);
-    await tester.ensureVisible(k('section-updates'));
-    await tester.tap(k('section-updates'));
+    await tester.tap(k('section-help'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.ensureVisible(k('help-updates'));
+    await tester.pump();
+    await tester.tap(k('help-updates'));
     await settle(tester);
   }
 
@@ -83,6 +96,19 @@ void main() {
     expect(k('fw-read'), findsNothing);
     expect(k('fw-check'), findsNothing);
     expect(find.text('note one'), findsNothing);
+  });
+
+  testWidgets('the firmware block: changed only behind the passcode', (tester) async {
+    await PrefsService.remove(PrefsKeys.firmwareBlockOff);
+    await pumpApp(tester);
+    await openUpdates(tester);
+    expect(k('fw-block'), findsOneWidget);
+    await tester.ensureVisible(find.descendant(of: k('fw-block-switch'), matching: find.text('Off')));
+    await tester.tap(find.descendant(of: k('fw-block-switch'), matching: find.text('Off')));
+    await settle(tester);
+    expect(container.read(passcodeGateProvider).open, isTrue, reason: 'the passcode first');
+    expect(container.read(firmwareBlockProvider).on, isTrue, reason: 'nothing changes before it');
+    expect(PrefsService.getBool(PrefsKeys.firmwareBlockOff, false), isFalse);
   });
 
   testWidgets('Ask me: offer, passcode, the acknowledgement, "Not now"', (tester) async {
@@ -141,7 +167,7 @@ void main() {
     expect(container.read(firmwareProvider).ackOpen, isFalse);
   });
 
-  testWidgets('restore asks first, then points to OTA Shield', (tester) async {
+  testWidgets('restore asks first', (tester) async {
     await pumpApp(tester);
     await openUpdates(tester);
     await tester.ensureVisible(k('fw-restore'));
@@ -154,7 +180,7 @@ void main() {
     expect(container.read(firmwareProvider).restored, isTrue);
     expect(k('fw-restored'), findsOneWidget);
     expect(find.textContaining('firmware-updates.sh'), findsNothing);
-    expect(find.textContaining('turn its block off in OTA Shield'), findsOneWidget);
+    expect(find.textContaining('OTA Shield'), findsNothing);
     expect(container.read(vehicleProvider).stockAutoDownload, 1, reason: 'none was seen, so on');
     await tester.pump(const Duration(seconds: 5));
   });
@@ -187,7 +213,7 @@ void main() {
     await settle(tester);
     expect(k('fw-changed'), findsOneWidget);
     expect(find.textContaining('changed from hu-1 to hu-2'), findsOneWidget);
-    expect(find.text('Open the stock dashboard'), findsOneWidget);
+    expect(find.text('Open stock dashboard'), findsOneWidget);
     await tester.tap(find.text('Keep using OpenDash'));
     await settle(tester);
     expect(k('fw-changed'), findsNothing);

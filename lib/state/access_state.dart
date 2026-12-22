@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/vehicle_data.dart';
@@ -71,7 +73,11 @@ class AccessRequest {
 }
 
 class AccessView {
-  const AccessView({this.granted = const {}, this.request, this.busy = false, this.failed = const {}});
+  const AccessView({this.granted = const {}, this.request, this.busy = false, this.failed = const {}, this.helperInstall});
+
+  /// What came of the last install of the helper in the prompt that is up,
+  /// for its caption.
+  final HelperInstall? helperInstall;
 
   /// Asked for in this prompt and still off: the command service did not
   /// grant them, and each gets the link to Android's own page.
@@ -87,12 +93,19 @@ class AccessView {
   /// Known to be off.
   List<Access> get missing => [for (final a in Access.values) if (granted[a] == false) a];
 
-  AccessView copyWith({Map<Access, bool>? granted, AccessRequest? Function()? request, bool? busy, Set<Access>? failed}) =>
+  AccessView copyWith({
+    Map<Access, bool>? granted,
+    AccessRequest? Function()? request,
+    bool? busy,
+    Set<Access>? failed,
+    HelperInstall? Function()? helperInstall,
+  }) =>
       AccessView(
         granted: granted ?? this.granted,
         request: request != null ? request() : this.request,
         busy: busy ?? this.busy,
         failed: failed ?? this.failed,
+        helperInstall: helperInstall != null ? helperInstall() : request != null ? null : this.helperInstall,
       );
 }
 
@@ -118,6 +131,12 @@ class AccessNotifier extends Notifier<AccessView> {
   bool _homeAsked = false;
   bool _backAsked = false;
   bool _helperAsked = false;
+  final Set<Access> _repaired = {};
+  final Set<Access> _repairing = {};
+
+  /// Waits on the helper in progress ([_awaitHelper]), ended when this goes.
+  final List<void Function()> _waits = [];
+  static const repairSettles = Duration(seconds: 5);
   bool? _backWanted;
   static const backOffScope = 'back-off';
 
@@ -134,6 +153,11 @@ class AccessNotifier extends Notifier<AccessView> {
 
   @override
   AccessView build() {
+    ref.onDispose(() {
+      for (final f in [..._waits]) {
+        f();
+      }
+    });
     ref.listen(vehicleProvider.select((v) => (v.locked, v.vehicleState)), (_, _) => _afterUnlock());
     ref.listen(ridingLockoutProvider, (_, moving) {
       if (moving) {
@@ -176,6 +200,7 @@ class AccessNotifier extends Notifier<AccessView> {
     });
     Future.microtask(() async {
       await refresh();
+      if (!ref.mounted) return;
       _afterUnlock();
     });
     return const AccessView();
@@ -184,6 +209,7 @@ class AccessNotifier extends Notifier<AccessView> {
   PlatformService get _platform => ref.read(platformServiceProvider);
 
   Future<void> refresh() async {
+    if (!ref.mounted) return;
     final p = _platform;
     final next = <Access, bool>{};
     for (final (a, read) in <(Access, bool Function())>[
@@ -323,11 +349,21 @@ class AccessNotifier extends Notifier<AccessView> {
   /// stop, back on our own screen, when the helper reports, and after each
   /// of these is answered, so one does not wait behind another for a day.
   void _afterUnlock() {
+    if (!ref.mounted) return;
     final v = ref.read(vehicleProvider);
     if (!debugAskAfterUnlock) return;
-    if (v.locked || state.request != null || state.granted.isEmpty) return;
+    if (v.locked || state.granted.isEmpty) return;
     if (v.vehicleState != VehicleState.parked && v.vehicleState != VehicleState.charging) return;
-    if (ref.read(ridingLockoutProvider) || !ref.read(ownScreenVisibleProvider)) return;
+    if (ref.read(ridingLockoutProvider)) return;
+    // Before any prompt, and under one: it asks nothing. After a crash
+    // Android may also have dropped the home app, and that prompt came first.
+    if (backWanted && state.granted[Access.back] == false) _repairQuietly(Access.back);
+    if (PrefsService.getBool(PrefsKeys.helperWanted, false) &&
+        state.granted[Access.helper] == false &&
+        !ref.read(helperStatusProvider).needsInstall) {
+      _repairQuietly(Access.helper);
+    }
+    if (state.request != null || !ref.read(ownScreenVisibleProvider)) return;
     // Waits for the terms; asked when they are answered (see build).
     if (ref.read(promptHeldProvider(DashPrompt.access))) return;
     if (!_welcomeAsked && !PrefsService.getBool(PrefsKeys.accessWelcomed, false)) {
@@ -338,14 +374,50 @@ class AccessNotifier extends Notifier<AccessView> {
     } else if (!_homeAsked && state.granted[Access.home] == false) {
       _homeAsked = true;
       ask(title: 'OpenDash is not the home app', accesses: const [Access.home], all: true);
-    } else if (!_backAsked && backWanted && state.granted[Access.back] == false) {
+    } else if (!_backAsked && backWanted && state.granted[Access.back] == false && !_repairing.contains(Access.back)) {
       // Android dropped it, most likely at a force-stop: one tap puts it
       // back. "Not now" holds until the next start, as for the home app.
       _backAsked = true;
       ask(title: "The island's Back button went off", accesses: const [Access.back], all: true, scope: backOffScope);
-    } else if (!_helperAsked && _helperHeld() == null) {
+    } else if (!_helperAsked && _helperHeld() == null && !_repairing.contains(Access.helper)) {
       _offerHelper();
     }
+  }
+
+  /// A service the rider had on that is off now is put back once a start
+  /// without a question: Android keeps one that crashed listed as "Not
+  /// working" until it is switched off and on (a Gen 3 after a memory
+  /// crash, 2026-12-14). Its own prompt waits while it runs and comes next
+  /// time round if Android still says off.
+  void _repairQuietly(Access a) {
+    if (!_repaired.add(a)) return;
+    final p = _platform;
+    if (p is! MockPlatformService && recoveryService.executeAbsent) return;
+    _repairing.add(a);
+    () async {
+      final sent = p is MockPlatformService ? p.grant(a.name) : await recoveryService.grantAccess(a.name);
+      if (!ref.mounted) return;
+      await refresh();
+      if (!ref.mounted) return;
+      logEvent('access', 'repair', {'access': a.name, 'sent': sent, 'on': state.has(a)});
+      // A service Android binds again says so a moment later (the helper
+      // through its own report): asking at once would ask about one that
+      // is coming back.
+      if (sent && !state.has(a) && a == Access.helper) {
+        await _awaitHelper();
+        if (!ref.mounted) return;
+        await refresh();
+        if (!ref.mounted) return;
+        logEvent('access', 'repair_settled', {'access': a.name, 'on': state.has(a)});
+      } else if (sent && !state.has(a)) {
+        await Future<void>.delayed(repairSettles);
+        if (!ref.mounted) return;
+        await refresh();
+        if (!ref.mounted) return;
+      }
+      _repairing.remove(a);
+      _afterUnlock();
+    }();
   }
 
   static const helperScope = 'helper';
@@ -434,18 +506,24 @@ class AccessNotifier extends Notifier<AccessView> {
   /// rider to confirm) and switches its service on, as Continue does in its
   /// prompt; when the command service does not switch it on, Android's own
   /// page opens. False when it cannot be done now (locked or moving).
-  Future<bool> setUpHelper() async {
+  /// [retry] is the card's button, named when Android's screen was closed.
+  Future<bool> setUpHelper({String retry = 'Install'}) async {
     final status = ref.read(helperStatusProvider);
     if (_helperBusy || !status.carried || ref.read(ridingLockoutProvider) || ref.read(vehicleProvider).locked) return false;
     _helperBusy = true;
     try {
       _clearHelperDeclined();
       logEvent('access', 'helper_settings', {'installed': status.installed, 'bundled': status.bundled, 'a11y': status.a11y});
-      final sent = await _switchOn(Access.helper);
+      final sent = await _switchOn(Access.helper, toast: retry);
+      if (!ref.mounted) return false;
+      // Switched on, it says so a moment later; one that does not was not
+      // switched on, whatever the command said (a Gen 3's Turn on did
+      // nothing at all, 2026-12-15).
+      if (sent) await _awaitHelper();
       if (!ref.mounted) return false;
       await refresh();
       if (!ref.mounted) return false;
-      if (!sent && !state.has(Access.helper)) {
+      if (!state.has(Access.helper)) {
         if (ref.read(helperStatusProvider).needsInstall) return false;
         if (ref.read(ridingLockoutProvider) || ref.read(vehicleProvider).locked) return false;
         await openPage(Access.helper);
@@ -456,16 +534,40 @@ class AccessNotifier extends Notifier<AccessView> {
     }
   }
 
+  /// Until the helper says it is on, at most [repairSettles].
+  Future<void> _awaitHelper() async {
+    if (ref.read(helperStatusProvider).ready) return;
+    final done = Completer<void>();
+    void finish() {
+      if (!done.isCompleted) done.complete();
+    }
+
+    final sub = ref.listen(helperStatusProvider, (_, s) {
+      if (s.ready) finish();
+    });
+    final timer = Timer(repairSettles, finish);
+    // Android's word comes as soon as it binds the service; asked for.
+    final asking = Timer.periodic(const Duration(seconds: 1), (_) => HelperStatusNotifier.ask?.call());
+    _waits.add(finish);
+    await done.future;
+    _waits.remove(finish);
+    timer.cancel();
+    asking.cancel();
+    sub.close();
+  }
+
   /// One access through the command service. The helper is an app of its
   /// own: installed first when it is missing or older (Android asks the
   /// rider to confirm). Its accessibility service can be enabled once the
-  /// package exists.
-  Future<bool> _switchOn(Access a) async {
+  /// package exists. [toast]: what did not finish is told in a toast that
+  /// names that button, not in the prompt's caption.
+  Future<bool> _switchOn(Access a, {String? toast}) async {
     final p = _platform;
     if (a == Access.helper && ref.read(helperStatusProvider).needsInstall) {
-      final installed = await p.installHelper();
-      logEvent('access', 'helper_install', {'installed': installed});
-      if (!installed || !ref.mounted || ref.read(ridingLockoutProvider) || ref.read(vehicleProvider).locked) return false;
+      final result = await _installHelper(toast: toast);
+      if (result != HelperInstall.installed || !ref.mounted || ref.read(ridingLockoutProvider) || ref.read(vehicleProvider).locked) {
+        return false;
+      }
     }
     final ok = p is MockPlatformService
         ? p.grant(a.name)
@@ -475,6 +577,45 @@ class AccessNotifier extends Notifier<AccessView> {
     logEvent('access', 'grant', {'access': a.name, 'sent': ok});
     return ok;
   }
+
+  /// Longer than Kotlin's own limit (`HelperInstallFlow.TIMEOUT_MS`, 5 min):
+  /// only a call Kotlin never answers ends here.
+  static Duration helperInstallWaits = const Duration(minutes: 6);
+
+  bool _installing = false;
+
+  /// Android's confirmation for the bundled helper. A second request while
+  /// one is handed over is not sent (null): the first ends with Android's
+  /// answer, or as [HelperInstall.waiting] once the dashboard is back without
+  /// one, and the next tap then brings the same confirmation back.
+  Future<HelperInstall?> _installHelper({String? toast}) async {
+    if (_installing) {
+      logEvent('access', 'helper_install', {'result': 'ignored'});
+      return null;
+    }
+    _installing = true;
+    final HelperInstall result;
+    try {
+      result = await _platform.installHelper().timeout(helperInstallWaits, onTimeout: () => HelperInstall.waiting);
+    } finally {
+      _installing = false;
+    }
+    logEvent('access', 'helper_install', {'installed': result == HelperInstall.installed, 'result': result.name});
+    if (!ref.mounted) return result;
+    if (state.request != null) state = state.copyWith(helperInstall: () => result);
+    final say = toast == null ? null : helperInstallToast(result, toast);
+    if (say != null) ref.read(toastProvider.notifier).show(say, type: result == HelperInstall.waiting ? ToastType.info : ToastType.warning);
+    return result;
+  }
+
+  /// What the rider is told when the helper's install did not finish;
+  /// null when there is nothing to say (installed, or they said no).
+  static String? helperInstallToast(HelperInstall result, String retry) => switch (result) {
+        HelperInstall.waiting => 'Install screen closed. Tap $retry to reopen',
+        HelperInstall.refused => 'Helper not installed. Tap $retry to retry',
+        HelperInstall.failed => "Helper install didn't start. Tap $retry",
+        HelperInstall.installed || HelperInstall.cancelled => null,
+      };
 
   /// "Continue": each access of the request that is off, and that the rider
   /// left switched on, is switched on through the command service, then
@@ -489,12 +630,16 @@ class AccessNotifier extends Notifier<AccessView> {
     if (request.then == null && _skipped.contains(Access.helper)) _helperTurnedDown(switchedOff: true);
     state = state.copyWith(busy: true);
     final asked = <Access>{};
+    var helperSent = false;
     for (final a in request.accesses) {
       if (state.has(a) || _skipped.contains(a)) continue;
       asked.add(a);
-      await _switchOn(a);
+      final sent = await _switchOn(a);
+      if (a == Access.helper && sent) helperSent = true;
       if (!ref.mounted || !identical(request, state.request)) return;
     }
+    if (helperSent) await _awaitHelper();
+    if (!ref.mounted || !identical(request, state.request)) return;
     await refresh();
     if (!ref.mounted) return;
     state = state.copyWith(busy: false, failed: {for (final a in asked) if (!state.has(a)) a});
@@ -510,10 +655,13 @@ class AccessNotifier extends Notifier<AccessView> {
   Future<void> openPage(Access a) async {
     final p = _platform;
     if (a == Access.helper && ref.read(helperStatusProvider).needsInstall) {
+      if (state.busy) return;
       logEvent('access', 'page', {'access': a.name, 'install': true});
-      final installed = await p.installHelper();
-      logEvent('access', 'helper_install', {'installed': installed});
+      final shown = state.request;
+      if (shown != null) state = state.copyWith(busy: true);
+      await _installHelper(toast: shown == null ? 'Install' : null);
       if (!ref.mounted) return;
+      if (shown != null && identical(shown, state.request)) state = state.copyWith(busy: false);
       await refresh();
       if (ref.mounted) _finishIfDone();
       return;

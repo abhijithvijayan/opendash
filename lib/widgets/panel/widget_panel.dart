@@ -12,6 +12,7 @@ import '../../state/format_settings.dart';
 import '../../state/last_known.dart';
 import '../../state/range_readout.dart';
 import '../../state/theme_state.dart';
+import '../../state/hints.dart';
 import '../../state/widget_panel_state.dart';
 import '../../state/active_theme.dart';
 import '../../themes/engine/theme_api.dart' show QuickControlsPull;
@@ -24,6 +25,7 @@ import 'performance_page.dart';
 import 'trip_stats_page.dart';
 import '../../services/analytics_logger.dart';
 import '../controls/edge_swipe.dart';
+import '../../themes/engine/core_kit.dart' show shownSocProvider, socPrecise;
 
 /// Swipeable pages where the battery ring used to be. Page 0 is the ring.
 class WidgetPanel extends ConsumerStatefulWidget {
@@ -86,7 +88,7 @@ class _ContentClip extends CustomClipper<Rect> {
 
 class _WidgetPanelState extends ConsumerState<WidgetPanel> {
   static const _pageCycle = WidgetPage.count * 1000;
-  final _controller = PageController(initialPage: _pageCycle);
+  late final PageController _controller;
 
   // Where and when a finger went down on the panel, in the panel's own
   // (design) pixels and by the events' clock, and the page it was on.
@@ -99,6 +101,13 @@ class _WidgetPanelState extends ConsumerState<WidgetPanel> {
   /// one a finger made: no `ui.swipe`, and no page set on the way through.
   bool _driven = false;
 
+  @override
+  void initState() {
+    super.initState();
+    final page = ref.read(widgetPageProvider);
+    _controller = PageController(initialPage: _pageCycle + page);
+    _fromPage = _pageCycle + page;
+  }
 
   void _onDown(PointerDownEvent e) {
     if (_pointer != null) return;
@@ -220,10 +229,12 @@ class _WidgetPanelState extends ConsumerState<WidgetPanel> {
                   onPageChanged: (page) {
                     if (_driven) return;
                     final visiblePage = page % WidgetPage.count;
+                    if (visiblePage == ref.read(widgetPageProvider)) return;
                     uiSwipe('widget-panel', {
                       'from': ref.read(widgetPageProvider),
                       'to': visiblePage,
                     });
+                    hintUsed(ref, Hint.widgetPages);
                     ref.read(widgetPageProvider.notifier).set(visiblePage);
                   },
                 ),
@@ -331,6 +342,7 @@ class _PageDotsState extends ConsumerState<PageDots> {
                 'to': target,
                 'via': 'dots',
               });
+              hintUsed(ref, Hint.widgetPages);
               ref.read(widgetPageProvider.notifier).set(target);
             },
             child: SizedBox(
@@ -371,9 +383,10 @@ class BatteryPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final accent = ref.watch(accentProvider);
     final theme = ref.watch(uiThemeProvider);
-    final soc = ref.watch(
-      vehicleProvider.select((v) => v.socKnown ? v.batterySoc : null),
-    );
+    final soc = ref.watch(shownSocProvider);
+    final tenth = ref.watch(chargingPercentDecimalProvider)
+        ? ref.watch(vehicleProvider.select((v) => v.socKnown ? socPrecise(v)?.$2 : null))
+        : null;
     final staleSoc = ref.watch(staleSocProvider);
     final staleRange = ref.watch(staleRangeProvider);
     final range = ref.watch(rangeReadoutProvider);
@@ -405,10 +418,13 @@ class BatteryPage extends ConsumerWidget {
           BatteryRing(
             key: const ValueKey('battery-ring'),
             soc: soc ?? staleSoc,
+            tenth: soc == null ? null : tenth,
             stale: soc == null && staleSoc != null,
             accent: accent,
             theme: theme,
             diameter: WidgetPanel.ringSize,
+            // Over a picture the cluster's words carry a halo: the ring too.
+            halo: DefaultTextStyle.of(context).style.shadows?.firstOrNull?.color.withValues(alpha: 1),
           ),
           const SizedBox(height: 24),
           SizedBox(
@@ -435,7 +451,7 @@ class BatteryPage extends ConsumerWidget {
                         const SizedBox(width: 8),
                         Text(
                           '${toDisplayTemp(batteryTemp, useF)}°',
-                          style: DashText.caption(18, color: tempTint),
+                          style: DashText.caption(DashType.floor, color: tempTint),
                         ),
                       ],
                     ),
@@ -521,7 +537,7 @@ class DataCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final labelWidget = Text(
       label,
-      style: DashText.caption(18, color: labelColor),
+      style: DashText.caption(DashType.floor, color: labelColor),
     );
     final valueRow = Row(
       mainAxisSize: MainAxisSize.min,
@@ -541,7 +557,7 @@ class DataCard extends StatelessWidget {
         else
           Text('—', style: DashText.value(valueSize, color: DashColors.bone)),
         const SizedBox(width: 6),
-        Text(unit, style: DashText.caption(18)),
+        Text(unit, style: DashText.caption(DashType.floor)),
         if (badge != null) ...[
           const SizedBox(width: 8),
           Text(

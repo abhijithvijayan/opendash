@@ -5,7 +5,9 @@ import '../../models/version_text.dart';
 import '../../providers/mock_provider.dart';
 import '../../services/analytics_logger.dart';
 import '../../state/apps_state.dart';
+import '../../state/firmware_block_state.dart';
 import '../../state/firmware_state.dart';
+import '../../state/passcode_gate.dart';
 import '../../theme/colors.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
@@ -74,14 +76,16 @@ class _FirmwareCardState extends ConsumerState<FirmwareCard> {
           const SizedBox(height: 6),
           Text(
             'From Ola. OpenDash never downloads or installs it.',
-            style: DashText.caption(18),
+            style: DashText.caption(DashType.floor),
           ),
+          const SizedBox(height: 16),
+          const _Block(),
           const SizedBox(height: 16),
           if (fw.restored) ...[
             Text(
-              'Stock update settings are restored. OpenDash is no longer keeping firmware updates off. If OTA Shield is blocking them, turn its block off in OTA Shield too.',
+              'Stock update settings are restored. OpenDash is no longer keeping firmware updates off.',
               key: const ValueKey('fw-restored'),
-              style: DashText.caption(18, color: DashColors.bone),
+              style: DashText.caption(DashType.floor, color: DashColors.bone),
             ),
             const SizedBox(height: 16),
             PrimaryButton(
@@ -108,7 +112,7 @@ class _FirmwareCardState extends ConsumerState<FirmwareCard> {
               fw.mode == FirmwareMode.off
                   ? 'Updates are not installed, and you are not asked.'
                   : 'You are told when Ola offers an update. Installing one happens in the stock dashboard.',
-              style: DashText.caption(18),
+              style: DashText.caption(DashType.floor),
             ),
           ],
           const SizedBox(height: 8),
@@ -126,7 +130,7 @@ class _FirmwareCardState extends ConsumerState<FirmwareCard> {
               child: Text(
                 ['A controller\'s firmware version changed', ?firmwareDate(change.atMs)].join(' on '),
                 key: const ValueKey('fw-ecu-changed'),
-                style: DashText.caption(18),
+                style: DashText.caption(DashType.floor),
               ),
             ),
           if (!fw.restored && fw.mode == FirmwareMode.ask) ...[
@@ -155,8 +159,8 @@ class _FirmwareCardState extends ConsumerState<FirmwareCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'The stock dashboard\'s auto-download goes back to how OpenDash found it, and OpenDash stops keeping firmware updates off. OTA Shield\'s block, if it is on, stays until you turn it off in OTA Shield.',
-                      style: DashText.caption(18, color: DashColors.bone),
+                      'The stock dashboard\'s auto-download goes back to how OpenDash found it, and OpenDash stops keeping firmware updates off.',
+                      style: DashText.caption(DashType.floor, color: DashColors.bone),
                     ),
                     const SizedBox(height: 12),
                     Row(
@@ -226,15 +230,15 @@ class _Offer extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(notice.version.isEmpty ? 'Firmware update' : notice.version, style: DashText.title(22)),
-          if (size.isNotEmpty) Text(size, style: DashText.caption(18)),
+          if (size.isNotEmpty) Text(size, style: DashText.caption(DashType.floor)),
           if (notice.kind == 'download_done')
-            Text('Downloaded, not installed', style: DashText.caption(18))
+            Text('Downloaded, not installed', style: DashText.caption(DashType.floor))
           else if (notice.kind == 'install_failed')
-            Text('The last install failed', style: DashText.caption(18, color: DashColors.warning)),
-          if (why != null) Text(why, style: DashText.caption(18)),
+            Text('The last install failed', style: DashText.caption(DashType.floor, color: DashColors.warning)),
+          if (why != null) Text(why, style: DashText.caption(DashType.floor)),
           if (notice.notes.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Text('What Ola says is new', style: DashText.caption(18)),
+            Text('What Ola says is new', style: DashText.caption(DashType.floor)),
             const SizedBox(height: 6),
             for (final note in notice.notes)
               Padding(
@@ -242,8 +246,8 @@ class _Offer extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('•  ', style: DashText.caption(18, color: DashColors.bone)),
-                    Expanded(child: Text(note, style: DashText.caption(18, color: DashColors.bone))),
+                    Text('•  ', style: DashText.caption(DashType.floor, color: DashColors.bone)),
+                    Expanded(child: Text(note, style: DashText.caption(DashType.floor, color: DashColors.bone))),
                   ],
                 ),
               ),
@@ -274,7 +278,7 @@ class FirmwareAckPage extends ConsumerWidget {
     final n = ref.read(firmwareProvider.notifier);
     final headUnit = ref.watch(vehicleProvider.select((v) => v.huVersion));
     final stockMissing = ref.watch(stockMissingProvider);
-    final body = DashText.caption(18, color: DashColors.bone);
+    final body = DashText.caption(DashType.floor, color: DashColors.bone);
     return Column(
       key: const ValueKey('fw-ack'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -301,14 +305,6 @@ class FirmwareAckPage extends ConsumerWidget {
               ],
             ),
           ),
-        if (fw.ackBlocked) ...[
-          const SizedBox(height: 6),
-          _panel(
-            key: const ValueKey('fw-ack-blocked'),
-            edge: DashColors.warning,
-            child: Text(FirmwareAck.blockOn, style: body),
-          ),
-        ],
         if (stockMissing != null) ...[
           const SizedBox(height: 6),
           Text(StockMissing.text(stockMissing), key: const ValueKey('fw-ack-stock-missing'), style: body),
@@ -325,7 +321,7 @@ class FirmwareAckPage extends ConsumerWidget {
               },
             ),
             const SizedBox(width: 12),
-            if (!fw.ackBlocked && stockMissing == null)
+            if (stockMissing == null)
               PrimaryButton(
                 FirmwareAck.open,
                 key: const ValueKey('fw-ack-open'),
@@ -337,6 +333,54 @@ class FirmwareAckPage extends ConsumerWidget {
               ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// The block at the scooter (`firmware_block_state.dart`): on by default,
+/// changed only behind the passcode.
+class _Block extends ConsumerWidget {
+  const _Block();
+
+  static String line(FirmwareBlockView b) => switch (b.status) {
+        FirmwareBlockStatus.blocked => b.locked
+            ? 'Ola cannot install updates on this scooter, from the cloud or the phone app.'
+            : 'Ola cannot install updates on this scooter. It cannot lock the setting here, so OpenDash checks it every hour.',
+        FirmwareBlockStatus.off => 'Off. Ola can install updates by itself, and an update can remove OpenDash.',
+        FirmwareBlockStatus.waiting => b.on ? 'Turns on once Ola\'s update stops and the scooter is parked.' : 'Turns off once the scooter is parked.',
+        FirmwareBlockStatus.unreadable => 'The scooter\'s update settings are not ones OpenDash can read, so they are left as they are.',
+        FirmwareBlockStatus.unavailable => 'This scooter\'s diagnostics service cannot do this.',
+        FirmwareBlockStatus.failed => 'That did not take. OpenDash tries again within the hour.',
+        FirmwareBlockStatus.unknown => 'Checking…',
+      };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final b = ref.watch(firmwareBlockProvider);
+    final n = ref.read(firmwareBlockProvider.notifier);
+    return Column(
+      key: const ValueKey('fw-block'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Block firmware updates', style: DashText.value(DashType.floor + 2)),
+        const SizedBox(height: 8),
+        ChipRow<bool>(
+          key: const ValueKey('fw-block-switch'),
+          options: const [true, false],
+          value: b.on,
+          label: (on) => on ? 'On' : 'Off',
+          onSelected: (on) {
+            if (on == b.on) return;
+            uiTap('fw-block-switch', {'on': on});
+            ref.read(passcodeGateProvider.notifier).request(
+                  purpose: on ? 'Enter passcode to block firmware updates' : 'Enter passcode to stop blocking firmware updates',
+                  onSuccess: () => n.setOn(on, from: 'settings'),
+                );
+          },
+        ),
+        const SizedBox(height: 8),
+        Text(line(b), key: const ValueKey('fw-block-line'), style: DashText.caption(DashType.floor)),
       ],
     );
   }

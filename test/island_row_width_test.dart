@@ -41,6 +41,31 @@ void main() {
     }
   });
 
+  test('panel navigation fills the available row as destinations change', () {
+    for (final dashboard in [false, true]) {
+      for (final navBack in [false, true]) {
+        for (final shortcuts in [0, 1, 3]) {
+          final layout = IslandLayout({
+            ...model(),
+            'state': 'panel',
+            'wayBack': dashboard,
+            'navBack': navBack,
+            'apps': [for (var i = 0; i < shortcuts; i++) {'id': '$i', 'label': 'App $i'}],
+          });
+          final buttons = layout.hits.skip(1).toList();
+          expect(buttons.map((b) => b.$2), [if (dashboard) 'back', if (navBack) 'navBack', for (var i = 0; i < shortcuts; i++) 'app:$i']);
+          if (buttons.isEmpty) {
+            expect(layout.size.height, IslandLayout.row + 132);
+          } else {
+            expect(buttons.first.$1.left, 18);
+            expect(buttons.last.$1.right, closeTo(layout.size.width - 18, 0.001));
+            expect(buttons.every((b) => layout.hitAt(b.$1.center) == b.$2), isTrue);
+          }
+        }
+      }
+    }
+  });
+
   test('never narrower than before, and one width from 9 to 99 km/h', () {
     expect(IslandLayout(model(speed: 'P', unit: '', mode: '', soc: 5, trunk: false)).size.width, 460);
     expect(IslandLayout(model(speed: '9', trunk: false)).size.width, IslandLayout(model(speed: '99', trunk: false)).size.width);

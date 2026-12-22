@@ -9,6 +9,7 @@ import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/providers/vehicle_provider.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/prefs_service.dart';
+import 'package:opendash/state/hill_hold_calibration.dart';
 import 'package:opendash/state/riding_settings.dart';
 import 'package:opendash/state/scooter_capabilities.dart';
 import 'package:opendash/state/toast_state.dart';
@@ -18,9 +19,9 @@ import '../helpers/stock.dart';
 /// Riding settings against the real bridge notifier, with the method
 /// channel replaced by a list: what reaches HHMIS, in order.
 class _Harness {
-  _Harness({bool connected = true}) {
+  _Harness({bool connected = true, String software = 'gen1-moveos4-4.6.14'}) {
     container = ProviderContainer(overrides: [
-      vehicleProvider.overrideWith(() => AidlVehicleNotifier(identity: stockIdentity(), 
+      vehicleProvider.overrideWith(() => AidlVehicleNotifier(identity: stockIdentity(software), 
             events: events.stream,
             invoke: (method, args) async {
               final housekeeping = args is Map &&
@@ -33,7 +34,7 @@ class _Harness {
     ]);
     riding;
     // The rider's settings changes need a scooter that is known to be stopped.
-    if (connected) hhmis({'_connected': true});
+    if (connected) hhmis({'_connected': true, 'INT_VEHICLE_INCLINATION_DEGREE': 0});
   }
 
   final events = StreamController<dynamic>();
@@ -214,7 +215,7 @@ void main() {
         expect(h.settings.isOn(RidingFeature.adaptivePowerBoost), isFalse);
         async.elapse(const Duration(milliseconds: 1));
         expect(h.settings.isOn(RidingFeature.adaptivePowerBoost), isTrue);
-        expect(h.container.read(toastProvider)?.message, 'Scooter did not confirm Adaptive Power Boost');
+        expect(h.container.read(toastProvider)?.message, 'Scooter did not confirm Adaptive power boost');
         expect(h.container.read(toastProvider)?.type, ToastType.warning);
         expect(h.calls, [_int('ADAPTIVE_POWERBOOST_TOGGLE', 0)]);
         expect(AnalyticsLogger.instance.recent('settings', 'feature_unanswered').single['data'],
@@ -229,6 +230,7 @@ void main() {
         h.container.listen(toastProvider, (_, _) {});
         h.hhmis({'_connected': true, 'INT_VEHICLE_STATE': 3});
         h.riding.setFeature(RidingFeature.fallDetection, false);
+        h.riding.confirmOff();
         h.hhmis({'BOOL_ACCIDENT_DETECTION_TOGGLE_STAT': false});
         expect(h.settings.isOn(RidingFeature.fallDetection), isTrue);
         expect(h.container.read(toastProvider)?.message, 'Scooter did not confirm Fall detection');
@@ -244,6 +246,7 @@ void main() {
         h.hhmis({'_connected': true, 'INT_VEHICLE_STATE': 3, 'BOOL_APB_TOGGLE_STAT': false});
         expect(h.settings.isOn(RidingFeature.adaptivePowerBoost), isTrue);
         h.riding.setFeature(RidingFeature.tamper, false);
+        h.riding.confirmOff();
         h.hhmis({'BOOL_APB_TOGGLE_STAT': true});
         async.elapse(RidingSettingsNotifier.featureAckTimeout);
         expect(h.settings.isOn(RidingFeature.tamper), isTrue, reason: 'its own ack never came');
@@ -271,6 +274,7 @@ void main() {
       fakeAsync((async) {
         final c = ProviderContainer();
         c.read(ridingSettingsProvider.notifier).setFeature(RidingFeature.tamper, false);
+        c.read(ridingSettingsProvider.notifier).confirmOff();
         async.elapse(RidingSettingsNotifier.featureAckTimeout * 2);
         expect(c.read(ridingSettingsProvider).isOn(RidingFeature.tamper), isFalse);
         c.dispose();
@@ -290,6 +294,91 @@ void main() {
         async.flushMicrotasks();
         expect(h.calls, [_void('HILL_HOLD_CONDITION_ACCEPTED'), _int('HILL_HOLD_TOGGLE', 1)]);
         expect(h.settings.isOn(RidingFeature.hillHold), isTrue);
+        h.dispose();
+      });
+    });
+
+    test('the first switch-on needs level ground, as stock; after that, any slope', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.container.listen(toastProvider, (_, _) {});
+        h.hhmis({'INT_VEHICLE_INCLINATION_DEGREE': 5, 'INT_PERSISTED_USER_HILLHOLD_CONDITIONACCEPTED': 1});
+        h.riding.setFeature(RidingFeature.hillHold, true);
+        async.flushMicrotasks();
+        expect(h.calls, isEmpty);
+        expect(h.container.read(toastProvider)?.message, 'Park on level ground to turn on hill hold');
+        h.hhmis({'INT_VEHICLE_INCLINATION_DEGREE': -2});
+        h.riding.setFeature(RidingFeature.hillHold, true);
+        h.riding.setFeature(RidingFeature.hillHold, false);
+        h.hhmis({'INT_VEHICLE_INCLINATION_DEGREE': 9});
+        h.riding.setFeature(RidingFeature.hillHold, true);
+        async.flushMicrotasks();
+        expect(h.calls, [_int('HILL_HOLD_TOGGLE', 1), _int('HILL_HOLD_TOGGLE', 0), _int('HILL_HOLD_TOGGLE', 1)]);
+        h.dispose();
+      });
+    });
+
+    test('calibration: stock\'s request, stopped only, and the answer it asked for is told', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.container.listen(toastProvider, (_, _) {});
+        h.riding.calibrateHillHold();
+        async.flushMicrotasks();
+        expect(h.calls, [_void('HILL_HOLD_CALIBRATION_REQ')]);
+        h.hhmis({'BOOL_USER_CALIBRATION_STATUS': true});
+        expect(h.container.read(toastProvider)?.message, 'Hill hold calibrated');
+        expect(AnalyticsLogger.instance.recent('hhmis', 'hill_hold_calibration'), hasLength(2));
+        h.dispose();
+      });
+    });
+
+    test('calibration is not sent while riding, and an answer nobody asked for says nothing', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.container.listen(toastProvider, (_, _) {});
+        h.hhmis({'BOOL_USER_CALIBRATION_STATUS': false});
+        expect(h.container.read(toastProvider), isNull);
+        h.hhmis({'INT_VEHICLE_STATE': 4, 'INT_VEHICLE_SPEED': 30});
+        h.riding.calibrateHillHold();
+        async.flushMicrotasks();
+        expect(h.calls.where((c) => c.contains('CALIBRATION')), isEmpty);
+        h.dispose();
+      });
+    });
+
+    test('calibration: the screen follows it from the request to the answer', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.container.listen(calibrationProvider, (_, _) {});
+        expect(h.container.read(calibrationProvider), CalibrationPhase.idle);
+        h.riding.calibrateHillHold();
+        async.flushMicrotasks();
+        expect(h.container.read(calibrationProvider), CalibrationPhase.waiting);
+        h.hhmis({'BOOL_USER_CALIBRATION_STATUS': false});
+        expect(h.container.read(calibrationProvider), CalibrationPhase.failed);
+        h.riding.calibrateHillHold();
+        async.flushMicrotasks();
+        h.hhmis({'BOOL_USER_CALIBRATION_STATUS': true});
+        expect(h.container.read(calibrationProvider), CalibrationPhase.done);
+        h.dispose();
+      });
+    });
+
+    test('calibration: no answer in 30 s says so; a state change on the way stops it, as stock closes its screens', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.container.listen(calibrationProvider, (_, _) {});
+        h.hhmis({'INT_VEHICLE_STATE': 3});
+        h.riding.calibrateHillHold();
+        async.flushMicrotasks();
+        async.elapse(const Duration(seconds: 31));
+        expect(h.container.read(calibrationProvider), CalibrationPhase.noAnswer);
+        h.riding.calibrateHillHold();
+        async.flushMicrotasks();
+        h.hhmis({'INT_VEHICLE_STATE': 4});
+        expect(h.container.read(calibrationProvider), CalibrationPhase.stopped);
+        h.hhmis({'BOOL_USER_CALIBRATION_STATUS': true});
+        expect(h.container.read(calibrationProvider), CalibrationPhase.stopped, reason: 'an answer after it was stopped is not the rider\'s');
         h.dispose();
       });
     });
@@ -326,6 +415,44 @@ void main() {
     });
   });
 
+  // Stock `checkValidVehicleStateForAutoFallTamper`.
+  group('flat-ground check for fall, tamper and auto turn-off', () {
+    test('refused off the level until one has been switched on once', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.container.listen(toastProvider, (_, _) {});
+        h.riding.setFeature(RidingFeature.fallDetection, false);
+        h.riding.confirmOff();
+        h.riding.setFeature(RidingFeature.tamper, false);
+        h.riding.confirmOff();
+        h.hhmis({'BOOL_ACCIDENT_DETECTION_TOGGLE_STAT': true, 'BOOL_TOW_THEFT_TOGGLE_STAT': true});
+        async.flushMicrotasks();
+        h.calls.clear();
+        h.hhmis({'INT_VEHICLE_INCLINATION_DEGREE': 4, 'FLOAT_VEHICLE_GYRO_X': 0.5});
+        h.riding.setFeature(RidingFeature.fallDetection, true);
+        async.flushMicrotasks();
+        expect(h.calls, isEmpty);
+        expect(h.settings.isOn(RidingFeature.fallDetection), isFalse);
+        expect(h.container.read(toastProvider)?.message, 'Park on level ground to turn on fall detection');
+        h.hhmis({'INT_VEHICLE_INCLINATION_DEGREE': 1, 'FLOAT_VEHICLE_GYRO_X': 7.0});
+        h.riding.setFeature(RidingFeature.tamper, true);
+        async.flushMicrotasks();
+        expect(h.calls, isEmpty, reason: 'gyro outside ±5');
+        h.hhmis({'FLOAT_VEHICLE_GYRO_X': -2.0});
+        h.riding.setFeature(RidingFeature.tamper, true);
+        async.flushMicrotasks();
+        expect(h.calls, [_int('TOW_THEFT_TOGGLE', 1)]);
+        h.hhmis({'BOOL_TOW_THEFT_TOGGLE_STAT': true});
+        h.calls.clear();
+        h.hhmis({'INT_VEHICLE_INCLINATION_DEGREE': 9});
+        h.riding.setFeature(RidingFeature.fallDetection, true);
+        async.flushMicrotasks();
+        expect(h.calls, [_int('ACCIDENT_DETECTION_TOGGLE', 1)], reason: 'once switched on, never checked again');
+        h.dispose();
+      });
+    });
+  });
+
   group('vacation mode (stock ACTION_LOCKSCOOTER sequence)', () {
     test('the toggle only asks; confirm sends hazards off, waits 200 ms, then 55 = 1', () {
       fakeAsync((async) {
@@ -349,7 +476,47 @@ void main() {
         expect(h.calls, [_int('HAZARD_LIGHT_TOGGLE', 0)]);
         async.elapse(const Duration(milliseconds: 1));
         expect(h.calls, [_int('HAZARD_LIGHT_TOGGLE', 0), _int('VACATION_MODE_TOGGLE', 1)]);
+        expect(h.settings.isOn(RidingFeature.vacationMode), isFalse, reason: 'not before HHMIS answers');
+        h.hhmis({'BOOL_VACATION_MODE_TOGGLE_STAT': true});
         expect(h.settings.isOn(RidingFeature.vacationMode), isTrue);
+        expect(h.container.read(toastProvider), isNull, reason: 'the switch shows it');
+        h.dispose();
+      });
+    });
+
+    test('a refused or unanswered entry leaves the toggle off and says so', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.container.listen(toastProvider, (_, _) {});
+        h.riding.setFeature(RidingFeature.vacationMode, true);
+        h.riding.confirmVacation();
+        async.elapse(AidlVehicleNotifier.vacationSendDelay);
+        h.hhmis({'BOOL_VACATION_MODE_TOGGLE_STAT': false});
+        expect(h.settings.isOn(RidingFeature.vacationMode), isFalse);
+        expect(h.container.read(toastProvider)?.message, 'Scooter did not confirm Vacation mode');
+        h.riding.setFeature(RidingFeature.vacationMode, true);
+        h.riding.confirmVacation();
+        async.elapse(RidingSettingsNotifier.vacationAckTimeout);
+        expect(h.settings.isOn(RidingFeature.vacationMode), isFalse);
+        expect(AnalyticsLogger.instance.recent('settings', 'vacation_unconfirmed'), hasLength(2));
+        h.dispose();
+      });
+    });
+
+    test('with a charger plugged (BOOL_VACATION_MODE_FLAG false) it is refused, as stock greys the row', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.container.listen(toastProvider, (_, _) {});
+        h.hhmis({'BOOL_VACATION_MODE_FLAG': false});
+        expect(h.container.read(vehicleProvider).vacationAllowed, isFalse);
+        h.riding.setFeature(RidingFeature.vacationMode, true);
+        async.elapse(const Duration(seconds: 1));
+        expect(h.settings.vacationPrompt, isFalse);
+        expect(h.calls, isEmpty);
+        expect(h.container.read(toastProvider)?.message, RidingSettingsNotifier.vacationChargerMessage);
+        h.hhmis({'BOOL_VACATION_MODE_FLAG': true});
+        h.riding.setFeature(RidingFeature.vacationMode, true);
+        expect(h.settings.vacationPrompt, isTrue);
         h.dispose();
       });
     });
@@ -367,6 +534,7 @@ void main() {
         h.riding.confirmVacation();
         async.elapse(AidlVehicleNotifier.vacationSendDelay);
         expect(h.calls, [_int('VACATION_MODE_TOGGLE', 1)]);
+        h.hhmis({'BOOL_VACATION_MODE_TOGGLE_STAT': true});
 
         h.riding.setFeature(RidingFeature.vacationMode, false);
         async.flushMicrotasks();
@@ -608,6 +776,52 @@ void main() {
         expect(h.calls, [_int('HAZARD_LIGHT_TOGGLE', 1), _int('HAZARD_LIGHT_TOGGLE', 0)]);
         h.dispose();
       });
+    });
+  });
+
+  group('smart park (7.1.30 only, as its dashboard offers it)', () {
+    test('a Gen 3 sends SMART_PARK_TOGGLE and follows the scooter\'s answer and stored value', () {
+      fakeAsync((async) {
+        final h = _Harness(software: 'gen3-moveos5-7.1.30');
+        expect(h.container.read(scooterCapabilitiesProvider).feature(RidingFeature.smartPark), isTrue);
+        h.riding.setFeature(RidingFeature.smartPark, true);
+        async.flushMicrotasks();
+        expect(h.calls, [_int('SMART_PARK_TOGGLE', 1)]);
+        h.hhmis({'BOOL_SMART_PARK_TOGGLE_STATE': true});
+        expect(h.settings.isOn(RidingFeature.smartPark), isTrue);
+        h.hhmis({'BOOL_SMART_PARK_PERSIST_TOGGLE_STATE': false});
+        expect(h.settings.isOn(RidingFeature.smartPark), isFalse);
+        h.hhmis({'INT_SMART_PARK_FEATURE_AVAILABLE': 0});
+        expect(h.container.read(scooterCapabilitiesProvider).feature(RidingFeature.smartPark), isFalse);
+        h.dispose();
+      });
+    });
+
+    test('the scooter saying smart park is unavailable gets SMART_PARK_TOGGLE 0, as stock sends it', () {
+      fakeAsync((async) {
+        final h = _Harness(software: 'gen3-moveos5-7.1.30');
+        h.hhmis({'INT_SMART_PARK_FEATURE_AVAILABLE': 1});
+        async.flushMicrotasks();
+        expect(h.calls, isEmpty);
+        h.hhmis({'INT_SMART_PARK_FEATURE_AVAILABLE': 0});
+        async.flushMicrotasks();
+        expect(h.calls, [_int('SMART_PARK_TOGGLE', 0)]);
+        expect(h.settings.isOn(RidingFeature.smartPark), isFalse);
+        final five = _Harness(software: 'gen1-moveos5-5.0.2');
+        five.hhmis({'INT_SMART_PARK_FEATURE_AVAILABLE': 0});
+        async.flushMicrotasks();
+        expect(five.calls, isEmpty, reason: '5.0.x dashboards have no switch and send nothing');
+        five.dispose();
+        h.dispose();
+      });
+    });
+
+    test('5.0.x has the command but its dashboard offers no switch; 4.6.14 has neither', () {
+      for (final sw in ['gen1-moveos5-5.0.2', 'gen2-moveos5-5.0.4', 'gen1-moveos4-4.6.14']) {
+        final h = _Harness(software: sw);
+        expect(h.container.read(scooterCapabilitiesProvider).feature(RidingFeature.smartPark), isFalse, reason: sw);
+        h.dispose();
+      }
     });
   });
 }

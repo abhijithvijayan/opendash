@@ -28,7 +28,6 @@ import 'package:opendash/state/scooter_restart.dart';
 import 'package:opendash/state/screen_state.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/toast_state.dart';
-import 'package:opendash/state/wifi_state.dart';
 import '../helpers/stock.dart';
 
 /// The mock's behaviour with HHMIS as the declared source, so the data can
@@ -311,8 +310,11 @@ void main() {
       });
     });
 
-    test('a locked scooter unlocks with stale, disconnected or contradictory data', () {
-      for (final breakIt in <void Function(_Live)>[(v) => v.stale(true), (v) => v.setConnected(false), (v) => v.rpm(9)]) {
+    test('a locked scooter waits for fresh HHMIS before accepting a PIN', () {
+      for (final breakIt in <void Function(_Live)>[
+        (v) => v.stale(true),
+        (v) => v.setConnected(false),
+      ]) {
         live((async, c, v) {
           c.listen(passcodeProvider, (_, _) {});
           v.setLocked(true);
@@ -323,9 +325,29 @@ void main() {
             c.read(passcodeProvider.notifier).enterDigit(d);
           }
           async.flushMicrotasks();
+          expect(c.read(passcodeProvider).enteredDigits, isEmpty);
+          expect(c.read(vehicleProvider).locked, isTrue);
+
+          v.stale(false);
+          v.setConnected(true);
+          for (final d in [1, 2, 3, 4, 5, 6]) {
+            c.read(passcodeProvider.notifier).enterDigit(d);
+          }
+          async.flushMicrotasks();
           expect(c.read(vehicleProvider).locked, isFalse);
         });
       }
+
+      live((async, c, v) {
+        c.listen(passcodeProvider, (_, _) {});
+        v.setLocked(true);
+        v.rpm(9);
+        for (final d in [1, 2, 3, 4, 5, 6]) {
+          c.read(passcodeProvider.notifier).enterDigit(d);
+        }
+        async.flushMicrotasks();
+        expect(c.read(vehicleProvider).locked, isFalse);
+      });
     });
 
     test('Restart scooter stays reachable with no data: the gate survives, the rider vouches', () {
@@ -380,7 +402,6 @@ void main() {
       'Licenses': ((c) => c.read(licensesScreenOpenProvider), (c) => c.read(licensesScreenOpenProvider.notifier).open()),
       'Service mode': ((c) => c.read(serviceModeOpenProvider), (c) => c.read(serviceModeOpenProvider.notifier).open()),
       'Battery health popup': ((c) => c.read(sohPopupOpenProvider), (c) => c.read(sohPopupOpenProvider.notifier).open()),
-      'Wi-Fi details': ((c) => c.read(wifiDetailsOpenProvider), (c) => c.read(wifiDetailsOpenProvider.notifier).open()),
       'Change passcode': ((c) => c.read(changePasscodeOpenProvider), (c) => c.read(changePasscodeOpenProvider.notifier).open()),
       'Trip reset': ((c) => c.read(tripResetProvider), (c) => c.read(tripResetProvider.notifier).open()),
       'Volume': ((c) => c.read(volumeOverlayProvider), (c) => c.read(volumeOverlayProvider.notifier).open()),
@@ -403,7 +424,7 @@ void main() {
       for (final p in [
         settingsScreenOpenProvider, appLauncherOpenProvider, diagnosticsOpenProvider, btScreenOpenProvider,
         otaScreenOpenProvider, licensesScreenOpenProvider, serviceModeOpenProvider, sohPopupOpenProvider,
-        wifiDetailsOpenProvider, changePasscodeOpenProvider, tripResetProvider, volumeOverlayProvider,
+        changePasscodeOpenProvider, tripResetProvider, volumeOverlayProvider,
         passcodeGateProvider, ridingSettingsProvider,
       ]) {
         c.listen(p, (_, _) {});
@@ -469,36 +490,6 @@ void main() {
         async.elapse(_grace);
         c.read(diagnosticsOpenProvider.notifier).open();
         expect(c.read(diagnosticsOpenProvider), isTrue);
-      });
-    });
-
-    test('diagnosticsRiding latches on movement, holds a brief stop, releases when settled', () {
-      live((async, c, v) {
-        c.listen(diagnosticsRidingProvider, (_, _) {});
-        c.read(diagnosticsOpenProvider.notifier).open();
-        async.flushMicrotasks();
-        expect(c.read(diagnosticsRidingProvider), isFalse, reason: 'opened stopped: not yet');
-        v.setSpeed(20);
-        async.flushMicrotasks();
-        expect(c.read(diagnosticsRidingProvider), isTrue, reason: 'latches on movement');
-        // A brief stop stays latched, so the speedo and toolbar do not flicker.
-        v.setSpeed(0);
-        async.elapse(const Duration(seconds: 2));
-        expect(c.read(diagnosticsRidingProvider), isTrue, reason: 'held across a brief stop');
-        v.setSpeed(15);
-        async.flushMicrotasks();
-        expect(c.read(diagnosticsRidingProvider), isTrue);
-        // A settled stop past the hold releases it.
-        v.setSpeed(0);
-        async.elapse(DiagnosticsRiding.hold + const Duration(seconds: 1));
-        expect(c.read(diagnosticsRidingProvider), isFalse, reason: 'released after a settled stop');
-        // Moving again re-latches; closing the tab drops it at once.
-        v.setSpeed(20);
-        async.flushMicrotasks();
-        expect(c.read(diagnosticsRidingProvider), isTrue);
-        c.read(diagnosticsOpenProvider.notifier).close();
-        async.flushMicrotasks();
-        expect(c.read(diagnosticsRidingProvider), isFalse, reason: 'tab closed');
       });
     });
 
@@ -682,15 +673,15 @@ void main() {
         c.listen(recoveryPanelProvider, (_, _) {});
         final p = c.read(recoveryPanelProvider.notifier);
         p.askRestartStock();
-        expect(c.read(recoveryPanelProvider), isTrue);
+        expect(c.read(recoveryPanelProvider), RecoveryAsk.restart);
         v.stale(true);
-        expect(c.read(recoveryPanelProvider), isFalse);
+        expect(c.read(recoveryPanelProvider), isNull);
         expect(_cancels(), [{'flow': 'recovery_restart_stock', 'reason': 'stale'}]);
         p.stopStock();
         p.askRestartStock();
         async.flushMicrotasks();
         expect(shell.executed, isEmpty);
-        expect(c.read(recoveryPanelProvider), isFalse);
+        expect(c.read(recoveryPanelProvider), isNull);
         expect(_refusals().map((r) => r['flow']), ['recovery_stop-stock', 'recovery_restart-stock']);
         v.stale(false);
         p.stopStock();
@@ -846,7 +837,7 @@ void main() {
         n.lockScooter();
         expect(c.read(toastProvider)?.message, 'Stop to lock the scooter');
         n.openTrunk();
-        expect(c.read(toastProvider)?.message, 'Stop to open the boot');
+        expect(c.read(toastProvider)?.message, 'Stop to open the trunk');
         async.flushMicrotasks();
         expect(calls.where((x) => x == lockCmd || x == trunkCmd), isEmpty);
         expect(_refusals(), isEmpty, reason: 'moving is not "untrusted"');

@@ -66,8 +66,8 @@ class NowPlayingBar extends ConsumerWidget {
             onTap: riding
                 ? null
                 : ref.read(volumeOverlayProvider.notifier).open,
-            // Phase 2 loads the bitmap; until then the art is a letter tile
-            // in the mode accent, like a contact avatar.
+            // Phase 2 loads the bitmap; until then a note on a tile in the
+            // mode accent.
             // The tile is 44; the target around it is the touch floor.
             child: Container(
               width: 44,
@@ -78,16 +78,13 @@ class NowPlayingBar extends ConsumerWidget {
                 borderRadius: BorderRadius.circular(DashRadius.chip),
               ),
               alignment: Alignment.center,
-              child: hasArt && title.isNotEmpty
-                  ? Text(
-                      title.characters.first.toUpperCase(),
-                      key: const ValueKey('np-letter'),
-                      style: DashText.value(20, color: DashColors.bone),
-                    )
-                  : Icon(
+              // A note, never the title's first letter: an "N" in a box
+              // read as a gear letter (2026-12-06).
+              child: Icon(
                       Icons.music_note_rounded,
+                      key: const ValueKey('np-note'),
                       size: 22,
-                      color: DashColors.ash,
+                      color: hasArt ? DashColors.bone : DashColors.ash,
                     ),
             ),
           ),
@@ -109,7 +106,7 @@ class NowPlayingBar extends ConsumerWidget {
                   const SizedBox(height: 2),
                   Text(
                     artist,
-                    style: DashText.caption(18),
+                    style: DashText.caption(DashType.floor),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -131,7 +128,7 @@ class NowPlayingBar extends ConsumerWidget {
                           child: Text(
                             formatSeconds(position),
                             key: const ValueKey('np-elapsed'),
-                            style: DashText.caption(18),
+                            style: DashText.caption(DashType.floor),
                             maxLines: 1,
                             softWrap: false,
                             overflow: TextOverflow.clip,
@@ -141,7 +138,7 @@ class NowPlayingBar extends ConsumerWidget {
                           child: Text(
                             formatSeconds(duration),
                             key: const ValueKey('np-total'),
-                            style: DashText.caption(18),
+                            style: DashText.caption(DashType.floor),
                             maxLines: 1,
                             softWrap: false,
                             overflow: TextOverflow.clip,

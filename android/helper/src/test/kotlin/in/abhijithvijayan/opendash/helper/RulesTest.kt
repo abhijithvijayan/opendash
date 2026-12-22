@@ -14,7 +14,7 @@ class RulesTest {
     private val carplay = "com.shihab.diplay"
 
     private fun alive(front: String? = settings) = Rules.Inputs(
-        front = front, keyguard = false, fullScreen = false, idleMs = 0, portrait = false, lockSettled = false,
+        front = front, keyguard = false, idleMs = 0, portrait = false, lockSettled = false,
         linked = true, goneMs = 0, installed = true, home = true, failedOpens = 0, cardClosed = false,
         projection = setOf(carplay),
     )
@@ -32,15 +32,35 @@ class RulesTest {
     }
 
     @Test
-    fun theRideIslandOpensItselfWhileParkedAppsUseMore() {
-        assertEquals(listOf(Button.DASHBOARD, Button.BACK, Button.MORE), row(alive(carplay).copy(islandShowing = true)).buttons)
+    fun everyAppGetsTheAppsKeyAtAStop() {
+        assertEquals(listOf(Button.DASHBOARD, Button.BACK, Button.APPS), row(alive(carplay).copy(islandShowing = true)).buttons)
         assertEquals(listOf(Button.DASHBOARD), row(alive(carplay).copy(islandShowing = true, moving = true)).buttons)
         assertEquals(
-            listOf(Button.DASHBOARD, Button.BACK, Button.MORE),
-            row(handed(settings).copy(islandGhost = true, islandExpandable = true)).buttons,
+            listOf(Button.DASHBOARD, Button.BACK, Button.APPS),
+            row(handed(settings).copy(islandGhost = true)).buttons,
         )
-        assertEquals(listOf(Button.DASHBOARD, Button.BACK), row(handed()).buttons)
-        assertFalse(Button.MORE in row(alive()).buttons)
+        assertEquals("the same Apps key over a ride app", listOf(Button.DASHBOARD, Button.BACK, Button.APPS), row(handed()).buttons)
+        assertFalse(Button.APPS in row(alive()).buttons)
+        assertFalse(Button.APPS in row(handed().copy(moving = true)).buttons)
+        assertFalse(Button.APPS in row(handed(settings).copy(islandGhost = true, moving = true)).buttons)
+    }
+
+    @Test
+    fun theAppsKeyFollowsTheModelWhoeverDrawsTheIsland() {
+        // OpenDash draws a ghost itself (the helper has no model yet): its
+        // window places nothing, so only island_up says a model is up.
+        assertEquals(listOf(Button.DASHBOARD, Button.BACK, Button.APPS), row(alive(settings).copy(islandUp = true)).buttons)
+        assertEquals(listOf(Button.DASHBOARD, Button.BACK, Button.APPS), row(alive(carplay).copy(islandUp = true)).buttons)
+        assertFalse("not on the move", Button.APPS in row(alive(settings).copy(islandUp = true, moving = true)).buttons)
+        assertFalse("no model, no Apps", Button.APPS in row(alive(settings)).buttons)
+        // The helper draws it: a ghost and a body alike.
+        assertEquals(row(handed(settings).copy(islandGhost = true)).buttons, row(alive(settings).copy(islandUp = true)).buttons)
+        assertEquals(row(handed(carplay)).buttons, row(alive(carplay).copy(islandUp = true)).buttons)
+    }
+
+    @Test
+    fun theAppsKeyKeepsTheIdOpenDashHeardAsMore() {
+        assertEquals("more", Rules.APPS_TAP)
     }
 
     @Test
@@ -112,8 +132,8 @@ class RulesTest {
     }
 
     @Test
-    fun fullScreenTucksAfterFiveQuietSecondsWhenStopped() {
-        val video = alive().copy(fullScreen = true)
+    fun navigationTucksAfterFiveQuietSecondsWhenStopped() {
+        val video = alive()
         assertFalse(row(video.copy(idleMs = 4_999)).tucked)
         assertTrue(row(video.copy(idleMs = 5_000)).tucked)
         assertFalse(row(video.copy(idleMs = 60_000, moving = true)).tucked)
@@ -203,23 +223,40 @@ class RulesTest {
 
     private fun handed(front: String? = carplay) = alive(front).copy(islandModel = true)
 
+    @Test fun `with the sheet up the helper shows neither island nor row`() =
+        assertEquals(Shown.Nothing, Rules.decide(handed().copy(islandSheet = true)).shown)
+
+    @Test fun `the island and row come back when the sheet goes`() =
+        assertTrue(Rules.decide(handed().copy(islandSheet = false)).shown is Shown.Row)
+
+    @Test fun `coach marks follow the row, never a tucked or stale one`() {
+        assertFalse((Rules.decide(handed().copy(guide = true, islandTucked = true)).shown as Shown.Row).guide)
+        assertFalse((Rules.decide(handed().copy(guide = true, silentMs = 60_000)).shown as Shown.Row).guide)
+    }
+
+    @Test fun `no guide while moving or locked`() {
+        assertFalse((Rules.decide(handed().copy(guide = true, moving = true)).shown as Shown.Row).guide)
+        assertEquals(Shown.Nothing, Rules.decide(handed().copy(guide = true, locked = true)).shown)
+        assertTrue((Rules.decide(handed().copy(guide = true)).shown as Shown.Row).guide)
+    }
+
     @Test
     fun aHandedOverIslandIsDrawnWithItsRowAsOneObject() {
         val r = row(handed())
         assertTrue(r.island)
         assertTrue(r.underIsland)
         assertFalse(r.islandStale)
-        assertEquals(listOf(Button.DASHBOARD, Button.BACK), r.buttons)
+        assertEquals(listOf(Button.DASHBOARD, Button.BACK, Button.APPS), r.buttons)
     }
 
     @Test
     fun overAndroidsOwnScreensTheRowAloneIsTheObjectAndStillDrags() {
         // Dart's ghost: no island body, the row is the way back; it stays in
         // the island's window so it drags and snaps (it could not, alone).
-        val r = row(handed(settings).copy(islandGhost = true, islandExpandable = true))
+        val r = row(handed(settings).copy(islandGhost = true))
         assertTrue(r.island)
         assertFalse(r.underIsland)
-        assertEquals(listOf(Button.DASHBOARD, Button.BACK, Button.MORE), r.buttons)
+        assertEquals(listOf(Button.DASHBOARD, Button.BACK, Button.APPS), r.buttons)
     }
 
     @Test
@@ -235,7 +272,7 @@ class RulesTest {
     fun theRowTravelsWithTheHelpersIslandInsteadOfSteppingAside() {
         val r = row(handed().copy(islandShowing = true, islandMoving = true))
         assertTrue(r.island)
-        assertEquals(listOf(Button.DASHBOARD, Button.BACK), r.buttons)
+        assertEquals(listOf(Button.DASHBOARD, Button.BACK, Button.APPS), r.buttons)
     }
 
     @Test
@@ -253,7 +290,7 @@ class RulesTest {
         // A quiet OpenDash's island may not answer a tap: the row stays.
         assertEquals(listOf(Button.DASHBOARD), row(handed().copy(moving = true, islandOffersDashboard = true, silentMs = Rules.ISLAND_STALE_MS + 1)).buttons)
         // Parked, the row is the way back as ever.
-        assertEquals(listOf(Button.DASHBOARD, Button.BACK), row(handed().copy(islandOffersDashboard = true)).buttons)
+        assertEquals(listOf(Button.DASHBOARD, Button.BACK, Button.APPS), row(handed().copy(islandOffersDashboard = true)).buttons)
         // OpenDash's own island (not handed over) keeps the row's Dashboard.
         assertEquals(listOf(Button.DASHBOARD), row(alive(carplay).copy(islandShowing = true, moving = true, islandOffersDashboard = true)).buttons)
     }
@@ -293,12 +330,21 @@ class RulesTest {
 
     @Test
     fun aTuckedRowLeavesTheIslandsWindow() {
-        val video = handed(settings).copy(islandGhost = true, fullScreen = true, idleMs = 60_000)
+        val video = handed(settings).copy(islandGhost = true, idleMs = 60_000)
         val r = row(video)
         assertTrue(r.tucked)
         assertFalse(r.island)
         // With an island body it never tucks.
         assertFalse(row(video.copy(islandGhost = false)).tucked)
+    }
+
+    @Test
+    fun dashboardModelOwnsItsIdleTimerAndItsTabHasNoExtraRow() {
+        val i = handed(settings).copy(islandManagesTuck = true, islandGhost = true, idleMs = 60_000)
+        assertFalse(row(i).tucked)
+        val tab = row(i.copy(islandGhost = false, islandTucked = true))
+        assertTrue(tab.island)
+        assertTrue(tab.buttons.isEmpty())
     }
 
     @Test
@@ -315,5 +361,77 @@ class RulesTest {
         assertFalse(Rules.cameToFront(HelperContract.OPENDASH, null))
         assertTrue(Rules.cameToFront(settings, "com.android.settings.SubSettings"))
         assertTrue(Rules.cameToFront(carplay, null))
+    }
+
+    @Test
+    fun theRowStepsAsideWhileTheIslandSaysItIsTuckingAway() {
+        val i = handed().copy(islandModel = true, islandGhost = false)
+        assertEquals(listOf(Button.DASHBOARD, Button.BACK, Button.APPS), (Rules.decide(i).shown as Shown.Row).buttons)
+        val warning = Rules.decide(i.copy(islandTucking = true)).shown as Shown.Row
+        assertEquals(emptyList<Button>(), warning.buttons)
+        assertTrue(warning.island)
+        assertTrue("the island stays where it is", warning.underIsland)
+        val ghost = Rules.decide(i.copy(islandGhost = true, islandTucking = true)).shown as Shown.Row
+        assertEquals("a ghost island draws nothing: the row is the way back", 3, ghost.buttons.size)
+    }
+
+    @Test
+    fun nothingGoesOverTheSheetEvenBeforeItIsTouched() {
+        // The row left over an untouched sheet took the rider's first tap on
+        // the sheet's corner (owner's Gen 1, 2026-12-12): never over it, over
+        // any app, an OpenDash-drawn island or the helper's own.
+        for (i in listOf(handed(), alive(carplay).copy(islandShowing = true), handed().copy(islandGhost = true))) {
+            assertEquals(Shown.Nothing, Rules.decide(i.copy(islandSheet = true)).shown)
+        }
+        assertTrue("it comes back when the sheet goes", Rules.decide(handed()).shown is Shown.Row)
+    }
+
+    @Test
+    fun anOwnFrontAndroidContradictsIsStalePastTheTrustWindow() {
+        // The Apps sheet's lent engine said "in front" with the app already
+        // named before it: nothing newer was ever named, and the helper drew
+        // nothing for as long as that lasted (audit 2026-12-12 I5).
+        val i = alive().copy(ownFront = true, otherFrontMs = 0)
+        assertEquals("an older OpenDash says nothing of the top", Shown.Nothing, Rules.decide(i).shown)
+        assertEquals("a moment off the top: a window passing", Shown.Nothing, Rules.decide(i.copy(notTopMs = 2_000)).shown)
+        val back = Rules.decide(i.copy(notTopMs = Rules.OWN_FRONT_TRUST_MS)).shown as Shown.Row
+        assertTrue(back.buttons.contains(Button.DASHBOARD))
+        assertEquals("Android's top word still wins", Shown.Nothing, Rules.decide(i.copy(notTopMs = 60_000, openDashTop = true)).shown)
+    }
+
+    @Test
+    fun openDashsOwnFrontStandsAMomentThenAndroidsWordWins() {
+        val i = alive().copy(ownFront = true)
+        assertEquals("OpenDash's word is the newer one", Shown.Nothing, Rules.decide(i).shown)
+        assertEquals("a window passing over it", Shown.Nothing, Rules.decide(i.copy(otherFrontMs = 2_000)).shown)
+        val back = Rules.decide(i.copy(otherFrontMs = Rules.OWN_FRONT_TRUST_MS)).shown as Shown.Row
+        assertTrue("another app for 3 s: the way back is drawn", back.buttons.contains(Button.DASHBOARD))
+    }
+
+    @Test
+    fun nothingWhileAndroidHasOpenDashOnTopWhateverItLastNamed() {
+        // Back to the dashboard without Android naming its activity (api33
+        // and api29, 2026-12-07): the last app named stays, long after.
+        val stale = alive().copy(ownFront = true, otherFrontMs = 60_000)
+        assertTrue("without the top word, Android's naming wins", Rules.decide(stale).shown is Shown.Row)
+        assertEquals(Shown.Nothing, Rules.decide(stale.copy(openDashTop = true)).shown)
+        assertEquals("Android's word stands alone", Shown.Nothing, Rules.decide(alive().copy(openDashTop = true)).shown)
+        assertEquals(Shown.Nothing, Rules.decide(handed().copy(openDashTop = true)).shown)
+    }
+
+    @Test
+    fun openDashsOwnStampOutweighsAnOlderNaming() {
+        assertEquals("OpenDash came forward after Android last named an app", 0L, Rules.otherFrontMs(now = 10_000, frontAt = 5_000, ownSince = 6_000))
+        assertEquals(3_000L, Rules.otherFrontMs(now = 10_000, frontAt = 7_000, ownSince = 6_000))
+        assertEquals("never stamped", 4_000L, Rules.otherFrontMs(now = 10_000, frontAt = 6_000, ownSince = 0))
+        assertEquals("nothing named yet", 0L, Rules.otherFrontMs(now = 10_000, frontAt = 0, ownSince = 0))
+    }
+
+    @Test
+    fun atBootNothingIsDrawnUntilOpenDashLinksOrNinetySecondsPass() {
+        val boot = gone(carplay, goneMs = 1_000).copy(front = "com.android.settings", linkedSinceBoot = false, sinceBootMs = 30_000)
+        assertEquals(Shown.Nothing, Rules.decide(boot).shown)
+        assertTrue("OpenDash never came up: the way back after the grace", Rules.decide(boot.copy(sinceBootMs = Rules.BOOT_GRACE_MS)).shown != Shown.Nothing)
+        assertTrue("once linked, a later death is shown at once", Rules.decide(boot.copy(linkedSinceBoot = true)).shown != Shown.Nothing)
     }
 }

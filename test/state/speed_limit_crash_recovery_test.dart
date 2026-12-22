@@ -67,10 +67,15 @@ void main() {
       });
     });
 
-    test('tell-tale shows the limit and turns amber when exceeded', () {
-      expect(speedLimitTelltale(const VehicleData(speed: 10), RidingSettings(speedLimitEnabled: false)), isNull);
-      expect(speedLimitTelltale(const VehicleData(speed: 10), RidingSettings()), isNotNull, reason: 'on at 80 by default');
-      final under = speedLimitTelltale(const VehicleData(speed: 50), RidingSettings(speedLimitEnabled: true, speedLimit: 80))!;
+    test('tell-tale shows the limit near it and turns amber when exceeded', () {
+      expect(speedLimitTelltale(const VehicleData(speed: 75), RidingSettings(speedLimitEnabled: false)), isNull);
+      expect(speedLimitTelltale(const VehicleData(speed: 75), RidingSettings()), isNotNull, reason: 'on at 80 by default');
+      // 2026-12-06 audit R8: far under the limit a lone "80" read as a road
+      // sign; it shows only within 10 km/h of the limit, or over it.
+      for (final speed in [0, 10, 50, 69]) {
+        expect(speedLimitTelltale(VehicleData(speed: speed), RidingSettings(speedLimitEnabled: true, speedLimit: 80)), isNull, reason: '$speed');
+      }
+      final under = speedLimitTelltale(const VehicleData(speed: 70), RidingSettings(speedLimitEnabled: true, speedLimit: 80))!;
       expect(under.label, '80');
       expect(under.color, DashColors.ash);
       final over = speedLimitTelltale(const VehicleData(speed: 90), RidingSettings(speedLimitEnabled: true, speedLimit: 80))!;
@@ -79,16 +84,11 @@ void main() {
   });
 
   group('profile', () {
-    test('mock data and deferred editing', () {
+    test('mock data', () {
       withApp((async, c, v) {
         final p = c.read(profileProvider);
         expect(p.name, 'Owner');
-        expect(p.registrationNumber, 'KL 01 AB 1234');
-        expect(p.isPrimary, isTrue);
-        c.read(profileProvider.notifier).requestEdit();
-        expect(toast(c), 'Editing requires a keyboard (Phase 2)');
-        c.read(profileProvider.notifier).setScooterName('Bolt');
-        expect(c.read(profileProvider).scooterName, 'Bolt');
+        expect(p.scooterName, 'My S1 Pro');
       });
     });
   });

@@ -19,8 +19,8 @@ Future<void> kept(String theme, {String? palette}) async {
 }
 
 /// A boot as `main` does it: the guard first, then a fresh container.
-ProviderContainer boot({String? hung}) {
-  ThemeBootGuard.atBoot(hung: hung);
+ProviderContainer boot({String? hung, bool themeHandoffPending = false}) {
+  ThemeBootGuard.atBoot(hung: hung, themeHandoffPending: themeHandoffPending);
   final c = ProviderContainer();
   c.read(themeBootGuardProvider);
   return c;
@@ -123,6 +123,19 @@ void main() {
     final c = boot();
     addTearDown(c.dispose);
     expect(c.read(activeSkinProvider).id, 'apex');
+  });
+
+  test('a companion theme restart does not count as a failed boot', () async {
+    await kept('apex');
+    for (var i = 0; i < ThemeBootGuard.limit; i++) {
+      boot().dispose();
+    }
+
+    final c = boot(themeHandoffPending: true);
+    addTearDown(c.dispose);
+    expect(ThemeChoice.load().theme, 'apex');
+    expect(c.read(activeSkinProvider).id, 'apex');
+    expect(AnalyticsLogger.instance.recent('theme', 'set_aside'), isEmpty);
   });
 
   group('a dash that froze and never came back (the Android watchdog)', () {

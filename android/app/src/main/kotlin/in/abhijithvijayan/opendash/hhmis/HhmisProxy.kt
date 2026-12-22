@@ -19,6 +19,7 @@ class HhmisProxy(private val remote: IBinder) {
         private const val TX_PASSCODE_ENTERED = 3
         private const val TX_SYSTEM_BRIGHTNESS = 4
         private const val TX_SUBSCRIBE_UPDATES = 5
+        private const val TX_POPUP_ACKNOWLEDGED = 7
 
         // Never sent, and no method here may be added for them:
         //   8  download()              the dashboard's consent to a firmware download
@@ -49,6 +50,10 @@ class HhmisProxy(private val remote: IBinder) {
     /// overwrites it when it next connects.
     fun subscribeToUpdateTrigger(callback: IBinder) =
         transact(TX_SUBSCRIBE_UPDATES, oneway = false) { writeStrongBinder(callback) }
+
+    /// HHMIS deletes the battery-health popup it saved from the cloud, which
+    /// it otherwise sends again at every charging-state change.
+    fun onPopUpCommandAcknowledged() = transact(TX_POPUP_ACKNOWLEDGED, oneway = false) {}
 
     fun voidCmd(cmd: Int) = transact(TX_VOID_CMD, oneway = true) { writeCmd(cmd) }
 

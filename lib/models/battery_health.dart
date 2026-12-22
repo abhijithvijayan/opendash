@@ -13,6 +13,7 @@ class BatteryHealthSnapshot {
     required this.currentA,
     required this.tempC,
     required this.driveMode,
+    this.lowestCell,
   });
 
   final int timestamp;
@@ -26,6 +27,9 @@ class BatteryHealthSnapshot {
   final double currentA;
   final double tempC;
   final int driveMode;
+
+  /// The cell that was lowest in this reading, 1-14.
+  final int? lowestCell;
 }
 
 class RideSegment {
@@ -45,7 +49,10 @@ class RideSegment {
   final double endSoc;
   final int startOdometer;
   final int endOdometer;
-  final int driveMode;
+
+  /// Null for a segment stored without one: it counts towards the overall
+  /// ratio only.
+  final int? driveMode;
   final double avgTempC;
   final int timestamp;
 
@@ -76,7 +83,7 @@ class RideSegment {
         'endSoc': endSoc,
         'startOdometer': startOdometer,
         'endOdometer': endOdometer,
-        'driveMode': driveMode,
+        if (driveMode != null) 'driveMode': driveMode,
         'avgTempC': avgTempC,
         'timestamp': timestamp,
         if (distanceM != null) 'distanceM': distanceM,
@@ -88,7 +95,7 @@ class RideSegment {
         endSoc: (j['endSoc'] as num).toDouble(),
         startOdometer: j['startOdometer'] as int,
         endOdometer: j['endOdometer'] as int,
-        driveMode: j['driveMode'] as int,
+        driveMode: j['driveMode'] as int?,
         avgTempC: (j['avgTempC'] as num).toDouble(),
         timestamp: j['timestamp'] as int,
         distanceM: j['distanceM'] as int?,
@@ -106,6 +113,9 @@ class TrueRange {
     this.ratio = 1,
     this.evidenceKm = 0,
     this.evidenceSoc = 0,
+    this.modeRatios = const {},
+    this.basisKmPerPercent,
+    this.modeKm = const {},
   });
 
   /// The confidence from which the learned figure replaces the scooter's:
@@ -116,8 +126,9 @@ class TrueRange {
   /// The scooter's own figure for the mode in use.
   final int stockRangeKm;
 
-  /// [stockRangeKm] times [ratio]; [stockRangeKm] itself under
-  /// [replacesStockAt].
+  /// [stockRangeKm] times [ratio], or the charge times
+  /// [basisKmPerPercent] times [ratio] when that is set; [stockRangeKm]
+  /// itself under [replacesStockAt].
   final int trueRangeKm;
   final int confidencePercent;
   final double kmPerPercent;
@@ -125,8 +136,21 @@ class TrueRange {
   /// Segments that carry the scooter's prediction, the only ones used.
   final int ridesUsed;
 
-  /// Achieved over predicted km per percent, across those segments.
+  /// Achieved over predicted km per percent: the one used, for the mode in
+  /// use (`BatteryHealthNotifier.estimateRange`).
   final double ratio;
+
+  /// The same for each stock mode, by `driveModeIndex`.
+  final Map<int, double> modeRatios;
+
+  /// The scooter's km per percent last seen riding in this mode, used in
+  /// place of its present figure while not riding. Null while the present
+  /// figure is used.
+  final double? basisKmPerPercent;
+
+  /// The learned figure of each stock mode the scooter gave a figure for,
+  /// by `driveModeIndex`, none above a mode the scooter rates longer-range.
+  final Map<int, int> modeKm;
 
   /// The distance and the charge those segments cover together.
   final double evidenceKm;

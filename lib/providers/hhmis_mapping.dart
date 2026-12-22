@@ -1,6 +1,10 @@
 import '../models/vehicle_data.dart';
 import '../models/wifi_name.dart';
 
+/// `ACCIDENT_EMERGENCY_WINDOW` in the app's numbering of vehicle commands
+/// (`StockFixtures.APP_VEHICLE_COMMANDS`); MoveOS 5 only.
+const accidentEmergencyWindowCommand = 186;
+
 /// Folds one batch of HHMIS updates into [current]. Keys are `ServerCmd`
 /// names (or `_`-prefixed bridge keys, see `HhmisService.kt`), values are
 /// whatever the callback carried. Anything unknown or mistyped is skipped:
@@ -24,6 +28,7 @@ VehicleData applyHhmisUpdate(
     v = _applyOne(v, key, delta[key], onUnknown);
   }
   v = _settleState(v);
+  v = _parkAssistDirection(v);
   final kw = (power ?? HhmisPower()).update(
     delta,
     motorOn: v.vehicleState.motorOn,
@@ -151,6 +156,9 @@ VehicleData _applyOne(
       // or locked, and the strip read "0 km" (audit 2026-11-29).
       final o = _int(raw);
       return o == null || o < v.odometer ? v : v.copyWith(odometer: o);
+    case 'INT_VEHICLE_DIRECTION':
+      final d = _int(raw);
+      return d == null ? v : v.copyWith(movingForward: d != 0);
     case 'INT_VEHICLE_MOTOR_RPM':
       // Hundreds of rpm (HHMIS divides by 100 before
       // sending; HHMIC hands the same number to Kanzi). Kept raw here and
@@ -179,7 +187,7 @@ VehicleData _applyOne(
       final m = _num(raw);
       return m == null
           ? v
-          : v.copyWith(rideDistanceKm: m.clamp(0, 999999) / 1000.0);
+          : v.copyWith(rideDistanceKm: m.clamp(0, 999999) / 1000.0, rideDistanceSeen: true);
     case 'BOOL_LEFT_INDICATOR_STATUS':
       final b = _bool(raw);
       return b == null ? v : v.copyWith(turnLeft: b);
@@ -253,6 +261,29 @@ VehicleData _applyOne(
                   : null,
               cruiseSetSpeed: 0,
             );
+    case 'INT_BBW_REGEN':
+      final i = _int(raw);
+      return i == null || i < 0 || i > 3 ? v : v.copyWith(bbwStrength: () => i);
+    case 'INT_BBW_LOW_REGEN':
+      final i = _int(raw);
+      return i == null ? v : v.copyWith(bbwGains: (low: i, medium: v.bbwGains.medium, high: v.bbwGains.high));
+    case 'INT_BBW_MEDIUM_REGEN':
+      final i = _int(raw);
+      return i == null ? v : v.copyWith(bbwGains: (low: v.bbwGains.low, medium: i, high: v.bbwGains.high));
+    case 'INT_BBW_HIGH_REGEN':
+      final i = _int(raw);
+      return i == null ? v : v.copyWith(bbwGains: (low: v.bbwGains.low, medium: v.bbwGains.medium, high: i));
+    case 'BOOL_ABS_STATUS':
+      final b = _bool(raw);
+      return b == null ? v : v.copyWith(absLamp: b);
+    // HVSM's estimate (0 low, 1 not low); the profile replays the last one
+    // as INT_TPMS_TOGGLE_VALUE. Anything else is no estimate.
+    case 'INT_TYRE_PRESSURE_STATUS' || 'INT_TPMS_TOGGLE_VALUE':
+      final i = _int(raw);
+      return i == 0 || i == 1 ? v.copyWith(tyrePressureLow: () => i == 0) : v;
+    case 'INT_TPMS_TOGGLE_STATE':
+      final i = _int(raw);
+      return i == null ? v : v.copyWith(tpmsOn: () => i != 0);
     case 'BOOL_VEHICLE_ADAPTIVE_POWER_BOOST_STATUS':
       final b = _bool(raw);
       return b == null ? v : v.copyWith(apbActive: b);
@@ -286,10 +317,15 @@ VehicleData _applyOne(
       return _mirror(v, raw, 'motorCutOff');
     case 'BOOL_VACATION_PERSIST_TOGGLE_STAT':
       return _mirror(v, raw, 'vacationMode');
+    case 'BOOL_VACATION_MODE_FLAG':
+      final allowed = _bool(raw);
+      return allowed == null ? v : v.copyWith(vacationAllowed: () => allowed);
     case 'BOOL_PREDICT_RANGE_PERSIST_TOGGLE_STAT':
       return _mirror(v, raw, 'predictedRange');
     case 'BOOL_TAKE_ME_HOME_PERSIST_TOGGLE_STAT':
       return _mirror(v, raw, 'takeMeHome');
+    case 'BOOL_SMART_PARK_PERSIST_TOGGLE_STATE':
+      return _mirror(v, raw, 'smartPark');
     // ClientCmd 51 (auto indicator turn-off) is RidingFeature.autoTurnOff.
     case 'BOOL_AUTO_INDICATOR_PERSIST_TURNOFF_TOGGLE_STAT':
       return _mirror(v, raw, 'autoTurnOff');
@@ -341,6 +377,8 @@ VehicleData _applyOne(
       return _availableInt(v, raw, 'hillHold');
     case 'INT_TAKE_ME_HOME_FEATURE_AVAILABLE':
       return _availableInt(v, raw, 'takeMeHome');
+    case 'INT_SMART_PARK_FEATURE_AVAILABLE':
+      return _availableInt(v, raw, 'smartPark');
     // Stock `TechPackInfoManager.setTechPackRegenFeature`: anything but 1
     // holds regen at Default.
     case 'INT_TECH_PACH_REGEN':
@@ -368,6 +406,11 @@ VehicleData _applyOne(
     case 'INT_VEHICLE_INCLINATION_DEGREE':
       final i = _int(raw);
       return i == null ? v : v.copyWith(inclinationDegrees: () => i);
+    case 'FLOAT_VEHICLE_GYRO_X':
+      final g = _double(raw);
+      if (g == null) return v;
+      final steady = g.abs() <= 5;
+      return v.gyroSteady == steady ? v : v.copyWith(gyroSteady: () => steady);
     case 'FLOAT_VEHICLE_TORQUE':
       final t = _double(raw);
       return t == null ? v : v.copyWith(torque: t);
@@ -594,9 +637,8 @@ VehicleData _applyOne(
     case 'INT_THERMAL_RUNAWAY':
       final i = _int(raw);
       return i == null || i == 0 ? v : v.copyWith(thermalRunaway: true);
-    // HHMIS forwards the scooter's advertised BT name;
-    // mapping it keeps the Profile card's name truthful instead of the
-    // mock default.
+    // The scooter's name from the rider's profile; the adapter's own
+    // "<name>_Music" is `_btName`, kept apart.
     case 'STR_PROFILE_SCOOTER_NAME':
       final s = raw is String ? raw : null;
       return s == null || s.isEmpty ? v : v.copyWith(scooterBtName: s);
@@ -647,7 +689,6 @@ VehicleData _applyOne(
     case 'STR_REGEN_GENERATED_DURING_THE_DAY':
       final n = _num(raw);
       return n == null ? v : v.copyWith(regenRangeKm: n);
-    case 'INT_VEHICLE_VOLUME':
     case '_volume':
       final i = _int(raw);
       return i == null ? v : v.copyWith(volume: i.clamp(0, 100));
@@ -682,15 +723,29 @@ VehicleData _applyOne(
     case '_mobile':
       final b = _bool(raw);
       return b == null ? v : v.copyWith(mobileValidated: b);
+    case '_stockVersions':
+      if (raw is! Map) return v;
+      return v.copyWith(moreVersions: {
+        ...v.moreVersions,
+        for (final e in raw.entries)
+          if (e.key is String && e.value is String && (e.value as String).isNotEmpty) e.key as String: e.value as String,
+      });
+    case '_wifiValidated':
+      final b = _bool(raw);
+      return b == null ? v : v.copyWith(wifiValidated: b);
     case '_ip':
       final s = _string(raw);
       return s == null ? v : v.copyWith(ipAddress: s);
     case '_wifiSsid':
       final w = WifiName.fromRaw(raw);
       return w == null ? v : v.copyWith(wifiName: w);
+    // Stock `BTInfoManager.setBTLock`: the phone link closes on lock and
+    // opens again on unlock (`bt_settings.dart`).
+    case 'BOOL_BT_LOCK':
+      return raw is bool ? v.copyWith(btLock: raw) : v;
     case '_btName':
       final s = _string(raw);
-      return s == null || s.isEmpty ? v : v.copyWith(scooterBtName: s);
+      return s == null || s.isEmpty ? v : v.copyWith(btAdapterName: s);
     case '_btDevice':
       final s = _string(raw);
       return s == null ? v : v.copyWith(btDeviceName: s);
@@ -777,10 +832,16 @@ VehicleData _applyOne(
         rangeSport: r[2],
         rangeHyper: r[3],
       );
+    // Otherwise acted on in AidlVehicleNotifier.onEvent.
+    case 'INT_VEHICLE_COMMAND':
+      final window = raw == accidentEmergencyWindowCommand;
+      return v.accidentEmergencyWindow == window ? v : v.copyWith(accidentEmergencyWindow: window);
     // Acted on in AidlVehicleNotifier.onEvent, not folded into state.
     case 'INT_BT_MUSIC_COMMAND':
     case 'BOOL_BT_CALL_HANDLE_REQUEST':
-    case 'INT_VEHICLE_COMMAND':
+    case 'INT_CALL_VOLUME':
+    case 'BOOL_BBW_RESPONSE':
+    case 'STR_APP_NOTIFICATION_MESSAGE':
     case 'INT_PROFILE_REMAINING_ATTEMPTS':
     case 'BOOL_PROFILE_PASSCODE_CHANGED_ACK':
     case 'INT_RIDING_SETTING_CAPP_TOGGLE_REQUEST':
@@ -812,13 +873,11 @@ const ignoredHhmisKeys = {
   'FLOAT_VEHICLE_ACCEL_X',
   'FLOAT_VEHICLE_ACCEL_Y',
   'FLOAT_VEHICLE_ACCEL_Z',
-  'FLOAT_VEHICLE_GYRO_X',
   'FLOAT_VEHICLE_GYRO_Y',
   'FLOAT_VEHICLE_GYRO_Z',
   'FLOAT_VEHICLE_MOTOR_TORQUE',
   // Ola's tech-pack fences and vacation mode: cloud-side features.
   'BOOL_TECH_PACH_VACATION_MODE',
-  'BOOL_VACATION_MODE_FLAG',
   'INT_TECH_PACH_GEO_FENCE',
   'INT_TECH_PACH_MODE_FENCE',
   'INT_TECH_PACH_TIME_FENCE',
@@ -843,19 +902,16 @@ const ignoredHhmisKeys = {
   'BOOL_SMART_HEADLIGHT_TOGGLE_STAT',
   'BOOL_SMART_DRL_TOGGLE_STAT',
   'BOOL_AUTO_HEADLIGHT_TOGGLE_STAT',
-  'BOOL_HAZARD_LIGHT_TOGGLE_STAT',
   'BOOL_AUTO_INDICATOR_TURNOFF_TOGGLE_STAT',
   'BOOL_MOTOR_CUTOFF_TOGGLE_STAT',
   'BOOL_VACATION_MODE_TOGGLE_STAT',
   'BOOL_TAKE_ME_HOME_TOGGLE_STAT',
+  'BOOL_SMART_PARK_TOGGLE_STATE',
   'BOOL_SIDE_STAND_TOGGLE_STAT',
   // Persisted REGEN_TOGGLE (0 here). Stock `SettingsInfoManager.
   // updateRegenToggle` writes RegenEnable = true on both branches, so the
   // value changes nothing; the regen mode is REGEN_SETTINGS_UPDATE.
   'REGEN_SETTINGS_TOGGLE',
-  // Stock drops Bluetooth connections on lock and restores them on unlock.
-  // Not replicated yet; it belongs with the stock-disable work.
-  'BOOL_BT_LOCK',
   // Stock only logs these (`WidgetInfoManager.onTripoMeter`,
   // `SettingsInfoManager.setHillHoldCallibration`) or has no handler.
   'STR_VEHICLE_DISTANCE_COVERED',
@@ -885,6 +941,10 @@ VehicleData _driveMode(VehicleData v, String? name) {
     // `MoveOs5Profile` turns that into this word before it gets here.
     case customRideModeName:
       return v.copyWith(customRideActive: true, reverse: false);
+    // Smart park: the remembered mode stays for after it (the scooter sends
+    // NORMAL then), and nothing shows it meanwhile (`parkAssist`).
+    case 'EASY PARK':
+      return v;
     default:
       return v;
   }
@@ -955,12 +1015,14 @@ VehicleData _vehicleStateOf(VehicleData v, int? raw) {
       );
     // MoveOS 5: the scooter creeping forward or back under smart park. Stock
     // treats it as motor-on everywhere it used to test "motor on or reverse".
-    // Which way it is moving is another event, not read yet, so no reverse.
+    // Which way it moves is INT_VEHICLE_DIRECTION (`_parkAssistDirection`).
+    // The state is sent about ten times a second, not on change only: a
+    // repeat keeps that way, and only coming from another state clears it.
     case _stateParkAssist:
       return v.copyWith(
         vehicleState: VehicleState.ready,
         lockState: 0,
-        reverse: false,
+        reverse: v.parkAssist && v.reverse,
         alarmActive: false,
       );
     case _stateCharging:
@@ -976,6 +1038,17 @@ VehicleData _vehicleStateOf(VehicleData v, int? raw) {
     default:
       return v.copyWith(vehicleState: VehicleState.unknown);
   }
+}
+
+/// Smart park backing up is shown as reverse, as stock's
+/// PARK_ASSIST_HANDLER 2. The direction counts only while the wheel turns
+/// (stock waits for 10 motor rpm; MoveOS 5's rpm arrives here in hundreds,
+/// so the speed stands in), and the last one held through a stop, so the
+/// word does not flick between nudges. Another state clears it.
+VehicleData _parkAssistDirection(VehicleData v) {
+  final forward = v.movingForward;
+  if (!v.parkAssist || v.speed == 0 || forward == null || v.reverse == !forward) return v;
+  return v.copyWith(reverse: !forward);
 }
 
 /// Motor-on splits into ready/riding by speed once the whole batch is in.

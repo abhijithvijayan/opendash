@@ -1,14 +1,13 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../screens/diagnostics/system_tab.dart' show diagSystemFocusProvider, SystemFocus;
 import '../../screens/diagnostics/diagnostics_screen.dart';
-import '../../services/analytics_logger.dart';
+import 'card_actions.dart';
 import '../../state/crash_recovery.dart';
 import '../../state/storage_wear_state.dart';
 import '../../state/theme_state.dart';
 import '../../theme/modal.dart';
-import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 
 /// Once per level, when the head unit's eMMC says its spare blocks are
@@ -32,23 +31,6 @@ class StorageWarningCard extends ConsumerWidget {
     final p = ref.watch(uiThemeProvider);
     final warning = ref.read(storageWarningProvider.notifier);
 
-    Widget button(String id, String label, VoidCallback onTap, {bool primary = false}) => GestureDetector(
-          key: ValueKey(id),
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            HapticFeedback.lightImpact();
-            uiTap(id, {'pre_eol': level});
-            onTap();
-          },
-          child: Container(
-            width: 180,
-            height: DashTouch.min,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: primary ? p.bone : p.slate, borderRadius: BorderRadius.circular(DashRadius.card)),
-            child: Text(label, style: DashText.value(26, color: primary ? p.ink : p.bone)),
-          ),
-        );
-
     return Positioned(
       left: 200,
       right: 200,
@@ -56,7 +38,7 @@ class StorageWarningCard extends ConsumerWidget {
       child: Container(
         key: const ValueKey('storage-warning'),
         padding: const EdgeInsets.all(28),
-        decoration: DashModal.card(palette: p, radius: DashRadius.card),
+        decoration: DashModal.card(palette: p),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -65,15 +47,22 @@ class StorageWarningCard extends ConsumerWidget {
             const SizedBox(height: 10),
             Text(body(level), style: DashText.caption(20, color: p.bone)),
             const SizedBox(height: 20),
-            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-              button('storage-warning-details', 'Details', () {
-                warning.gotIt();
-                ref.read(diagTabProvider.notifier).set(DiagTab.storage);
-                ref.read(diagnosticsOpenProvider.notifier).open();
-              }),
-              const SizedBox(width: 16),
-              button('storage-warning-ok', 'Got it', warning.gotIt, primary: true),
-            ]),
+            CardActions(
+              log: {'pre_eol': level},
+              links: [
+                (
+                  id: 'storage-warning-details',
+                  label: 'Details',
+                  onTap: () {
+                    warning.gotIt();
+                    ref.read(diagSystemFocusProvider.notifier).set(SystemFocus.storage);
+                    ref.read(diagTabProvider.notifier).set(DiagTab.system);
+                    ref.read(diagnosticsOpenProvider.notifier).open();
+                  },
+                ),
+              ],
+              primary: (id: 'storage-warning-ok', label: 'Got it', onTap: warning.gotIt),
+            ),
           ],
         ),
       ),

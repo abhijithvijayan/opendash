@@ -44,7 +44,7 @@ class IslandPreview extends ConsumerWidget {
         if (layout != null)
           Positioned(
             left: (1280 - layout.size.width) / 2,
-            top: 16,
+            top: model!.content['tucked'] == true ? 4 : 16,
             width: layout.size.width,
             height: layout.size.height,
             child: GestureDetector(
@@ -54,7 +54,7 @@ class IslandPreview extends ConsumerWidget {
                 final id = layout.hitAt(d.localPosition);
                 if (id != null) island.previewEvent('tap', {'id': id});
               },
-              child: CustomPaint(painter: _IslandPainter(model!.content, layout)),
+              child: CustomPaint(painter: _IslandPainter(model.content, layout)),
             ),
           ),
         if (label)
@@ -63,7 +63,7 @@ class IslandPreview extends ConsumerWidget {
           bottom: 20,
           child: Text(
             'Island preview over a stand-in $background. Drawn by Flutter, not by the head unit.',
-            style: DashText.caption(18, color: const Color(0xFFFFFFFF)).copyWith(
+            style: DashText.caption(DashType.floor, color: const Color(0xFFFFFFFF)).copyWith(
               shadows: const [Shadow(color: Color(0xCC000000), blurRadius: 6)],
             ),
           ),
@@ -77,18 +77,27 @@ class IslandPreview extends ConsumerWidget {
 class IslandLayout {
   IslandLayout(this.model) {
     final att = model['att'] as Map?;
+    if (model['tucked'] == true) {
+      size = const Size(144, 80);
+      hits.add((Offset.zero & size, 'untuck'));
+      return;
+    }
     final panelOpen = model['state'] == 'panel';
+    final apps = (model['apps'] as List? ?? const []).cast<Map>();
+    final dashboard = model['wayBack'] != false;
+    final navBack = model['navBack'] == true;
+    final count = apps.length + (dashboard ? 1 : 0) + (navBack ? 1 : 0);
     final width = att != null
         ? (att['action'] != null ? 600.0 : 560.0)
         : panelOpen
-            ? 680.0
+            ? math.max(rowWidth(model), math.min(680.0, 36.0 + 144 * count + 12 * (count - 1)))
             : model['pill'] == true
                 ? 220.0
                 : rowWidth(model);
     final extra = att != null
         ? (att['action'] != null ? 120.0 : 96.0)
         : panelOpen
-            ? 220.0
+            ? (count == 0 ? 132.0 : 220.0)
             : model['sub'] != null
                 ? 44.0
                 : 0.0;
@@ -122,12 +131,20 @@ class IslandLayout {
         this.controls.add((r, controls[i]));
         if (controls[i]['enabled'] != false) hits.add((r, controls[i]['id'] as String));
       }
-      final apps = (model['apps'] as List? ?? const []).cast<Map>();
-      final unit = (inner - gap * apps.length) / (1.3 + apps.length);
+      if (count == 0) return;
+      final unit = (inner - gap * (count - 1)) / (count + (dashboard ? 0.3 : 0));
       var x = 18.0;
-      back = Rect.fromLTWH(x, row + 130, unit * 1.3, 72);
-      hits.add((back!, 'back'));
-      x += unit * 1.3 + gap;
+      if (dashboard) {
+        back = Rect.fromLTWH(x, row + 130, unit * 1.3, 72);
+        hits.add((back!, 'back'));
+        x += unit * 1.3 + gap;
+      }
+      if (navBack) {
+        final r = Rect.fromLTWH(x, row + 130, unit, 72);
+        this.apps.add((r, 'Back'));
+        hits.add((r, 'navBack'));
+        x += unit + gap;
+      }
       for (final app in apps) {
         final r = Rect.fromLTWH(x, row + 130, unit, 72);
         this.apps.add((r, app['label'] as String));
@@ -207,6 +224,12 @@ class _IslandPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final light = _b('light');
+    if (_b('tucked')) {
+      final bar = RRect.fromRectAndRadius(Rect.fromLTWH((size.width - 120) / 2, 0, 120, 12), const Radius.circular(6));
+      canvas.drawRRect(bar, Paint()..color = light ? const Color(0xFFFFFFFF) : const Color(0xFF000000));
+      canvas.drawRRect(bar.deflate(2), Paint()..color = light ? const Color(0xFF14161A) : const Color(0xFFE8EAF0));
+      return;
+    }
     final bone = _c('bone');
     final ash = _c('ash');
     final hair = bone.withValues(alpha: 0.12);
@@ -436,7 +459,7 @@ class _IslandPainter extends CustomPainter {
   }
 
   void _backLabel(Canvas canvas, double cx, double cy, double size, Color color) {
-    const name = 'OpenDash';
+    const name = 'Dashboard';
     final arrow = size * 0.8;
     final gap = size * 0.45;
     final left = cx - (arrow + gap + IslandLayout.measure(name, size, 600)) / 2;

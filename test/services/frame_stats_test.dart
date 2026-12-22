@@ -68,4 +68,21 @@ void main() {
     FrameStats(moving: () => false, lockout: () => false).flush();
     expect(frames(), isEmpty);
   });
+
+  test('frame windows say which surface drew them, and never mix two', () {
+    var surface = 'apps_sheet';
+    final stats = FrameStats(moving: () => false, lockout: () => false, surface: () => surface);
+    stats.onTimings([_frame(buildMs: 5, rasterMs: 5)]);
+    surface = 'overlay';
+    stats.onTimings([_frame(buildMs: 5, rasterMs: 5)]);
+    stats.flush();
+    expect(frames().map((f) => f['surface']), ['apps_sheet', 'overlay']);
+  });
+
+  test('the dash by default', () {
+    final stats = FrameStats(moving: () => false, lockout: () => false);
+    stats.onTimings([_frame(buildMs: 5, rasterMs: 5)]);
+    stats.flush();
+    expect(frames().single['surface'], 'dash');
+  });
 }

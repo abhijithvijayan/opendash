@@ -174,6 +174,26 @@ class CustomRideMode {
   /// Whether the scooter has said anything about it.
   bool get known => name != null || topSpeedKmh != null || enabled != null;
 
+  /// Stock's name editor stops taking keys at 8 (`VALID_MAX_CUSTOM_NAME_LENGTH`
+  /// 7, checked before each append), shows it in capitals, and puts the old
+  /// name back for a blank one, one with no letter, or a stock mode's name.
+  static const maxNameLength = 8;
+  static const _takenNames = {'normal', 'eco', 'sport', 'hyper', 'coast', 'eco max'};
+  static final _nameChars = RegExp(r'^[A-Za-z0-9 ]*$');
+
+  /// Why [name] cannot be the mode's name, or null when it can. Letters,
+  /// digits and spaces only: OpenDash's own keys, and nothing the mode word
+  /// on the dial could not draw.
+  static String? nameProblem(String name) {
+    final n = name.trim();
+    if (n.isEmpty) return 'Give it a name';
+    if (n.length > maxNameLength) return 'At most $maxNameLength characters';
+    if (!_nameChars.hasMatch(n)) return 'Letters, digits and spaces only';
+    if (!n.contains(RegExp('[A-Za-z]'))) return 'Use at least one letter';
+    if (_takenNames.contains(n.toLowerCase())) return 'That name belongs to a riding mode';
+    return null;
+  }
+
   /// The name to show; stock's own default when the rider gave none.
   String get label =>
       (name == null || name!.trim().isEmpty) ? 'MYMODE' : name!.trim();
@@ -424,7 +444,11 @@ enum AlertAction {
 
   /// Stock's "Got it" on its MoveOS 5 low-battery derations: the vehicle
   /// waits for it, so the button is the only way to close the banner.
-  ackLowBattery('Got it');
+  ackLowBattery('Got it'),
+
+  /// Gen 3's "System issue. Turn off brake by wire": stock's popup button to
+  /// its brake-by-wire setting.
+  openBrakeByWire('Open settings');
 
   const AlertAction(this.label);
   final String label;
@@ -560,6 +584,7 @@ class LiveInputs {
     this.rightIndicator = false,
     this.horn = false,
     this.cruise = false,
+    this.cruiseLong = false,
     this.cruiseEngaged = false,
     this.cruiseAvailability,
     this.driveModeBtn = false,
@@ -577,6 +602,10 @@ class LiveInputs {
   final bool rightIndicator;
   final bool horn;
   final bool cruise;
+
+  /// 0x6AC `Cruise_Mode_Long_Press`: the cruise button held. On MoveOS 5 a
+  /// held press is smart park or reverse, not cruise.
+  final bool cruiseLong;
 
   /// 0x113 `Cruise_Control_Status`: cruise is actively holding speed.
   final bool cruiseEngaged;
@@ -602,6 +631,7 @@ class LiveInputs {
     rightIndicator,
     horn,
     cruise,
+    cruiseLong,
     cruiseEngaged,
     cruiseAvailability,
     driveModeBtn,
@@ -641,6 +671,7 @@ class VehicleData {
     this.odometerM = 0,
     this.tripMeter = 0,
     this.rideDistanceKm = 0,
+    this.rideDistanceSeen = true,
     this.turnLeft = false,
     this.turnRight = false,
     this.hazard = false,
@@ -665,6 +696,11 @@ class VehicleData {
     this.regenActive = false,
     this.regenMode = RegenMode.standard,
     this.brakeWorn = false,
+    this.absLamp = false,
+    this.tyrePressureLow,
+    this.tpmsOn,
+    this.bbwStrength,
+    this.bbwGains = const (low: 5, medium: 10, high: 15),
     this.tamperDetected = false,
     this.fallDetected = false,
     this.takeMeHomeLights = false,
@@ -706,9 +742,11 @@ class VehicleData {
     this.chargeLimit = 100,
     this.reverse = false,
     this.parkAssist = false,
+    this.movingForward,
     this.sideStandAlertHeld = false,
     this.unplugToRideWarning = false,
     this.lockFailedWarning = false,
+    this.handlebarFree = false,
     this.notice,
     this.unlockFailedWarning = false,
     this.rangeEco = 0,
@@ -738,11 +776,14 @@ class VehicleData {
     this.profileUserName = '',
     this.vehicleType,
     this.scooterBtName = 'S1Pro-2408',
+    this.btAdapterName = 'S1Pro-2408_Music',
     this.signalBars = 3,
     this.mobileValidated = false,
+    this.wifiValidated = true,
     this.wifiConnected = true,
     this.wifiName = const WifiName(),
     this.hotspotOn = false,
+    this.btLock,
     this.gpsFix = true,
     this.hasNotification = false,
     this.hhmisConnected = false,
@@ -768,7 +809,7 @@ class VehicleData {
     this.hintModeInPark = false,
     this.cruiseSetSpeed = 0,
     this.rejectCallAllowed = false,
-    this.rejectCallText = "Hey, I'm riding. I'll call you back later",
+    this.rejectCallText = "Riding now, I'll call you back",
     this.messageSentPopup = false,
     this.customerSupportNumber = '080-33113311',
     this.batteryHealthGood = true,
@@ -812,11 +853,15 @@ class VehicleData {
     this.lockFailedAtMicros,
     this.featureMirror = const {},
     this.featureAvailable = const {},
+    this.moreVersions = const {},
     this.hillHoldConsent,
+    this.vacationAllowed,
+    this.accidentEmergencyWindow = false,
     this.alarmSoundIndex,
     this.safetySensitivity,
     this.stockAutoDownload,
     this.inclinationDegrees,
+    this.gyroSteady,
     this.touchDisabled = false,
     this.scooterAsleep = false,
   });
@@ -855,6 +900,10 @@ class VehicleData {
   /// keeps it. The scooter sets it back to 0 by itself, mostly while locked
   /// (see `hhmis_mapping.dart`); OpenDash has no command that does.
   final double rideDistanceKm;
+
+  /// False on the scooter until HHMIS has sent [rideDistanceKm] once, as
+  /// [socSeen]: before then its 0 is a placeholder, not a ride.
+  final bool rideDistanceSeen;
   final bool turnLeft;
   final bool turnRight;
 
@@ -894,12 +943,44 @@ class VehicleData {
   final bool regenActive;
   final RegenMode regenMode;
   final bool brakeWorn;
+
+  /// Gen 3's ABS lamp (`BOOL_ABS_STATUS`, the VCU's digital output the
+  /// stock dashboard draws as `ABS_ICON`).
+  final bool absLamp;
+
+  /// MoveOS 5's tyre pressure estimate (`INT_TYRE_PRESSURE_STATUS` 0 low,
+  /// 1 not low; HVSM works it out from the ride, there is no pressure
+  /// figure); null until the scooter has said.
+  final bool? tyrePressureLow;
+
+  /// Whether the rider has the tyre pressure alert on
+  /// (`INT_TPMS_TOGGLE_STATE`, replayed from the profile); null until said.
+  final bool? tpmsOn;
+
+  /// Gen 3's brake-by-wire strength, `BBWRange` 0 off, 1 low, 2 medium,
+  /// 3 high (`INT_BBW_REGEN`, replayed from the profile at unlock); null
+  /// until the scooter has said.
+  final int? bbwStrength;
+
+  /// The range each strength gains, in percent (`INT_BBW_LOW/MEDIUM/
+  /// HIGH_REGEN`); stock's 5, 10 and 15 until the scooter says.
+  final ({int low, int medium, int high}) bbwGains;
   final bool tamperDetected;
   final bool fallDetected;
   final bool takeMeHomeLights;
   final int takeMeHomeLightsRemaining;
   final bool autoTurnOff;
   final bool positionLight;
+
+  /// The vehicle types whose position lamp stock never draws as lit
+  /// (`VehicleInfoManager.onPositionLampChanged` drops "on" for 5 and 8 on
+  /// every recorded build, 4.6.14 to 7.1.30; its table names them S1 Air
+  /// and S1 Air Fleet). Stock's rule by the number, not a model we know.
+  static const positionLampHiddenTypes = {5, 8};
+
+  /// The position lamp's tell-tale, as stock draws it: the scooter's own
+  /// status, except on [positionLampHiddenTypes].
+  bool get positionLightShown => positionLight && !positionLampHiddenTypes.contains(vehicleType);
   final bool accidentDetected;
   final bool thermalWarning;
   final bool thermalRunaway;
@@ -971,10 +1052,15 @@ class VehicleData {
   final int chargeLimit;
   final bool reverse;
 
-  /// MoveOS 5 smart/easy park: the scooter creeps forward or back on its
-  /// own (`INT_VEHICLE_STATE` 7). Shown as its own wordmark; the creep
-  /// direction is a separate event not read yet.
+  /// MoveOS 5 smart park: the scooter creeps forward or back on its own
+  /// (`INT_VEHICLE_STATE` 7, drive mode word "EASY PARK"). None of the drive
+  /// modes: shown as SMART PARK, and creeping back as [reverse].
   final bool parkAssist;
+
+  /// `INT_VEHICLE_DIRECTION`, MoveOS 5: false while the wheel turns
+  /// backward (stock HHMIC `updateVehicleDirection`: 0 is "REVERSE"). It
+  /// flips at a standstill too, so it says something only while moving.
+  final bool? movingForward;
 
   /// The side stand alert waits out a short grace at a standstill
   /// (`AidlVehicleNotifier.standAlertGrace`): the stand reading arrives
@@ -985,6 +1071,11 @@ class VehicleData {
   // and clears them after a few seconds; the alert list reads them.
   final bool unplugToRideWarning;
   final bool lockFailedWarning;
+
+  /// Locked, but the steering lock said "lock failed" (ESCL 4) and has not
+  /// said "locked" since: the lock screen says so and offers Lock handlebar.
+  /// Clears at "locked" (ESCL 3) or at the unlock.
+  final bool handlebarFree;
   final VehicleNotice? notice;
   final bool unlockFailedWarning;
 
@@ -1036,11 +1127,20 @@ class VehicleData {
   final int? vehicleType;
   final String scooterBtName;
 
+  /// The name phones see the head unit's Bluetooth by (stock sets it to
+  /// "`<scooter name>_Music`"). Never the scooter's name.
+  final String btAdapterName;
+
   /// Android's 0-4 level as it came: 0 is "none or unknown", not "weak".
   final int signalBars;
 
   /// A mobile network Android has validated is up (`SystemStatus.kt`).
   final bool mobileValidated;
+
+  /// Android validated the Wi-Fi network (it reaches the internet). True
+  /// until Android says otherwise, so an unknown is not drawn as "no
+  /// internet".
+  final bool wifiValidated;
 
   /// The bars the status bar draws: at least one while a validated mobile
   /// network is up, whatever the level says (audit 2026-11-29: 0 in 14,452
@@ -1056,6 +1156,10 @@ class VehicleData {
 
   /// The scooter's own Wi-Fi hotspot is on or starting (`Hotspot.kt`).
   final bool hotspotOn;
+
+  /// `BOOL_BT_LOCK`: HHMIS's word that the phone link should be closed
+  /// (steering locked, asleep, alarm) or open again. Null until it says.
+  final bool? btLock;
   final bool gpsFix;
   final bool hasNotification;
   final bool hhmisConnected;
@@ -1253,6 +1357,11 @@ class VehicleData {
   /// and `regen`. A missing key means HHMIS has not said yet.
   final Map<String, bool> featureAvailable;
 
+  /// The rest of stock's About page, by row label: the three bootloaders
+  /// HHMIS reports (hardware ids 20-22) and the installed versions of the
+  /// stock services and Android (`SystemStatus.kt` `_stockVersions`).
+  final Map<String, String> moreVersions;
+
   /// What the scooter says it is fitted with. Senders and screens ask
   /// `ScooterCapabilities` (`lib/state/scooter_capabilities.dart`), which
   /// also knows what the scooter's software can be told; this is its
@@ -1263,6 +1372,15 @@ class VehicleData {
   /// `INT_PERSISTED_USER_HILLHOLD_CONDITIONACCEPTED == 1`; null until HHMIS
   /// replays the profile.
   final bool? hillHoldConsent;
+
+  /// HHMIS's `BOOL_VACATION_MODE_FLAG`, which is "no charger plugged"
+  /// (`checkVacationModeFlag`); stock greys the vacation row on false.
+  final bool? vacationAllowed;
+
+  /// The last vehicle command was `ACCIDENT_EMERGENCY_WINDOW` (MoveOS 5),
+  /// which stock answers with the accident screen's second page and no
+  /// SOS countdown.
+  final bool accidentEmergencyWindow;
 
   /// `INT_PERSISTED_ALARM_ALERT_SOUND`: 0 or 1, the two stock alarm sounds.
   final int? alarmSoundIndex;
@@ -1277,6 +1395,10 @@ class VehicleData {
 
   /// `INT_VEHICLE_INCLINATION_DEGREE`, whole degrees.
   final int? inclinationDegrees;
+
+  /// `FLOAT_VEHICLE_GYRO_X` within stock's ±5 (`setVehicleGyro`), kept as
+  /// a yes/no so the stream of readings does not rebuild anything.
+  final bool? gyroSteady;
 
   /// True when the VCU has cut (or is cutting) the head-unit's power supply
   /// (`BOOL_HEAD_UNIT_POWER_FLAG = false`). Stock HHMIC's `setTouchDisabled`
@@ -1297,6 +1419,11 @@ class VehicleData {
   /// the first batches can lack a key (motor temperature is sparse).
   /// Render '—' when false.
   bool get hhmisKnown => hhmisConnected && !hhmisStale;
+
+  /// A live vehicle link is always required before the lock screen can submit
+  /// a PIN. The local mock does not need HHMIS freshness; real HHMIS data does.
+  bool get passcodeReady =>
+      hhmisConnected && (!hhmisBacked || (!hhmisStale && !hhmisSilent));
 
   /// [rpm] is stored as HHMIS sends it (about 100 rpm a unit). If the stored
   /// unit changes, this is the one number to change with it.
@@ -1380,6 +1507,7 @@ class VehicleData {
   bool get movingOrUnknown => !provenStopped;
   bool get socKnown => hhmisKnown && socSeen;
   bool get rangeKnown => hhmisKnown && rangeSeen;
+  bool get rideDistanceKnown => hhmisKnown && rideDistanceSeen;
   bool get motorTempKnown => hhmisKnown && motorTempSeen && !_motorTempAsleep;
   bool get batteryTempKnown => hhmisKnown && batteryTempSeen;
 
@@ -1414,6 +1542,7 @@ class VehicleData {
     ('Head Unit', huVersion),
     ('Bluetooth', bleVersion),
     ('ABS', absVersion),
+    for (final e in moreVersions.entries) (e.key, e.value),
   ];
 
   bool get hasAlbumArt => albumArt.isNotEmpty;
@@ -1595,8 +1724,8 @@ class VehicleData {
         const DashAlert(
           AlertKind.trunkOpen,
           AlertPriority.warning,
-          'Boot open',
-          'Close the boot before riding on',
+          'Trunk open',
+          'Close the trunk before riding on',
         ),
       );
     }
@@ -1635,7 +1764,7 @@ class VehicleData {
         const DashAlert(
           AlertKind.unplugChargerToRide,
           AlertPriority.warning,
-          'Unplug charger to ride',
+          'Charger still plugged in',
           'Disconnect the charger before setting off',
         ),
       );
@@ -1712,6 +1841,7 @@ class VehicleData {
     int? odometerM,
     double? tripMeter,
     double? rideDistanceKm,
+    bool? rideDistanceSeen,
     bool? turnLeft,
     bool? turnRight,
     bool? hazard,
@@ -1736,6 +1866,11 @@ class VehicleData {
     bool? regenActive,
     RegenMode? regenMode,
     bool? brakeWorn,
+    bool? absLamp,
+    bool? Function()? tyrePressureLow,
+    bool? Function()? tpmsOn,
+    int? Function()? bbwStrength,
+    ({int low, int medium, int high})? bbwGains,
     bool? tamperDetected,
     bool? fallDetected,
     bool? takeMeHomeLights,
@@ -1777,9 +1912,11 @@ class VehicleData {
     int? chargeLimit,
     bool? reverse,
     bool? parkAssist,
+    bool? movingForward,
     bool? sideStandAlertHeld,
     bool? unplugToRideWarning,
     bool? lockFailedWarning,
+    bool? handlebarFree,
     bool? unlockFailedWarning,
     int? rangeEco,
     int? rangeNormal,
@@ -1808,11 +1945,14 @@ class VehicleData {
     String? profileUserName,
     int? vehicleType,
     String? scooterBtName,
+    String? btAdapterName,
     int? signalBars,
     bool? mobileValidated,
+    bool? wifiValidated,
     bool? wifiConnected,
     WifiName? wifiName,
     bool? hotspotOn,
+    bool? btLock,
     bool? gpsFix,
     bool? hasNotification,
     bool? hhmisConnected,
@@ -1883,11 +2023,15 @@ class VehicleData {
     int? Function()? lockFailedAtMicros,
     Map<String, bool>? featureMirror,
     Map<String, bool>? featureAvailable,
+    Map<String, String>? moreVersions,
     bool? Function()? hillHoldConsent,
+    bool? Function()? vacationAllowed,
+    bool? accidentEmergencyWindow,
     int? Function()? alarmSoundIndex,
     int? Function()? safetySensitivity,
     int? Function()? stockAutoDownload,
     int? Function()? inclinationDegrees,
+    bool? Function()? gyroSteady,
     bool? touchDisabled,
     bool? scooterAsleep,
   }) {
@@ -1905,6 +2049,7 @@ class VehicleData {
       odometerM: odometerM ?? this.odometerM,
       tripMeter: tripMeter ?? this.tripMeter,
       rideDistanceKm: rideDistanceKm ?? this.rideDistanceKm,
+      rideDistanceSeen: rideDistanceSeen ?? this.rideDistanceSeen,
       turnLeft: turnLeft ?? this.turnLeft,
       turnRight: turnRight ?? this.turnRight,
       hazard: hazard ?? this.hazard,
@@ -1929,6 +2074,11 @@ class VehicleData {
       regenActive: regenActive ?? this.regenActive,
       regenMode: regenMode ?? this.regenMode,
       brakeWorn: brakeWorn ?? this.brakeWorn,
+      absLamp: absLamp ?? this.absLamp,
+      tyrePressureLow: tyrePressureLow != null ? tyrePressureLow() : this.tyrePressureLow,
+      tpmsOn: tpmsOn != null ? tpmsOn() : this.tpmsOn,
+      bbwStrength: bbwStrength != null ? bbwStrength() : this.bbwStrength,
+      bbwGains: bbwGains ?? this.bbwGains,
       tamperDetected: tamperDetected ?? this.tamperDetected,
       fallDetected: fallDetected ?? this.fallDetected,
       takeMeHomeLights: takeMeHomeLights ?? this.takeMeHomeLights,
@@ -1971,9 +2121,11 @@ class VehicleData {
       chargeLimit: chargeLimit ?? this.chargeLimit,
       reverse: reverse ?? this.reverse,
       parkAssist: parkAssist ?? this.parkAssist,
+      movingForward: movingForward ?? this.movingForward,
       sideStandAlertHeld: sideStandAlertHeld ?? this.sideStandAlertHeld,
       unplugToRideWarning: unplugToRideWarning ?? this.unplugToRideWarning,
       lockFailedWarning: lockFailedWarning ?? this.lockFailedWarning,
+      handlebarFree: handlebarFree ?? this.handlebarFree,
       unlockFailedWarning: unlockFailedWarning ?? this.unlockFailedWarning,
       rangeEco: rangeEco ?? this.rangeEco,
       rangeNormal: rangeNormal ?? this.rangeNormal,
@@ -2002,11 +2154,14 @@ class VehicleData {
       profileUserName: profileUserName ?? this.profileUserName,
       vehicleType: vehicleType ?? this.vehicleType,
       scooterBtName: scooterBtName ?? this.scooterBtName,
+      btAdapterName: btAdapterName ?? this.btAdapterName,
       signalBars: signalBars ?? this.signalBars,
       mobileValidated: mobileValidated ?? this.mobileValidated,
+      wifiValidated: wifiValidated ?? this.wifiValidated,
       wifiConnected: wifiConnected ?? this.wifiConnected,
       wifiName: wifiName ?? this.wifiName,
       hotspotOn: hotspotOn ?? this.hotspotOn,
+      btLock: btLock ?? this.btLock,
       gpsFix: gpsFix ?? this.gpsFix,
       hasNotification: hasNotification ?? this.hasNotification,
       hhmisConnected: hhmisConnected ?? this.hhmisConnected,
@@ -2088,9 +2243,12 @@ class VehicleData {
           : this.lockFailedAtMicros,
       featureMirror: featureMirror ?? this.featureMirror,
       featureAvailable: featureAvailable ?? this.featureAvailable,
+      moreVersions: moreVersions ?? this.moreVersions,
       hillHoldConsent: hillHoldConsent != null
           ? hillHoldConsent()
           : this.hillHoldConsent,
+      vacationAllowed: vacationAllowed != null ? vacationAllowed() : this.vacationAllowed,
+      accidentEmergencyWindow: accidentEmergencyWindow ?? this.accidentEmergencyWindow,
       alarmSoundIndex: alarmSoundIndex != null
           ? alarmSoundIndex()
           : this.alarmSoundIndex,
@@ -2103,6 +2261,7 @@ class VehicleData {
       inclinationDegrees: inclinationDegrees != null
           ? inclinationDegrees()
           : this.inclinationDegrees,
+      gyroSteady: gyroSteady != null ? gyroSteady() : this.gyroSteady,
       touchDisabled: touchDisabled ?? this.touchDisabled,
       scooterAsleep: scooterAsleep ?? this.scooterAsleep,
     );
@@ -2122,6 +2281,7 @@ class VehicleData {
     odometerM,
     tripMeter,
     rideDistanceKm,
+    rideDistanceSeen,
     turnLeft,
     turnRight,
     hazard,
@@ -2135,7 +2295,7 @@ class VehicleData {
     lockState,
     trunkOpen, trunkStateKnown, time, vehicleState, limpMode, cruiseMode,
     apbActive, faultActive, faultCode, hillHoldActive, regenActive,
-    regenMode, brakeWorn, tamperDetected, fallDetected, takeMeHomeLights,
+    regenMode, brakeWorn, absLamp, tyrePressureLow, tpmsOn, bbwStrength, bbwGains, tamperDetected, fallDetected, takeMeHomeLights,
     takeMeHomeLightsRemaining, autoTurnOff, positionLight,
     accidentDetected,
     thermalWarning,
@@ -2163,9 +2323,10 @@ class VehicleData {
     chargeLimit,
     reverse,
     parkAssist,
+    movingForward,
     sideStandAlertHeld,
     unplugToRideWarning,
-    lockFailedWarning, unlockFailedWarning, notice,
+    lockFailedWarning, handlebarFree, unlockFailedWarning, notice,
     rangeEco, rangeNormal, rangeSport,
     rangeHyper,
     isHyperCharger,
@@ -2175,10 +2336,10 @@ class VehicleData {
     mediaPlaying,
     songTitle, songArtist, callActive, callerName, callerNumber,
     albumArt, mediaPosition, mediaDuration, volume, musicOnSpeaker,
-    callIncoming, callMuted, callDuration, btDeviceName, scooterBtName,
+    callIncoming, callMuted, callDuration, btDeviceName, scooterBtName, btAdapterName,
     btBondedDevices, profileUserName, vehicleType,
-    signalBars, mobileValidated, wifiConnected, gpsFix, hasNotification, hhmisConnected,
-    wifiName, hotspotOn,
+    signalBars, mobileValidated, wifiValidated, wifiConnected, gpsFix, hasNotification, hhmisConnected,
+    wifiName, hotspotOn, btLock,
     navActive, nextTurnDirection, distanceToTurn,
     btPairingCode, hyperMinutesToFull, boostMinutesTo80,
     rideEfficiency, energyUsed, navTotalDistance, navTotalTime,
@@ -2227,11 +2388,15 @@ class VehicleData {
     batteryMaxTemp, batteryMinTemp, chargeSubstate, fcChargeIdle,
     featureMirror,
     featureAvailable,
+    moreVersions,
     hillHoldConsent,
+    vacationAllowed,
+    accidentEmergencyWindow,
     alarmSoundIndex,
     safetySensitivity,
     stockAutoDownload,
     inclinationDegrees,
+    gyroSteady,
     hyperMinutesTo80, regenNotification, touchDisabled, scooterAsleep,
     vehicleBrightness, customRide, customRideActive,
   ];

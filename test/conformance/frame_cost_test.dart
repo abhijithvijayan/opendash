@@ -1,4 +1,7 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/services/frame_stats.dart';
+import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
@@ -45,7 +48,33 @@ void main() {
     });
   }
 
-  test('no theme costs several times what Classic does', () {
+  // The Apps sheet's page turn: each frame of it, built, laid out and
+  // painted in the test renderer, inside one display frame's budget.
+  testWidgets('a page swipe on the Apps sheet costs no frame over the budget in the test renderer', (tester) async {
+    final d = await Dash.boot(tester, profiles.first);
+    d.container.read(appLauncherOpenProvider.notifier).open();
+    await d.settle();
+    final frames = <int>[];
+    for (var turn = 0; turn < 3; turn++) {
+      final next = find.byKey(const ValueKey('apps-page-next'));
+      final prev = find.byKey(const ValueKey('apps-page-prev'));
+      await tester.tap(turn.isEven ? next : prev);
+      for (var i = 0; i < 16; i++) {
+        final watch = Stopwatch()..start();
+        await tester.pump(const Duration(milliseconds: 16));
+        frames.add(watch.elapsedMicroseconds);
+      }
+    }
+    frames.sort();
+    expect(frames[frames.length ~/ 2], lessThan(FrameStats.budgetMicros));
+  });
+
+  // Sharded runs split this file: a theme measured in another shard is
+  // measured here.
+  testWidgets('no theme costs several times what Classic does', (tester) async {
+    for (final theme in themeRegistry) {
+      if (!costs.containsKey(theme.id)) costs[theme.id] = await rideCost(tester, theme);
+    }
     final classic = costs['classic']!;
     for (final MapEntry(:key, :value) in costs.entries) {
       // ignore: avoid_print

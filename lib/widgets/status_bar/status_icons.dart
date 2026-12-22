@@ -54,8 +54,12 @@ class _SignalPainter extends CustomPainter {
 }
 
 class WifiIcon extends StatelessWidget {
-  const WifiIcon({super.key, required this.on, this.level});
+  const WifiIcon({super.key, required this.on, this.level, this.noInternet = false});
   final bool on;
+
+  /// Connected, but Android found no internet through it (stock's
+  /// "connected, no internet"): a mark beside the fan.
+  final bool noInternet;
 
   /// The signal, 0-4: the wedge and the two bands light from the foot up.
   /// Null draws all three.
@@ -63,13 +67,14 @@ class WifiIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      CustomPaint(size: const Size(26, 20), painter: _WifiPainter(on, level));
+      CustomPaint(size: const Size(26, 20), painter: _WifiPainter(on, level, noInternet));
 }
 
 class _WifiPainter extends CustomPainter {
-  _WifiPainter(this.on, this.level);
+  _WifiPainter(this.on, this.level, this.noInternet);
   final bool on;
   final int? level;
+  final bool noInternet;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -88,10 +93,15 @@ class _WifiPainter extends CustomPainter {
         ..strokeWidth = 3.6;
       canvas.drawArc(Rect.fromCircle(center: c, radius: r), start, sweep, false, band);
     }
+    if (noInternet) {
+      final mark = Paint()..color = color;
+      canvas.drawRect(Rect.fromLTWH(size.width - 3.4, size.height - 10, 2.4, 6), mark);
+      canvas.drawRect(Rect.fromLTWH(size.width - 3.4, size.height - 2.8, 2.4, 2.4), mark);
+    }
   }
 
   @override
-  bool shouldRepaint(_WifiPainter old) => old.on != on || old.level != level;
+  bool shouldRepaint(_WifiPainter old) => old.on != on || old.level != level || old.noInternet != noInternet;
 }
 
 /// The scooter's own hotspot: a dot with a pair of waves either side, as
@@ -135,7 +145,8 @@ class BluetoothIcon extends StatelessWidget {
   final bool on;
   final double size;
 
-  /// Small status dot at the bottom-right: music or call.
+  /// Small status dot at the bottom-right: a phone connected, coloured for
+  /// music or a call.
   final Color? dot;
   final Color? color;
 
@@ -177,35 +188,6 @@ class _BtPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BtPainter old) => old.on != on || old.dot != dot || old.color != color;
-}
-
-class GpsIcon extends StatelessWidget {
-  const GpsIcon({super.key, required this.on});
-  final bool on;
-
-  @override
-  Widget build(BuildContext context) =>
-      CustomPaint(size: const Size(22, 22), painter: _GpsPainter(on));
-}
-
-class _GpsPainter extends CustomPainter {
-  _GpsPainter(this.on);
-  final bool on;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    final path = Path()
-      ..moveTo(w * 0.5, 0)
-      ..lineTo(w, h)
-      ..lineTo(w * 0.5, h * 0.72)
-      ..lineTo(0, h)
-      ..close();
-    canvas.drawPath(path, Paint()..color = _tone(on));
-  }
-
-  @override
-  bool shouldRepaint(_GpsPainter old) => old.on != on;
 }
 
 class BellIcon extends StatelessWidget {
@@ -311,12 +293,13 @@ class _AppsPainter extends CustomPainter {
 
 /// Small thermometer for the battery temperature warning.
 class ThermometerIcon extends StatelessWidget {
-  const ThermometerIcon({super.key, required this.color});
+  const ThermometerIcon({super.key, required this.color, this.size = 16});
   final Color color;
+  final double size;
 
   @override
   Widget build(BuildContext context) =>
-      CustomPaint(size: const Size(16, 16), painter: _ThermometerPainter(color));
+      CustomPaint(size: Size.square(size), painter: _ThermometerPainter(color));
 }
 
 class _ThermometerPainter extends CustomPainter {
@@ -329,14 +312,14 @@ class _ThermometerPainter extends CustomPainter {
     final stroke = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
+      ..strokeWidth = 1.8 * w / 16
       ..strokeCap = StrokeCap.round;
     canvas.drawRRect(
       RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.36, 1, w * 0.28, h * 0.6), Radius.circular(w * 0.14)),
       stroke,
     );
     canvas.drawCircle(Offset(w / 2, h * 0.76), w * 0.22, Paint()..color = color);
-    canvas.drawLine(Offset(w / 2, h * 0.3), Offset(w / 2, h * 0.7), Paint()..color = color..strokeWidth = 2.4);
+    canvas.drawLine(Offset(w / 2, h * 0.3), Offset(w / 2, h * 0.7), Paint()..color = color..strokeWidth = 2.4 * w / 16);
   }
 
   @override
@@ -344,13 +327,14 @@ class _ThermometerPainter extends CustomPainter {
 }
 
 /// Eight-tooth gear for the settings entry.
-/// Service-due wrench, the same 16px footprint as the thermometer.
+/// Service-due wrench, the same footprint as the thermometer.
 class WrenchIcon extends StatelessWidget {
-  const WrenchIcon({super.key, required this.color});
+  const WrenchIcon({super.key, required this.color, this.size = 16});
   final Color color;
+  final double size;
 
   @override
-  Widget build(BuildContext context) => CustomPaint(size: const Size(16, 16), painter: _WrenchPainter(color));
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _WrenchPainter(color));
 }
 
 class _WrenchPainter extends CustomPainter {
@@ -363,7 +347,7 @@ class _WrenchPainter extends CustomPainter {
     final stroke = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
+      ..strokeWidth = 2.2 * w / 16
       ..strokeCap = StrokeCap.round;
     // Handle from bottom-left up to the head.
     canvas.drawLine(Offset(w * 0.18, h * 0.82), Offset(w * 0.58, h * 0.42), stroke);
@@ -408,8 +392,13 @@ class _GearPainter extends CustomPainter {
       path.lineTo(p1.dx, p1.dy);
     }
     path.close();
+    // The hole by even-odd, not BlendMode.clear: a clear would punch through
+    // whatever is under the gear when no layer of its own holds it (a key
+    // on the ground, dimmed by blending).
+    path
+      ..addOval(Rect.fromCircle(center: c, radius: outer * 0.3))
+      ..fillType = PathFillType.evenOdd;
     canvas.drawPath(path, Paint()..color = color);
-    canvas.drawCircle(c, outer * 0.3, Paint()..color = color..blendMode = BlendMode.clear);
   }
 
   @override

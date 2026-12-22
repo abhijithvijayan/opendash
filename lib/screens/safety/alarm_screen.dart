@@ -17,8 +17,8 @@ class AlarmScreen extends ConsumerWidget {
     final busy = ref.watch(safetyScreenProvider.select((s) => s.busy));
     return SafetyScaffold(
       kicker: 'ALARM',
-      title: 'Tamper detected',
-      lines: const ['Unlock scooter to deactivate the alert'],
+      title: 'Tamper alert',
+      lines: const ['Unlock to stop the alarm'],
       actions: [
         const SizedBox.shrink(),
         SafetyButton(

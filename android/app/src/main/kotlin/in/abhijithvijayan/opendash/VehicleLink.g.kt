@@ -77,6 +77,23 @@ interface VehicleLinkApi {
   fun mediaKey(key: String): Boolean
   fun btSnapshot(trigger: String): Boolean
   fun reattachCallback(callback: (Result<Boolean>) -> Unit)
+  /** Tells the service its saved battery-health popup has been shown. */
+  fun acknowledgePopup(callback: (Result<Boolean>) -> Unit)
+  /**
+   * The profile service's answer on paying at this charger (it asks Ola),
+   * or null when there was none.
+   */
+  fun hyperChargePaymentStatus(callback: (Result<String?>) -> Unit)
+  /**
+   * The due status the profile service passes to the vehicle: 2 paid,
+   * 1 pending (which also stops the charge) or 0 nothing to say.
+   */
+  fun sendHyperChargerDueStatus(status: Long, callback: (Result<Boolean>) -> Unit)
+  /**
+   * The charge limit [soc] was reached, told to Ola through the profile
+   * service, as the stock dashboard's `sendHCSocLimitTrigger`.
+   */
+  fun sendHyperChargeLimitTrigger(soc: Long, callback: (Result<Boolean>) -> Unit)
 
   companion object {
     /** The codec used by VehicleLinkApi. */
@@ -332,6 +349,82 @@ interface VehicleLinkApi {
         if (api != null) {
           channel.setMessageHandler { _, reply ->
             api.reattachCallback{ result: Result<Boolean> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(VehicleLinkPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(VehicleLinkPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.opendash.VehicleLinkApi.acknowledgePopup$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.acknowledgePopup{ result: Result<Boolean> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(VehicleLinkPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(VehicleLinkPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.opendash.VehicleLinkApi.hyperChargePaymentStatus$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.hyperChargePaymentStatus{ result: Result<String?> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(VehicleLinkPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(VehicleLinkPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.opendash.VehicleLinkApi.sendHyperChargerDueStatus$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val statusArg = args[0] as Long
+            api.sendHyperChargerDueStatus(statusArg) { result: Result<Boolean> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(VehicleLinkPigeonUtils.wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(VehicleLinkPigeonUtils.wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.opendash.VehicleLinkApi.sendHyperChargeLimitTrigger$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val socArg = args[0] as Long
+            api.sendHyperChargeLimitTrigger(socArg) { result: Result<Boolean> ->
               val error = result.exceptionOrNull()
               if (error != null) {
                 reply.reply(VehicleLinkPigeonUtils.wrapError(error))

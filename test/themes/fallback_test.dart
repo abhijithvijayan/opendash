@@ -99,7 +99,7 @@ void main() {
     AnalyticsLogger.instance.resetForTest();
     ThemeFailure.sourceOf = (_) => 'fallback_test.dart';
   });
-  tearDown(() => ThemeFailure.sourceOf = (t) => '/themes/${t.id}/');
+  tearDown(() => ThemeFailure.sourceOf = themeSource);
 
   for (final where in Where.values) {
     testWidgets('a theme that throws (${where.name}) hands over to Classic, and is not a crash', (tester) async {
@@ -152,7 +152,7 @@ void main() {
 
     setUp(() {
       // Blamed by the path a real theme lives under.
-      ThemeFailure.sourceOf = (t) => '/themes/${t.id}/';
+      ThemeFailure.sourceOf = themeSource;
       flutterBefore = FlutterError.onError;
       platformBefore = PlatformDispatcher.instance.onError;
       c = ProviderContainer(overrides: [chosenSkinProvider.overrideWithValue(const _Broken(Where.clusterBuild))]);

@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../state/settings_state.dart';
+
 import '../../models/vehicle_data.dart';
 import '../../providers/mock_provider.dart';
 import '../../services/analytics_logger.dart';
+import '../../state/active_theme.dart';
 import '../../state/alert_state.dart';
+import '../../state/hints.dart';
 import '../../state/scooter_restart.dart';
 import '../../theme/colors.dart';
 import '../../theme/typography.dart';
@@ -104,6 +108,8 @@ class _BannerState extends ConsumerState<_Banner> with SingleTickerProviderState
         ref.read(vehicleProvider.notifier).retryUnlock();
       case AlertAction.ackLowBattery:
         ref.read(vehicleProvider.notifier).ackLowBattery();
+      case AlertAction.openBrakeByWire:
+        ref.read(brakeByWireFocusProvider.notifier).open();
     }
   }
 
@@ -118,11 +124,15 @@ class _BannerState extends ConsumerState<_Banner> with SingleTickerProviderState
       AlertPriority.info => DashColors.bone,
     };
     final cycle = ref.read(alertCycleProvider.notifier);
+    final chrome = ref.watch(activeSkinProvider.select((t) => t.host.chrome));
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onHorizontalDragEnd: widget.count > 1
-          ? (d) => (d.primaryVelocity ?? 0) < 0 ? cycle.next() : cycle.previous()
+          ? (d) {
+              hintUsed(ref, Hint.alertSwipe);
+              (d.primaryVelocity ?? 0) < 0 ? cycle.next() : cycle.previous();
+            }
           : null,
       // Only the bottom border pulses: a full-width animated shadow would
       // mean a mask blur every frame on the head unit's GPU.
@@ -160,20 +170,44 @@ class _BannerState extends ConsumerState<_Banner> with SingleTickerProviderState
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(widget.alert.title, style: DashText.title(28, color: color), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(chrome.cased(widget.alert.title),
+                      key: const ValueKey('alert-title'), style: chrome.text(DashText.title(28, color: color)), maxLines: 1, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 2),
                   Text(
                     widget.alert.body,
-                    style: DashText.caption(22, color: DashColors.bone),
-                    maxLines: 1,
+                    key: const ValueKey('alert-body'),
+                    // Read on the move: the riding floor, and room for the
+                    // fault's instruction on a second line (88 = 28 + 2 + 2 x 26).
+                    style: chrome.text(DashText.caption(DashType.ridingValue, color: DashColors.bone), bold: false),
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
             if (widget.count > 1) ...[
-              Text('${widget.position} of ${widget.count}', key: const ValueKey('alert-counter'), style: DashText.caption(18)),
-              const SizedBox(width: 28),
+              // The swipe's visible twin: a tap steps to the next alert.
+              GestureDetector(
+                key: const ValueKey('alert-counter'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  uiTap('alert-counter', {'kind': widget.alert.kind.name});
+                  hintUsed(ref, Hint.alertSwipe);
+                  cycle.next();
+                },
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: DashTouch.min, minHeight: AlertOverlay.height),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(chrome.cased('${widget.position} of ${widget.count}'), style: chrome.text(DashText.caption(DashType.floor), bold: false)),
+                      Icon(Icons.chevron_right_rounded, size: 28, color: DashColors.ash),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
             ],
             if (action != null) ...[
               GestureDetector(
@@ -188,7 +222,7 @@ class _BannerState extends ConsumerState<_Banner> with SingleTickerProviderState
                     borderRadius: BorderRadius.circular(DashTouch.control / 2),
                     border: Border.all(color: color, width: 1.5),
                   ),
-                  child: Text(action.label, style: DashText.value(20, color: color)),
+                  child: Text(chrome.cased(action.label), style: chrome.text(DashText.value(DashType.floor, color: color))),
                 ),
               ),
               if (priority != AlertPriority.warning || action.closes) const SizedBox(width: 16),
@@ -199,7 +233,7 @@ class _BannerState extends ConsumerState<_Banner> with SingleTickerProviderState
                 behavior: HitTestBehavior.opaque,
                 onTap: () => ref.read(dismissedAlertsProvider.notifier).dismissAlert(widget.alert),
                 child: SizedBox(
-                  width: 72,
+                  width: DashTouch.min,
                   height: AlertOverlay.height,
                   child: Center(child: Icon(Icons.close_rounded, size: 28, color: DashColors.ash)),
                 ),

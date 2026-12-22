@@ -8,6 +8,8 @@ import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/state/touch_watch.dart';
 import 'package:opendash/themes/registry.dart';
+import 'package:opendash/screens/locked/keypad.dart';
+import 'package:opendash/screens/locked/locked_screen.dart';
 
 import '../conformance/support.dart';
 
@@ -21,7 +23,8 @@ class FakeBridge implements TouchWatchBridge {
 
 /// The touch notice (and a toast, in the same place) covers nothing the
 /// rider reads or would tap once touch is back: on the lock screen not the
-/// PIN keys or the clock, on the dashboard not the theme's keys.
+/// PIN keys, the dots or the clock (in the heading's place), on the dashboard (in the status strip) not the
+/// theme's keys.
 void main() {
   setUpAll(loadDashFonts);
 
@@ -55,8 +58,12 @@ void main() {
           expect(r.overlaps(tester.getRect(find.byWidget(e.widget))), isFalse, reason: 'key $digit');
         }
       }
-      expect(r.right, lessThan(772));
-      expect(r.top, greaterThan(440), reason: 'under the clock and the charge');
+      // In the heading's place over the keypad, clear of the dots.
+      final keys = tester.getRect(find.byType(Keypad));
+      expect((r.center.dx - keys.center.dx).abs(), lessThan(1), reason: 'centred over the keypad');
+      expect(r.width, lessThanOrEqualTo(LockedScreen.messageWidth));
+      expect(r.bottom, lessThanOrEqualTo(tester.getRect(find.byType(PinDots)).top - 24 + 0.5));
+      expect(tester.widget<AnimatedOpacity>(find.ancestor(of: find.byKey(const ValueKey('lock-heading')), matching: find.byType(AnimatedOpacity)).first).opacity, 0, reason: 'the heading gives way');
       await tester.pump(const Duration(seconds: 25));
     });
 
@@ -92,11 +99,11 @@ void main() {
         ..setSpeed(30);
       await tester.pump(const Duration(seconds: 21));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text("Touch isn't working. Lock and try again, or restart"), findsNothing);
+      expect(find.text("Touch isn't working. Lock, or restart"), findsNothing);
       c.read(vehicleProvider.notifier).setSpeed(0);
       await tester.pump(const Duration(seconds: 1));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text("Touch isn't working. Lock and try again, or restart"), findsOneWidget);
+      expect(find.text("Touch isn't working. Lock, or restart"), findsOneWidget);
       c.read(vehicleProvider.notifier).setLocked(true);
       await tester.pump(const Duration(seconds: 1));
       (c.read(touchWatchBridgeProvider) as FakeBridge).handler!('screens', {'count': 1});

@@ -264,7 +264,7 @@ void main() {
     expect(bms.cellsInParallel, 16);
     expect(bms.usableAhPerCell, closeTo(4.32, 1e-9));
     expect(bms.chargeEndCellMv, 4130);
-    expect(bms.usableKwh, closeTo(16 * 4.32 * 14 * 3.65 / 1000, 1e-6));
+    expect(bms.usableAh, closeTo(16 * 4.32, 1e-9));
   });
 
   test('rider inputs decode from 0x113 (throttle/MCU V), 0x15B (brakes), 0x6AC/0x6AD (switches)', () {
@@ -288,6 +288,15 @@ void main() {
     expect((li.leftIndicator, li.horn), (true, true));
     expect((li.beam, li.rightIndicator, li.cruise), (false, false, false));
     expect(li.driveModeBtn, isTrue);
+  });
+
+  test('a held cruise button decodes apart from a press (0x6AC b6, Gen 3 DBC)', () {
+    final bms = BmsState();
+    // Cruise_mode b1 + Cruise_Mode_Long_Press b6 -> 0b1000010 = 0x42.
+    bms.feed(frame(0x6AC, [0x42, 0, 0, 0, 0, 0, 0, 0]));
+    expect((bms.liveInputs!.cruise, bms.liveInputs!.cruiseLong), (true, true));
+    bms.feed(frame(0x6AC, [0x02, 0, 0, 0, 0, 0, 0, 0]));
+    expect((bms.liveInputs!.cruise, bms.liveInputs!.cruiseLong), (true, false));
   });
 
   test('motor electrical decodes from 0x223 (currents) and 0x224 (frequency)', () {

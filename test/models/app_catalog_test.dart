@@ -51,18 +51,16 @@ void main() {
       expect(appCatalog.where((a) => a.projection).map((a) => a.id), ['android-auto', 'carplay']);
       expect(appCatalog.firstWhere((a) => a.id == 'file-manager').passcode, isTrue);
       expect(appCatalog.firstWhere((a) => a.id == 'terminal').passcode, isTrue);
-      // OTA Shield can take the firmware block down.
-      expect(appCatalog.firstWhere((a) => a.id == CatalogApp.otaShieldId).passcode, isTrue);
     });
 
-    test('OTA Shield is offered to nobody new, but stays for a rider who has it', () {
-      final shield = appCatalog.firstWhere((a) => a.id == CatalogApp.otaShieldId);
-      expect(shield.shownWith(null, build: 0, beta: false), isFalse);
-      expect(shield.shownWith(AppStatus.notInstalled, build: 0, beta: false), isFalse);
+    test('a hidden entry is offered to nobody new, but stays for a rider who has it', () {
+      final hidden = appCatalog.firstWhere((a) => a.id == 'ota-shield');
+      expect(hidden.shownWith(null, build: 0, beta: false), isFalse);
+      expect(hidden.shownWith(AppStatus.notInstalled, build: 0, beta: false), isFalse);
       for (final s in AppStatus.values.where((s) => s != AppStatus.notInstalled)) {
-        expect(shield.shownWith(s, build: 0, beta: false), isTrue, reason: s.name);
+        expect(hidden.shownWith(s, build: 0, beta: false), isTrue, reason: s.name);
       }
-      expect(appCatalog.where((a) => a.hidden).map((a) => a.id), [CatalogApp.otaShieldId]);
+      expect(appCatalog.where((a) => a.hidden).map((a) => a.id), ['ota-shield']);
     });
 
     final weather = appCatalog.firstWhere((a) => a.id == 'weather');
@@ -100,7 +98,7 @@ void main() {
     });
 
     test('the rider is told where an app comes from', () {
-      expect(appCatalog.firstWhere((a) => a.id == CatalogApp.otaShieldId).source, 'Codeberg');
+      expect(appCatalog.firstWhere((a) => a.id == 'ota-shield').source, 'Codeberg');
       expect(appCatalog.firstWhere((a) => a.id == 'terminal').source, 'GitHub');
     });
 
@@ -254,7 +252,7 @@ void main() {
       expect(brave.releaseTitle, r'^Release v');
       expect(brave.releasesToSearch, 100);
       expect(brave.recommended, isTrue);
-      expect(app(CatalogApp.otaShieldId).hidden, isTrue);
+      expect(app('ota-shield').hidden, isTrue);
       expect(app('maps').usableWhileRiding, isTrue);
       // The system apps are Dart constants, last, as before.
       expect(appCatalog.map((a) => a.id).skip(appCatalog.length - 2),
@@ -292,8 +290,9 @@ void main() {
     });
 
     test('omitted fields take the constructor defaults', () {
-      final a = CatalogApp.fromJson({'id': 'x', 'name': 'X', 'package': 'x', 'description': '', 'releaseUrl': '', 'license': ''});
-      const b = CatalogApp(id: 'x', name: 'X', package: 'x', description: '', releaseUrl: '', license: '');
+      const url = 'https://github.com/x/x/releases';
+      final a = CatalogApp.fromJson({'id': 'x', 'name': 'X', 'package': 'x', 'description': '', 'releaseUrl': url, 'license': ''});
+      const b = CatalogApp(id: 'x', name: 'X', package: 'x', description: '', releaseUrl: url, license: '');
       expect(a.toJson(), b.toJson());
       expect(a.releasesToSearch, 15);
       expect(a.requiresPhone, isNull);

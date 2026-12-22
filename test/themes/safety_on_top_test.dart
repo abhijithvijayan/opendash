@@ -1,16 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/vehicle_data.dart';
+import 'package:opendash/state/temp_readout.dart';
 import 'package:opendash/themes/registry.dart';
-import 'package:opendash/widgets/overlays/toast_overlay.dart';
 
 import '../conformance/support.dart';
+import '../theme_pack/fixture_packs.dart';
 import 'host_test_themes.dart';
 
 /// Core's safety layers are drawn above every theme. With each theme: the
 /// layer is shown, and the speed under it stays readable (its centre clear,
 /// no more than a quarter of it covered).
-const speedKey = {
+final speedKey = {
   'classic': 'speed-numeral',
   'apex': 'apex-hero',
   'aura': 'aura-hero',
@@ -24,6 +25,7 @@ const speedKey = {
   'blades': 'motion-hero',
   'ribbon': 'motion-hero',
   'terrain': 'motion-hero',
+  for (final t in packFixtureThemes) t.id: packSpeedKey(t),
 };
 
 void main() {
@@ -37,17 +39,18 @@ void main() {
       },
       (d, _) => d.rect('alert-banner'),
     ),
+    'the heat banner, all four temperatures shown': (
+      (d) async {
+        d.vehicle.setMcuTemp(106);
+        d.container.read(tempsAllProvider.notifier).toggle();
+      },
+      (d, _) => d.rect('alert-banner'),
+    ),
     'a ringing call': ((d) async => d.vehicle.simulateIncomingCall(), (d, _) => d.rect('incoming-call')),
     'a call in progress': ((d) async => d.vehicle.setCallActive(true), (d, _) => d.rect('active-call')),
     'a toast': (
       (d) async => d.vehicle.setBtConnected(true),
-      (d, t) {
-        final f = find.byType(ToastPill).evaluate();
-        if (f.isEmpty) return null;
-        final box = f.first.renderObject! as RenderBox;
-        final s = 1280 / (d.profile.pixels.width / (d.profile.dpi / 160));
-        return Rect.fromPoints(box.localToGlobal(Offset.zero) * s, box.localToGlobal(box.size.bottomRight(Offset.zero)) * s);
-      },
+      (d, _) => d.rect('toast'),
     ),
   };
 
@@ -57,7 +60,7 @@ void main() {
     }
   });
 
-  for (final theme in [...themeRegistry, ...hostTestThemes]) {
+  for (final theme in [...themeRegistry, ...hostTestThemes, ...packFixtureThemes]) {
     for (final profile in profiles) {
       for (final MapEntry(key: name, value: (raise, find_)) in layers.entries) {
         testWidgets('${theme.id}: $name is shown over a ride, and the speed stays readable, at ${profile.name}', (tester) async {

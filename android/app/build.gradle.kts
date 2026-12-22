@@ -55,6 +55,9 @@ android {
 
     // What OpenDash and OpenDash Helper say to each other (HelperBridge.kt).
     sourceSets["main"].kotlin.srcDir("../helper-contract")
+    // What OpenDash and the OpenDash Link engine say to each other
+    // (LinkEngineBridge.kt), plus the pure link lifecycle state machine.
+    sourceSets["main"].kotlin.srcDir("../link-contract")
     // The island's window and look, drawn by OpenDash or by the helper.
     sourceSets["main"].kotlin.srcDir("../island")
 
@@ -117,4 +120,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
     // The update-callback layouts are checked on the JVM (OtaDecoderTest).
     testImplementation("junit:junit:4.13.2")
+    // DirectTls is checked against a local TLS server with a test certificate.
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
 }

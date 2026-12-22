@@ -110,7 +110,7 @@ object UiWatchdog {
     /// back, once; null when none did.
     fun take(context: Context): String? {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val theme = p.getString("theme", null)
+        val theme = p.safeString("theme", null)
         if (theme != null) p.edit().clear().commit()
         return theme
     }

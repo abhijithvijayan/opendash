@@ -25,6 +25,7 @@ import 'package:opendash/state/settings_state.dart';
 
 import '../conformance/support.dart';
 import 'host_test_themes.dart';
+import 'package:opendash/state/backup_controls.dart';
 
 class _HeldLockout extends RidingLockout {
   @override
@@ -74,6 +75,9 @@ const cards = ['shade-wifi', 'shade-bt', 'shade-updates'];
 const stopOnly = [...cards, 'shade-brightness-slider', 'shade-auto', 'ctl-stop'];
 
 void main() {
+  // These tests are about the beam key, a backup control that is off by default.
+  setUp(() => BackupControls.debugInitial = {BackupControl.highBeam});
+  tearDown(() => BackupControls.debugInitial = null);
   setUpAll(loadDashFonts);
   setUp(AnalyticsLogger.instance.resetForTest);
 

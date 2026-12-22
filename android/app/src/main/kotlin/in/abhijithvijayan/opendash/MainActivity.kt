@@ -23,6 +23,10 @@ class MainActivity : FlutterActivity() {
         /// and a lock countdown by a dashboard that had lost the vehicle.
         private var current: java.lang.ref.WeakReference<MainActivity>? = null
 
+        /// The dashboard to open another app's screen from, in its own
+        /// task (`InstallConfirm`); null when none is alive.
+        fun live(): MainActivity? = current?.get()?.takeIf { !it.retired && !it.isFinishing && !it.isDestroyed }
+
         private const val REQUEST_BLUETOOTH = 0xB7
         private const val REQUEST_WIFI_NAME = 0x5D
     }
@@ -149,6 +153,11 @@ class MainActivity : FlutterActivity() {
             "recreated" to (savedInstanceState != null),
             "intent_flags" to "0x%08x".format(intent?.flags ?: 0),
         ))
+        if (savedInstanceState == null) {
+            CompanionQuery.handoffFrom(intent)
+            val app = applicationContext
+            Thread { ExitReasons.logNew(app) }.start()
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -163,9 +172,11 @@ class MainActivity : FlutterActivity() {
         TouchWatch.attach(flutterEngine.dartExecutor.binaryMessenger)
         CompanionQuery.attach(flutterEngine.dartExecutor.binaryMessenger)
         TouchWatch.start(applicationContext)
+        AppsOverlay.attach(this, flutterEngine)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        AppsOverlay.detach(this, flutterEngine)
         PlatformPlugin.unregister(flutterEngine)
         CompanionQuery.detach(flutterEngine.dartExecutor.binaryMessenger)
         super.cleanUpFlutterEngine(flutterEngine)
@@ -183,11 +194,39 @@ class MainActivity : FlutterActivity() {
         if (!retired) TouchWatch.focus(hasFocus)
     }
 
+    /// Read by `AppsOverlay`: the engine may be lent only while another
+    /// app covers this one. [covered] says so at once; [stopped] comes
+    /// 3.5-4 s later on the scooter (Android holds onStop until the new
+    /// app's main thread is idle).
+    var stopped = false
+        private set
+    var covered = false
+        private set
+
+    override fun onStart() {
+        // The engine goes back to this activity's view before its own
+        // start runs.
+        if (!retired) AppsOverlay.close("activity_start")
+        super.onStart()
+        stopped = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        stopped = true
+    }
+
     override fun onResume() {
+        // A page that only paused the dashboard (the Wi-Fi panel, an
+        // installer or permission dialog) has gone: the sheet over it would
+        // stay over the dash with the engine lent (audit 2026-12-12 I2).
+        // Handed back before Flutter hears the resume, as in onStart.
+        if (!retired) AppsOverlay.close("activity_resume")
         super.onResume()
         if (retired) return
         DashIsland.foreground(true)
         HelperBridge.ensure()
+        HelperBridge.front(true)
         UiWatchdog.resumed(this)
         // The phone is paired from the stock dashboard, with this activity
         // stopped behind it.
@@ -200,6 +239,7 @@ class MainActivity : FlutterActivity() {
         super.onPause()
         if (retired) return
         DashIsland.foreground(false)
+        HelperBridge.front(false)
         UiWatchdog.paused()
     }
 
@@ -208,7 +248,10 @@ class MainActivity : FlutterActivity() {
     /// means; onStop stays the fallback.
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
+        covered = !isTopResumedActivity
         if (retired) return
+        if (isTopResumedActivity) AppsOverlay.close("activity_top")
+        HelperBridge.top(isTopResumedActivity)
         DashIsland.covered(!isTopResumedActivity)
     }
 
@@ -225,6 +268,9 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         Analytics.log("app", "new_intent", mapOf("intent_flags" to "0x%08x".format(intent.flags)))
+        // The phone's start can find the dashboard Android already brought
+        // back as the home app after the phone's force-stop.
+        CompanionQuery.handoffFrom(intent)
     }
 
     // On the scooter every LOCK->PASSCODE transition tore the activity down
@@ -253,6 +299,7 @@ class MainActivity : FlutterActivity() {
         } else {
             Analytics.log("app", "activity_destroy", mapOf("finishing" to finishing, "retired" to true))
         }
+        if (!retired) AppsOverlay.close("activity_destroy")
         releaseBridges()
         super.onDestroy()
     }

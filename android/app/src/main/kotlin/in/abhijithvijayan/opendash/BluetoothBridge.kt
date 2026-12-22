@@ -24,7 +24,9 @@ import java.util.concurrent.Executors
 /// the plain BLUETOOTH permission can read), the HSSS client for what needs
 /// system rights, and the HPMS write behind "calls on the dashboard".
 /// Dart names each HSSS call (`hsss`: `{method, data}`) and each profile
-/// value (`profileUpdateInt`: `{cmd, value}`) by its stock name; the
+/// value (`profileUpdateInt`: `{cmd, value}`) or makes an Emergency SOS
+/// call (`hpmsSos`: `{method, notify}`) or a parental fence call
+/// (`hpmsFence`: `{method, alert, state}`) by its stock name; the
 /// numbers are found here, for the services installed on this scooter.
 ///
 /// Events on [EVENTS], main thread, one key each:
@@ -110,6 +112,7 @@ class BluetoothBridge(private val context: Context, messenger: BinaryMessenger, 
         } catch (_: IllegalArgumentException) {
         }
         hsss.stop()
+        profile.dispose()
         worker.shutdown()
         events = null
     }
@@ -153,6 +156,33 @@ class BluetoothBridge(private val context: Context, messenger: BinaryMessenger, 
             }
             "profileUpdateInt" -> profile.updateInt(call.argument<String>("cmd")!!, call.argument<Int>("value")!!) { error ->
                 if (error == null) result.success(true) else result.error("hpms_error", error, null)
+            }
+            "profileUpdateString" -> profile.updateString(call.argument<String>("cmd")!!, call.argument<String>("value")!!) { error ->
+                if (error == null) result.success(true) else result.error("hpms_error", error, null)
+            }
+            "hpmsTechPack" -> {
+                val raw = call.argument<List<List<Any?>>>("features").orEmpty()
+                profile.sendTechPack(raw.map { it[0] as String to (it[1] as Boolean) }) { count, error ->
+                    if (error == null) result.success(count) else result.error("hpms_error", error, null)
+                }
+            }
+            "hpmsSubscribeFences" -> {
+                profile.subscribeFences { kind, on, fresh ->
+                    events?.success(mapOf("fence" to mapOf("kind" to kind, "on" to on, "fresh" to fresh)))
+                }
+                result.success(true)
+            }
+            "hpmsFence" -> profile.fence(call.argument<String>("method")!!, call.argument<String>("alert"), call.argument<Int>("state") ?: 0) { value, error ->
+                if (error == null) result.success(value) else result.error("hpms_error", error, null)
+            }
+            "hpmsSos" -> profile.sos(call.argument<String>("method")!!, call.argument<Boolean>("notify") ?: false) { value, error ->
+                if (error == null) result.success(value) else result.error("hpms_error", error, null)
+            }
+            "profileType" -> profile.profileType { type, error ->
+                if (error == null) result.success(type) else result.error("hpms_error", error, null)
+            }
+            "riderIdentity" -> profile.rider { rider, error ->
+                if (error == null) result.success(rider?.let { mapOf("key" to it.key, "type" to it.type, "name" to it.name) }) else result.error("hpms_error", error, null)
             }
             "removeBond" -> result.success(removeBond(call.arguments as String))
             "refresh" -> {

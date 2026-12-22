@@ -61,16 +61,16 @@ void main() {
     await tester.pump(DashMotion.value);
     await settle(tester);
     expect(find.descendant(of: k('diag-Speed'), matching: find.text('0')), findsOneWidget);
-    expect(find.descendant(of: k('diag-High Beam'), matching: find.text('ON')), findsOneWidget);
-    expect(find.descendant(of: k('diag-Side Stand'), matching: find.text('OFF')), findsOneWidget);
+    expect(find.descendant(of: k('diag-High Beam'), matching: find.text('High beam on')), findsOneWidget);
+    expect(find.descendant(of: k('diag-Side Stand'), matching: find.text('Stand up')), findsOneWidget);
     // Live rider inputs (0x113/0x15B/0x6AC): the mock rests with throttle
     // released and nothing pressed.
     expect(find.descendant(of: k('diag-Throttle'), matching: find.text('0.82')), findsOneWidget);
-    expect(find.descendant(of: k('diag-Front Brake'), matching: find.text('OFF')), findsOneWidget);
-    expect(find.descendant(of: k('diag-Horn'), matching: find.text('OFF')), findsOneWidget);
+    expect(find.descendant(of: k('diag-switch-frontBrake'), matching: find.text('Press it')), findsOneWidget);
+    expect(find.descendant(of: k('diag-switch-horn'), matching: find.text('Press it')), findsOneWidget);
     await tester.tap(k('diag-tab-faultCodes'));
     await settle(tester);
-    expect(find.text('No active faults'), findsOneWidget);
+    expect(find.text('No fault active now'), findsOneWidget);
     expect(find.text('Motor controller fault'), findsOneWidget);
     v().setFaultCode('E042');
     v().setFault(true);
@@ -79,7 +79,7 @@ void main() {
     expect(find.descendant(of: k('diag-active-fault'), matching: find.text('E042'), matchRoot: true), findsOneWidget);
     expect(k('diag-clear'), findsNothing, reason: 'DTC clearing is a workshop operation, not a dashboard button');
     expect(find.text('Clear All'), findsNothing);
-    expect(find.textContaining('Read only.'), findsOneWidget);
+    expect(find.textContaining('Reading only: nothing here clears a code'), findsOneWidget);
     // The CAN fault catalog: inject a demo set and they list with severity.
     container.read(activeFaultsProvider.notifier).set(demoActiveFaults());
     await settle(tester);
@@ -87,7 +87,7 @@ void main() {
     expect(find.text('Over-voltage charge Permanent Fault'), findsOneWidget);
     expect(find.text('Motor over-temperature'), findsOneWidget);
     expect(find.text('Motor controller fault'), findsOneWidget, reason: 'history still renders');
-    expect(find.text('Fault codes'), findsOneWidget);
+    expect(find.text('Faults'), findsOneWidget);
     await tester.tap(k('toolbar-back'));
     await settle(tester);
     expect(container.read(diagnosticsOpenProvider), isFalse);
@@ -98,6 +98,13 @@ void main() {
     await settle(tester);
     expect(container.read(diagnosticsOpenProvider), isTrue, reason: 'it rides: stays open on the move');
     expect(k('diag-body'), findsOneWidget, reason: 'the tab stays up; the island shows the speedo over it');
+    expect(k('diag-back'), findsOneWidget);
+    v().setSpeed(0);
+    await settle(tester);
+    expect(k('diag-back'), findsNothing);
+    await tester.tap(k('toolbar-back'));
+    await settle(tester);
+    expect(container.read(diagnosticsOpenProvider), isFalse);
   });
 
   testWidgets('diagnostics: the live fault read is refused on the move', (tester) async {
@@ -105,10 +112,10 @@ void main() {
     await openSection(tester, 'diagnostics');
     await tester.tap(k('diag-tab-faultCodes'));
     await settle(tester);
-    expect(find.descendant(of: k('diag-read-faults'), matching: find.text('Read live')), findsOneWidget);
+    expect(find.descendant(of: k('diag-read-faults'), matching: find.text('Check every module')), findsOneWidget);
     v().setSpeed(22);
     await settle(tester);
-    expect(find.descendant(of: k('diag-read-faults'), matching: find.text('Stop to read')), findsOneWidget);
+    expect(find.descendant(of: k('diag-read-faults'), matching: find.text('Stop to check')), findsOneWidget);
     await tester.ensureVisible(k('diag-read-faults'));
     await tester.tap(k('diag-read-faults'));
     await settle(tester);
@@ -134,19 +141,13 @@ void main() {
         reason: 'scrolled to the bottom, it jumped back to the top as the scooter moved off');
   });
 
-  testWidgets('profile shows mock data and defers editing', (tester) async {
+  testWidgets('profile shows the mock names in the scooter\'s rows', (tester) async {
     await pumpApp(tester);
-    await openSection(tester, 'profile');
-    expect(find.text('KL 01 AB 1234'), findsOneWidget);
-    expect(find.text('Owner (you)'), findsOneWidget);
-    await tester.tap(k('profile-edit-registration'));
-    await settle(tester);
-    expect(find.text('Editing requires a keyboard (Phase 2)'), findsOneWidget);
-    await tester.ensureVisible(k('profile-add-rider'));
-    await settle(tester);
-    await tester.tap(k('profile-add-rider'));
-    await settle(tester);
-    expect(find.text('Multi-rider coming in a future update'), findsOneWidget);
+    await openSection(tester, 'myScooter');
+    expect(k('profile-live'), findsOneWidget);
+    expect(find.descendant(of: k('profile-name'), matching: find.text('Owner'), matchRoot: true), findsOneWidget);
+    expect(find.text('My S1 Pro'), findsOneWidget);
+    expect(k('profile-add-rider'), findsNothing);
   });
 
   testWidgets('safe mode replaces the UI; retry returns', (tester) async {
@@ -164,7 +165,9 @@ void main() {
 
   testWidgets('triple-tapping the About title opens service mode; exit closes it', (tester) async {
     await pumpApp(tester);
-    await openSection(tester, 'about');
+    await openSection(tester, 'help');
+    await tester.ensureVisible(k('about-title'));
+    await settle(tester);
     for (var i = 0; i < 3; i++) {
       await tester.tap(k('about-title'));
       await tester.pump(const Duration(milliseconds: 100));
@@ -186,7 +189,7 @@ void main() {
     expect(k('service-mode'), findsNothing);
   });
 
-  testWidgets('sleep hint appears after two seconds and a double tap wakes', (tester) async {
+  testWidgets('sleep hint appears after two seconds at full strength, again on a tap that does not wake, and a double tap wakes', (tester) async {
     await pumpApp(tester);
     container.read(sessionProvider.notifier).sleep();
     await settle(tester);
@@ -196,7 +199,15 @@ void main() {
     expect(hint().opacity, 0);
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
-    expect(hint().opacity, 0.3);
+    expect(hint().opacity, 1);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(hint().opacity, 0);
+    // One tap does not wake: the hint says how.
+    await tester.tapAt(const Offset(300, 300));
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(screenStateProvider), isNot(ScreenState.parked));
+    expect(hint().opacity, 1);
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
     expect(hint().opacity, 0);
@@ -231,9 +242,10 @@ void main() {
     container.read(ridingSettingsProvider.notifier).setSpeedLimit(40);
     container.read(settingsScreenOpenProvider.notifier).close();
     await settle(tester);
-    expect(k('tt-speedLimit'), findsOneWidget);
+    expect(k('tt-speedLimit'), findsNothing, reason: 'far under the limit');
     v().setSpeed(55);
     await settle(tester);
+    expect(k('tt-speedLimit'), findsOneWidget);
     expect(find.text('Speed 55 km/h'), findsOneWidget);
     v().setSpeed(20);
     await settle(tester);

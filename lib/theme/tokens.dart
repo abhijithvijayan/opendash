@@ -70,6 +70,10 @@ abstract final class DashRadius {
 /// Animation timings. Loops with their own meaning (turn blink, breathing
 /// glows) keep their own durations.
 abstract final class DashMotion {
+  /// What gives way under something opening over it (the clock under a
+  /// message's capsule).
+  static const quick = Duration(milliseconds: 100);
+
   /// Press feedback, toggles, micro fades.
   static const fast = Duration(milliseconds: 150);
 

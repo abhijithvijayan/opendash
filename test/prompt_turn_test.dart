@@ -92,10 +92,17 @@ void main() {
       DashPrompt.firmwareChanged,
       DashPrompt.themeWithdrawn,
       DashPrompt.themeGuide,
+      DashPrompt.flaggedApp,
       DashPrompt.storageWarning,
+      DashPrompt.update,
+      DashPrompt.notice,
       DashPrompt.whatsNew,
+      DashPrompt.updateNudge,
+      DashPrompt.welcomeTour,
       DashPrompt.themeOffer,
+      DashPrompt.galleryOffer,
       DashPrompt.themeMoved,
+      DashPrompt.hint,
     ]);
   });
 
@@ -124,14 +131,21 @@ void main() {
       DashPrompt.firmwareChanged: ('lib/widgets/overlays/firmware_overlays.dart', 'DashPrompt.firmwareChanged'),
       DashPrompt.themeWithdrawn: ('lib/widgets/overlays/theme_offer_card.dart', 'DashPrompt.themeWithdrawn'),
       DashPrompt.themeGuide: ('lib/widgets/overlays/theme_offer_card.dart', 'themeGuideShownProvider'),
+      DashPrompt.flaggedApp: ('lib/widgets/overlays/flagged_app_card.dart', 'flaggedCardShownProvider'),
       DashPrompt.storageWarning: ('lib/widgets/overlays/storage_warning_card.dart', 'storageWarningShownProvider'),
+      DashPrompt.update: ('lib/widgets/overlays/update_card.dart', 'DashPrompt.update'),
+      DashPrompt.notice: ('lib/widgets/overlays/notice_card.dart', 'noticeShownProvider'),
       DashPrompt.whatsNew: ('lib/widgets/overlays/whats_new_card.dart', 'whatsNewTurnProvider'),
+      DashPrompt.updateNudge: ('lib/widgets/overlays/update_card.dart', 'DashPrompt.updateNudge'),
+      DashPrompt.welcomeTour: ('lib/widgets/overlays/theme_offer_card.dart', 'welcomeTourShownProvider'),
       DashPrompt.themeOffer: ('lib/widgets/overlays/theme_offer_card.dart', 'themeOfferShownProvider'),
+      DashPrompt.galleryOffer: ('lib/widgets/overlays/theme_offer_card.dart', 'galleryOfferShownProvider'),
       DashPrompt.themeMoved: ('lib/widgets/overlays/theme_offer_card.dart', 'themeMovedShownProvider'),
+      DashPrompt.hint: ('lib/widgets/overlays/hint_chip.dart', 'hintShownProvider'),
     };
     expect(drawn.keys.toSet(), DashPrompt.values.toSet());
     final state = [
-      for (final f in ['lib/state/theme_offer.dart', 'lib/state/storage_wear_state.dart', 'lib/state/whats_new.dart'])
+      for (final f in ['lib/state/theme_offer.dart', 'lib/state/flagged_prompt.dart', 'lib/state/storage_wear_state.dart', 'lib/state/whats_new.dart', 'lib/state/notices_state.dart', 'lib/state/hints.dart', 'lib/state/gallery_state.dart'])
         File(f).readAsStringSync(),
     ].join('\n');
     for (final MapEntry(key: p, value: (file, reads)) in drawn.entries) {

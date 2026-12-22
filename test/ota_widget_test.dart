@@ -44,7 +44,9 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 500));
     v().setLocked(false);
-    v().setWifi(true);
+    // Mobile data: on Wi-Fi a release found starts downloading by itself
+    // (`test/state/ota_state_test.dart`, downloading by itself).
+    v().setWifi(false);
     await tester.pump(const Duration(seconds: 5));
     await tester.pump(const Duration(milliseconds: 500));
   }
@@ -52,8 +54,11 @@ void main() {
   Future<void> openUpdates(WidgetTester tester) async {
     container.read(settingsScreenOpenProvider.notifier).open();
     await settle(tester);
-    await tester.ensureVisible(k('section-updates'));
-    await tester.tap(k('section-updates'));
+    await tester.tap(k('section-help'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.ensureVisible(k('help-updates'));
+    await tester.pump();
+    await tester.tap(k('help-updates'));
     await settle(tester);
   }
 
@@ -71,7 +76,7 @@ void main() {
     expect(container.read(settingsScreenOpenProvider), isTrue, reason: 'settings stays underneath');
     expect(find.text('OpenDash is up to date'), findsOneWidget);
     expect(find.text('Not checked yet'), findsOneWidget);
-    expect(find.textContaining('build 100'), findsOneWidget);
+    expect(find.descendant(of: find.byType(OtaScreen), matching: find.textContaining('build 100')), findsOneWidget);
     expect(find.text('Scooter firmware'), findsOneWidget);
     for (final gone in ['MoveOS', 'Last updated', 'Restart Now', 'Simulated']) {
       expect(find.textContaining(gone), findsNothing, reason: gone);
@@ -83,9 +88,7 @@ void main() {
 
   testWidgets('"Check now" finds the release: notes, a dot on the Updates row, and the bell until it is installed or skipped', (tester) async {
     await pumpApp(tester);
-    await tester.tap(k('status-bell'));
-    await settle(tester);
-    expect(container.read(otaScreenOpenProvider), isFalse, reason: 'nothing to show');
+    expect(k('status-bell'), findsNothing, reason: 'nothing to show: no bell');
     ota().check();
     await settle(tester);
     expect(container.read(bellProvider), isTrue);
@@ -114,14 +117,30 @@ void main() {
     container.read(settingsScreenOpenProvider.notifier).open();
     await settle(tester);
     expect(k('updates-badge'), findsOneWidget);
-    await tester.ensureVisible(k('section-updates'));
-    await tester.tap(k('section-updates'));
+    await tester.tap(k('section-help'));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.ensureVisible(k('help-updates'));
+    await tester.pump();
+    await tester.tap(k('help-updates'));
     await settle(tester);
     container.read(otaScreenOpenProvider.notifier).close();
     container.read(settingsScreenOpenProvider.notifier).open();
     await settle(tester);
     expect(k('updates-badge'), findsOneWidget, reason: 'seen, but not installed or skipped');
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('on Wi-Fi it downloads by itself, and Updates says so', (tester) async {
+    await pumpApp(tester);
+    v().setWifi(true);
+    ota().check();
+    await settle(tester);
+    await openUpdates(tester);
+    expect(container.read(otaProvider).status, OtaStatus.downloading);
+    expect(k('ota-background'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    await settle(tester);
+    expect(find.text('Downloaded by itself on Wi-Fi and checked. Ready to install.'), findsOneWidget);
   });
 
   testWidgets('download, ready, and the passcode before Android', (tester) async {
@@ -131,7 +150,8 @@ void main() {
     await openUpdates(tester);
     v().setWifi(false);
     await settle(tester);
-    expect(find.textContaining('Wi-Fi'), findsNothing, reason: 'nothing is Wi-Fi only');
+    // Downloads by itself only on Wi-Fi; a tap downloads on any link.
+    expect(k('ota-auto-download'), findsOneWidget);
     await tap(tester, 'ota-download');
     expect(container.read(otaProvider).status, OtaStatus.downloading);
     expect(k('ota-cancel'), findsOneWidget);
@@ -253,14 +273,14 @@ void main() {
     expect(find.textContaining('build 120'), findsWidgets);
     await tester.pump(const Duration(seconds: 12));
   });
-  testWidgets('a check that cannot reach GitHub does not say up to date, and offers the companion app', (tester) async {
+  testWidgets('a check that reaches no update source does not say up to date, and offers the companion app', (tester) async {
     await pumpApp(tester);
     platform.checkStatus = 0;
     ota().check(auto: true);
     await settle(tester);
     await openUpdates(tester);
     expect(find.text('OpenDash is up to date'), findsNothing);
-    expect(find.text("Couldn't reach GitHub"), findsOneWidget);
+    expect(find.text("Couldn't check for updates"), findsOneWidget);
     expect(find.text("Check the scooter's internet connection"), findsOneWidget);
     expect(find.text('Not checked yet'), findsNothing, reason: 'it was checked; GitHub did not answer');
     expect(k('ota-check'), findsOneWidget, reason: 'it can be tried again');
@@ -272,7 +292,7 @@ void main() {
     platform.checkStatus = 200;
     ota().check();
     await settle(tester);
-    expect(find.text("Couldn't reach GitHub"), findsNothing);
+    expect(find.text("Couldn't check for updates"), findsNothing);
     await tester.pump(const Duration(seconds: 5));
   });
 

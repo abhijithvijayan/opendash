@@ -53,24 +53,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The same analyzer and sharded Dart tests as CI, in parallel.
   verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0 # Compare helper inputs with the previous release tag.
-          persist-credentials: false
-
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: '3.50.0'
-          cache: true
-
-      - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test
+    uses: ./.github/workflows/ci.yml
+    with:
+      tests_only: true
 
   build:
     runs-on: ubuntu-latest
@@ -121,6 +108,56 @@ jobs:
           flutter-version: '3.50.0'
           cache: true
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: abhijithvijayan/opendash-themes
+          path: opendash-themes
+          persist-credentials: false
+
+      - name: Assemble theme gallery packs
+        working-directory: opendash-themes/tool
+        run: dart pub get && dart run bin/gallery.dart assemble
+
+      # The cards of the carried themes show the gallery's own pictures. The
+      # gallery publishes them beside each pack; a version it has not
+      # published yet has none, and the release stops below until it has.
+      - name: Fetch the gallery's previews for the carried themes
+        working-directory: opendash-themes
+        run: |
+          mkdir -p build/previews
+          base=https://abhijithvijayan.github.io/opendash-themes/themes/v1
+          curl -fsS --max-time 30 "$base/index.json" -o /tmp/gallery-index.json || exit 0
+          python3 - "$base" <<'PY'
+          import json, sys, urllib.request
+          base = sys.argv[1]
+          for p in json.load(open('/tmp/gallery-index.json')).get('packs', []):
+              name = p.get('preview', '')
+              if not name.startswith('previews/') or '/' in name[9:]:
+                  continue
+              try:
+                  with urllib.request.urlopen(f'{base}/{name}', timeout=30) as r:
+                      open('build/' + name, 'wb').write(r.read())
+              except Exception as e:
+                  print('no preview for', p.get('id'), e)
+          PY
+
+      - name: Prepare Classic and offline migration packs
+        run: scripts/prepare-theme-migrations.sh "$GITHUB_WORKSPACE/opendash-themes"
+
+      # The carried themes' cards show these pictures offline; the tests
+      # cannot hold the release to them (CI's test run has none), so the
+      # release does.
+      - name: Every carried theme has its picture
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          themes = json.load(open('assets/theme-migrations/manifest.json'))['themes']
+          missing = [t for t in themes if not os.path.isfile(f'assets/theme-migrations/{t}.png')]
+          if missing:
+              print('::error::No gallery picture for the carried theme(s): ' + ', '.join(missing))
+              sys.exit(1)
+          PY
+
       - run: flutter pub get
 
       - name: Signing key from the environment's secrets
@@ -145,14 +182,24 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > android/key.properties
 
-      # USAGE_PING_URL: a secret (or a variable). It still ends up in every
+      # USAGE_PING_URL / UPDATE_IP_SOURCE: secrets. Each still ends up in every
       # APK; a secret keeps it out of the repository's settings page and the
-      # logs. Only this repository's releases send the usage ping; a fork's
-      # release workflow builds without it and counts nothing.
+      # logs. UPDATE_IP_SOURCE carries the bare-IP mirror address(es) and their
+      # certificate pins, which are kept out of the source so they are not
+      # trivially found and blocked; they are only in the built APK. Only this
+      # repository's releases get either; a fork's workflow builds without them.
       - name: Build and sign
         env:
           RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 || secrets.RELEASE_CERT_SHA256 }}
           USAGE_PING_URL: ${{ github.repository == 'abhijithvijayan/opendash' && (secrets.USAGE_PING_URL || vars.USAGE_PING_URL) || '' }}
+          UPDATE_IP_SOURCE: ${{ github.repository == 'abhijithvijayan/opendash' && secrets.UPDATE_IP_SOURCE || '' }}
+          # Over-the-air updates: the link's control plane, and the key this
+          # build signs its request for the link's config with (one of that
+          # Worker's LINK_KEYS_EXTRA). Only this repository's releases get
+          # them; a fork's build asks nobody and takes the config from the
+          # companion alone.
+          LINK_BASE: ${{ github.repository == 'abhijithvijayan/opendash' && vars.LINK_BASE || '' }}
+          LINK_KEY: ${{ github.repository == 'abhijithvijayan/opendash' && secrets.LINK_KEY || '' }}
           # Where this build looks for its own updates: the repository it is released from.
           RELEASES_REPO: ${{ github.repository }}
           # The companion app the QR code leads to; unset, this project's.

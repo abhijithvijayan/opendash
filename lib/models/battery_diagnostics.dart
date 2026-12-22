@@ -41,7 +41,7 @@ class BatteryDiagnostics {
     this.balancingCells = const [],
     this.cellsInSeries,
     this.cellsInParallel,
-    this.usableKwh,
+    this.usableAh,
     this.chargeEndCellMv,
     this.balancingTemp,
     this.cycleCount,
@@ -93,11 +93,11 @@ class BatteryDiagnostics {
   /// 1-indexed cells the BMS reports as balancing (0x170).
   final List<int> balancingCells;
 
-  /// Pack layout (0x651) and usable energy (0x651 x 0x653), as the BMS
+  /// Pack layout (0x651) and usable amp-hours (0x651 x 0x653), as the BMS
   /// states them; null until those config frames arrive.
   final int? cellsInSeries;
   final int? cellsInParallel;
-  final double? usableKwh;
+  final double? usableAh;
 
   /// 0x653: the per-cell voltage (mV) at which charging stops.
   final int? chargeEndCellMv;
@@ -156,7 +156,7 @@ class BatteryDiagnostics {
     List<int> balancingCells = const [],
     int? cellsInSeries,
     int? cellsInParallel,
-    double? usableKwh,
+    double? usableAh,
     int? chargeEndCellMv,
     double? balancingTemp,
     int? cycleCount,
@@ -214,7 +214,7 @@ class BatteryDiagnostics {
       balancingCells: balancingCells,
       cellsInSeries: cellsInSeries,
       cellsInParallel: cellsInParallel,
-      usableKwh: usableKwh,
+      usableAh: usableAh,
       chargeEndCellMv: chargeEndCellMv,
       balancingTemp: balancingTemp,
       cycleCount: cycleCount,

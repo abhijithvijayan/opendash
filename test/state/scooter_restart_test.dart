@@ -73,7 +73,7 @@ void main() {
     c.read(diagnosticsAbsentProvider.notifier).markAbsent(DiagMethod.execute);
     restart().request('settings');
     expect(c.read(passcodeGateProvider).open, isFalse, reason: 'no passcode for something that cannot happen');
-    expect(c.read(toastProvider)?.message, contains('Settings → Reboot Scooter'));
+    expect(c.read(toastProvider)?.message, contains('from the stock dashboard'));
   });
 
   void enterPasscode() {

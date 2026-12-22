@@ -146,6 +146,8 @@ void main() {
         final uses = RegExp(r'uses:\s*(\S+)').allMatches(code(yaml)).map((m) => m.group(1)!).toList();
         expect(uses, isNotEmpty);
         for (final u in uses) {
+          // A workflow of this repository runs from the same commit: pinned already.
+          if (RegExp(r'^\./\.github/workflows/[\w.-]+\.yml$').hasMatch(u)) continue;
           expect(RegExp(r'^[\w.-]+/[\w./-]+@[0-9a-f]{40}$').hasMatch(u), isTrue, reason: u);
         }
       }

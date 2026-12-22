@@ -95,7 +95,7 @@ class Look(private val context: Context, val f: Float, state: android.os.Bundle)
 /// OpenDash"), rotate, and the restart spinner.
 @SuppressLint("ViewConstructor")
 class Glyph(context: Context, private val kind: Kind, tint: Int) : View(context) {
-    enum class Kind { DIAL, BACK, MORE, ROTATE, SPINNER, CLOSE }
+    enum class Kind { DIAL, BACK, APPS, ROTATE, SPINNER, CLOSE }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).also {
         it.style = Paint.Style.STROKE
@@ -159,11 +159,12 @@ class Glyph(context: Context, private val kind: Kind, tint: Int) : View(context)
                 path.lineTo(10f, 19f)
                 canvas.drawPath(path, paint)
             }
-            Kind.MORE -> {
-                path.moveTo(7f, 7f)
-                path.lineTo(13f, 13f)
-                path.lineTo(19f, 7f)
-                canvas.drawPath(path, paint)
+            Kind.APPS -> {
+                // A 3x3 grid of dots, a little wider than the stroke so it
+                // weighs the same as the other glyphs.
+                paint.style = Paint.Style.FILL
+                for (x in floatArrayOf(7f, 13f, 19f)) for (y in floatArrayOf(4f, 10f, 16f)) canvas.drawCircle(x, y, 2f, paint)
+                paint.style = Paint.Style.STROKE
             }
             Kind.ROTATE -> {
                 oval.set(5f, 2f, 21f, 18f)

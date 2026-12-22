@@ -7,6 +7,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import `in`.abhijithvijayan.opendash.hhmis.StockContract
 import `in`.abhijithvijayan.opendash.hhmis.HhmisService
+import `in`.abhijithvijayan.opendash.hsss.ProfileManagerClient
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import java.util.concurrent.Executors
@@ -31,7 +32,7 @@ class VehicleChannel(context: Context, messenger: BinaryMessenger) : VehicleLink
         const val EVENTS = "in.abhijithvijayan.opendash.vehicle/events"
         const val HHMIS_ERROR = "hhmis_error"
         private val ONE_SHOT_KEYS = setOf(
-            "_passcode", "_unlocked", "_vdpMissing", "_notificationPopup", "_popupCommand",
+            "_passcode", "_unlocked", "_vdpMissing", "_notificationPopup", "_popupCommand", "_accessRevoke",
             // A firmware notice is news once; HOTA sends it again by itself.
             "_fw",
             "INT_BT_MUSIC_COMMAND", "INT_VEHICLE_COMMAND", "BOOL_PROFILE_PASSCODE_CHANGED_ACK",
@@ -58,6 +59,9 @@ class VehicleChannel(context: Context, messenger: BinaryMessenger) : VehicleLink
     /// frames. One thread, so they reach HHMIS in the order Dart sent them.
     /// Not the passcode's: that one can wait ~3 s.
     private val replyExecutor = Executors.newSingleThreadExecutor()
+
+    /// The hypercharger's payment pair, on the profile service.
+    private val profile = ProfileManagerClient(context.applicationContext)
 
     private fun offMain(callback: (Result<Boolean>) -> Unit, call: () -> Boolean) {
         try {
@@ -210,6 +214,27 @@ class VehicleChannel(context: Context, messenger: BinaryMessenger) : VehicleLink
     }
 
     override fun reattachCallback(callback: (Result<Boolean>) -> Unit) = offMain(callback) { service.reattachCallback() }
+
+    override fun hyperChargePaymentStatus(callback: (Result<String?>) -> Unit) =
+        profile.paymentStatus { answer, error ->
+            if (error != null) Analytics.log("hpms", "kotlin_payment_failed", mapOf("error" to error))
+            callback(Result.success(answer))
+        }
+
+    override fun sendHyperChargerDueStatus(status: Long, callback: (Result<Boolean>) -> Unit) =
+        profile.sendDueStatus(status.toInt()) { error ->
+            if (error != null) Analytics.log("hpms", "kotlin_due_status_failed", mapOf("status" to status, "error" to error))
+            callback(Result.success(error == null))
+        }
+
+    override fun sendHyperChargeLimitTrigger(soc: Long, callback: (Result<Boolean>) -> Unit) =
+        profile.sendLimitAlert(soc.toInt()) { error ->
+            if (error != null) Analytics.log("hpms", "kotlin_limit_alert_failed", mapOf("error" to error))
+            callback(Result.success(error == null))
+        }
+
+    override fun acknowledgePopup(callback: (Result<Boolean>) -> Unit) =
+        offMain(callback) { sent("acknowledgePopup", service.command { onPopUpCommandAcknowledged() }) }
 
     /// The challenge is a synchronous binder call that waits for HPMS's
     /// SCrypt check and, on a match, HVDP's unlock frame until the VCU acks:

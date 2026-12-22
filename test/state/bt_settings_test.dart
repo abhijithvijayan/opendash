@@ -10,7 +10,11 @@ import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/bt_bridge.dart';
 import 'package:opendash/services/hsss_bluetooth.dart';
+import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/parcel_codec.dart';
+import 'package:opendash/services/platform_provider.dart';
+import 'package:opendash/services/prefs_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:opendash/services/recovery_service.dart';
 import 'package:opendash/state/bt_settings.dart';
 import 'package:opendash/state/media_state.dart';
@@ -128,6 +132,7 @@ void main() {
   /// (unlocked, stopped, data trusted).
   Future<void> start({bool bound = true, String? connected}) async {
     c = ProviderContainer(overrides: [
+      platformServiceProvider.overrideWithValue(MockPlatformService()),
       btBridgeProvider.overrideWithValue(bridge),
       btSettingsProvider.overrideWith(HsssBtSettingsNotifier.new),
     ]);
@@ -455,6 +460,119 @@ void main() {
     });
   });
 
+  group('the rider\'s switch and the Bluetooth lock', () {
+    Future<void> prefs(Map<String, Object> values) async {
+      SharedPreferences.setMockInitialValues(values);
+      await PrefsService.init();
+      addTearDown(PrefsService.resetForTest);
+    }
+
+    List<String> scanModes() => [
+          for (final w in bridge.writes)
+            if (w.method == HsssBluetooth.setScanMode) '${ParcelReader(w.data).readInt()}',
+        ];
+
+    test('a rider\'s "off" is put back when HSSS binds discoverable', () async {
+      await prefs({PrefsKeys.btOn: false});
+      await start();
+      expect(scanModes(), isEmpty, reason: 'start() clears the calls made at bind');
+      expect(log('bt', 'restore').single, containsPair('on', false));
+    });
+
+    test('switching off is remembered', () async {
+      await prefs({});
+      await start();
+      await n().setOn(false);
+      expect(PrefsService.getBool(PrefsKeys.btOn, true), isFalse);
+    });
+
+    test('locked closes the link, unlocked opens it and reconnects the last phone', () async {
+      await prefs({});
+      await start(connected: pixel);
+      v().debugSetBtLock(true);
+      await pumpEventQueue();
+      expect(bridge.writes.map((w) => w.method), containsAllInOrder([HsssBluetooth.disconnectDevice, HsssBluetooth.setScanMode]));
+      expect(scanModes(), ['${HsssBluetooth.scanNone}']);
+      expect(PrefsService.getBool(PrefsKeys.btOn, true), isTrue, reason: 'the rider\'s switch is not touched');
+
+      bridge.emit(adapter(scan: HsssBluetooth.scanNone));
+      await pumpEventQueue();
+      bridge.calls.clear();
+      v().debugSetBtLock(false);
+      await pumpEventQueue();
+      expect(scanModes(), ['${HsssBluetooth.scanDiscoverable}']);
+      final connect = bridge.writes.where((w) => w.method == HsssBluetooth.connectDevice).single;
+      final reader = ParcelReader(connect.data)..readInt();
+      expect(reader.readString(), pixel);
+      expect(log('bt', 'reconnect'), hasLength(1));
+      expect(log('bt', 'reconnect').single, isEmpty, reason: 'no address in the log');
+    });
+
+    // 2026-12-06 log: six "Bluetooth connected" and six "Bluetooth
+    // disconnected" in 45 minutes, every one OpenDash's own switch at a
+    // lock or an unlock.
+    test('the phone leaving at the lock and coming back at the unlock is not toasted; later it is', () async {
+      var now = 0;
+      AnalyticsLogger.instance.monoOverride = () => now;
+      addTearDown(() => AnalyticsLogger.instance.monoOverride = null);
+      await prefs({});
+      await start(connected: pixel);
+      c.listen(btWatcherProvider, (_, _) {});
+      v().setBtConnected(true, name: pixelName);
+      await pumpEventQueue();
+      c.read(toastProvider.notifier).dismiss();
+      AnalyticsLogger.instance.resetForTest();
+      AnalyticsLogger.instance.monoOverride = () => now;
+      v().debugSetBtLock(true);
+      await pumpEventQueue();
+      now += 2000000;
+      v().setBtConnected(false);
+      await pumpEventQueue();
+      expect(c.read(toastProvider), isNull);
+      expect(log('bt', 'disconnect_quiet').single, containsPair('reason', 'bt_lock'));
+      now += 600000000;
+      v().debugSetBtLock(false);
+      await pumpEventQueue();
+      now += 8000000;
+      v().setBtConnected(true, name: pixelName);
+      await pumpEventQueue();
+      expect(c.read(toastProvider), isNull);
+      expect(log('bt', 'connect_quiet').single, containsPair('reason', 'bt_lock'));
+      // Unlocked a while: a phone leaving is news again.
+      now += BtSettingsNotifier.lockSwitchQuiet.inMicroseconds;
+      v().setBtConnected(false);
+      await pumpEventQueue();
+      expect(c.read(toastProvider)?.message, 'Bluetooth disconnected');
+    });
+
+    test('locked, with no word yet on the Bluetooth lock, the link is left as it is', () async {
+      await prefs({PrefsKeys.btOn: false});
+      c = ProviderContainer(overrides: [
+        platformServiceProvider.overrideWithValue(MockPlatformService()),
+        btBridgeProvider.overrideWithValue(bridge),
+        btSettingsProvider.overrideWith(HsssBtSettingsNotifier.new),
+      ]);
+      addTearDown(c.dispose);
+      c.listen(btSettingsProvider, (_, _) {});
+      v().setLocked(true);
+      bridge.emit(adapter());
+      bridge.emit({'hsss': true});
+      await pumpEventQueue();
+      expect(log('bt', 'restore'), isEmpty);
+      expect(bridge.writes.where((w) => w.method == HsssBluetooth.setScanMode), isEmpty);
+    });
+
+    test('with the rider\'s switch off the lock changes nothing', () async {
+      await prefs({PrefsKeys.btOn: false});
+      await start();
+      bridge.calls.clear();
+      v().debugSetBtLock(true);
+      v().debugSetBtLock(false);
+      await pumpEventQueue();
+      expect(bridge.writes, isEmpty);
+    });
+  });
+
   group('pairing', () {
     void request() {
       bridge.emit({'pairing': {'event': 'pin', 'value': pairingCode}});
@@ -521,6 +639,20 @@ void main() {
       }
     });
 
+    test('over an app for the ride the island is the surface: the dashboard comes forward with the prompt', () async {
+      await start();
+      c.read(promptSurfaceVisibleProvider.notifier)
+        ..screenShown(false)
+        ..islandShown(true);
+      await pumpEventQueue();
+      request();
+      await pumpEventQueue();
+      expect(bt().pairingOpen, isTrue);
+      expect(actions(), isEmpty);
+      expect((c.read(platformServiceProvider) as MockPlatformService).broughtToFront, 1);
+      expect(log('bt', 'pairing').last, {'stage': 'shown', 'brought_forward': true});
+    });
+
     test('refused with six phones paired', () async {
       await start();
       bridge.emit({
@@ -581,13 +713,14 @@ void main() {
       expect(actions(), isEmpty);
     });
 
-    test('HSSS\'s pair-fail shows stock\'s "Device pairing failed" until dismissed', () async {
+    test('HSSS\'s pair-fail shows the pairing-failed card until dismissed', () async {
       await start();
       request();
       await n().acceptPairing();
       bridge.emit({'pairing': {'event': 'fail', 'value': null}});
       expect(bt().pairFailed, isTrue);
       expect(log('bt', 'pairing').last, {'stage': 'failed', 'reason': 'hsss'});
+      expect(log('hhmis', 'chime').single, {'chime': 3}, reason: 'stock plays the neutral chime with it');
       n().dismissPairFailed();
       expect(bt().pairFailed, isFalse);
     });
@@ -598,6 +731,60 @@ void main() {
       bridge.hsssThrows = true;
       await n().acceptPairing();
       expect(log('bt', 'pairing').last, {'stage': 'failed', 'reason': 'send'});
+    });
+  });
+
+  test('the adapter is named "<scooter name>_Music" on bind and on a rename, once', () async {
+    await start();
+    expect(log('bt', 'adapter_name'), [{'ok': true}], reason: 'the mock scooter is S1Pro-2408; the adapter says bluebird');
+    bridge.emit(adapter());
+    await pumpEventQueue();
+    expect(bridge.writes.where((w) => w.method == HsssBluetooth.setDiscoverableName), isEmpty, reason: 'asked once');
+    v().state = v().state.copyWith(scooterBtName: 'bluebird');
+    await pumpEventQueue();
+    expect(bridge.writes, [Tx(HsssBluetooth.setDiscoverableName, HsssBluetooth.setDiscoverableNameRequest('bluebird_Music').data)]);
+  });
+
+  group('call audio routing (stock checkIsCallAllowed)', () {
+    List<String> audioCalls() => [
+          for (final t in bridge.hsss)
+            if (const {HsssBluetooth.setAudioRouteAllowed, HsssBluetooth.connectAudio, HsssBluetooth.disconnectAudio, HsssBluetooth.getAudioState}
+                .contains(t.method))
+              t.method == HsssBluetooth.setAudioRouteAllowed ? '${t.method}=${(ParcelReader(t.data)..readInt()..readString()).readBool()}' : t.method,
+        ];
+
+    test('calls on: allowed, then the audio connected the first time and while it is up', () async {
+      await start(connected: pixel);
+      await n().setCallsAllowed(true);
+      await n().acceptConsent();
+      await pumpEventQueue();
+      expect(audioCalls(), ['setAudioRouteAllowed=true', 'getAudioState', 'connectAudio']);
+      bridge.calls.clear();
+      v().callStateHandler!();
+      await pumpEventQueue();
+      expect(audioCalls(), ['setAudioRouteAllowed=true', 'getAudioState', 'connectAudio'], reason: 'the fake answers audio state 1');
+      expect(log('call', 'audio_route').last, containsPair('trigger', 'call_state'));
+      expect(log('call', 'audio_route').last, containsPair('action', 'connect'));
+    });
+
+    test('calls off: the audio stays on the phone', () async {
+      await start(connected: pixel);
+      v().callStateHandler!();
+      await pumpEventQueue();
+      expect(audioCalls(), ['setAudioRouteAllowed=false', 'disconnectAudio']);
+    });
+
+    test('nothing without a connected phone or HSSS\'s hands-free proxy', () async {
+      await start();
+      v().callStateHandler!();
+      await pumpEventQueue();
+      expect(audioCalls(), isEmpty);
+      bridge = FakeBridge()..hfpProxyMissing = true;
+      await start(connected: pixel);
+      v().callStateHandler!();
+      await pumpEventQueue();
+      expect(audioCalls(), isEmpty);
+      expect(log('call', 'audio_route').last, containsPair('skipped', 'no_hfp_proxy'));
     });
   });
 
@@ -622,9 +809,9 @@ void main() {
       await start(connected: pixel);
       await n().setCallsAllowed(true);
       await n().acceptConsent();
-      expect(bridge.methods, ['profileUpdateInt', 'profileUpdateInt', 'hsss']);
+      expect(bridge.methods.take(3), ['profileUpdateInt', 'profileUpdateInt', 'hsss']);
       expect(profileWrites(), [('INT_SYNC_CONTACTS_PERMISSION', 1), ('INT_SYNC_CONTACTS', 1)]);
-      expect(bridge.writes, [Tx('enablePhoneCalls', HsssBluetooth.enablePhoneCallsRequest(true, pixel).data)]);
+      expect(bridge.writes.first, Tx('enablePhoneCalls', HsssBluetooth.enablePhoneCallsRequest(true, pixel).data));
       expect((bt().callsAllowed, bt().callsConsent), (true, true));
       expect(log('call', 'allowed').last, {'on': true, 'consent': true, 'trigger': 'consent', 'saved': true});
     });
@@ -633,14 +820,28 @@ void main() {
       await start(connected: pixel);
       await n().setCallsAllowed(true);
       await n().acceptConsent();
+      await pumpEventQueue();
       bridge.calls.clear();
       await n().setCallsAllowed(false);
       expect(profileWrites(), [('INT_SYNC_CONTACTS', 0)]);
-      expect(bridge.writes, [Tx('enablePhoneCalls', HsssBluetooth.enablePhoneCallsRequest(false, pixel).data)]);
+      expect(bridge.writes.first, Tx('enablePhoneCalls', HsssBluetooth.enablePhoneCallsRequest(false, pixel).data));
       bridge.calls.clear();
       await n().setCallsAllowed(true);
       expect(bt().consentOpen, isFalse);
       expect(profileWrites(), [('INT_SYNC_CONTACTS', 1)]);
+    });
+
+    test('sync contacts again: HSSS pulls the connected phone\'s contacts, only with calls on', () async {
+      await start(connected: pixel);
+      await n().syncContactsAgain();
+      expect(bridge.writes.where((w) => w.method == HsssBluetooth.syncPhonebookAgain), isEmpty, reason: 'calls are off');
+      await n().setCallsAllowed(true);
+      await n().acceptConsent();
+      await pumpEventQueue();
+      bridge.calls.clear();
+      await n().syncContactsAgain();
+      expect(bridge.writes, [Tx(HsssBluetooth.syncPhonebookAgain, HsssBluetooth.syncPhonebookAgainRequest(pixel).data)]);
+      expect(log('bt', 'sync_contacts').single, {'ok': true});
     });
 
     test('with no phone connected only the profile is written', () async {

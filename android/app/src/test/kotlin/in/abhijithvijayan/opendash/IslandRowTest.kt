@@ -52,4 +52,22 @@ class IslandRowTest {
         val beam = IslandRow.width(2 * digit50, 2 * digit50, normal, hundred30, percent, trunk = false, lamps = 1)
         assertEquals(dark + IslandRow.TELL_TALE, beam, 1f)
     }
+
+    /// The open panel's last key, "All apps" (label 22 px, ~95 px) after
+    /// its grid glyph: two or three recent apps beside it cut it to "All a…".
+    @Test
+    fun allAppsKeepsItsWordBesideThreeRecentApps() {
+        val inner = IslandRow.PANEL_MAX - 36f
+        val gap = 12f
+        val need = 95f + 18f + 8f + 24f
+        for (recent in 0..3) {
+            val count = 3 + recent
+            val (unit, all) = IslandRow.navKeys(inner, gap, count, dashboard = true, allApps = need)
+            assertTrue("All apps $all < $need with $recent recent", all >= need)
+            assertEquals(inner, unit * 1.3f + unit * (count - 2) + all + gap * (count - 1), 0.5f)
+        }
+        val (plain, none) = IslandRow.navKeys(inner, gap, 4, dashboard = true, allApps = 0f)
+        assertEquals(0f, none)
+        assertEquals(inner, plain * 4.3f + gap * 3, 0.5f)
+    }
 }

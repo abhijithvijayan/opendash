@@ -20,18 +20,23 @@ import 'package:opendash/theme/colors.dart';
 import 'package:opendash/theme/dash_theme.dart';
 import 'package:opendash/theme/tokens.dart';
 import 'package:opendash/theme/typography.dart';
-import 'package:opendash/widgets/overlays/toast_overlay.dart';
 import 'package:opendash/widgets/status_bar/status_bar.dart';
 import 'package:opendash/widgets/status_bar/status_icons.dart';
 import 'package:opendash/widgets/panel/trip_icons.dart';
 import 'package:opendash/state/active_theme.dart';
+import 'package:opendash/themes/engine/core_kit.dart' show modeViewProvider;
+import 'package:opendash/themes/engine/readouts.dart' show parkAssistModeLabel;
 
 import 'themes/host_test_themes.dart';
+import 'package:opendash/state/backup_controls.dart';
 
 // The round-key edge panel: Classic's until its quick controls moved to the
 // top, an engine option now, run on a test theme that keeps it.
 
 void main() {
+  // These tests are about the beam key, a backup control that is off by default.
+  setUp(() => BackupControls.debugInitial = {BackupControl.highBeam});
+  tearDown(() => BackupControls.debugInitial = null);
   late ProviderContainer container;
   VehicleNotifier v() => container.read(vehicleProvider.notifier);
   Finder k(String id) => find.byKey(ValueKey(id));
@@ -178,6 +183,18 @@ void main() {
         v.setVehicleState(VehicleState.ready);
         v.setDriveMode(DriveMode.sport);
         expect(c.read(accentProvider), DashTheme.light.sport);
+        // Smart park entered from Sport is none of the modes (Gen 3 log
+        // 2026-12-15: Sport lit the whole manoeuvre); backing up is reverse.
+        v.debugSetMotion(parkAssist: true);
+        expect(c.read(accentProvider), DashTheme.light.parked);
+        expect(c.read(modeViewProvider).label, parkAssistModeLabel);
+        v.debugSetMotion(reverse: true);
+        expect(c.read(accentProvider), DashTheme.light.warning);
+        expect(c.read(modeViewProvider).label, parkAssistModeLabel, reason: 'stock says EASY PARK both ways');
+        v.debugSetMotion(parkAssist: false);
+        expect(c.read(modeViewProvider).label, 'REVERSE');
+        v.debugSetMotion(reverse: false, parkAssist: false);
+        expect(c.read(accentProvider), DashTheme.light.sport);
         expect(
           DashColors.accentOf(isCharging: true, locked: false, vehicleState: VehicleState.ready, driveMode: DriveMode.eco, theme: DashTheme.dark),
           DashTheme.dark.charging,
@@ -187,22 +204,40 @@ void main() {
   });
 
   group('widgets', () {
-    testWidgets('toast lane sits between the dial and the trip strip, and above the nav bar', (tester) async {
+    // 2026-12-06: a toast takes the clock's place in the status strip, and
+    // in Settings and the other menus the toolbar's title: never over the
+    // dial, the trip strip, the nav bar or the page it talks about.
+    testWidgets('a toast takes the clock\'s place in the strip, also with the nav bar up', (tester) async {
       await pumpApp(tester);
       container.read(toastProvider.notifier).show('Hello');
       await settle(tester);
-      final toast = tester.getRect(find.byType(ToastPill));
-      final trip = tester.getRect(find.byKey(const ValueKey('trip-strip')).evaluate().isEmpty ? find.text('odometer') : find.byKey(const ValueKey('trip-strip')));
       final bar = tester.getRect(find.byType(StatusBar));
-      expect(toast.top, greaterThan(bar.bottom));
-      expect(toast.bottom, lessThan(trip.top));
-      expect(ToastOverlay.top + 52, lessThanOrEqualTo(696));
+      var toast = tester.getRect(k('toast'));
+      expect(bar.contains(toast.topLeft) && bar.contains(toast.bottomRight - const Offset(0.01, 0.01)), isTrue);
+      expect(tester.widget<AnimatedOpacity>(find.ancestor(of: k('strip-clock'), matching: find.byType(AnimatedOpacity)).first).opacity, 0, reason: 'the clock gives way');
       v().setNavActive(true);
       container.read(toastProvider.notifier).show('Hello again');
       await settle(tester);
-      final navBar = tester.getRect(k('nav-bar'));
-      final toast2 = tester.getRect(find.byType(ToastPill));
-      expect(toast2.bottom, lessThanOrEqualTo(navBar.top + 0.5));
+      toast = tester.getRect(k('toast'));
+      expect(toast.bottom, lessThanOrEqualTo(bar.bottom + 0.01));
+      await tester.pump(const Duration(seconds: 4));
+      await settle(tester);
+      expect(k('toast'), findsNothing);
+      expect(tester.widget<AnimatedOpacity>(find.ancestor(of: k('strip-clock'), matching: find.byType(AnimatedOpacity)).first).opacity, 1, reason: 'the clock comes back');
+    });
+
+    testWidgets('in Settings the toast takes the toolbar\'s title', (tester) async {
+      await pumpApp(tester);
+      container.read(settingsScreenOpenProvider.notifier).open();
+      await settle(tester);
+      container.read(toastProvider.notifier).show('Appearance: Dark');
+      await settle(tester);
+      final toolbar = tester.getRect(k('overlay-toolbar'));
+      final toast = tester.getRect(k('toast'));
+      expect(toast.top, greaterThanOrEqualTo(toolbar.top));
+      expect(toast.bottom, lessThanOrEqualTo(toolbar.bottom + 0.01));
+      expect(toast.left, greaterThanOrEqualTo(tester.getRect(k('toolbar-back')).right - 0.01));
+      expect(toast.right, lessThanOrEqualTo(tester.getRect(k('toolbar-clock')).left));
     });
 
     testWidgets('wrong PIN shows a hint with the remaining attempts', (tester) async {

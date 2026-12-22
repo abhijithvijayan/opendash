@@ -123,6 +123,9 @@ class PasscodeNotifier extends Notifier<PasscodeState> {
         state = state.copyWith(enteredDigits: const [], lastResult: () => null);
       }
     });
+    ref.listen(vehicleProvider.select((v) => v.passcodeReady), (was, ready) {
+      if (was == true && !ready) clear('connection_lost');
+    });
     // A true -> false transition of
     // the head-unit-power flag blanks any in-progress passcode entry so
     // a dead screen does not re-submit stale digits when touch returns.
@@ -196,6 +199,10 @@ class PasscodeNotifier extends Notifier<PasscodeState> {
       logEvent('ui', 'keypad_ignored', {'screen': 'lock', 'reason': state.lockedOut ? 'locked_out' : 'already_unlocking'});
       return;
     }
+    if (!ref.read(vehicleProvider).passcodeReady) {
+      logEvent('ui', 'keypad_ignored', {'screen': 'lock', 'reason': 'waiting_for_scooter'});
+      return;
+    }
     if (state.lastResult == PasscodeResult.failure) {
       _clearTimer?.cancel();
       state = state.copyWith(enteredDigits: const [], lastResult: () => null);
@@ -216,6 +223,12 @@ class PasscodeNotifier extends Notifier<PasscodeState> {
     final digits = state.enteredDigits.sublist(0, state.enteredDigits.length - 1);
     uiTap('passcode-delete', {'screen': 'lock', 'count': digits.length});
     state = state.copyWith(enteredDigits: digits);
+  }
+
+  void clearEntry() {
+    if (state.enteredDigits.isEmpty || state.lastResult != null) return;
+    uiTap('passcode-clear', {'screen': 'lock', 'count': state.enteredDigits.length});
+    state = state.copyWith(enteredDigits: const []);
   }
 
   /// Digits the rider had entered and did not take back himself are

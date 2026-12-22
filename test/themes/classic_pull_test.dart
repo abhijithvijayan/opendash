@@ -15,6 +15,7 @@ import 'package:opendash/themes/registry.dart';
 import 'package:opendash/widgets/status_bar/status_bar.dart';
 
 import '../conformance/support.dart';
+import 'package:opendash/state/backup_controls.dart';
 
 Future<ProviderContainer> boot(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1280, 768);
@@ -74,10 +75,13 @@ void expectTelltalesClear(WidgetTester tester, List<String> lit, List<String> sh
   }
 }
 
-const fullShade = ['shade-clock', 'shade-date', 'shade-battery', 'ctl-hazard', 'ctl-beam', 'ctl-restart', 'shade-wifi', 'shade-bt', 'shade-updates', 'shade-apps', 'shade-settings', 'shade-brightness'];
+const fullShade = ['shade-clock', 'shade-date', 'shade-battery', 'ctl-hazard', 'ctl-beam', 'ctl-restart', 'shade-wifi', 'shade-hotspot', 'shade-bt', 'shade-appearance', 'shade-updates', 'shade-brightness'];
 const strip = ['ctl-hazard', 'ctl-beam', 'ctl-brightness'];
 
 void main() {
+  // These tests are about the beam key, a backup control that is off by default.
+  setUp(() => BackupControls.debugInitial = {BackupControl.highBeam});
+  tearDown(() => BackupControls.debugInitial = null);
   setUpAll(loadDashFonts);
   setUp(AnalyticsLogger.instance.resetForTest);
 
@@ -97,7 +101,7 @@ void main() {
     expect(c.read(controlPanelOpenProvider), isTrue);
     expect(AnalyticsLogger.instance.recent('ui', 'swipe').last['data'], containsPair('from', 'top'));
     expect(k('quick-shade'), findsOneWidget);
-    for (final key in ['ctl-hazard', 'ctl-beam', 'ctl-restart', 'shade-wifi', 'shade-bt', 'shade-updates', 'shade-apps', 'shade-settings', 'shade-brightness-slider', 'shade-auto']) {
+    for (final key in ['ctl-hazard', 'ctl-beam', 'ctl-restart', 'shade-wifi', 'shade-hotspot', 'shade-bt', 'shade-appearance', 'shade-updates', 'shade-brightness-slider', 'shade-auto']) {
       expect(k(key).hitTestable(), findsOneWidget, reason: key);
     }
     expect(tester.getRect(k('quick-shade')).top, greaterThanOrEqualTo(StatusBar.height));

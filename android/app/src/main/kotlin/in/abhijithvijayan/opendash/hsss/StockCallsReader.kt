@@ -3,6 +3,7 @@ package `in`.abhijithvijayan.opendash.hsss
 import android.content.Context
 import android.util.Log
 import `in`.abhijithvijayan.opendash.Analytics
+import `in`.abhijithvijayan.opendash.hhmis.StockLoad
 
 /// Reads the numbering of the Bluetooth and profile services installed on
 /// this scooter from their own classes, as `hhmis/StockReader` does for
@@ -25,9 +26,23 @@ object StockCallsReader {
 
     fun hpms(context: Context) = read(context, "hpms", HpmsCalls.PACKAGE) { loader ->
         val cmds = loader.loadClass("${HpmsCalls.CLASSES}.${HpmsCalls.CMD}").enumConstants!!.map { (it as Enum<*>).name }
+        val callback = runCatching { codes(loader, "${HpmsCalls.CLASSES}.${HpmsCalls.CALLBACK}\$Stub") }.getOrNull()
+        val techPack = runCatching {
+            loader.loadClass("${HpmsCalls.CLASSES}.${HpmsCalls.TECH_PACK_FEATURES}").enumConstants!!.withIndex().associate { (it.value as Enum<*>).name to it.index }
+        }.getOrNull()
+        val pushes = runCatching { codes(loader, "${HpmsCalls.CLASSES}.${HpmsCalls.CALLBACKS}\$Stub") }.getOrNull()
+        val alerts = runCatching {
+            loader.loadClass("${HpmsCalls.CLASSES}.${HpmsCalls.ALERT}").enumConstants!!.withIndex().associate { (it.value as Enum<*>).name to it.index }
+        }.getOrNull()
         mapOf(
             HpmsCalls.SERVICE to codes(loader, "${HpmsCalls.CLASSES}.${HpmsCalls.SERVICE}\$Stub"),
             HpmsCalls.CMD to cmds.withIndex().associate { it.value to it.index },
+            HpmsCalls.RESPONSE to codes(loader, "${HpmsCalls.CLASSES}.${HpmsCalls.RESPONSE}\$Stub"),
+        ) + listOfNotNull(
+            callback?.takeIf { it.isNotEmpty() }?.let { HpmsCalls.CALLBACK to it },
+            alerts?.takeIf { it.isNotEmpty() }?.let { HpmsCalls.ALERT to it },
+            pushes?.takeIf { it.isNotEmpty() }?.let { HpmsCalls.CALLBACKS to it },
+            techPack?.takeIf { it.isNotEmpty() }?.let { HpmsCalls.TECH_PACK_FEATURES to it },
         )
     }
 
@@ -46,11 +61,14 @@ object StockCallsReader {
     ): Map<String, Map<String, Int>>? {
         val started = System.currentTimeMillis()
         var error: String? = null
+        StockLoad.logOrigin(context, pkg)
         val found = try {
-            val loader = context
-                .createPackageContext(pkg, Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY)
-                .classLoader
-            tables(loader).also { all -> require(all.values.all { it.isNotEmpty() }) { "a table with nothing in it" } }
+            StockLoad.within(name = service) {
+                val loader = context
+                    .createPackageContext(pkg, Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY)
+                    .classLoader
+                tables(loader).also { all -> require(all.values.all { it.isNotEmpty() }) { "a table with nothing in it" } }
+            }
         } catch (e: Throwable) {
             Log.w(TAG, "could not read $service: $e")
             error = e.javaClass.simpleName

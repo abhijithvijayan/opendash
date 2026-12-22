@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/state/backup_controls.dart';
 import 'package:opendash/main.dart';
 import 'package:opendash/models/battery_health.dart';
 import 'package:opendash/models/vehicle_data.dart';
@@ -10,6 +11,7 @@ import 'package:opendash/screens/locked/locked_screen.dart';
 import 'package:opendash/state/battery_health_state.dart';
 import 'package:opendash/state/format_settings.dart';
 import 'package:opendash/state/last_known.dart';
+import 'package:opendash/state/passcode_state.dart';
 import 'package:opendash/state/range_readout.dart';
 import 'package:opendash/state/riding_settings.dart';
 import 'package:opendash/state/theme_state.dart';
@@ -50,6 +52,35 @@ void main() {
     expect(find.byType(LockedScreen), findsOneWidget);
   }
 
+  testWidgets('delete takes one digit on a tap and the whole entry on a hold', (tester) async {
+    await pumpLocked(tester);
+    final keypad = find.byType(Keypad);
+    Finder key(Finder matching) => find.descendant(of: keypad, matching: matching);
+    final delete = key(find.byIcon(Icons.backspace_outlined));
+    int filled() => tester.widget<PinDots>(find.byType(PinDots)).filled;
+    final attempts = container.read(passcodeProvider).attemptsRemaining;
+
+    for (final digit in ['1', '2', '3', '4']) {
+      await tester.tap(key(find.text(digit)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(filled(), 4);
+    await tester.tap(delete);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(filled(), 3);
+
+    final hold = await tester.startGesture(tester.getCenter(delete));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(filled(), 0);
+    await hold.up();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(filled(), 0);
+    await tester.tap(key(find.text('5')));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(filled(), 1);
+    expect(container.read(passcodeProvider).attemptsRemaining, attempts);
+  });
+
   void setTrueRange(bool on) =>
       container.read(ridingSettingsProvider.notifier).forceFeature(RidingFeature.predictedRange, on);
 
@@ -69,6 +100,27 @@ void main() {
             stockKmPerPercent: 0.625,
           ),
       ]);
+
+  group('the handlebar left free at a lock', () {
+    testWidgets('said, with Lock handlebar, while the handlebar lock check is on (the default)', (tester) async {
+      await pumpLocked(tester);
+      expect(container.read(handlebarLockCheckProvider), isTrue);
+      v().put((d) => d.copyWith(handlebarFree: true, hhmisConnected: true));
+      await settle(tester);
+      expect(k('lock-handlebar-key'), findsOneWidget);
+      expect(find.textContaining('Turn it fully left'), findsOneWidget);
+    });
+
+    testWidgets('neither line nor key with the check off, for a broken handlebar lock', (tester) async {
+      await pumpLocked(tester);
+      container.read(handlebarLockCheckProvider.notifier).set(false);
+      v().put((d) => d.copyWith(handlebarFree: true, hhmisConnected: true));
+      await settle(tester);
+      expect(k('lock-handlebar-key'), findsNothing);
+      expect(find.textContaining('Turn it fully left'), findsNothing);
+      expect(find.byType(Keypad), findsOneWidget, reason: 'the lock screen is otherwise the same');
+    });
+  });
 
   // A display woken while the scooter sleeps: stock shows nothing to press.
   testWidgets('asleep: black, no keypad, a touch shows how to get out', (tester) async {
@@ -242,6 +294,62 @@ void main() {
       expect(text(tester, 'lock-soc'), '${container.read(vehicleProvider).batterySoc}');
       expect(text(tester, 'lock-range'), '—', reason: 'range has still not arrived');
     });
+  });
+
+  group('passcode connection readiness', () {
+    testWidgets('disconnected HHMIS disables the keypad until it reconnects', (tester) async {
+      await pumpLocked(tester);
+      v().put((d) => d.copyWith(hhmisBacked: true, hhmisConnected: false));
+      await settle(tester);
+
+      expect(tester.widget<Keypad>(find.byType(Keypad)).enabled, isFalse);
+      expect(find.text('Wake or connect the scooter'), findsOneWidget);
+
+      v().put((d) => d.copyWith(hhmisConnected: true));
+      await settle(tester);
+      expect(tester.widget<Keypad>(find.byType(Keypad)).enabled, isTrue);
+      expect(find.text('Wake or connect the scooter'), findsNothing);
+    });
+
+    testWidgets('stale HHMIS clears entered digits and disables the keypad', (tester) async {
+      await pumpLocked(tester);
+      v().put((d) => d.copyWith(hhmisBacked: true, hhmisConnected: true));
+      await settle(tester);
+      await tester.tap(find.descendant(of: find.byType(Keypad), matching: find.text('1')));
+      await settle(tester);
+      expect(container.read(passcodeProvider).enteredDigits, [1]);
+
+      v().put((d) => d.copyWith(hhmisStale: true));
+      await settle(tester);
+      expect(tester.widget<Keypad>(find.byType(Keypad)).enabled, isFalse);
+      expect(find.text('Wake or connect the scooter'), findsOneWidget);
+      expect(container.read(passcodeProvider).enteredDigits, isEmpty);
+
+      v().put((d) => d.copyWith(hhmisStale: false));
+      await settle(tester);
+      expect(tester.widget<Keypad>(find.byType(Keypad)).enabled, isTrue);
+    });
+  });
+
+  testWidgets('charging decimals are opt-in on the lock screen', (tester) async {
+    await pumpLocked(tester);
+    v().put((s) => s.copyWith(
+          isCharging: true,
+          vehicleState: VehicleState.charging,
+          chargingState: ChargingState.charging,
+          batterySoc: 83,
+          rawBatterySoc: 82.6,
+          socSeen: true,
+          hhmisConnected: true,
+        ));
+    await settle(tester);
+    expect(text(tester, 'lock-soc'), '83');
+    expect(find.text('.6'), findsNothing);
+
+    container.read(chargingPercentDecimalProvider.notifier).set(true);
+    await settle(tester);
+    expect(text(tester, 'lock-soc'), '82');
+    expect(find.text('.6'), findsOneWidget);
   });
 
   // Audit 2026-11-29: "—" for 45 and 66 minutes after a restart while the

@@ -6,6 +6,7 @@ import 'package:opendash/models/battery_health.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/screens/safe_mode/safe_mode_screen.dart';
+import 'package:opendash/state/battery_health_state.dart' show customRangeBasisKey;
 import 'package:opendash/state/crash_recovery.dart';
 import 'package:opendash/state/range_readout.dart';
 import 'package:opendash/state/settings_state.dart';
@@ -59,6 +60,60 @@ void main() {
       expect(r(known: false), const RangeReadout(km: null, kind: RangeKind.trueRange));
       expect(r(known: false, on: false), const RangeReadout(km: null, kind: RangeKind.stock));
       expect(r(known: false, limp: true), const RangeReadout(km: null, kind: RangeKind.limp));
+    });
+  });
+
+  // The charging screen's per-mode figures take each mode's own learned
+  // ratio, and the mode in use reads what the range above it reads.
+  group('modeRangeScale', () {
+    RangeReadout r({bool known = true, bool limp = false, bool on = true, TrueRange? tr}) =>
+        rangeReadout(known: known, limp: limp, trueRangeOn: on, trueRange: tr ?? _tr());
+    const ratios = {6: 0.9, 2: 0.8, 3: 0.7, 7: 1.0};
+    TrueRange tr({int conf = 80}) => TrueRange(
+        stockRangeKm: 100, trueRangeKm: 70, confidencePercent: conf, kmPerPercent: 1, ridesUsed: 8, ratio: 0.7, modeRatios: ratios);
+    ModeRangeScale? scale({TrueRange? t, Map<int, double> basis = const {}, double soc = 0, bool peeking = false}) =>
+        modeRangeScale(r(tr: t ?? tr()), trueRange: t ?? tr(), peeking: peeking, mode: DriveMode.sport, basis: basis, soc: soc);
+
+    test('each mode takes its own ratio; the custom mode the one of the mode in use', () {
+      final s = scale()!;
+      expect(s.approx, isFalse);
+      expect(s.shown(DriveMode.eco, 150, false), 135);
+      expect(s.shown(DriveMode.normal, 133, false), 106);
+      expect(s.shown(DriveMode.sport, 100, false), 70, reason: 'the range above it');
+      expect(s.shown(DriveMode.hyper, 90, false), 90);
+      expect(s.shown(null, 100, false), 70);
+    });
+
+    test('a stock mode reads the estimate\'s own figure for it; the custom mode the charge times its riding basis', () {
+      final t = TrueRange(
+          stockRangeKm: 100, trueRangeKm: 42, confidencePercent: 80, kmPerPercent: 1, ridesUsed: 8, ratio: 0.7, modeRatios: ratios, modeKm: const {3: 42});
+      final s = modeRangeScale(r(tr: t), trueRange: t, peeking: false, mode: DriveMode.sport, basis: {3: 9, customRangeBasisKey: 1.0}, soc: 50)!;
+      expect(s.shown(DriveMode.sport, 140, false), 42);
+      expect(s.shown(null, 999, false), 35);
+      expect(s.shown(DriveMode.eco, 150, false), 135, reason: 'no figure from the estimate: the scooter\'s, scaled');
+    });
+
+    test('rough: to the nearest 5 and marked', () {
+      final s = scale(t: tr(conf: 40))!;
+      expect(s.approx, isTrue);
+      expect(s.shown(DriveMode.normal, 133, false), 105);
+      expect(s.shown(DriveMode.eco, 150, false), 135);
+    });
+
+    test('miles: scaled in km, converted, rounded in miles', () {
+      expect(scale()!.shown(DriveMode.normal, 150, true), 75);
+      expect(scale(t: tr(conf: 40))!.shown(DriveMode.normal, 133, true), 65);
+    });
+
+    test('the VCU figures stand: off, too young, limp, unknown, no stock figure, peeking', () {
+      ModeRangeScale? of(RangeReadout readout, {TrueRange? t}) =>
+          modeRangeScale(readout, trueRange: t ?? tr(), peeking: false, mode: DriveMode.sport);
+      expect(of(r(on: false)), isNull);
+      expect(of(r(tr: _tr(conf: 29))), isNull);
+      expect(of(r(limp: true)), isNull);
+      expect(of(r(known: false)), isNull);
+      expect(of(r(tr: _tr(stock: 0, learned: 40)), t: _tr(stock: 0, learned: 40)), isNull);
+      expect(scale(peeking: true), isNull);
     });
   });
 

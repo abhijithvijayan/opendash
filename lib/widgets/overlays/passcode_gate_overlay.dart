@@ -20,7 +20,11 @@ import '../../themes/engine/theme_api.dart' show LockStyle;
 /// (`DashTouch.critical`), as on the lock screen: the gate used to draw them
 /// at 0.85, 95 px.
 class PasscodeGateOverlay extends ConsumerStatefulWidget {
-  const PasscodeGateOverlay({super.key});
+  const PasscodeGateOverlay({super.key, this.lockStyle});
+
+  /// The standalone recovery shell has no active theme. It passes core's
+  /// default keypad look instead of reading the unavailable Classic pack.
+  final LockStyle? lockStyle;
 
   @override
   ConsumerState<PasscodeGateOverlay> createState() => _PasscodeGateOverlayState();
@@ -50,14 +54,19 @@ class _PasscodeGateOverlayState extends ConsumerState<PasscodeGateOverlay> {
     _syncCountdown(gate.open && gate.lockedOut);
     if (!gate.open) return const SizedBox.shrink();
     final n = ref.read(passcodeGateProvider.notifier);
-    final style = ref.watch(activeSkinProvider.select((s) => s.host.lock));
+    final LockStyle style =
+        widget.lockStyle ?? ref.watch(activeSkinProvider).host.lock;
     final keys = style.keypadRect;
 
+    // The purpose already asks for the passcode ("Enter passcode to open
+    // Android Settings"); a second "Enter your passcode" under it said it
+    // again. The line is kept, empty, so the title does not move when a
+    // wrong passcode fills it.
     final hint = gate.lockedOut
         ? 'Try again in ${formatCountdown(gate.lockoutRemaining(DateTime.now()))}'
         : gate.failed
             ? 'Wrong passcode'
-            : 'Enter your passcode';
+            : '';
     final hintColor = gate.lockedOut || gate.failed ? DashColors.critical : DashColors.ash;
     final dots = gate.failed ? DashColors.critical : style.accent?.of(DashColors.current) ?? DashColors.parked;
 
@@ -111,7 +120,7 @@ class _PasscodeGateOverlayState extends ConsumerState<PasscodeGateOverlay> {
               Positioned(
                 left: keys.left,
                 top: keys.top,
-                child: Keypad(style: style, enabled: !gate.lockedOut, onDigit: n.enterDigit, onDelete: n.deleteDigit),
+                child: Keypad(style: style, enabled: !gate.lockedOut, onDigit: n.enterDigit, onDelete: n.deleteDigit, onClear: n.clearEntry),
               ),
             ],
           ),

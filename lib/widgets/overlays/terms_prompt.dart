@@ -9,6 +9,7 @@ import '../../state/prompt_turn.dart';
 import '../../state/riding_lockout.dart';
 import '../../state/screen_state.dart';
 import '../../state/terms.dart';
+import '../../state/view_keep.dart';
 import '../../theme/colors.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
@@ -31,8 +32,12 @@ class TermsPrompt extends ConsumerWidget {
         ref.watch(ownScreenVisibleProvider) &&
         !ref.watch(ridingLockoutProvider) &&
         (screen == ScreenState.parked || screen == ScreenState.charging);
-    if (!pending || !visible) return const SizedBox.shrink();
-    return const Positioned.fill(key: ValueKey('terms-prompt'), child: _Card());
+    final shown = pending && visible;
+    return ViewKeep(
+      id: 'terms',
+      reset: shown,
+      child: shown ? const Positioned.fill(key: ValueKey('terms-prompt'), child: _Card()) : const SizedBox.shrink(),
+    );
   }
 }
 
@@ -44,11 +49,14 @@ class _Card extends ConsumerStatefulWidget {
 }
 
 class _CardState extends ConsumerState<_Card> {
-  bool _read = false;
+  late bool _read = PageStorage.maybeOf(context)?.readState(context, identifier: 'terms-read') == true;
   bool _confirming = false;
 
   bool _check(ScrollMetrics m) {
-    if (!_read && m.pixels >= m.maxScrollExtent - 8) setState(() => _read = true);
+    if (!_read && m.pixels >= m.maxScrollExtent - 8) {
+      setState(() => _read = true);
+      PageStorage.maybeOf(context)?.writeState(context, true, identifier: 'terms-read');
+    }
     return false;
   }
 
@@ -82,7 +90,7 @@ class _CardState extends ConsumerState<_Card> {
         const SizedBox(height: 12),
         Text(
           'OpenDash can\'t be used without accepting them. The stock dashboard will open instead, and OpenDash will ask again the next time it is on screen.',
-          style: DashText.caption(18, color: DashColors.bone),
+          style: DashText.caption(DashType.floor, color: DashColors.bone),
         ),
         const SizedBox(height: 24),
         SizedBox(
@@ -118,8 +126,11 @@ class _CardState extends ConsumerState<_Card> {
 
   List<Widget> _terms() => [
                 Text(termsTitle, style: DashText.title(22, color: DashColors.bone)),
+                const SizedBox(height: 8),
+                Text(termsSummary, key: const ValueKey('terms-summary'), style: DashText.value(20, color: DashColors.bone)),
                 const SizedBox(height: 12),
                 ConstrainedBox(
+                  key: const PageStorageKey('terms'),
                   constraints: const BoxConstraints(maxHeight: 420),
                   child: NotificationListener<ScrollMetricsNotification>(
                     onNotification: (n) => _check(n.metrics),
@@ -133,7 +144,7 @@ class _CardState extends ConsumerState<_Card> {
                             for (final p in termsText)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 14),
-                                child: Text(p, style: DashText.caption(18, color: DashColors.bone)),
+                                child: Text(p, style: DashText.caption(DashType.floor, color: DashColors.bone)),
                               ),
                           ],
                         ),

@@ -1,5 +1,6 @@
 package `in`.abhijithvijayan.opendash
 
+import `in`.abhijithvijayan.opendash.link.LinkContract
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -25,6 +26,14 @@ import java.util.zip.ZipFile
 object SelfUpdate {
     const val RELEASE_FILE = "opendash-release.json"
     const val APK_FILE = "opendash-update.apk"
+
+    /// A part's release file is a plain file name ending .json, and a part's
+    /// id a short lowercase name: both go into a request or a file name.
+    fun isReleaseFile(name: String): Boolean = Regex("^[a-z0-9][a-z0-9-]{0,39}\\.json$").matches(name)
+    fun isPartId(id: String): Boolean = Regex("^[a-z][a-z0-9-]{1,23}$").matches(id)
+
+    /// Where a part's download is kept.
+    fun partFile(id: String) = "opendash-part-$id.apk"
     /// Dart picks the part for the rider (`riderNotes`); this only bounds the channel.
     private const val NOTES_CAP = 8000
 
@@ -33,13 +42,17 @@ object SelfUpdate {
     /// among them.
     const val LIST_SIZE = 5
 
+    const val GITHUB_API = "https://api.github.com"
+
     /// The one request that asks whether a newer release exists. Exactly
     /// these headers, and nothing about the rider or the scooter: no token,
     /// no query, no version (`SelfUpdateRequestTest`). `releases/latest` is
     /// the newest release that is neither a draft nor a pre-release.
-    fun latestRequest(repo: String, etag: String?): Request {
+    /// [base] is a GitHub-API-compatible source Dart picked (GitHub itself
+    /// or the project's mirror); https only.
+    fun latestRequest(repo: String, etag: String?, base: String = GITHUB_API): Request {
         val b = Request.Builder()
-            .url("https://api.github.com/repos/$repo/releases/latest")
+            .url("${https(base)}/repos/$repo/releases/latest")
             .header("User-Agent", "OpenDash")
             .header("Accept", "application/vnd.github+json")
         if (!etag.isNullOrEmpty()) b.header("If-None-Match", etag)
@@ -49,9 +62,9 @@ object SelfUpdate {
     /// The beta channel's request: the [LIST_SIZE] newest releases,
     /// pre-releases included. The same headers; the page size is the only
     /// query, the same for everyone.
-    fun listRequest(repo: String, etag: String?): Request {
+    fun listRequest(repo: String, etag: String?, base: String = GITHUB_API): Request {
         val b = Request.Builder()
-            .url("https://api.github.com/repos/$repo/releases?per_page=$LIST_SIZE")
+            .url("${https(base)}/repos/$repo/releases?per_page=$LIST_SIZE")
             .header("User-Agent", "OpenDash")
             .header("Accept", "application/vnd.github+json")
         if (!etag.isNullOrEmpty()) b.header("If-None-Match", etag)
@@ -64,32 +77,56 @@ object SelfUpdate {
     /// With [beta], `releases` instead: a list of those, drafts left out.
     /// Which one to offer is Dart's. A status of 0 is "no answer": no
     /// network, a timeout, anything thrown.
-    fun check(repo: String, etag: String?, beta: Boolean = false): Map<String, Any?> = try {
-        val request = if (beta) listRequest(repo, etag) else latestRequest(repo, etag)
-        Net.quick.newCall(request).execute().use { response ->
-            if (response.code != 200) return@use mapOf<String, Any?>("status" to response.code)
-            val body = response.body!!.string()
-            if (beta) {
-                val list = JSONArray(body)
-                val releases = (0 until list.length())
-                    .map { list.getJSONObject(it) }
-                    .filter { !it.optBoolean("draft") }
-                    .map { describe(it) }
-                mapOf<String, Any?>("status" to 200, "etag" to response.header("ETag"), "releases" to releases)
-            } else {
-                mapOf<String, Any?>("status" to 200, "etag" to response.header("ETag")) + describe(JSONObject(body))
-            }
-        }
-    } catch (e: Exception) {
-        mapOf<String, Any?>("status" to 0, "error" to e.javaClass.simpleName)
+    private fun https(base: String): String {
+        require(base.startsWith("https://")) { "not https" }
+        return base.trimEnd('/')
     }
 
-    private fun describe(release: JSONObject): Map<String, Any?> {
+    /// [certSha256]: the source is pinned to that certificate
+    /// ([PinnedSource.client]), for its question and its release file alike.
+    ///
+    /// `trace` says how far the question itself got ([FetchTrace]), for the log.
+    ///
+    /// [releaseFile]: the asset that describes the release. OpenDash Link's
+    /// releases are read the same way, by their own file ([isReleaseFile]).
+    fun check(
+        repo: String,
+        etag: String?,
+        beta: Boolean = false,
+        base: String = GITHUB_API,
+        certSha256: String? = null,
+        releaseFile: String = RELEASE_FILE,
+    ): Map<String, Any?> {
+        val trace = FetchTrace()
+        return try {
+            val request = if (beta) listRequest(repo, etag, base) else latestRequest(repo, etag, base)
+            val client = if (certSha256.isNullOrEmpty()) Net.quick else PinnedSource.client(Net.quick, certSha256)
+            trace.on(client).newCall(request).execute().use { response ->
+                if (response.code != 200) return@use mapOf<String, Any?>("status" to response.code, "trace" to trace.facts())
+                val body = trace.text(response)
+                val facts = trace.facts()
+                if (beta) {
+                    val list = JSONArray(body)
+                    val releases = (0 until list.length())
+                        .map { list.getJSONObject(it) }
+                        .filter { !it.optBoolean("draft") }
+                        .map { describe(it, client, releaseFile) }
+                    mapOf<String, Any?>("status" to 200, "etag" to response.header("ETag"), "releases" to releases, "trace" to facts)
+                } else {
+                    mapOf<String, Any?>("status" to 200, "etag" to response.header("ETag"), "trace" to facts) + describe(JSONObject(body), client, releaseFile)
+                }
+            }
+        } catch (e: Exception) {
+            mapOf<String, Any?>("status" to 0, "error" to e.javaClass.simpleName, "trace" to trace.facts())
+        }
+    }
+
+    private fun describe(release: JSONObject, client: okhttp3.OkHttpClient, releaseFile: String): Map<String, Any?> {
         val assets = release.optJSONArray("assets")
         val byName = HashMap<String, JSONObject>()
         if (assets != null) for (i in 0 until assets.length()) assets.getJSONObject(i).let { byName[it.optString("name")] = it }
-        val facts = byName[RELEASE_FILE]?.optString("browser_download_url").orEmpty()
-        val text = if (facts.isEmpty()) null else fetchText(facts)
+        val facts = byName[releaseFile]?.optString("browser_download_url").orEmpty()
+        val text = if (facts.isEmpty()) null else fetchText(facts, client)
         val apkName = try {
             JSONObject(text ?: "{}").optString("apk")
         } catch (_: Exception) {
@@ -112,8 +149,8 @@ object SelfUpdate {
         )
     }
 
-    private fun fetchText(url: String): String? =
-        Net.quick.newCall(Request.Builder().url(url).header("User-Agent", "OpenDash").build()).execute().use { r ->
+    private fun fetchText(url: String, client: okhttp3.OkHttpClient): String? =
+        client.newCall(Request.Builder().url(url).header("User-Agent", "OpenDash").build()).execute().use { r ->
             if (r.code == 200) r.body!!.string().take(4096) else null
         }
 
@@ -137,7 +174,13 @@ object SelfUpdate {
     /// confirms there.
     /// The record of the pending update is written first: the process does
     /// not survive a successful install to write it afterwards.
-    fun install(context: Context, apk: File, toBuild: Long, withHelper: Boolean = false): String? = try {
+    ///
+    /// [parts]: newer parts of OpenDash (OpenDash Link), each downloaded and
+    /// checked by Dart (`lib/state/part_update.dart`), by package, to go in
+    /// the same confirmation. Like the helper they ride along only on Android
+    /// 11+, never cost the rider the OpenDash update, and are offered by
+    /// themselves afterwards when they could not.
+    fun install(context: Context, apk: File, toBuild: Long, withHelper: Boolean = false, parts: List<Pair<String, File>> = emptyList()): String? = try {
         UpdateRecord.pending(context, from = UpdateRecord.installedBuild(context), to = toBuild)
         // The helper tells the rider the dashboard is updating while it is
         // gone, not that it stopped (confirmation, install and restart).
@@ -147,20 +190,23 @@ object SelfUpdate {
         // supported API 29 image drops the child links at commit. Keep its
         // established app update path; the restarted app then offers the
         // helper through the normal, explicit install flow.
-        val helper = if (withHelper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) newerBundledHelper(context, apk) else null
-        if (helper == null) installOne(installer, context, apk)
+        val pairs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        val helper = if (withHelper && pairs) newerBundledHelper(context, apk) else null
+        val withParts = if (pairs) parts.filter { (pkg, file) -> PartInstall.isPart(context, pkg) && file.isFile } else emptyList()
+        if (helper == null && withParts.isEmpty()) installOne(installer, context, apk)
         else try {
-            installTogether(installer, context, apk, helper)
+            installTogether(installer, context, apk, helper, withParts)
         } catch (e: Exception) {
             // The helper must never cost the rider the OpenDash update.
             Analytics.log("selfupdate", "multi_package_failed", mapOf("error" to e.javaClass.simpleName))
             installOne(installer, context, apk)
         } finally {
-            helper.delete()
+            helper?.delete()
         }
         null
     } catch (e: Exception) {
         UpdateRecord.result(context, PackageInstaller.STATUS_FAILURE, e.javaClass.simpleName)
+        HelperBridge.updateOver("failed")
         e.javaClass.simpleName
     }
 
@@ -196,13 +242,15 @@ object SelfUpdate {
     }
 
     /// Android 11+ commits both child packages with one system confirmation.
-    private fun installTogether(installer: PackageInstaller, context: Context, app: File, helper: File) {
+    /// [helper] and [parts] ride along with [app]; at least one of them is there.
+    private fun installTogether(installer: PackageInstaller, context: Context, app: File, helper: File?, parts: List<Pair<String, File>>) {
         val parentParams = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setMultiPackage()
         }
         val parent = installer.createSession(parentParams)
         var appSession = -1
         var helperSession = -1
+        val partSessions = ArrayList<Int>()
         var committed = false
         try {
             installer.openSession(parent).use { session ->
@@ -212,23 +260,42 @@ object SelfUpdate {
                 appSession = installer.createSession(appParams)
                 session.addChildSessionId(appSession)
 
-                val helperParams = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-                    setAppPackageName(HelperContract.HELPER)
+                if (helper != null) {
+                    val helperParams = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                        setAppPackageName(HelperContract.HELPER)
+                    }
+                    helperSession = installer.createSession(helperParams)
+                    session.addChildSessionId(helperSession)
                 }
-                helperSession = installer.createSession(helperParams)
-                session.addChildSessionId(helperSession)
+                for ((pkg, _) in parts) {
+                    val partParams = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+                        setAppPackageName(pkg)
+                    }
+                    val id = installer.createSession(partParams)
+                    partSessions.add(id)
+                    session.addChildSessionId(id)
+                }
 
                 installer.openSession(appSession).use { write(it, "opendash", app) }
-                installer.openSession(helperSession).use { write(it, "helper", helper) }
+                if (helper != null) installer.openSession(helperSession).use { write(it, "helper", helper) }
+                parts.forEachIndexed { i, (_, file) -> installer.openSession(partSessions[i]).use { write(it, "part", file) } }
                 session.commit(resultSender(context, parent, retryAlone = app).intentSender)
             }
             committed = true
-            Analytics.log("selfupdate", "multi_package", mapOf("helper_version" to context.packageManager.getPackageArchiveInfo(helper.path, 0)?.longVersionCode))
+            Analytics.log(
+                "selfupdate",
+                "multi_package",
+                mapOf(
+                    "helper_version" to helper?.let { context.packageManager.getPackageArchiveInfo(it.path, 0)?.longVersionCode },
+                    "parts" to parts.size,
+                ),
+            )
         } finally {
             if (!committed) {
                 runCatching { installer.abandonSession(parent) }
                 if (appSession >= 0) runCatching { installer.abandonSession(appSession) }
                 if (helperSession >= 0) runCatching { installer.abandonSession(helperSession) }
+                for (id in partSessions) runCatching { installer.abandonSession(id) }
             }
         }
     }
@@ -265,10 +332,11 @@ class InstallResultReceiver : BroadcastReceiver() {
             @Suppress("DEPRECATION")
             val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
             try {
-                context.startActivity(confirm!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                Analytics.log("selfupdate", "confirm_shown", mapOf<String, Any?>())
+                val opened = InstallConfirm.open(context, confirm!!)
+                Analytics.log("selfupdate", "confirm_shown", mapOf("in" to opened))
             } catch (e: Exception) {
                 UpdateRecord.result(context, PackageInstaller.STATUS_FAILURE, "confirm: ${e.javaClass.simpleName}")
+                HelperBridge.updateOver("confirm_failed")
             }
             return
         }
@@ -284,6 +352,7 @@ class InstallResultReceiver : BroadcastReceiver() {
                     SelfUpdate.installOne(context.packageManager.packageInstaller, context, alone)
                 } catch (e: Exception) {
                     UpdateRecord.result(context, PackageInstaller.STATUS_FAILURE, e.javaClass.simpleName)
+                    HelperBridge.updateOver("refused")
                 } finally {
                     pending.finish()
                 }
@@ -291,6 +360,8 @@ class InstallResultReceiver : BroadcastReceiver() {
             return
         }
         UpdateRecord.result(context, status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty())
+        // A success is not heard here: the install ends this process.
+        if (status != PackageInstaller.STATUS_SUCCESS) HelperBridge.updateOver(if (status == PackageInstaller.STATUS_FAILURE_ABORTED) "cancelled" else "refused")
     }
 }
 
@@ -344,11 +415,11 @@ object UpdateRecord {
     /// when no update is pending, or another build is the one running).
     fun noteStart(context: Context): Int {
         val p = prefs(context)
-        val to = p.getLong("to", 0)
+        val to = p.safeLong("to", 0)
         if (to == 0L || installedBuild(context) != to) return 0
-        if (counted) return p.getInt("starts", 0)
+        if (counted) return p.safeInt("starts", 0)
         counted = true
-        val starts = p.getInt("starts", 0) + 1
+        val starts = p.safeInt("starts", 0) + 1
         p.edit().putInt("starts", starts).commit()
         return starts
     }
@@ -358,20 +429,20 @@ object UpdateRecord {
     /// with a build that does not start and no laptop.
     fun fallbackNote(context: Context, starts: Int) {
         val p = prefs(context)
-        val log = p.getString("fallback_log", "").orEmpty()
+        val log = p.safeString("fallback_log", "").orEmpty()
         p.edit().putString("fallback_log", (log + "\n" + System.currentTimeMillis() + " " + starts).takeLast(400)).commit()
     }
 
     fun read(context: Context): Map<String, Any?> {
         val p = prefs(context)
         return mapOf(
-            "from" to p.getLong("from", 0),
-            "to" to p.getLong("to", 0),
-            "starts" to p.getInt("starts", 0),
+            "from" to p.safeLong("from", 0),
+            "to" to p.safeLong("to", 0),
+            "starts" to p.safeInt("starts", 0),
             "installed" to installedBuild(context),
-            "status" to (if (p.contains("status")) p.getInt("status", 0) else null),
-            "message" to p.getString("message", null),
-            "fallback_log" to p.getString("fallback_log", null),
+            "status" to (if (p.contains("status")) p.safeInt("status", 0) else null),
+            "message" to p.safeString("message", null),
+            "fallback_log" to p.safeString("fallback_log", null),
         )
     }
 

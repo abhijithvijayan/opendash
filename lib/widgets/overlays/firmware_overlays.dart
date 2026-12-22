@@ -42,7 +42,7 @@ class FirmwareInstallOverlay extends ConsumerWidget {
                 const SizedBox(height: 24),
                 Text(
                   'The scooter restarts by itself when the install finishes.',
-                  style: DashText.caption(18),
+                  style: DashText.caption(DashType.floor),
                   textAlign: TextAlign.center,
                 ),
               ],
@@ -76,7 +76,7 @@ class FirmwareChangeDialog extends ConsumerWidget {
           uiTap('fw-changed-keep');
           n.answerChange(stock: false);
         },
-        secondaryLabel: stock ? 'Open the stock dashboard' : null,
+        secondaryLabel: stock ? FirmwareAck.open : null,
         onSecondary: stock
             ? () {
                 uiTap('fw-changed-stock');

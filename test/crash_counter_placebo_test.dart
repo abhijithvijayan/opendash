@@ -41,6 +41,21 @@ void main() {
       expect(prefs.getInt('crashCount'), 3);
     });
 
+    test('errors repeating while the card is up are one crash, not one each', () async {
+      await boot({});
+      final c = ProviderContainer();
+      for (var i = 0; i < 5; i++) {
+        c.read(appErrorProvider.notifier).report(StateError('keystroke $i'));
+      }
+      expect(c.read(crashRecoveryProvider).consecutiveCrashes, 1);
+      expect(c.read(crashRecoveryProvider).safeMode, isFalse);
+      expect(AnalyticsLogger.instance.recent('error', 'shown').length, 5);
+      c.read(appErrorProvider.notifier).dismiss();
+      c.read(appErrorProvider.notifier).report(StateError('after dismiss'));
+      expect(c.read(crashRecoveryProvider).consecutiveCrashes, 2);
+      c.dispose();
+    });
+
     test('a start with three stored crashes opens in safe mode and says so in the log', () async {
       await boot({'crashCount': 3});
       final c = ProviderContainer();
@@ -105,7 +120,7 @@ void main() {
     }
 
     test('service mode lists only real packages', () {
-      expect(ServiceModeOpen.apps, [('HMFG App', 'com.ola.mfgapp'), ('UDS Test', 'com.olaelectric.udstestapp')]);
+      expect(ServiceModeOpen.apps, [('HMFG App', 'com.ola.mfgapp')], reason: 'stock never starts the UDS test app');
     });
 
     test('settings has no Access Controls section', () {
@@ -127,7 +142,7 @@ void main() {
       await pumpApp(tester);
       container.read(settingsScreenOpenProvider.notifier).open();
       await settle(tester);
-      await tester.tap(k('section-riding'));
+      await tester.tap(k('section-lights'));
       await settle(tester);
       expect(k('riding-autoTurnOff'), findsOneWidget, reason: 'the toggle the vehicle honours stays');
       await tester.scrollUntilVisible(k('riding-takeMeHome'), 200, scrollable: find.descendant(of: k('settings-body'), matching: find.byType(Scrollable)).first);

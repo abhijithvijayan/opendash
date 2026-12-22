@@ -7,10 +7,17 @@ import 'catalog_format.dart';
 /// Where a tile is on Apps, in words a rider without Android knowledge can
 /// follow: what may stay open on the move, what waits for a stop, and what
 /// is for people who know Android (behind the passcode).
+///
+/// [warned] and [other] hold no catalogue entry: the apps on the scooter
+/// that the catalogue warns about, and those it does not list at all
+/// (`lib/state/outside_apps.dart`). Their rail rows show only when there is
+/// one.
 enum AppSection {
+  warned('Warnings', 'These apps can change how your scooter works, out of OpenDash\'s sight. Remove them unless you rely on them.'),
   ride('For the ride', 'These stay open while you ride, with your speed at the top of the screen.'),
   parked('When parked', 'These open when the scooter is stopped, and close when you ride off.'),
-  advanced('Advanced', 'For people who know Android. Each one asks for your passcode.');
+  advanced('Advanced', 'For people who know Android. Each one asks for your passcode.'),
+  other('Other apps', 'Apps on this scooter that OpenDash does not list. Not checked by OpenDash. They open when stopped.');
 
   const AppSection(this.label, this.explainer);
   final String label;
@@ -57,6 +64,7 @@ class CatalogApp {
     this.hidden = false,
     this.revoked = false,
     this.minOpenDash = 0,
+    this.beforeOpenDash = 0,
     this.icon = '',
     this.previews = false,
     this.releaseTitle = '',
@@ -65,6 +73,7 @@ class CatalogApp {
     this.channel = 'stable',
     this.skipVersions = const [],
     this.maxVersion = '',
+    this.group = '',
   }) : usableWhileRiding = usableWhileRiding || projection;
 
   /// An entry of the catalogue file (`catalog/catalog.json`). A field left out
@@ -75,6 +84,9 @@ class CatalogApp {
   factory CatalogApp.fromJson(Map<String, Object?> j) {
     if (!channelOk(j)) throw FormatException('unknown channel', j['channel']);
     final app = CatalogApp._fromJson(j);
+    // Listed by its developer's key alone: without one, any APK under the
+    // name would be taken for it.
+    if (app.outside && !app.pinned) throw FormatException('an outside app needs its signer', j['id']);
     for (final pattern in [app.asset, ...app.abiAssets.values, app.releaseTitle]) {
       RegExp(pattern);
     }
@@ -86,8 +98,10 @@ class CatalogApp {
         name: j['name']! as String,
         package: j['package']! as String,
         description: j['description']! as String,
-        releaseUrl: j['releaseUrl']! as String,
-        license: j['license']! as String,
+        // Left out for an outside app ([outside]). A build before those
+        // drops such an entry on its own, as it reads both as required.
+        releaseUrl: j['releaseUrl'] as String? ?? '',
+        license: j['license'] as String? ?? '',
         signer: j['signer'] as String? ?? '',
         requiresPhone: j['requiresPhone'] as String?,
         comingSoon: j['comingSoon'] as bool? ?? false,
@@ -102,6 +116,7 @@ class CatalogApp {
         hidden: j['hidden'] as bool? ?? false,
         revoked: j['revoked'] as bool? ?? false,
         minOpenDash: j['minOpenDash'] as int? ?? 0,
+        beforeOpenDash: j['beforeOpenDash'] as int? ?? 0,
         icon: j['icon'] as String? ?? '',
         previews: j['previews'] as bool? ?? false,
         releaseTitle: j['releaseTitle'] as String? ?? '',
@@ -110,6 +125,7 @@ class CatalogApp {
         channel: j['channel'] as String? ?? 'stable',
         skipVersions: List<String>.unmodifiable(j['skipVersions'] as List? ?? const <String>[]),
         maxVersion: j['maxVersion'] as String? ?? '',
+        group: j['group'] as String? ?? '',
       );
 
   Map<String, Object?> toJson() => {
@@ -137,10 +153,12 @@ class CatalogApp {
         'hidden': hidden,
         'revoked': revoked,
         'minOpenDash': minOpenDash,
+        if (beforeOpenDash > 0) 'beforeOpenDash': beforeOpenDash,
         'icon': icon,
         'channel': channel,
         'skipVersions': skipVersions,
         'maxVersion': maxVersion,
+        'group': group,
       };
 
   /// The one to pick where two tiles do the same thing (Brave over
@@ -196,11 +214,16 @@ class CatalogApp {
   /// Nothing newer than this is offered; empty for no limit.
   final String maxVersion;
 
+  /// The Apps sheet group this app goes in ("ride", "music", "tools"), when
+  /// Android's own category would put it elsewhere: a music player that does
+  /// not call itself one, or one that may stay up while riding. Empty: by
+  /// [usableWhileRiding] and Android's category.
+  final String group;
+
   /// Whether [version] is one riders are held off ([versionHeld]).
   bool holds(String version) => versionHeld({'skipVersions': skipVersions, 'maxVersion': maxVersion}, version);
 
-  /// Not offered: left off Apps (and, for OTA Shield, Settings → Updates)
-  /// unless it is already on the head unit or on its way, so a rider who
+  /// Not offered: left off Apps unless it is already on the head unit or on its way, so a rider who
   /// has it keeps it.
   final bool hidden;
 
@@ -209,6 +232,12 @@ class CatalogApp {
 
   /// The lowest OpenDash build code that may show it; 0 for any.
   final int minOpenDash;
+
+  /// Offered only to builds below this one (an app a newer OpenDash
+  /// replaces); 0 for no limit. Until 2026-12-21 the field was read from
+  /// the catalogue's own text and lost here, so Store went on offering
+  /// Brave beside Firefox Focus on every build.
+  final int beforeOpenDash;
 
   /// `stable`, or `beta` for riders on the beta channel only.
   final String channel;
@@ -222,8 +251,10 @@ class CatalogApp {
   /// way) always is, so a rider who has it can still find it; otherwise
   /// [visibleOn] decides: not when it is [hidden], [revoked], beta for a
   /// rider not on [beta], or needs a newer OpenDash than [build].
+  /// An [outside] app has nothing to offer, so it is on Apps only while it
+  /// is on the head unit.
   bool shownWith(AppStatus? status, {required int build, required bool beta}) =>
-      (status != null && status != AppStatus.notInstalled) || visibleOn(toJson(), beta: beta, build: build);
+      (status != null && status != AppStatus.notInstalled) || (!outside && visibleOn(toJson(), beta: beta, build: build));
 
   /// For a button no wider than the boot button, where the full name was
   /// shrunk to fit: "Android Settings" came out about 11 px high on the
@@ -236,7 +267,6 @@ class CatalogApp {
 
   static const stockDashboardId = 'stock-dashboard';
   static const androidSettingsId = 'android-settings';
-  static const otaShieldId = 'ota-shield';
 
   final String id;
   final String name;
@@ -304,10 +334,22 @@ class CatalogApp {
 
   /// Where its releases are published, as the rider is told before an
   /// install.
-  String get source => releaseUrl.startsWith('https://codeberg.org/') ? 'Codeberg' : 'GitHub';
+  String get source => releaseUrl.startsWith('https://codeberg.org/')
+      ? 'Codeberg'
+      : releaseUrl.startsWith('https://archive.mozilla.org/')
+          ? 'Mozilla'
+          : 'GitHub';
 
-  /// Fetched and installed by OpenDash, as opposed to part of the image.
-  bool get downloadable => !systemApp && !comingSoon;
+  /// Fetched and installed by OpenDash, as opposed to part of the image or
+  /// [outside].
+  bool get downloadable => !systemApp && !comingSoon && !outside;
+
+  /// Listed, never installed, by OpenDash: an entry without a [releaseUrl],
+  /// for an app riders get elsewhere (their own build of a navigation app).
+  /// It counts as installed only when [signer] signed the copy on the head
+  /// unit, and then takes its riding rules ([usableWhileRiding]) from here;
+  /// any other copy is one of the other apps on the scooter.
+  bool get outside => !systemApp && releaseUrl.isEmpty;
 
   /// Has a signing certificate to hold a download to.
   bool get pinned => signer.length == 64;
@@ -327,8 +369,6 @@ class Release {
   /// That APK's size in bytes, where GitHub says.
   final int? size;
 }
-
-const otaShieldPackage = 'com.hxmst.otablocker';
 
 /// The apps OpenDash offers, in display order, with the two system apps
 /// last. Which ones, from where and signed by whom is `catalog/catalog.json`.

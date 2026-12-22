@@ -21,19 +21,30 @@ import '../services/analytics_logger.dart';
 import 'auto_brightness.dart';
 import 'control_panel.dart';
 
+/// The rail, top to bottom. [developer] ("Advanced") sits apart at the
+/// bottom, under Diagnostics.
 enum SettingsSection {
-  display('Display'),
-  profile('Profile'),
-  sound('Sound'),
   riding('Riding'),
-  connectivity('Connectivity'),
-  vehicleInfo('Vehicle Info'),
-  about('About'),
-  developer('Developer');
+  safety('Safety & security'),
+  lights('Lights'),
+  display('Display'),
+  sound('Sound'),
+  connectivity('Connections'),
+  general('General'),
+  myScooter('My scooter'),
+  help('Help & updates'),
+  developer('Advanced');
 
   const SettingsSection(this.label);
   final String label;
+
+  /// Where Settings opens: brightness and themes are what riders come for.
+  static const opensOn = display;
 }
+
+/// What the rider reads when Settings will not open, or closes, because the
+/// scooter is moving or its speed cannot be trusted.
+const settingsStoppedMessage = 'Settings opens when the scooter is stopped';
 
 
 /// Shared auto-close wiring for full-screen overlays: riding (or a speed
@@ -53,8 +64,8 @@ void autoCloseOverlay(Ref ref, void Function() close, {bool onRiding = true}) {
 }
 
 /// Dismisses every full-screen sub-screen so a newly opened one never
-/// stacks on another. Diagnostics, Updates, Bluetooth devices and Licenses
-/// are reached from inside Settings and keep it mounted underneath, so
+/// stacks on another. Theme Library, Diagnostics, Updates, Bluetooth devices
+/// and Licenses are reached from Settings and keep it mounted underneath, so
 /// their back arrow returns there; Settings and Apps are top level.
 /// [self] is the caller's own provider, which a notifier may not read.
 void closeAllOverlays(Ref ref, {required Object self, bool keepSettings = false}) {
@@ -62,6 +73,7 @@ void closeAllOverlays(Ref ref, {required Object self, bool keepSettings = false}
   // overlay closes after they have been covered.
   ref.read(controlPanelOpenProvider.notifier).close();
   if (!keepSettings && self != settingsScreenOpenProvider) ref.read(settingsScreenOpenProvider.notifier).close();
+  if (self != themeLibraryOpenProvider) ref.read(themeLibraryOpenProvider.notifier).close();
   if (self != appLauncherOpenProvider) ref.read(appLauncherOpenProvider.notifier).close();
   if (self != diagnosticsOpenProvider) ref.read(diagnosticsOpenProvider.notifier).close();
   if (self != btScreenOpenProvider) ref.read(btScreenOpenProvider.notifier).close();
@@ -76,27 +88,63 @@ final settingsScreenOpenProvider =
 class SettingsScreenOpen extends Notifier<bool> {
   @override
   bool build() {
-    autoCloseOverlay(ref, close);
+    // A ride closing it says why, as a refused open does. Not under
+    // Diagnostics, which stays open on the move: the rider saw a warning
+    // about a screen they were not on (the owner, 2026-12-21).
+    onRidingLockout(ref, () {
+      if (state && !ref.read(diagnosticsOpenProvider)) _sayStopped();
+      close();
+    });
+    autoCloseOverlay(ref, close, onRiding: false);
     return false;
   }
 
+  void _sayStopped() => ref.read(toastProvider.notifier).show(settingsStoppedMessage, type: ToastType.warning);
+
   void open() {
-    if (ridingOrLocked(ref)) return;
+    if (ridingOrLocked(ref)) {
+      // Locked, the lock screen is in front and says enough.
+      if (!ref.read(vehicleProvider).locked) _sayStopped();
+      return;
+    }
     closeAllOverlays(ref, self: settingsScreenOpenProvider, keepSettings: true);
     state = true;
+  }
+
+  /// Settings at [section]. Refused riding or locked, as [open].
+  void openAt(SettingsSection section) {
+    open();
+    if (state) ref.read(settingsSectionProvider.notifier).set(section);
   }
 
   /// Visits are brief and hours apart, so the next one starts at the top.
   void close() {
     state = false;
-    ref.read(settingsSectionProvider.notifier).set(SettingsSection.display);
+    ref.read(themeLibraryOpenProvider.notifier).close();
+    ref.read(settingsSectionProvider.notifier).set(SettingsSection.opensOn);
     ref.read(changePasscodeOpenProvider.notifier).close();
   }
 }
 
-/// Asks Settings → Display's theme list to scroll itself into view the next
-/// time it is built: Settings opened for the themes (the offer's See them,
-/// What's new, a trial's Go back) lands on them, not on brightness above.
+final themeLibraryOpenProvider = NotifierProvider<ThemeLibraryOpen, bool>(ThemeLibraryOpen.new);
+
+class ThemeLibraryOpen extends Notifier<bool> {
+  @override
+  bool build() {
+    autoCloseOverlay(ref, close);
+    return false;
+  }
+
+  void open() {
+    if (!ref.read(settingsScreenOpenProvider)) return;
+    state = true;
+  }
+
+  void close() => state = false;
+}
+
+/// Asks Settings → Display's Themes link to scroll into view before opening
+/// the full theme library.
 final themeListFocusProvider = NotifierProvider<ThemeListFocus, bool>(ThemeListFocus.new);
 
 class ThemeListFocus extends Notifier<bool> {
@@ -106,12 +154,87 @@ class ThemeListFocus extends Notifier<bool> {
   void done() => state = false;
 }
 
+/// A theme the rider asked to remove from Themes, waiting for Remove or
+/// Cancel; put away by a ride or a lock.
+final themeRemoveAskProvider = NotifierProvider<ThemeRemoveAsk, ({String id, String name})?>(ThemeRemoveAsk.new);
+
+class ThemeRemoveAsk extends Notifier<({String id, String name})?> {
+  @override
+  ({String id, String name})? build() {
+    ref.listen(ridingLockoutProvider, (_, riding) {
+      if (riding) state = null;
+    });
+    ref.listen(vehicleProvider.select((v) => v.locked), (_, locked) {
+      if (locked) state = null;
+    });
+    return null;
+  }
+
+  void ask(String id, String name) {
+    logModalShow('theme_remove');
+    state = (id: id, name: name);
+  }
+
+  /// [button]: `remove` or `cancel`.
+  void answered(String button) {
+    if (state == null) return;
+    uiModalButton('theme_remove', button);
+    logModalDismiss('theme_remove', reason: 'user', extra: {'button': button});
+    state = null;
+  }
+}
+
 /// Settings → Display, at the themes. Refused riding or locked, as Settings.
 void openThemeList(Ref ref) {
   ref.read(settingsScreenOpenProvider.notifier).open();
   if (!ref.read(settingsScreenOpenProvider)) return;
   ref.read(settingsSectionProvider.notifier).set(SettingsSection.display);
   ref.read(themeListFocusProvider.notifier).request();
+  ref.read(themeLibraryOpenProvider.notifier).open();
+}
+
+/// Asks Settings → Riding's brake-by-wire row to scroll into view the next
+/// time it is built, as the theme list does.
+final brakeByWireFocusProvider = NotifierProvider<BrakeByWireFocus, bool>(BrakeByWireFocus.new);
+
+class BrakeByWireFocus extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void done() => state = false;
+
+  /// Settings → Riding, at brake by wire: where stock's "Turn off brake by
+  /// wire" popup sends the rider. Refused riding or locked, as Settings.
+  void open() {
+    ref.read(settingsScreenOpenProvider.notifier).open();
+    if (!ref.read(settingsScreenOpenProvider)) return;
+    ref.read(settingsSectionProvider.notifier).set(SettingsSection.riding);
+    state = true;
+  }
+}
+
+/// Asks My scooter's Restart scooter to scroll into view the next time it
+/// is built: Help's "Still stuck?" link lands on it.
+final restartFocusProvider = NotifierProvider<RestartFocus, bool>(RestartFocus.new);
+
+class RestartFocus extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void done() => state = false;
+
+  void open() {
+    ref.read(settingsSectionProvider.notifier).set(SettingsSection.myScooter);
+    state = true;
+  }
+}
+
+/// Settings → Display scrolled to the shortcut key's chooser, once.
+final shortcutFocusProvider = NotifierProvider<ShortcutFocus, bool>(ShortcutFocus.new);
+
+class ShortcutFocus extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void done() => state = false;
+  void open() => state = true;
 }
 
 final settingsSectionProvider =
@@ -119,7 +242,7 @@ final settingsSectionProvider =
 
 class SettingsSectionNotifier extends Notifier<SettingsSection> {
   @override
-  SettingsSection build() => SettingsSection.display;
+  SettingsSection build() => SettingsSection.opensOn;
   void set(SettingsSection s) => state = s;
 }
 
@@ -219,6 +342,7 @@ class SohPopupOpen extends Notifier<bool> {
   void open() {
     if (ridingOrLocked(ref)) return;
     state = true;
+    ref.read(vehicleProvider.notifier).acknowledgeHealthPopup();
   }
 
   void close() => state = false;
@@ -482,7 +606,7 @@ class ChangePasscodeOpen extends Notifier<bool> {
 
 enum PasscodeStep { verify, create, confirm }
 
-enum ChangePasscodeResult { failure, mismatch, success }
+enum ChangePasscodeResult { failure, mismatch, notChanged, success }
 
 class ChangePasscodeState {
   const ChangePasscodeState({
@@ -522,6 +646,7 @@ final changePasscodeProvider =
 class ChangePasscodeNotifier extends Notifier<ChangePasscodeState> {
   static const length = PasscodeNotifier.length;
   static const clearDelay = Duration(milliseconds: 500);
+  static const notChangedDelay = Duration(seconds: 3);
   Timer? _timer;
 
   @override
@@ -550,6 +675,12 @@ class ChangePasscodeNotifier extends Notifier<ChangePasscodeState> {
     state = state.copyWith(
       enteredDigits: state.enteredDigits.sublist(0, state.enteredDigits.length - 1),
     );
+  }
+
+  void clearEntry() {
+    if (state.enteredDigits.isEmpty || state.lastResult != null) return;
+    uiTap('passcode-clear', {'screen': 'change_passcode', 'count': state.enteredDigits.length});
+    state = state.copyWith(enteredDigits: const []);
   }
 
   void _submit(String pin) {
@@ -586,7 +717,7 @@ class ChangePasscodeNotifier extends Notifier<ChangePasscodeState> {
       state = state.copyWith(lastResult: () => ChangePasscodeResult.success);
       ref.read(changePasscodeOpenProvider.notifier).close();
     } else {
-      _fail(ChangePasscodeResult.failure);
+      _fail(ChangePasscodeResult.notChanged);
     }
   }
 
@@ -607,16 +738,18 @@ class ChangePasscodeNotifier extends Notifier<ChangePasscodeState> {
   void _fail(ChangePasscodeResult result) {
     state = state.copyWith(lastResult: () => result, failures: state.failures + 1);
     _timer?.cancel();
-    _timer = Timer(clearDelay, _clearNow);
+    _timer = Timer(result == ChangePasscodeResult.notChanged ? notChangedDelay : clearDelay, _clearNow);
   }
 
   void _clearNow() {
     _timer?.cancel();
     if (state.lastResult == null || state.lastResult == ChangePasscodeResult.success) return;
     final backToCreate = state.lastResult == ChangePasscodeResult.mismatch;
+    // Stock starts a refused change over from the current passcode.
+    final startOver = state.lastResult == ChangePasscodeResult.notChanged;
     state = state.copyWith(
-      step: backToCreate ? PasscodeStep.create : null,
-      newPasscode: backToCreate ? '' : null,
+      step: backToCreate ? PasscodeStep.create : startOver ? PasscodeStep.verify : null,
+      newPasscode: backToCreate || startOver ? '' : null,
       enteredDigits: const [],
       lastResult: () => null,
     );

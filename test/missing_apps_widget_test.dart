@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/constants.dart';
 import 'package:opendash/main.dart';
+import 'package:opendash/models/app_catalog.dart';
 import 'package:opendash/models/vehicle_data.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/services/analytics_logger.dart';
@@ -15,13 +16,14 @@ import 'package:opendash/state/crash_recovery.dart';
 import 'package:opendash/state/error_state.dart';
 import 'package:opendash/state/screen_state.dart';
 import 'package:opendash/state/settings_state.dart';
+import 'package:opendash/state/shortcut_key.dart';
 import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/theme/typography.dart';
-import 'package:opendash/themes/apex/apex_theme.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/themes/registry.dart';
 
 import 'conformance/support.dart';
+import 'helpers/apex.dart';
 
 Finder k(String key) => find.byKey(ValueKey(key));
 
@@ -30,12 +32,23 @@ Future<void> settle(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 600));
 }
 
-Future<ProviderContainer> boot(WidgetTester tester, DashSkin theme, MockPlatformService platform, {bool unlock = true}) async {
+/// The rider chose Maps for the key; held whatever the installs do, as the
+/// stored choice is on the scooter.
+class _OnMaps extends ShortcutChoice {
+  @override
+  String? build() => 'maps';
+}
+
+Future<ProviderContainer> boot(WidgetTester tester, DashSkin theme, MockPlatformService platform, {bool unlock = true, bool onMaps = false}) async {
   tester.view.physicalSize = const Size(1280, 768);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(
-    overrides: [chosenSkinProvider.overrideWithValue(theme), platformServiceProvider.overrideWithValue(platform)],
+    overrides: [
+      chosenSkinProvider.overrideWithValue(theme),
+      platformServiceProvider.overrideWithValue(platform),
+      if (onMaps) shortcutChoiceProvider.overrideWith(_OnMaps.new),
+    ],
     child: const OpenDashApp(),
   ));
   final c = ProviderScope.containerOf(tester.element(find.byType(OpenDashApp)));
@@ -63,10 +76,10 @@ void main() {
     StockMissing.resetForTest();
   });
 
-  group('Apex shortcut key, Maps by default', () {
+  group('Apex shortcut key on Maps', () {
     testWidgets('Maps not installed: GET MAPS, whole, and at a stop Apps opens on its tile', (tester) async {
       final platform = MockPlatformService();
-      final c = await boot(tester, const ApexTheme(), platform);
+      final c = await boot(tester, apexTheme, platform, onMaps: true);
       c.read(vehicleProvider.notifier).setVehicleState(VehicleState.parked);
       await settle(tester);
       final label = find.descendant(of: k('shortcut-key'), matching: find.text('GET MAPS'));
@@ -81,9 +94,65 @@ void main() {
       expect(k('app-focus-maps'), findsOneWidget);
     });
 
+    testWidgets('Maps failed to download: RETRY MAPS, and its tile says why with Retry until one works', (tester) async {
+      final platform = MockPlatformService()..releasesFailure = 'rate_limited';
+      final c = await boot(tester, apexTheme, platform, onMaps: true);
+      c.read(vehicleProvider.notifier).setVehicleState(VehicleState.parked);
+      final maps = appCatalog.firstWhere((a) => a.id == 'maps');
+      c.read(appManagerProvider.notifier).install(maps);
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester);
+      final label = find.descendant(of: k('shortcut-key'), matching: find.text('RETRY MAPS'));
+      expect(label, findsOneWidget);
+      expect(tester.renderObject<RenderParagraph>(label).didExceedMaxLines, isFalse);
+
+      await tester.tap(k('shortcut-key'));
+      await settle(tester);
+      expect(k('app-focus-maps'), findsOneWidget);
+      expect(find.descendant(of: k('app-maps'), matching: find.text('GitHub is busy right now. Try again in an hour.')), findsOneWidget);
+      expect(k('app-retry-maps'), findsOneWidget);
+
+      platform.releasesFailure = null;
+      final before = platform.downloads;
+      await tester.tap(k('app-retry-maps'));
+      await settle(tester);
+      expect(k('app-failed-maps'), findsNothing, reason: 'cleared as the new attempt starts');
+      await tester.pump(const Duration(seconds: 2));
+      await settle(tester);
+      expect(platform.downloads, before + 1);
+      expect(c.read(appFailuresProvider), isEmpty);
+      expect(k('app-retry-maps'), findsNothing);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    // 2026-12-07: "No internet. Connect to Wi-Fi and try a…" in the
+    // two-column row. Every reason reads whole, at the type floor.
+    testWidgets('every download failure reason reads whole on its tile', (tester) async {
+      final platform = MockPlatformService();
+      final c = await boot(tester, apexTheme, platform);
+      c.read(vehicleProvider.notifier).setVehicleState(VehicleState.parked);
+      c.read(appLauncherOpenProvider.notifier).open();
+      await settle(tester);
+      await tester.tap(k('apps-group-store'));
+      await settle(tester);
+      for (final reason in ['offline', 'rate_limited', 'timeout', 'not_found', 'no_space', 'verify', 'other']) {
+        for (final mobileData in [false, true]) {
+          final text = downloadFailureText(reason, mobileData: mobileData);
+          c.read(appFailuresProvider.notifier).set('maps', text);
+          await settle(tester);
+          final line = k('app-failed-maps');
+          expect(line, findsOneWidget, reason: reason);
+          expect(tester.getRect(k('app-maps')).width, lessThan(700), reason: 'the two-column row');
+          expect(tester.renderObject<RenderParagraph>(line).didExceedMaxLines, isFalse, reason: text);
+          expect(tester.widget<Text>(line).style!.fontSize, greaterThanOrEqualTo(DashType.floor));
+          expect(k('app-retry-maps'), findsOneWidget);
+        }
+      }
+    });
+
     testWidgets('Maps not installed, on the move: Apps stays shut, no failed launch', (tester) async {
       final platform = MockPlatformService();
-      final c = await boot(tester, const ApexTheme(), platform);
+      final c = await boot(tester, apexTheme, platform, onMaps: true);
       ride(c, 30);
       await settle(tester);
       await tester.tap(k('shortcut-key'));
@@ -95,7 +164,7 @@ void main() {
 
     testWidgets('Maps installed: MAPS, live on the move as the catalog says', (tester) async {
       final platform = MockPlatformService()..setInstalled('app.organicmaps.web');
-      final c = await boot(tester, const ApexTheme(), platform);
+      final c = await boot(tester, apexTheme, platform, onMaps: true);
       await c.read(appManagerProvider.notifier).refresh();
       ride(c, 30);
       await settle(tester);
@@ -108,7 +177,7 @@ void main() {
 
     testWidgets('installed again: the key follows on the way back to the dashboard', (tester) async {
       final platform = MockPlatformService();
-      final c = await boot(tester, const ApexTheme(), platform);
+      final c = await boot(tester, apexTheme, platform, onMaps: true);
       await settle(tester);
       expect(find.text('GET MAPS'), findsOneWidget);
       platform.setInstalled('app.organicmaps.web');
@@ -170,7 +239,9 @@ void main() {
         c.read(vehicleProvider.notifier).setVehicleState(VehicleState.parked);
         c.read(appLauncherOpenProvider.notifier).open();
         await settle(tester);
-        expect(k('app-stock-dashboard'), findsNothing);
+        expect(k('apps-tile-stock-dashboard'), findsNothing);
+        await tester.tap(k('apps-group-store'));
+        await settle(tester);
         expect(k('app-maps'), findsOneWidget);
       });
 
@@ -178,9 +249,9 @@ void main() {
         final platform = off();
         final c = await boot(tester, theme, platform);
         c.read(settingsScreenOpenProvider.notifier).open();
-        c.read(settingsSectionProvider.notifier).set(SettingsSection.developer);
-        await settle(tester);
-        for (final id in ['open-stock', 'restart-stock']) {
+        for (final (id, page) in [('open-stock', SettingsSection.developer), ('restart-stock', SettingsSection.help)]) {
+          c.read(settingsSectionProvider.notifier).set(page);
+          await settle(tester);
           await tester.ensureVisible(k('recovery-card-$id'));
           await settle(tester);
           expect(find.descendant(of: k('recovery-card-$id'), matching: find.text(reason)), findsOneWidget, reason: id);
@@ -189,6 +260,8 @@ void main() {
         }
         expect(platform.launched, isEmpty);
         expect(toast(c), isNot(contains('Could not')));
+        c.read(settingsSectionProvider.notifier).set(SettingsSection.developer);
+        await settle(tester);
         expect(find.descendant(of: k('recovery-card-stop-stock'), matching: find.text(reason)), findsNothing);
       });
     });

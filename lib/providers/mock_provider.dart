@@ -13,7 +13,9 @@ import '../models/connection_health.dart';
 import '../services/analytics_logger.dart';
 import '../services/prefs_service.dart';
 import '../services/scooter_survey.dart';
+import '../state/backup_controls.dart';
 import '../state/firmware_state.dart';
+import '../state/hill_hold_calibration.dart';
 import '../state/format_settings.dart';
 import '../state/riding_settings.dart';
 import '../state/toast_state.dart';
@@ -33,8 +35,10 @@ bool get useAidlVehicle {
 @visibleForTesting
 bool? debugUseAidlVehicle;
 
+// Decided at each creation, not once for the isolate: a test that renders
+// the head unit's variant first must not leave every later test on it.
 final vehicleProvider = NotifierProvider<VehicleNotifier, VehicleData>(
-  useAidlVehicle ? AidlVehicleNotifier.new : VehicleNotifier.new,
+  () => useAidlVehicle ? AidlVehicleNotifier() : VehicleNotifier(),
 );
 
 /// Mock data source, and the base class of the AIDL bridge: every
@@ -205,6 +209,7 @@ class VehicleNotifier extends Notifier<VehicleData> {
         lockState: 4,
         odometer: 12408,
         tripMeter: 128.4,
+        inclinationDegrees: 0,
         time: _now(),
         lowBeam: false,
         rejectCallAllowed: false,
@@ -668,7 +673,7 @@ class VehicleNotifier extends Notifier<VehicleData> {
         state.batterySoc >= state.chargeLimit;
     if (reached && !_limitToasted) {
       _limitToasted = true;
-      _toast('Charge limit reached (${state.chargeLimit}%)', ToastType.info);
+      _toast('Stopped at your charge limit (${state.chargeLimit}%)', ToastType.info);
     }
     if (!reached) _limitToasted = false;
   }
@@ -848,9 +853,13 @@ class VehicleNotifier extends Notifier<VehicleData> {
     state = state.copyWith(hazard: on, turnLeft: on, turnRight: on);
   }
 
+  /// The on-screen beam key is a backup control (Settings → Riding),
+  /// off unless the rider's handlebar switch needs a stand-in.
+  bool get beamBackupOn => ref.read(backupControlsProvider).contains(BackupControl.highBeam);
+
   void toggleHighBeam() {
+    if (!beamBackupOn) return;
     setHighBeam(!state.highBeam);
-    _toast(state.highBeam ? 'High beam on' : 'High beam off', ToastType.info);
   }
 
   /// Long-press on the beam button: hand the lamp back to a paused smart
@@ -871,10 +880,6 @@ class VehicleNotifier extends Notifier<VehicleData> {
 
   void togglePositionLight() {
     state = state.copyWith(positionLight: !state.positionLight);
-    _toast(
-      state.positionLight ? 'Position light on' : 'Position light off',
-      ToastType.info,
-    );
   }
 
   /// The one light button: a beam switch while the headlamp is lit (always
@@ -919,23 +924,24 @@ class VehicleNotifier extends Notifier<VehicleData> {
   /// give back.
   void openTrunk() {
     if (state.speed > 0) {
-      _toast('Stop to open the boot', ToastType.warning);
+      _toast('Stop to open the trunk', ToastType.warning);
       return;
     }
     state = state.copyWith(trunkOpen: true);
-    _toast('Boot opened', ToastType.success);
+    _toast('Trunk opened', ToastType.success);
   }
 
   void toggleTrunk() {
     if (!state.trunkStateKnown) return;
     state = state.copyWith(trunkOpen: !state.trunkOpen);
-    _toast(state.trunkOpen ? 'Boot opened' : 'Boot closed', ToastType.success);
+    _toast(state.trunkOpen ? 'Trunk opened' : 'Trunk closed', ToastType.success);
   }
 
-  void lockScooter() {
-    setLocked(true);
-    _toast('Scooter locked', ToastType.success);
-  }
+  void lockScooter() => setLocked(true);
+
+  /// The mock locks only when its animation ends, so a lock called off
+  /// before then has sent nothing.
+  bool abandonLock(String reason) => false;
 
   void setFault(bool on) => state = state.copyWith(faultActive: on);
   void setFaultCode(String code) =>
@@ -967,6 +973,11 @@ class VehicleNotifier extends Notifier<VehicleData> {
   void setAccident(bool on) => state = state.copyWith(accidentDetected: on);
   void setThermalWarning(bool on) => state = state.copyWith(thermalWarning: on);
   void setThermalRunaway(bool on) => state = state.copyWith(thermalRunaway: on);
+  @visibleForTesting
+  void debugSetMotion({bool? reverse, bool? parkAssist}) =>
+      state = state.copyWith(reverse: reverse, parkAssist: parkAssist);
+  @visibleForTesting
+  void debugSetBtLock(bool lock) => state = state.copyWith(btLock: lock);
   @visibleForTesting
   void setNotice(VehicleNotice? n) => state = state.copyWith(notice: () => n);
   @visibleForTesting
@@ -1048,6 +1059,7 @@ class VehicleNotifier extends Notifier<VehicleData> {
     takeMeHomeLightsRemaining: on ? 45 : 0,
   );
   void setPositionLight(bool on) => state = state.copyWith(positionLight: on);
+  void setVehicleType(int? type) => state = state.copyWith(vehicleType: type);
   void setAutoTurnOff(bool on) => state = state.copyWith(autoTurnOff: on);
 
   void setSideStand(bool down) => state = state.copyWith(sideStand: down);
@@ -1097,6 +1109,25 @@ class VehicleNotifier extends Notifier<VehicleData> {
     return true;
   }
 
+  /// Renames the custom mode (MoveOS 5). False for a name the scooter's own
+  /// dashboard would not take, or when it could not go.
+  Future<bool> renameCustomRide(String name) async {
+    final clean = name.trim().toUpperCase();
+    if (CustomRideMode.nameProblem(clean) != null) return false;
+    state = state.copyWith(customRide: state.customRide.copyWith(name: clean));
+    return true;
+  }
+
+  /// The scooter's config has tyre pressure off: stock switches the alert
+  /// off with it.
+  void tpmsOffByConfig() {}
+
+  /// MoveOS 5's tyre pressure alert switch (`TPMS_TOGGLE`).
+  void setTyrePressureAlerts(bool on) => state = state.copyWith(tpmsOn: () => on);
+
+  /// Whether this scooter's software takes a new name for the custom mode.
+  bool get renamesCustomRide => true;
+
   /// Saves the mode's values. True when the scooter confirmed them, false
   /// when it refused, null when it gave no answer.
   Future<bool?> saveCustomRide({
@@ -1108,6 +1139,14 @@ class VehicleNotifier extends Notifier<VehicleData> {
     state = state.copyWith(
       customRide: state.customRide.copyWith(topSpeedKmh: topSpeedKmh, powerPercent: powerPercent, throttle: throttle, regen: regen),
     );
+    return true;
+  }
+
+  /// Gen 3's brake-by-wire strength (0 off to 3 high). True when the
+  /// scooter took it, false when it refused or it may not go, null when it
+  /// gave no answer.
+  Future<bool?> setBrakeByWire(int strength) async {
+    state = state.copyWith(bbwStrength: () => strength);
     return true;
   }
 
@@ -1176,6 +1215,7 @@ class VehicleNotifier extends Notifier<VehicleData> {
       positionLight: !locked,
       lowBeam: locked ? false : null,
       highBeam: locked ? false : null,
+      handlebarFree: locked ? null : false,
     );
   }
 
@@ -1261,7 +1301,25 @@ class VehicleNotifier extends Notifier<VehicleData> {
   /// them.
   void setMotorVolume(int level) {}
   void setChimeVolume(int level) {}
+
+  /// Sends the stored chime [level] (0-14) again so HHMIS puts the
+  /// notification stream back on it: null when sent, else why not.
+  String? resyncChimeVolume(int level) => 'no_service';
+
+  /// The battery-health card is on screen: stock acknowledges HHMIS's saved
+  /// cloud popup at that moment (`BatteryInfoManager.onSohPopUp`).
+  void acknowledgeHealthPopup() {}
   void setSoundMood(int mood) {}
+
+  /// The rider's Light (0), Dark (1) or Auto (2), for their profile.
+  void saveThemeToProfile(int theme) {}
+
+  /// Indicator auto-off as the rider set it and the vehicle took it, for
+  /// their profile.
+  void saveAutoTurnOffToProfile(bool on) {}
+
+  /// One of HHMIS's notification chimes (`INT_PLAY_CHIME`).
+  void playChime(int chime) => logEvent('hhmis', 'chime', {'chime': chime});
 
   /// A riding feature toggle; the bridge forwards it as a ClientCmd.
   void setFeature(RidingFeature feature, bool on) {}
@@ -1269,6 +1327,18 @@ class VehicleNotifier extends Notifier<VehicleData> {
   /// The rest of the riding settings that reach the vehicle; all ClientCmds
   /// on the bridge, nothing to do in the mock.
   void acceptHillHoldTerms() {}
+
+  /// Stock `ACTION_SCOOTER_CALIBRATION` step 4: HILL_HOLD_CALIBRATION_REQ.
+  /// True when it went; the mock answers after a moment.
+  bool calibrateHillHold() {
+    Timer(const Duration(seconds: 2), () {
+      if (ref.mounted) ref.read(calibrationProvider.notifier).answered(true);
+    });
+    return true;
+  }
+
+  /// Stock `ACTION_STOP_CHARGING_PRESSED` on the hypercharging screen.
+  void stopCharging() {}
   void sendAlarmSound(int index) {}
   void stopAlarmSound() {}
   void sendSafetySensitivity(int level) {}
@@ -1315,6 +1385,10 @@ class VehicleNotifier extends Notifier<VehicleData> {
   /// notifier (HSSS `callAction`).
   Future<bool> Function(String action)? callActionFallback;
 
+  /// A call changed state (ringing, dialling, answered, over). Set by the
+  /// Bluetooth settings notifier, which routes the call's audio.
+  void Function()? callStateHandler;
+
   String _phonebookName = '';
 
   /// The caller's name from the phonebook HSSS pulled, for the call whose
@@ -1342,6 +1416,16 @@ class VehicleNotifier extends Notifier<VehicleData> {
     state = state.copyWith(unlockFailedWarning: false);
   }
 
+  /// Locked with the handlebar free: CTA_LOCK again, as stock's lock-failed
+  /// overlay's Lock does. The mock's handlebar always locks.
+  void lockHandlebar() {
+    if (!state.locked || !state.handlebarFree) return;
+    state = state.copyWith(handlebarFree: false);
+  }
+
+  /// Dev panel and tests: a lock that left the handlebar free.
+  void debugSetHandlebarFree(bool free) => state = state.copyWith(handlebarFree: free);
+
   /// The rider's "Got it" on a low-battery deration the vehicle waits for
   /// (`AlertAction.ackLowBattery`). The mock just closes it.
   Future<void> ackLowBattery() async {
@@ -1351,6 +1435,10 @@ class VehicleNotifier extends Notifier<VehicleData> {
   /// Called when the head unit reports a volume nobody here asked for
   /// (the handlebar buttons, the phone). Set by the volume popup.
   void Function()? onExternalVolume;
+
+  /// The call stream's level in an answered call, moved on the handlebar
+  /// (`INT_CALL_VOLUME`). Set by the call bar's volume readout.
+  void Function(int level)? onCallVolume;
 
   void announceVolume() => _toast('Volume: ${state.volume}%', ToastType.info);
 

@@ -27,9 +27,15 @@ class Telltale {
   final String description;
 }
 
-/// The speed limit sign: ash under the limit, warning above it.
+/// How near the limit the sign shows: a lone "80" ring at a crawl read as a
+/// road sign, not the rider's limit (2026-12-06).
+const speedLimitNearKmh = 10.0;
+
+/// The speed limit sign, within [speedLimitNearKmh] of the limit: ash under
+/// it, warning above it.
 Telltale? speedLimitTelltale(VehicleData v, RidingSettings r, [DashTheme t = DashTheme.dark, bool useMiles = false]) {
   if (!r.speedLimitEnabled) return null;
+  if (v.speed < r.speedLimit - speedLimitNearKmh) return null;
   final over = v.speed > r.speedLimit;
   return Telltale('speedLimit', TelltaleGlyph.speedLimit, over ? t.warning : t.ash,
       label: '${toDisplayDistance(r.speedLimit, useMiles)}',
@@ -89,7 +95,7 @@ List<Telltale> telltalesFor(VehicleData v, [DashTheme t = DashTheme.dark, bool u
       if (v.cruiseMode == CruiseMode.standby)
         Telltale('cruise', TelltaleGlyph.cruise, t.ash, description: 'Cruise control — standby'),
       if (v.cruiseMode == CruiseMode.active)
-        Telltale('cruise', TelltaleGlyph.cruise, t.eco, description: 'Cruise control — active at ${toDisplayDistance(v.speed, useMiles)} ${speedUnit(useMiles)}'),
+        Telltale('cruise', TelltaleGlyph.cruise, t.eco, description: 'Cruise control — active at ${toDisplayDistance(v.cruiseSetSpeed, useMiles)} ${speedUnit(useMiles)}'),
       if (v.hillHoldActive) Telltale('hillHold', TelltaleGlyph.hillHold, t.normal, description: 'Hill hold assist — active'),
       if (v.apbActive) Telltale('apb', TelltaleGlyph.apb, t.normal, description: 'Adaptive Power Boost — active'),
       ?_regenTelltale(v, t),
@@ -97,6 +103,10 @@ List<Telltale> telltalesFor(VehicleData v, [DashTheme t = DashTheme.dark, bool u
         Telltale('regenOff', TelltaleGlyph.regenOff, t.ash, description: 'Regen off — battery full or too cold'),
       if (v.brakeWorn)
         Telltale('brakeWorn', TelltaleGlyph.brakeWorn, t.warning, description: 'Brake pads worn — service recommended'),
+      if (v.absLamp) Telltale('abs', TelltaleGlyph.abs, t.warning, description: 'ABS warning lamp'),
+      if (v.tyrePressureLow == true && v.tpmsOn != false)
+        Telltale('tyrePressure', TelltaleGlyph.tyrePressure, t.warning,
+            description: 'Tyre pressure looks low — the scooter estimates it from the ride'),
       if (v.tamperDetected) Telltale('tamper', TelltaleGlyph.tamper, t.critical, description: 'Tow/tamper detected'),
       if (v.fallDetected) Telltale('fall', TelltaleGlyph.fall, t.critical, description: 'Fall detected'),
       if (v.takeMeHomeLights)
@@ -110,9 +120,13 @@ List<Telltale> telltalesFor(VehicleData v, [DashTheme t = DashTheme.dark, bool u
 /// at the dashboard's 72px margin: a centred row would sit on the dial's
 /// "60" scale numeral. Tapping a symbol names it in a toast.
 class TelltaleStrip extends ConsumerWidget {
-  const TelltaleStrip({super.key});
+  const TelltaleStrip({super.key, this.cellHeight = height});
 
   static const height = 36.0;
+
+  /// How tall each symbol's tap cell is: in the status strip, the strip's
+  /// whole height (a 36 px cell was hard to hit).
+  final double cellHeight;
   static const iconSize = 28.0;
   static const spacing = 16.0;
 
@@ -134,9 +148,11 @@ class TelltaleStrip extends ConsumerWidget {
             v.speed,
           )),
     );
-    final (regenLimit, regenAvail, regenKnown, vehicleState) = ref.watch(
-      vehicleProvider.select((v) => (v.regenPowerLimitW, v.regenAvailability, v.regenAvailabilityKnown, v.vehicleState)),
+    final (regenLimit, regenAvail, regenKnown, vehicleState, cruiseSet, abs) = ref.watch(
+      vehicleProvider.select((v) =>
+          (v.regenPowerLimitW, v.regenAvailability, v.regenAvailabilityKnown, v.vehicleState, v.cruiseSetSpeed, v.absLamp)),
     );
+    final (tyreLow, tpmsOn) = ref.watch(vehicleProvider.select((v) => (v.tyrePressureLow, v.tpmsOn)));
     final theme = ref.watch(uiThemeProvider);
     final riding = ref.watch(ridingSettingsProvider.select((r) => (r.speedLimitEnabled, r.speedLimit, r.isOn(RidingFeature.sideStandCutOff))));
     final settings = RidingSettings(
@@ -149,11 +165,15 @@ class TelltaleStrip extends ConsumerWidget {
     final bypassTelltale = standBypassTelltale(settings, theme);
     final items = telltalesFor(VehicleData(
       cruiseMode: cruise,
+      cruiseSetSpeed: cruiseSet,
       hillHoldActive: hill,
       apbActive: apb,
       regenNotification: regen,
       regenMode: regenMode,
       brakeWorn: brake,
+      absLamp: abs,
+      tyrePressureLow: tyreLow,
+      tpmsOn: tpmsOn,
       tamperDetected: tamper,
       fallDetected: fall,
       takeMeHomeLights: tmh,
@@ -169,7 +189,7 @@ class TelltaleStrip extends ConsumerWidget {
     final toast = ref.read(toastProvider.notifier);
 
     return SizedBox(
-      height: height,
+      height: cellHeight,
       child: AnimatedSize(
         duration: DashMotion.fast,
         curve: DashMotion.valueCurve,
@@ -194,7 +214,9 @@ class TelltaleStrip extends ConsumerWidget {
                         },
                         child: Padding(
                           padding: const EdgeInsets.only(right: spacing),
-                          child: Row(
+                          child: SizedBox(
+                            height: cellHeight,
+                            child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               _Pulsing(
@@ -212,10 +234,11 @@ class TelltaleStrip extends ConsumerWidget {
                                   child: Text(
                                     '${tmhLeft}s',
                                     key: const ValueKey('tt-takeMeHome-countdown'),
-                                    style: DashText.caption(18, color: theme.bone),
+                                    style: DashText.caption(DashType.floor, color: theme.bone),
                                   ),
                                 ),
                             ],
+                            ),
                           ),
                         ),
                       ),
@@ -227,7 +250,7 @@ class TelltaleStrip extends ConsumerWidget {
   }
 
   static const _order = [
-    'cruise', 'hillHold', 'apb', 'regen', 'regenOff', 'brakeWorn', 'tamper', 'fall',
+    'cruise', 'hillHold', 'apb', 'regen', 'regenOff', 'brakeWorn', 'abs', 'tyrePressure', 'tamper', 'fall',
     'takeMeHome', 'autoTurnOff', 'speedLimit', 'standBypass',
   ];
 }

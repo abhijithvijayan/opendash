@@ -142,6 +142,15 @@ class StockContractTest {
     }
 
     @Test
+    fun `an unreadable service of a recorded version is that recording, not a prefix's`() {
+        val gen2 = StockContract.identify("5.0.4", null)
+        assertEquals("gen2-moveos5-5.0.4", gen2.name)
+        assertEquals("fixture", gen2.source)
+        assertTrue(gen2.checked)
+        assertEquals("gen1-moveos5-5.0.2", StockContract.identify("5.0.2", null).name)
+    }
+
+    @Test
     fun `the recorded Gen 3 lists are recognised, and checked once ridden`() {
         val c = StockContract.identify("7.1.30", asRead(gen3))
         assertEquals("gen3-moveos5-7.1.30", c.name)

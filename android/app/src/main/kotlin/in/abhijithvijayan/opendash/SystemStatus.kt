@@ -60,6 +60,14 @@ internal fun anyPhoneLinked(): Boolean? = try {
 /// name needs the location permission and location on (`WifiName`).
 class SystemStatus(private val context: Context, private val onChange: (String, Any?) -> Unit) {
     private companion object {
+        val STOCK_VERSIONS = listOf(
+            "Vehicle State Manager" to "com.olaelectric.vehiclestatemanager",
+            "Vehicle Range Service" to "com.olaelectric.vehiclerangeservice",
+            "Cloud Connectivity" to "com.olaelectric.cloudconnectivitymanager",
+            "Data Aggregator" to "com.olaelectric.dataaggregator",
+            "Navigation" to "com.olaelectric.olaevnavigation",
+            "System Services" to "com.olaelectric.connectivityservice",
+        )
         const val ACTION_A2DP_SINK_CONNECTION = "android.bluetooth.a2dp-sink.profile.action.CONNECTION_STATE_CHANGED"
         const val ACTION_AVRCP_CONTROLLER_CONNECTION = "android.bluetooth.avrcp-controller.profile.action.CONNECTION_STATE_CHANGED"
         const val ACTION_HFP_CLIENT_CONNECTION = "android.bluetooth.headsetclient.profile.action.CONNECTION_STATE_CHANGED"
@@ -88,6 +96,10 @@ class SystemStatus(private val context: Context, private val onChange: (String, 
     private val telephony = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
     private val wifiNetworks = HashSet<Network>()
     private val wifiAddresses = HashMap<Network, String>()
+
+    /// Whether Android has validated each Wi-Fi network: stock's "connected,
+    /// no internet" (a captive network) is one that is up and not validated.
+    private val wifiValidated = HashMap<Network, Boolean>()
     private val reported = HashMap<String, Any?>()
 
     var wifi = false
@@ -113,7 +125,14 @@ class SystemStatus(private val context: Context, private val onChange: (String, 
         }
 
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-            main.post { refreshWifiName() }
+            val validated = synchronized(wifiNetworks) {
+                wifiValidated[network] = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                wifiValidated.values.any { it }
+            }
+            main.post {
+                report("_wifiValidated", validated)
+                refreshWifiName()
+            }
         }
 
         override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) {
@@ -129,9 +148,12 @@ class SystemStatus(private val context: Context, private val onChange: (String, 
             val (any, ip) = synchronized(wifiNetworks) {
                 wifiNetworks.remove(network)
                 wifiAddresses.remove(network)
+                wifiValidated.remove(network)
                 wifiNetworks.isNotEmpty() to (wifiAddresses.values.firstOrNull { it.isNotEmpty() } ?: "")
             }
+            val validated = synchronized(wifiNetworks) { wifiValidated.values.any { it } }
             main.post {
+                report("_wifiValidated", validated)
                 setWifi(any)
                 report("_ip", ip)
                 refreshWifiName()
@@ -499,7 +521,16 @@ class SystemStatus(private val context: Context, private val onChange: (String, 
         } catch (_: Exception) {
             ""
         }
+        // The rest of stock's About page (`VersionInfoManager.updateSWVersionInfo`).
+        val stock = STOCK_VERSIONS.mapNotNull { (label, pkg) ->
+            try {
+                context.packageManager.getPackageInfo(pkg, 0).versionName?.takeIf { it.isNotEmpty() }?.let { label to it }
+            } catch (_: Exception) {
+                null
+            }
+        }.toMap() + ("Android" to Build.VERSION.RELEASE)
         main.post {
+            report("_stockVersions", stock)
             report("_hhmis", hhmis)
             report("_moveOs", moveOs)
             report("_vsw", vsw)

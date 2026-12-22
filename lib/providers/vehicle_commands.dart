@@ -65,9 +65,9 @@ class VehicleCommand {
 }
 
 /// `INT_HILL_HOLD_STATUS` 4 (stock `onHillHoldActive`: `HILL_HOLD_POPUP`,
-/// "Deactivating Hillhold in", 3 s `GenericTimerPopUp`) and the handlebar
-/// prompt stock raises when the ESCL goes unlock-failed -> unlocked
-/// (`showESCLUnlockPopup`). Neither is a `CommandFromVehicle`, so they take
+/// "Deactivating Hillhold in", 3 s `GenericTimerPopUp`) and the
+/// "Handlebar Unlocked" stock shows when the ESCL goes unlock-failed ->
+/// unlocked (`showESCLUnlockPopup`). Neither is a `CommandFromVehicle`, so they take
 /// ids no ordinal can have and share the one-notice-at-a-time slot.
 const hillHoldNoticeId = -1;
 const handlebarNoticeId = -2;
@@ -75,33 +75,39 @@ const hillHoldReleasing =
     VehicleCommand(CommandEffect.info, 'Hill hold', 'Releasing in', seconds: 3, priority: AlertPriority.warning);
 const handlebarPrompt = VehicleCommand(
   CommandEffect.info,
-  'Handlebar may still be locked',
-  'Turn the handlebar, then retry',
-  seconds: 10,
+  'Steering unlocked',
+  '',
+  seconds: 3,
   countsDown: false,
-  priority: AlertPriority.warning,
-  action: AlertAction.retryUnlock,
+  priority: AlertPriority.info,
 );
 
-const _overheated = VehicleCommand(CommandEffect.derate, 'Overheated', 'Wait for the scooter to cool down');
-const _cantSwitch = VehicleCommand(CommandEffect.derate, 'Reduced performance', "Can't switch modes");
-const _cantSwitchBrief = VehicleCommand(CommandEffect.derate, 'Reduced performance', "Can't switch modes", held: false);
+const _overheated = VehicleCommand(CommandEffect.derate, 'Overheated', 'Give it time to cool');
+const _cantSwitch = VehicleCommand(CommandEffect.derate, 'Power reduced', 'Mode locked for now');
+const _cantSwitchBrief = VehicleCommand(CommandEffect.derate, 'Power reduced', 'Mode locked for now', held: false);
 const _hotToPark = VehicleCommand(CommandEffect.derate, 'Overheating', 'Switching to Park in', seconds: 10);
 const _hotToNormal = VehicleCommand(CommandEffect.derate, 'Overheating', 'Switching to Normal in', seconds: 10);
-const _toEco = VehicleCommand(CommandEffect.derate, 'Reduced performance', 'Switching to Eco in', seconds: 10);
+const _toEco = VehicleCommand(CommandEffect.derate, 'Power reduced', 'Switching to Eco in', seconds: 10);
 const _sensorToNormal = VehicleCommand(CommandEffect.derate, 'Battery sensor issue', 'Switching to Normal in', seconds: 10);
 const _batteryToNormal = VehicleCommand(CommandEffect.derate, 'Battery issue', 'Switching to Normal in', seconds: 10);
 const _batteryToPark = VehicleCommand(CommandEffect.fault, 'Battery issue', 'Switching to Park in', seconds: 10);
-const _contactService = VehicleCommand(CommandEffect.fault, 'Scooter issue', 'Contact service');
+const _contactService = VehicleCommand(CommandEffect.fault, 'Scooter fault', 'Contact service');
 // Stock `showRestartButtonPopUp` (RESTART_POPUP): the popup has a button.
 const _restart =
-    VehicleCommand(CommandEffect.fault, 'Scooter issue', 'Restart the scooter', action: AlertAction.restartScooter);
-const _reconnectCharger = VehicleCommand(CommandEffect.info, 'Charging not started', 'Reconnect the charger');
-const _readyAgain = VehicleCommand(CommandEffect.rerate, 'Ready to ride again', '', held: false);
+    VehicleCommand(CommandEffect.fault, 'Scooter fault', 'Restart to clear it', action: AlertAction.restartScooter);
+const _reconnectCharger = VehicleCommand(CommandEffect.info, 'Charging not started', 'Unplug and plug in again');
+const _readyAgain = VehicleCommand(CommandEffect.rerate, 'Riding restored', '', held: false);
 const _fullPerformance = VehicleCommand(CommandEffect.rerate, 'Full performance restored', '', held: false);
 const _chargingSlowly = VehicleCommand(CommandEffect.info, 'Charging slowly', 'Contact service');
-const _unableToCharge = VehicleCommand(CommandEffect.info, 'Unable to charge', 'Contact service');
-const _cruiseUnavailable = VehicleCommand(CommandEffect.info, 'Reduced performance', 'Cruise unavailable', held: false);
+const _unableToCharge = VehicleCommand(CommandEffect.info, "Can't charge", 'Contact service');
+const _cruiseUnavailable = VehicleCommand(CommandEffect.info, 'Power reduced', "Cruise can't turn on", held: false);
+// MoveOS 5 `TP_*_NA` and the `UPGRADE_FOR_*` popups: the scooter refused
+// because the rider's plan (MoveOS+) does not include it. The reason
+// only, without stock's upgrade screen.
+const _needsPlus = 'Needs MoveOS+';
+const _fastChargingNotIncluded =
+    VehicleCommand(CommandEffect.info, 'Fast charging not included', _needsPlus, seconds: 5, countsDown: false);
+const _pmEdrive = 'PM e-drive incomplete';
 
 /// Ordinals HHMIS forwards (the *_INPGRS states, the final SOC derates,
 /// TYPE1/2/3 faults and 121-124 never reach the client).
@@ -111,16 +117,16 @@ const vehicleCommands = <int, VehicleCommand>{
   4: VehicleCommand(CommandEffect.derate, 'Battery empty', 'Charge to keep riding'),
   5: _cantSwitch,
   6: VehicleCommand(CommandEffect.derate, 'Battery low', 'Too low to switch modes'),
-  7: VehicleCommand(CommandEffect.fault, 'Scooter issue', 'Switching to Park'),
+  7: VehicleCommand(CommandEffect.fault, 'Scooter fault', 'Switching to Park'),
   8: _readyAgain,
   9: _hotToPark,
-  11: VehicleCommand(CommandEffect.derate, 'Out of charge', 'Parking in', seconds: 10),
+  11: VehicleCommand(CommandEffect.derate, 'Battery empty', 'Parking in', seconds: 10),
   13: _hotToNormal,
   15: _fullPerformance,
-  16: VehicleCommand(CommandEffect.derate, 'Very low battery', 'Switching to Eco in', seconds: 10),
-  32: VehicleCommand(CommandEffect.derate, 'Low battery', 'Switching to Normal in', seconds: 30),
+  16: VehicleCommand(CommandEffect.derate, 'Battery nearly empty', 'Switching to Eco in', seconds: 10),
+  32: VehicleCommand(CommandEffect.derate, 'Battery low', 'Switching to Normal in', seconds: 30),
   // GENERAL_LOW_BATTERY: the VCU's own threshold, held like stock's popup.
-  34: VehicleCommand(CommandEffect.info, 'Low battery', 'Charge soon', priority: AlertPriority.warning),
+  34: VehicleCommand(CommandEffect.info, 'Battery low', 'Charge soon', priority: AlertPriority.warning),
   35: _hotToNormal,
   37: _hotToPark,
   39: _overheated,
@@ -150,10 +156,10 @@ const vehicleCommands = <int, VehicleCommand>{
   68: _sensorToNormal,
   69: _batteryToPark,
   70: _chargingSlowly,
-  71: VehicleCommand(CommandEffect.derate, 'Scooter issue', 'Limited to Eco'),
+  71: VehicleCommand(CommandEffect.derate, 'Scooter fault', 'Limited to Eco'),
   72: _restart,
   73: _contactService,
-  74: VehicleCommand(CommandEffect.fault, 'Scooter issue', 'Switched to Park'),
+  74: VehicleCommand(CommandEffect.fault, 'Scooter fault', 'Switched to Park'),
   75: _restart,
   76: _contactService,
   77: VehicleCommand(CommandEffect.fault, 'Battery sensor issue', 'Contact service'),
@@ -167,10 +173,10 @@ const vehicleCommands = <int, VehicleCommand>{
   85: VehicleCommand(CommandEffect.derate, 'Battery cold', 'Limited to Normal'),
   86: VehicleCommand(CommandEffect.derate, 'Battery too cold', 'Switching to Park'),
   87: _chargingSlowly,
-  88: VehicleCommand(CommandEffect.derate, 'Scooter issue', "Can't switch modes"),
+  88: VehicleCommand(CommandEffect.derate, 'Scooter fault', 'Mode locked for now'),
   91: _batteryToNormal,
   92: _batteryToNormal,
-  93: VehicleCommand(CommandEffect.fault, 'Scooter issue', 'Switching to Park in', seconds: 10),
+  93: VehicleCommand(CommandEffect.fault, 'Scooter fault', 'Switching to Park in', seconds: 10),
   94: _fullPerformance,
   95: _fullPerformance,
   96: _fullPerformance,
@@ -184,37 +190,41 @@ const vehicleCommands = <int, VehicleCommand>{
   104: _cantSwitch,
   105: _cantSwitch,
   106: _contactService,
-  107: VehicleCommand(CommandEffect.fault, 'Battery cutoff', 'Scooter coming to a halt'),
+  107: VehicleCommand(CommandEffect.fault, 'Battery cutoff', 'Slowing to a stop'),
   108: _reconnectCharger,
   109: _reconnectCharger,
   113: VehicleCommand(CommandEffect.rerate, 'Normal mode available again', '', held: false),
   // The owner or a geofence took riding access away (red popups in stock).
-  125: VehicleCommand(CommandEffect.info, 'Riding access revoked', 'Ends once the scooter is parked',
+  125: VehicleCommand(CommandEffect.info, 'Riding access withdrawn', 'Riding ends once you park',
       priority: AlertPriority.critical),
-  131: VehicleCommand(CommandEffect.info, 'Safe to unplug the Hypercharger', '', held: false),
-  132: VehicleCommand(CommandEffect.info, 'Initializing Hypercharger', '', held: false),
-  133: VehicleCommand(CommandEffect.info, 'Hypercharger fault', 'Unplug the charger now'),
-  134: VehicleCommand(CommandEffect.info, 'Hill hold', 'May be less effective'),
-  138: VehicleCommand(CommandEffect.info, 'Access revoked', 'Contact the owner to regain access',
+  131: VehicleCommand(CommandEffect.info, 'Hypercharger can be unplugged', '', held: false),
+  132: VehicleCommand(CommandEffect.info, 'Hypercharger starting up', '', held: false),
+  133: VehicleCommand(CommandEffect.info, 'Hypercharger fault', 'Unplug it now'),
+  134: VehicleCommand(CommandEffect.info, 'Hill hold', 'May not hold fully'),
+  138: VehicleCommand(CommandEffect.info, 'Access withdrawn', 'Ask the owner to restore it',
       priority: AlertPriority.critical),
   // CONFIG_MISMATCH / VERSION_MISMATCH: stock reuses MCU_GRADE2_CONTACT_CS (73).
   139: _contactService,
   140: _contactService,
-  142: VehicleCommand(CommandEffect.info, "Can't switch to Sport", 'Scooter issue'),
-  143: VehicleCommand(CommandEffect.info, "Can't switch to Sport", 'Battery too low'),
-  144: VehicleCommand(CommandEffect.info, "Can't switch to Sport", 'Scooter too hot'),
+  142: VehicleCommand(CommandEffect.info, 'No Sport right now', 'Scooter fault'),
+  143: VehicleCommand(CommandEffect.info, 'No Sport right now', 'Battery too low'),
+  144: VehicleCommand(CommandEffect.info, 'No Sport right now', 'Scooter too hot'),
   // Parental control. 146 is the S1 Pro wording; the S1 Air variants
   // (5, 8) say "sports mode" only.
-  146: VehicleCommand(CommandEffect.info, 'Not allowed to switch to Sport or Hyper', '', held: false),
-  147: VehicleCommand(CommandEffect.info, 'Not allowed to switch to Hyper', '', held: false),
-  154: VehicleCommand(CommandEffect.info, 'Low battery', 'Cruise off in', seconds: 5),
-  155: VehicleCommand(CommandEffect.info, 'Low battery', 'Cruise unavailable'),
-  157: VehicleCommand(CommandEffect.info, 'Battery too cold to charge', 'Please wait'),
-  161: VehicleCommand(CommandEffect.info, 'Scooter issue', 'Cruise unavailable', held: false),
-  162: VehicleCommand(CommandEffect.fault, 'Scooter issue', 'Pull over safely and contact service'),
-  163: VehicleCommand(CommandEffect.fault, 'Scooter issue', 'Parked. Contact service'),
-  164: VehicleCommand(CommandEffect.derate, 'Scooter issue', "Can't switch modes"),
-  165: VehicleCommand(CommandEffect.derate, 'Reduced performance', 'Cruise unavailable'),
+  146: VehicleCommand(CommandEffect.info, 'Sport and Hyper blocked by the owner', '', held: false),
+  // 4.6.14's 3 s red line; MoveOS 5 shows only the accident screen
+  // (`StockProfile.screenOnlyCommands`).
+  152: VehicleCommand(CommandEffect.info, 'Fall detected', 'Now in Park',
+      held: false, priority: AlertPriority.critical),
+  147: VehicleCommand(CommandEffect.info, 'Hyper blocked by the owner', '', held: false),
+  154: VehicleCommand(CommandEffect.info, 'Battery low', 'Cruise off in', seconds: 5),
+  155: VehicleCommand(CommandEffect.info, 'Battery low', "Cruise can't turn on"),
+  157: VehicleCommand(CommandEffect.info, 'Battery too cold to charge', 'Starts once it warms up'),
+  161: VehicleCommand(CommandEffect.info, 'Scooter fault', "Cruise can't turn on", held: false),
+  162: VehicleCommand(CommandEffect.fault, 'Scooter fault', 'Stop somewhere safe, call service'),
+  163: VehicleCommand(CommandEffect.fault, 'Scooter fault', 'Parked. Contact service'),
+  164: VehicleCommand(CommandEffect.derate, 'Scooter fault', 'Mode locked for now'),
+  165: VehicleCommand(CommandEffect.derate, 'Power reduced', "Cruise can't turn on"),
   166: VehicleCommand(CommandEffect.fault, 'Throttle issue', 'Contact service'),
   167: _cantSwitchBrief,
   168: _cruiseUnavailable,
@@ -222,16 +232,20 @@ const vehicleCommands = <int, VehicleCommand>{
   171: _cantSwitchBrief,
   172: _cruiseUnavailable,
   173: _toEco,
+  // `showTechPackHCpopup` / `showTechPackHillHoldpopup`, 5 s.
+  176: _fastChargingNotIncluded,
+  177: _fastChargingNotIncluded,
+  178: VehicleCommand(CommandEffect.info, 'Hill hold not included', _needsPlus, seconds: 5, countsDown: false),
   // Delivery, service-mode and part-mismatch states; red in stock where
   // the scooter also refuses to drive.
   180: VehicleCommand(CommandEffect.info, 'Not delivered yet', 'Delivery range used up', priority: AlertPriority.critical),
-  181: VehicleCommand(CommandEffect.info, 'Scooter ready', 'Submit the OTP to confirm delivery',
+  181: VehicleCommand(CommandEffect.info, 'Ready for delivery', 'Enter the OTP to finish',
       priority: AlertPriority.warning),
   182: VehicleCommand(CommandEffect.info, 'Service mode', 'Contact service', priority: AlertPriority.critical),
-  183: VehicleCommand(CommandEffect.info, 'Service mode', 'The scooter is in service mode',
+  183: VehicleCommand(CommandEffect.info, 'Service mode', 'Set for servicing',
       priority: AlertPriority.warning),
-  184: VehicleCommand(CommandEffect.info, 'Part mismatch', 'Contact service', priority: AlertPriority.critical),
-  185: VehicleCommand(CommandEffect.info, "Can't ride", 'Part mismatch', priority: AlertPriority.critical),
+  184: VehicleCommand(CommandEffect.info, "Parts don't match", 'Contact service', priority: AlertPriority.critical),
+  185: VehicleCommand(CommandEffect.info, 'Drive blocked', "Parts don't match", priority: AlertPriority.critical),
   // MoveOS 5 SOC_DERATION_DRIVE_TO_PARK / SOC_DERATION_UNLOCK: stock's
   // LowBatteryAlertPopup and TimeToChargePopup. The VCU waits for the
   // rider's acknowledgement (`HhmisCmd.derationAcks`); a rider reported
@@ -241,6 +255,35 @@ const vehicleCommands = <int, VehicleCommand>{
       priority: AlertPriority.warning, action: AlertAction.ackLowBattery),
   189: VehicleCommand(CommandEffect.info, 'Time to charge', 'Confirm to ride on',
       priority: AlertPriority.warning, action: AlertAction.ackLowBattery),
+  // Gen 3 brake by wire (7.1.30). The park popup's button opens the
+  // brake-by-wire setting, as stock's does.
+  190: VehicleCommand(CommandEffect.info, 'Brake issue', 'Disabling brake by wire', priority: AlertPriority.warning),
+  191: VehicleCommand(CommandEffect.info, 'Brake system issue', 'Switch brake by wire off',
+      priority: AlertPriority.critical, action: AlertAction.openBrakeByWire),
+  // ENABLE_RIDE_TO_REVERSE: stock's two texts ("… to enable Smart Park" /
+  // "… Reverse") differ only in what the press would have started.
+  187: VehicleCommand(CommandEffect.info, 'Press Reverse with the brake held', '', held: false),
+  // PM_SCHEME_NOTIF_1..5, red and held in stock.
+  194: VehicleCommand(CommandEffect.info, _pmEdrive, 'Complete it at an Ola store', priority: AlertPriority.critical),
+  195: VehicleCommand(CommandEffect.info, _pmEdrive, 'Visit an Ola store soon', priority: AlertPriority.critical),
+  196: VehicleCommand(CommandEffect.info, _pmEdrive, 'Capped at 19 km/h until completed',
+      priority: AlertPriority.critical),
+  197: VehicleCommand(CommandEffect.info, _pmEdrive, 'Last chance: visit an Ola store', priority: AlertPriority.critical),
+  198: VehicleCommand(CommandEffect.info, _pmEdrive, 'Drive disabled. Visit an Ola store',
+      priority: AlertPriority.critical),
+  201: VehicleCommand(CommandEffect.info, "Can't change mode", 'Start the motor first'),
+  202: VehicleCommand(CommandEffect.info, "Can't switch off", 'Stop, then hold the power button'),
+  203: VehicleCommand(CommandEffect.info, 'Hyper not included', _needsPlus),
+  204: VehicleCommand(CommandEffect.info, 'Sport not included', _needsPlus),
+  205: VehicleCommand(CommandEffect.info, 'Eco not included', _needsPlus),
+  206: VehicleCommand(CommandEffect.info, 'Reverse not included', _needsPlus),
+  207: VehicleCommand(CommandEffect.info, 'Cruise not included', _needsPlus),
+  211: VehicleCommand(CommandEffect.info, 'Service mode', 'Range used up. 0 km left'),
+  212: VehicleCommand(CommandEffect.info, 'Pre-delivery', 'Range used up. 0 km left'),
+  213: VehicleCommand(CommandEffect.info, 'Pre-delivery', 'Eco only'),
+  214: VehicleCommand(CommandEffect.info, 'Pre-delivery', 'Eco and Normal only'),
+  215: VehicleCommand(CommandEffect.info, 'Service mode', 'Eco only'),
+  216: VehicleCommand(CommandEffect.info, 'Service mode', 'Eco and Normal only'),
 };
 
 /// Ordinals HHMIS forwards that have no popup of their own here, logged as
@@ -258,4 +301,9 @@ const knownUnmappedCommands = <int>{
   // PRNTCNTRL_ACS_RESET: not in stock's `handleDerateEvents` switch; shows
   // nothing. Once per unlock, just before a 0.
   148,
+  // BBW_BREAKSENSOR_FAULT: forwarded by 7.1.30, no case in its dashboard.
+  192,
+  // TP_CHARGING_NA: forwarded by 5.0.2 and 5.0.4, no case in their
+  // dashboards.
+  208,
 };

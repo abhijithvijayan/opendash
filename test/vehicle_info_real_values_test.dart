@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/unfold.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:opendash/models/scooter_model.dart';
 import 'package:opendash/models/vehicle_data.dart';
@@ -72,6 +73,8 @@ void main() {
     ));
     container = ProviderScope.containerOf(tester.element(find.byType(SingleChildScrollView)));
     await send(tester, {'_unlocked': true, 'INT_VEHICLE_SPEED': 0});
+
+    await unfoldAll(tester);
   }
 
   String logText() => jsonEncode([
@@ -175,6 +178,21 @@ void main() {
       for (final v in ['9.0.4', '0.0.1', 'v0.0', '2.2.4.1']) {
         expect(versionAbsent(v), isFalse, reason: v);
       }
+    });
+
+    testWidgets('the rest of stock\'s About page: the bootloaders and the stock services', (tester) async {
+      await pump(tester, const VehicleInfoSection());
+      await send(tester, {
+        '_hwInfo_20': '1.0.3',
+        '_hwInfo_22': '',
+        '_stockVersions': {'Vehicle State Manager': '4.6.2', 'Navigation': '', 'Android': '10'},
+      });
+      expect(find.text('BCM Bootloader'), findsOneWidget);
+      expect(find.text('1.0.3'), findsOneWidget);
+      expect(find.text('Head Unit Bootloader'), findsNothing);
+      expect(find.text('Vehicle State Manager'), findsOneWidget);
+      expect(find.text('Navigation'), findsNothing);
+      expect(find.text('Android'), findsOneWidget);
     });
 
     testWidgets('the Gen 3 head unit\'s "0.00.00" gets no row', (tester) async {

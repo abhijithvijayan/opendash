@@ -1,5 +1,5 @@
 import '../models/scooter_model.dart';
-import 'hhmis_mapping.dart' show customRideModeName;
+import 'hhmis_mapping.dart' show accidentEmergencyWindowCommand, customRideModeName;
 
 /// How one generation of the stock software says things, where it differs
 /// from the one OpenDash was built on.
@@ -27,6 +27,24 @@ class StockProfile {
   /// For the log.
   String get name => 'moveOs4';
 
+  /// The MoveOS a rider would name: a Gen 3's service 7.x is MoveOS 5.
+  int get moveOs => 4;
+
+  /// The `INT_BOOST_HYPER_CHARGE_STATUS` values, as this software sends
+  /// them, at which its dashboard asks the profile service whether the
+  /// session may be paid for: boost and hyper (4.6.14
+  /// `BatteryInfoManager.setHyperChargeStatus`).
+  Set<int> get paidChargerStates => const {1, 2};
+
+  /// Whether leaving a paid-charger state clears the due status only at the
+  /// fourth report in a row (4.6.14 `fl >= 3`) rather than at each one.
+  bool get duesClearWaitsForZeros => true;
+
+  /// Whether the dashboard acts on the hypercharge limit only at a full
+  /// pack with the limit at 100 (5.0.x `triggerSetLimit`), rather than at
+  /// whatever limit is set (4.6.14 and 7.1.30 `onBatterySocChanged`).
+  bool get limitActsOnlyAtFull => false;
+
   /// Rewrites one batch of events from the stock service, in place, into
   /// what 4.6.14 sends.
   void normalise(Map<Object?, Object?> delta) {}
@@ -34,6 +52,48 @@ class StockProfile {
   /// A command this software still lists but does nothing with: a control
   /// that would send it is not offered.
   bool ignores(String cmd) => false;
+
+  /// MoveOS 5's commands with no 4.6.14 counterpart, by stock name; null
+  /// where the software has none. The custom mode's name
+  /// (`setCustomRideModeName`), and the tyre pressure alert switch and the
+  /// estimate handed back for the profile (`setTPMSToggleState` /
+  /// `setTPMSValue`).
+  String? get customRideNameCommand => null;
+
+  /// The list this software's dashboard reads from `tech_pack_config.json`
+  /// (`TechPackConfigManager`): 4.6.14 and 7.1.30 read `featureList` and
+  /// only draw badges from it; 5.0.x reads `featureListV2` and hides the
+  /// custom ride mode when DIY_MODE is disabled.
+  static const techPackListV1 = 'featureList';
+  static const techPackListV2 = 'featureListV2';
+  String get techPackFeatureList => techPackListV1;
+
+  /// Where this software's dashboard finds `som_application_config.json`
+  /// (`COTAConfigurationManager.readSOMConfig`), data copy first.
+  List<String> get somApplicationConfigPaths =>
+      const ['/data/ola/config/som_application_config.json', '/vendor/etc/config/som_application_config.json'];
+
+  /// Where this software's updater (HOTA) reads its download and install
+  /// charge thresholds, data copy first (`OTAM_SERVICES_CONFIG_DATA_OLA` /
+  /// `_VENDOR_ETC` in ota 4.6.5, 5.0.1 and 5.0.3). The firmware block
+  /// edits the first (`firmware_block.dart`).
+  List<String> get somServiceConfigPaths =>
+      const ['/data/ola/config/som_service_config.json', '/vendor/etc/config/som_service_config.json'];
+
+  /// Whether this software's dashboard puts regen back to Default when the
+  /// scooter withdraws the levels (INT_TECH_PACH_REGEN not 1): 4.6.14 and
+  /// 7.1.30 do; 5.0.x holds them available whatever it says.
+  bool get obeysTechPackRegen => true;
+  String? get tpmsToggleCommand => null;
+  String? get tpmsValueCommand => null;
+
+  /// The smart park switch. 5.0.x's service takes SMART_PARK_TOGGLE but its
+  /// dashboard never sends it; 7.1.30's does (`ACTION_SMARTPARK_TOGGLE`).
+  String? get smartParkCommand => null;
+
+  /// Vehicle commands (app numbering) this software's dashboard answers
+  /// with a screen of its own and no notice.
+  Set<int> get screenOnlyCommands => const {};
 
   /// The command that carries the rider's custom ride mode, which the
   /// stock dashboard resends at every owner unlock; none before MoveOS 5.
@@ -47,6 +107,24 @@ class StockProfile {
   /// Whether this software's dashboard tells the vehicle the rider's
   /// "start in this mode" choice. 5.0.2 writes a fixed 0 in its place.
   bool get customRideSendsDefault => false;
+
+  /// Whether this software's dashboard runs the rider's Emergency SOS
+  /// after an accident (HPMS `getEmergencySOSSetting`, a 10 s countdown,
+  /// `sendSOSToContacts`). 4.6.14 has none.
+  bool get emergencySos => false;
+
+  /// Whether this software's dashboard shows HYPER for scooter model
+  /// [vehicleType]. 4.6.14 and 5.0.x leave it to their Kanzi scene.
+  bool showsHyper(int? vehicleType) => true;
+
+  /// The command that sets Gen 3's brake-by-wire strength; none before
+  /// service 7.
+  String? get brakeByWireCommand => null;
+
+  /// How many brake-by-wire strengths this software's dashboard offers
+  /// (`REGEN_BBW_UPDATE` 0 to one less); 0 where it has none.
+  int get brakeByWireLevels => 0;
+
   /// What Settings calls the version Android reports for the scooter's
   /// software (`_moveOs`).
   String get osVersionLabel => 'MoveOS';
@@ -106,7 +184,7 @@ class MoveOs5Profile extends StockProfile {
 
   /// `Accident_Detected` and `ACCIDENT_EMERGENCY_WINDOW`, in the app's
   /// numbering of vehicle commands (`StockFixtures.APP_VEHICLE_COMMANDS`).
-  static const accidentCommands = {152, 186};
+  static const accidentCommands = {152, accidentEmergencyWindowCommand};
 
   /// The drive-mode words 5.0.2 `VehicleManager.setDriveMode` sends for a
   /// stock mode or state.
@@ -117,6 +195,23 @@ class MoveOs5Profile extends StockProfile {
 
   @override
   String get name => 'moveOs5';
+
+  @override
+  int get moveOs => 5;
+
+  /// The ordinary charger too (5.0.2 `ChargingPaymentInfoManager.
+  /// setChargingStatus`, 7.1.30 `BatteryInfoManager`).
+  @override
+  Set<int> get paidChargerStates => const {1, 2, slowChargerOn};
+
+  @override
+  bool get duesClearWaitsForZeros => false;
+
+  @override
+  bool get limitActsOnlyAtFull => true;
+
+  @override
+  bool get emergencySos => true;
 
   @override
   void normalise(Map<Object?, Object?> delta) {
@@ -146,6 +241,12 @@ class MoveOs5Profile extends StockProfile {
       delta['STR_VEHICLE_DRIVE_MODE'] = customRideModeName;
     }
 
+    // 5.0.2 and 5.0.4 `TechPackInfoManager` hold regen available (1)
+    // whatever the service reports; 4.6.14 and 7.1.30 obey it.
+    if (!obeysTechPackRegen && delta.containsKey('INT_TECH_PACH_REGEN')) {
+      delta['INT_TECH_PACH_REGEN'] = 1;
+    }
+
     // The service sets the power-boost light only from the VCU's drive
     // mode and leaves it at a stop; the 5.0.2 dashboard clears it at speed
     // 0 and on PARK.
@@ -153,6 +254,13 @@ class MoveOs5Profile extends StockProfile {
       delta['BOOL_VEHICLE_ADAPTIVE_POWER_BOOST_STATUS'] = false;
     }
   }
+
+  @override
+  bool get obeysTechPackRegen => false;
+
+  /// `handleAccidentScreen` only; 4.6.14 also shows a 3 s line for 152.
+  @override
+  Set<int> get screenOnlyCommands => accidentCommands;
 
   @override
   String? get customRideCommand => 'CUSTOM_RIDE_DATA';
@@ -180,6 +288,18 @@ class MoveOs5Profile extends StockProfile {
   /// boost toggle (`IClientServiceInterfaceBuilder` case 47 is gone).
   @override
   bool ignores(String cmd) => cmd == 'ADAPTIVE_POWERBOOST_TOGGLE';
+
+  @override
+  String? get customRideNameCommand => 'CUSTOM_RIDE_MODE_NAME';
+
+  @override
+  String get techPackFeatureList => StockProfile.techPackListV2;
+
+  @override
+  String? get tpmsToggleCommand => 'TPMS_TOGGLE';
+
+  @override
+  String? get tpmsValueCommand => 'TPMS_VALUE';
 }
 
 /// Service 7.x, MoveOS 5 as an S1 Pro Gen 3 runs it (7.1.30, read
@@ -191,12 +311,29 @@ class Service7Profile extends MoveOs5Profile {
   @override
   String get name => 'service7';
 
+  /// `BBWRange` OFF, LOW, MEDIUM, HIGH: what HVSM `setBrakeByWireData`
+  /// writes to the motor controller, which checks nothing itself.
+  @override
+  int get brakeByWireLevels => 4;
+
+  @override
+  String? get brakeByWireCommand => 'REGEN_BBW_UPDATE';
+
+  @override
+  bool get obeysTechPackRegen => true;
+
+  @override
+  bool get limitActsOnlyAtFull => false;
+
   @override
   void normalise(Map<Object?, Object?> delta) {
     super.normalise(delta);
     // 4.6.14 and 5.0.2 `SettingsServerConnection.setChimeVolume` /
     // `setMotorVolume` halve the 0-14 they are sent and echo 0-7; 7.1.30
-    // keeps it whole (chime 14 becomes 15) and echoes that.
+    // keeps it whole (chime 14 becomes 15) and echoes that. What goes out
+    // stays 0-14: the 7.1.30 dashboard sends its slider's 0-14 as 5.0.2's
+    // does (`SettingsInfoManager` cases 2, 10, 16), and the service's
+    // 14 -> 15 is there for it.
     for (final key in const ['_chimeVolume', '_motorVolume']) {
       final level = delta[key];
       if (level is int) delta[key] = (level / 2).round().clamp(0, 7);
@@ -223,6 +360,11 @@ class Service7Profile extends MoveOs5Profile {
   @override
   bool get customRideSendsDefault => true;
 
+  /// 7.1.30 `VehicleInfoManager.onVehicleTypeRecieved` shows HYPER only
+  /// for these models, once the model is known.
+  @override
+  bool showsHyper(int? vehicleType) => vehicleType == null || const {3, 6, 25, 26}.contains(vehicleType);
+
   /// A Gen 3 sold as MoveOS 5 reports 7.1.16 or 7.1.7 there (logs read
   /// 2026-11-29): its own build number, not a MoveOS version.
   @override
@@ -232,4 +374,21 @@ class Service7Profile extends MoveOs5Profile {
   /// (`IClientServiceInterfaceBuilder` case 49, `BOOL_APB_TOGGLE_STAT`).
   @override
   bool ignores(String cmd) => false;
+
+  @override
+  String? get smartParkCommand => 'SMART_PARK_TOGGLE';
+
+  @override
+  List<String> get somApplicationConfigPaths =>
+      const ['/data/vendor/ola/config/som_application_config.json', '/vendor/etc/ola/config/som_application_config.json'];
+
+  /// ota 7.1.9 (Gen 3): under /data/vendor, and the /data copy does not
+  /// exist until Ola writes one.
+  @override
+  List<String> get somServiceConfigPaths =>
+      const ['/data/vendor/ola/config/som_service_config.json', '/vendor/etc/ola/config/som_service_config.json'];
+
+  // 7.1.30's tech-pack classes are 4.6.14's.
+  @override
+  String get techPackFeatureList => StockProfile.techPackListV1;
 }

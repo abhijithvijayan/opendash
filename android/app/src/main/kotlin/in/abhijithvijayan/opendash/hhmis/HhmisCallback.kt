@@ -53,6 +53,8 @@ class HhmisCallback(private val listener: HhmisListener) : Binder() {
         private const val TX_PASSCODE_VERIFY = 1
         private const val TX_HARDWARE_INFO = 2
         private const val TX_WIDGET_INFO = 3
+        private const val TX_PROFILE_DETAIL = 4
+        private const val TX_NEW_PROFILE_DETAIL = 5
         private const val TX_SCOOTER_UNLOCKED = 6
         private const val TX_SUN_TIMES = 8
         private const val TX_VOLUME_UPDATE = 9
@@ -68,6 +70,13 @@ class HhmisCallback(private val listener: HhmisListener) : Binder() {
         private const val TX_STRING_UPDATE = 19
         private const val TX_FLOAT_UPDATE = 20
         private const val MAX_DROPPED_LOGS = 20
+
+        /// Codes whose parcel is known and holds the rider's profile
+        /// (ProfileData: user id, name, ... and the passcode), so nothing of
+        /// it may be read for the unmodelled-callback log.
+        val PRIVATE_CODES = setOf(TX_PROFILE_DETAIL, TX_NEW_PROFILE_DETAIL)
+
+        fun logsPayload(code: Int): Boolean = code !in PRIVATE_CODES
     }
 
     private val droppedLogged = HashMap<Int, Int>()
@@ -94,6 +103,9 @@ class HhmisCallback(private val listener: HhmisListener) : Binder() {
                 }
                 // CO2 avoided / tree growth: not used, and stock only logs it.
                 TX_WIDGET_INFO -> {}
+                // Profile details: stock fills its profile screens from them;
+                // OpenDash has none, and the parcel carries the passcode.
+                TX_PROFILE_DETAIL, TX_NEW_PROFILE_DETAIL -> {}
                 TX_SCOOTER_UNLOCKED -> listener.onScooterUnlocked()
                 TX_SUN_TIMES -> {
                     val sunrise = data.readString() ?: ""
@@ -162,6 +174,7 @@ class HhmisCallback(private val listener: HhmisListener) : Binder() {
     // TODO(unmodelled-callbacks): the logged scalars are a guess at the layout. Read each code's real parcel from
     // the stock service before using any of it.
     private fun noteDropped(code: Int, data: Parcel) {
+        if (!logsPayload(code)) return
         // onTransact runs on the binder pool; synchronous callbacks from
         // different HHMIS threads can overlap.
         synchronized(droppedLogged) {

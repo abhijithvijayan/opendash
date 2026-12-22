@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants.dart';
 import '../models/scooter_model.dart';
@@ -12,6 +13,9 @@ import '../models/version_text.dart';
 import '../services/analytics_logger.dart';
 import '../services/log_privacy.dart';
 import '../services/prefs_service.dart';
+import '../state/app_surface.dart';
+import '../state/backup_controls.dart';
+import '../state/hill_hold_calibration.dart';
 import '../state/passcode_state.dart';
 import '../state/presence_hold.dart';
 import '../state/prompt_surface.dart';
@@ -69,6 +73,11 @@ abstract final class HhmisCmd {
   static const chargeLimit = 'INT_HC_SOC_LIMIT_SET';
   static const passcodeChange = 'STR_PROFILE_PASSCODE_CHANGE';
   static const unlockSeat = 'VOID_UNLOCK_SEAT';
+  static const stopCharge = 'VOID_STOP_CHARGE';
+  static const hillHoldCalibration = 'HILL_HOLD_CALIBRATION_REQ';
+
+  static const driverAccessRevoked = 'DRIVER_ACCESS_REVOKED_ENABLE';
+  static const driverAccessRestored = 'DRIVER_ACCESS_REVOKED_DISABLE';
 
   /// `VOID_RESET_TRIPO_METER_B` (ordinal 28). It zeroes
   /// `STR_VEHICLE_DISTANCE_COVERED_BY_ALL_USERS` (raw-value capture),
@@ -114,8 +123,12 @@ abstract final class HhmisCmd {
   static const esclIgnoreValue = 2;
   static const playChime = 'INT_PLAY_CHIME';
 
-  /// INT_PLAY_CHIME 1 = OLA_NOTIFICATION_NEGATIVE in HHMIS.
+  /// INT_PLAY_CHIME 1 = OLA_NOTIFICATION_NEGATIVE in HHMIS, 3 = NEUTRAL.
   static const chimeNegative = 1;
+  static const chimeNeutral = 3;
+
+  /// INT_PLAY_CHIME 2 = OLA_NOTIFICATION_SUCCESS.
+  static const chimeSuccess = 2;
   static const hazardOn = 1;
   static const esclStatusLocked = 3;
   static const esclStatusLockFailed = 4;
@@ -123,6 +136,8 @@ abstract final class HhmisCmd {
   static const vehicleStateLock = 0;
   static const vehicleStatePasscode = 2;
   static const vehicleStatePark = 3;
+  static const vehicleStateMotorOn = 4;
+  static const vehicleStateParkAssist = 7;
   static const touchStatus = 'BOOL_TOUCH_STATUS';
 
   /// BOOL_TRIGGER_SMART_LIGHT_ACTION, true at night. HHMIS persists
@@ -133,6 +148,11 @@ abstract final class HhmisCmd {
   /// INT_MODE_UPDATE: stock `Constants.Moods` (0 Eclipse, 1 Vintage,
   /// 2 Bolt). HHMIS persists it and switches the engine sound and chime set.
   static const modeUpdate = 'INT_MODE_UPDATE';
+
+  /// INT_THEME_UPDATE: Light 0, Dark 1, Auto 2 (`SettingsInfoManager.
+  /// updateTheme`). HHMIS only saves it in the rider's profile and replays
+  /// it as INT_PROFILE_THEME_UPDATE, which OpenDash does not act on.
+  static const themeUpdate = 'INT_THEME_UPDATE';
   static const projectLoaded = 'PROJECT_LOADED';
   static const rebootOnFaultAck = 'VOID_REBOOT_ON_FAULT_ACK';
 
@@ -185,12 +205,6 @@ abstract final class HhmisCmd {
     'checkFirmwareUpdate',
   };
 
-  /// The versions of the stock service (`com.android.hmiserverapp`) whose
-  /// command and event numbers match the tables here and in Kotlin
-  /// (`scripts/check-head-unit-contract.py`). On any other, the numbered
-  /// commands are held until the rider allows them.
-  static const checkedServiceVersions = {'4.6.14'};
-
   static bool sendable(String method, String? cmd) =>
       cmd == null || (!neverSent.contains(cmd) && cmd != checkForUpdate);
 
@@ -209,6 +223,7 @@ abstract final class HhmisCmd {
     blePairStat: 'blePairStat',
     triggerSmartLight: 'triggerSmartLight',
     modeUpdate: 'modeUpdate',
+    themeUpdate: 'themeUpdate',
     esclLock: 'esclLock',
     sideStandStatus: 'sideStandStatus',
     btCallActiveStatus: 'btCallActiveStatus',
@@ -398,6 +413,13 @@ class AidlVehicleNotifier extends VehicleNotifier {
   static const canLockEchoWait = Duration(seconds: 4);
   static const lockFailedHold = Duration(seconds: 10);
 
+  /// ESCL 4 (handlebar not latched) during a lock is often followed by the
+  /// vehicle's LOCK a moment later, the handlebar free: 270 ms on the
+  /// owner's scooter (2026-12-12). The lock waits this long for it before
+  /// it counts as failed, so the key keeps its spinner and nothing says
+  /// "Failed" for a lock that went through.
+  static const lockStateWait = Duration(seconds: 1);
+
   /// OpenDash's own debounce (stock raises no popup from the status
   /// callback; its 3 s `checkESCL{Lock,Unlock}FailedStatus` re-check is
   /// armed by the popup buttons and only re-sends CTA_IGNORE + a chime).
@@ -469,7 +491,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
     'INT_BOOST_HYPER_CHARGE_STATUS': 'hyper_charge_status',
     'INT_HILL_HOLD_STATUS': 'hill_hold',
     'INT_VEHICLE_TRUNK_STATUS': 'trunk_status',
-    // MoveOS 5: which value is reverse in park assist is not known yet.
+    // MoveOS 5: 0 backward, 1 forward; shown only in smart park.
     'INT_VEHICLE_DIRECTION': 'direction_change',
     // MoveOS 5: the phone app connected over BLE (1), and what else.
     'INT_BLE_CAPP_STATUS': 'ble_capp_status',
@@ -491,6 +513,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
     '_hotspot': 'hotspot_change',
     '_signal': 'signal_change',
     '_mobile': 'mobile_change',
+    '_wifiValidated': 'wifi_validated_change',
     // Capture raw indicator transitions so a ride with working
     // switches can settle whether BOOL_*_INDICATOR_STATUS follows the
     // handlebar steady-on (= animate locally) or the blink itself (=
@@ -533,6 +556,10 @@ class AidlVehicleNotifier extends VehicleNotifier {
       'mediaKey' => _link.mediaKey(args! as String),
       'btSnapshot' => _link.btSnapshot(args as String? ?? ''),
       'reattachCallback' => _link.reattachCallback(),
+      'acknowledgePopup' => _link.acknowledgePopup(),
+      'hyperChargePaymentStatus' => _link.hyperChargePaymentStatus(),
+      'sendHyperChargeLimitTrigger' => _link.sendHyperChargeLimitTrigger(args! as int),
+      'sendHyperChargerDueStatus' => _link.sendHyperChargerDueStatus(args! as int),
       _ => throw MissingPluginException('no vehicle link method $method'),
     };
   }
@@ -555,6 +582,10 @@ class AidlVehicleNotifier extends VehicleNotifier {
     'mediaKey',
     'btSnapshot',
     'reattachCallback',
+    'acknowledgePopup',
+    'hyperChargePaymentStatus',
+    'sendHyperChargerDueStatus',
+    'sendHyperChargeLimitTrigger',
   };
 
   final Stream<dynamic> _events;
@@ -683,7 +714,29 @@ class AidlVehicleNotifier extends VehicleNotifier {
         'type': next.vehicleType,
       });
     }
-    unchecked.value = _uncheckedDismissed ? null : next;
+    unchecked.value = _uncheckedDismissed || (next != null && _laterStands(next)) ? null : next;
+  }
+
+  /// How long "Not now" holds for the same build.
+  static const uncheckedLaterFor = Duration(days: 7);
+
+  /// What the rider is asked about: the build's key and the model number.
+  String _uncheckedKey(UncheckedScooter u) => [
+    if (u.serviceVersion != null) software.value?.key ?? 'hhmis:${u.serviceVersion}',
+    if (u.vehicleType != null) 'type:${u.vehicleType}',
+  ].join('+');
+
+  /// A "Not now" kept for this build within the week. While the clock is
+  /// not trusted only this run's answer counts ([_uncheckedDismissed]).
+  bool _laterStands(UncheckedScooter u) {
+    if (!TrustedClock.trusted) return false;
+    final saved = PrefsService.getString(PrefsKeys.uncheckedLater, '');
+    final bar = saved.lastIndexOf('|');
+    if (bar < 0 || saved.substring(0, bar) != _uncheckedKey(u)) return false;
+    final at = int.tryParse(saved.substring(bar + 1));
+    if (at == null) return false;
+    final age = TrustedClock.now().millisecondsSinceEpoch - at;
+    return age >= 0 && age < uncheckedLaterFor.inMilliseconds;
   }
 
   @override
@@ -707,7 +760,12 @@ class AidlVehicleNotifier extends VehicleNotifier {
 
   @override
   void dismissUnchecked() {
-    logEvent('vehicle', 'unchecked_dismissed', {'held': _commandsHeld});
+    final u = unchecked.value;
+    final kept = u != null && TrustedClock.trusted;
+    logEvent('vehicle', 'unchecked_dismissed', {'held': _commandsHeld, 'kept': kept});
+    if (kept) {
+      PrefsService.setString(PrefsKeys.uncheckedLater, '${_uncheckedKey(u)}|${TrustedClock.now().millisecondsSinceEpoch}');
+    }
     _uncheckedDismissed = true;
     unchecked.value = null;
   }
@@ -757,7 +815,9 @@ class AidlVehicleNotifier extends VehicleNotifier {
   bool _rawBeamOn = false;
   Timer? _lockCanCheck;
   Timer? _lockFailedTimer;
+  Timer? _lockStateWaitTimer;
   Timer? _esclLockFailDebounce;
+  Timer? _handlebarRecheck;
   Timer? _esclUnlockFailDebounce;
   Timer? _lockRecheck;
   Timer? _noticeTimer;
@@ -885,6 +945,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
   int? _firstPasscodeAtMicros;
   int _reattachAttempts = 0;
   int? _nextReattachAfter;
+  bool _reattachHeldLogged = false;
   int? _reattachSentMicros;
   int _attempts = VehicleNotifier.maxPasscodeAttempts;
   int _seq = 0;
@@ -894,9 +955,47 @@ class AidlVehicleNotifier extends VehicleNotifier {
   int? _connectedAtMicros;
   bool _everConnected = false;
   bool _highBeamOverride = false;
+
+  /// Kept across a restart: HHMIS never echoes the lamp these commands
+  /// light, so a dashboard that died with it on must still put it out at
+  /// LOCK.
+  void _setHighBeamOverride(bool on) {
+    if (_highBeamOverride == on) return;
+    _highBeamOverride = on;
+    PrefsService.setBool(PrefsKeys.highBeamOverride, on);
+  }
+
+  /// One PARTY_MODE_HIGH_BEAM_OFF that may go out with the backup off:
+  /// the one that puts out a lamp OpenDash lit itself.
+  bool _beamOffOwed = false;
+
+  /// A high beam OpenDash lit is put out (LOCK, the smart headlight
+  /// resuming, the backup turned off): the override ends and Off goes out
+  /// once. The caller says what the beam shows now.
+  bool _putOutOurBeam(String source) {
+    if (!_highBeamOverride) return false;
+    _setHighBeamOverride(false);
+    _highBeamCheck?.cancel();
+    logEvent('hhmis', 'high_beam_override', {'on': false, 'source': source});
+    _beamOffOwed = true;
+    _void(HhmisCmd.highBeamOff);
+    return true;
+  }
   int _volumeSteps = defaultVolumeSteps;
   int? _volumeIndex;
   int? _volumeSentIndex;
+
+  /// Every step OpenDash sent, with when: a drag sends several, and HHMIS
+  /// echoes each of them a moment later (owner's log 2026-12-07: 7, 5, 11,
+  /// 3, 4 …). An echo of one of ours within [volumeEchoWithin] is not the
+  /// handlebar, and does not move the slider back under the rider's finger.
+  final _volumeSent = <int, int>{};
+  static const volumeEchoWithin = Duration(seconds: 3);
+
+  bool _sentRecently(int index) {
+    final at = _volumeSent[index];
+    return at != null && AnalyticsLogger.instance.monoMicros - at < volumeEchoWithin.inMicroseconds;
+  }
   bool _mediaLive = false;
   CallPhase _callPhase = CallPhase.none;
   int? _callId;
@@ -912,14 +1011,20 @@ class AidlVehicleNotifier extends VehicleNotifier {
       _unknownTimer?.cancel();
       _lockTimer?.cancel();
       _lockFailedTimer?.cancel();
+      _lockStateWaitTimer?.cancel();
       _lockCanCheck?.cancel();
       _esclLockFailDebounce?.cancel();
       _esclUnlockFailDebounce?.cancel();
       _lockRecheck?.cancel();
+      _handlebarRecheck?.cancel();
       _positionLightCheck?.cancel();
+      _hazardCheck?.cancel();
+      _hazardLate?.cancel();
+      _diyStartCheck?.cancel();
       _noticeTimer?.cancel();
       _noticeMinTimer?.cancel();
       _chargeLimitTimer?.cancel();
+      _duesPendingTimer?.cancel();
       _touchTimer?.cancel();
       _smartLightTimer?.cancel();
       _staleTimer?.cancel();
@@ -981,6 +1086,12 @@ class AidlVehicleNotifier extends VehicleNotifier {
       false,
     );
     if (_smartHeadlightPaused || _smartOffIsOurs) _smartHeadlightOn = true;
+    _highBeamOverride = PrefsService.getBool(PrefsKeys.highBeamOverride, false);
+    if (_highBeamOverride) logEvent('hhmis', 'high_beam_override', {'on': true, 'source': 'restored'});
+    ref.listen(backupControlsProvider.select((b) => b.contains(BackupControl.highBeam)), (_, on) {
+      if (on || !_putOutOurBeam('backup_off')) return;
+      state = state.copyWith(highBeam: _lastRaw['BOOL_HIGH_BEAM_STATUS'] == true);
+    });
     final knownFeatures = _savedFeatureAvailability();
     if (knownFeatures.isNotEmpty) {
       logEvent('hhmis', 'feature_available_seed', {'features': knownFeatures});
@@ -1004,6 +1115,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
       lockState: 4,
       socSeen: false,
       rangeSeen: false,
+      rideDistanceSeen: false,
       speedSeen: false,
       rpmSeen: false,
       motorTempSeen: false,
@@ -1015,6 +1127,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
       hotspotOn: false,
       gpsFix: false,
       scooterBtName: '',
+      btAdapterName: '',
       moveOsVersion: '',
       vswVersion: '',
       vdpVersion: '',
@@ -1077,6 +1190,8 @@ class AidlVehicleNotifier extends VehicleNotifier {
     'BOOL_MOTOR_CUTOFF_TOGGLE_STAT': RidingFeature.motorCutOff,
     'BOOL_TAKE_ME_HOME_TOGGLE_STAT': RidingFeature.takeMeHome,
     'BOOL_SIDE_STAND_TOGGLE_STAT': RidingFeature.sideStandCutOff,
+    'BOOL_VACATION_MODE_TOGGLE_STAT': RidingFeature.vacationMode,
+    'BOOL_SMART_PARK_TOGGLE_STATE': RidingFeature.smartPark,
   };
 
   @override
@@ -1123,6 +1238,8 @@ class AidlVehicleNotifier extends VehicleNotifier {
     _part(1);
     // From here on everything reads what 4.6.14 sends.
     final p = profile;
+    final charger = delta['INT_BOOST_HYPER_CHARGE_STATUS'];
+    if (charger is int) _chargerPayment(charger, p);
     final before = p is MoveOs5Profile ? Map<Object?, Object?>.of(delta) : null;
     p.normalise(delta);
     if (before != null) _logRewrites(p, before, delta);
@@ -1362,7 +1479,10 @@ class AidlVehicleNotifier extends VehicleNotifier {
     if (state.hhmisConnected && !next.hhmisConnected) {
       next = next.copyWith(speedSeen: false, rpmSeen: false);
     }
-    if (delta['_unlocked'] == true) next = next.copyWith(lockState: 0);
+    if (delta['_unlocked'] == true) {
+      next = next.copyWith(lockState: 0);
+      _blockedAnswerAtUnlock();
+    }
     // Handle a BLE pairing prompt.
     // STR_PROXIMITY_BLE_PASSCODE arriving outside PARK or CHARGING at
     // standstill: refuse at once. Inside a valid state: arm a 30 s
@@ -1516,28 +1636,54 @@ class AidlVehicleNotifier extends VehicleNotifier {
     final stateConfirmsLock =
         rawState == 0 ||
         (rawState == 6 && next.pendingLock != null && next.locked);
+    // What the steering lock said last, in this batch or before it.
+    final esclNow = escl is int ? escl : prevEscl;
     if (escl == HhmisCmd.esclStatusLocked || stateConfirmsLock) {
       next = _lockConfirmed(
         next,
-        handlebarFree: escl == HhmisCmd.esclStatusLockFailed,
+        handlebarFree: esclNow == HhmisCmd.esclStatusLockFailed,
       );
+    }
+    // Locked (by the app, a key, the VCU) and the steering lock says, live,
+    // that it failed: the same line as after OpenDash's own lock. Not a
+    // first value at bind, which is yesterday's.
+    final liveFail = escl == HhmisCmd.esclStatusLockFailed && prevEscl != null && prevEscl != escl;
+    final lockedOnFail = !state.locked && prevEscl == HhmisCmd.esclStatusLockFailed && escl == null;
+    if (next.locked && !next.handlebarFree && (liveFail || lockedOnFail)) {
+      logEvent('safety', 'handlebar_free', {});
+      next = next.copyWith(handlebarFree: true);
+    }
+    // The handlebar line on the lock screen goes at "locked" or the unlock.
+    if (next.handlebarFree && (!next.locked || esclNow == HhmisCmd.esclStatusLocked)) {
+      logEvent('safety', 'handlebar_free_cleared', {'why': next.locked ? 'escl_locked' : 'unlocked'});
+      _handlebarRecheck?.cancel();
+      next = next.copyWith(handlebarFree: false);
     }
     final pendingLock = next.pendingLock;
     // ESCL 4 fails the lock only when the vehicle state did NOT also say
     // locked; otherwise it's a free handlebar, warned above.
+    // The vehicle's LOCK often follows a moment later: waited for first.
     if (escl == HhmisCmd.esclStatusLockFailed &&
         pendingLock != null &&
-        !stateConfirmsLock) {
-      state = next;
-      _lockFailed(pendingLock, timedOut: false);
-      next = state;
+        !stateConfirmsLock &&
+        next.lockFailedAtMicros == null &&
+        _lockStateWaitTimer == null) {
+      logEvent('safety', 'lock_escl_free', {
+        'source': pendingLock.source.name,
+        'took_ms': (AnalyticsLogger.instance.monoMicros - pendingLock.sentAtMicros) ~/ 1000,
+      });
+      // ESCL has answered: CTA_LOCK after it would be a lock nobody asked for.
+      _lockCanCheck?.cancel();
+      _lockStateWaitTimer = Timer(lockStateWait, () {
+        _lockStateWaitTimer = null;
+        _lockFailed(pendingLock, timedOut: false);
+      });
     }
     if (escl is int) {
       _esclDebounce(escl, previous: prevEscl, unlocked: !next.locked);
     }
-    // Stock `updateVehicleESCLLockStatus` shows
-    // its handlebar-unlock popup when the ESCL goes unlock-failed (2) ->
-    // unlocked (1); the popup's button is CTA_UNLOCK.
+    // Stock `updateVehicleESCLLockStatus` confirms "Handlebar Unlocked"
+    // when the ESCL goes unlock-failed (2) -> unlocked (1).
     if (escl == esclStatusUnlocked && prevEscl == esclStatusUnlockFailed) {
       logEvent('safety', 'handlebar_prompt', {});
       next = _withNotice(next, handlebarNoticeId, handlebarPrompt);
@@ -1558,14 +1704,18 @@ class AidlVehicleNotifier extends VehicleNotifier {
         trunk != prevTrunk &&
         const {3, 6}.contains(_lastRaw['INT_VEHICLE_STATE'])) {
       toast(
-        trunk == 2 ? 'Boot open' : 'Boot closed',
+        trunk == 2 ? 'Trunk open' : 'Trunk closed',
         trunk == 2 ? ToastType.info : ToastType.success,
       );
     }
     // Stock re-arms the limit each time a hyper or
     // boost charger starts.
     if (next.hyperCharging && !state.hyperCharging) {
-      _sendChargeLimitAtHyperStart(next);
+      next = _sendChargeLimitAtHyperStart(next);
+    } else if (!next.hyperCharging) {
+      _hcLimit = noLimit;
+    } else if (next.batterySoc != state.batterySoc) {
+      _chargeLimitReached(next);
     }
     // Mirror HHMIS's brightness echo into the slider. Direct ref.read on
     // the brightness notifier here (not ref.listen in the brightness
@@ -1606,7 +1756,9 @@ class AidlVehicleNotifier extends VehicleNotifier {
           'round_trip_ms': roundTripMs,
         });
       }
-      if (remaining is int) {
+      // HHMIS answers every unlock with (true, 0), its limit zeroed first:
+      // only a failure carries a count.
+      if (!ok && remaining is int) {
         _setAttempts(remaining);
         _reportAttempts(remaining);
       }
@@ -1679,7 +1831,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
     if (rawBeam is bool) _rawBeamOn = rawBeam;
     if (_highBeamOverride) {
       if (rawBeamFell) {
-        _highBeamOverride = false;
+        _setHighBeamOverride(false);
         _highBeamCheck?.cancel();
         logEvent('hhmis', 'high_beam_override', {
           'on': false,
@@ -1687,12 +1839,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
         });
         next = next.copyWith(highBeam: false);
       } else if (delta['INT_VEHICLE_STATE'] == HhmisCmd.vehicleStateLock) {
-        _highBeamOverride = false;
-        logEvent('hhmis', 'high_beam_override', {
-          'on': false,
-          'source': 'lock',
-        });
-        _void(HhmisCmd.highBeamOff);
+        _putOutOurBeam('lock');
         next = next.copyWith(
           highBeam: _lastRaw['BOOL_HIGH_BEAM_STATUS'] == true,
         );
@@ -1709,12 +1856,33 @@ class AidlVehicleNotifier extends VehicleNotifier {
     next = _settleCharge(delta, next);
     next = _standGrace(next);
     final bound = !state.hhmisConnected && next.hhmisConnected;
+    final readied = next.vehicleState == VehicleState.ready && state.vehicleState != VehicleState.ready;
     _part(5);
     state = next;
     _part(6);
+    if (_hazardCheck != null && (next.turnLeft || next.turnRight)) {
+      _hazardFlashed = true;
+      _hazardFlashMs ??= _hazardWatch.elapsedMilliseconds;
+    }
+    if (unlocked) _diyStartPending = true;
+    if (readied && _diyStartPending) _watchDiyStart();
+    if (next.customRideActive && _diyStartCheck != null) _diyStartSeen = true;
     if (bound) _sendPendingBrightness();
+    // A beam an older dashboard (or this one before the backup was turned
+    // off) lit and never put out: with no key left to put it out, now.
+    if (bound && !beamBackupOn && _putOutOurBeam('backup_off')) {
+      state = state.copyWith(highBeam: _lastRaw['BOOL_HIGH_BEAM_STATUS'] == true);
+    }
     if (movedOff) _endNoticeHoldOnMoveOff();
     _applyCallbacks(delta);
+    // Once per bind, at the first batch unlocked. OpenDash restarted after
+    // an update on an unlocked scooter gets no stored chime echo (2026-12-06
+    // rider log), so the chime stream is checked without one; a batch that
+    // carries the echo was just checked by it.
+    if (!_chimeChecked && next.hhmisConnected && !next.locked && !next.scooterAsleep && !next.touchDisabled) {
+      _chimeChecked = true;
+      if (delta['_chimeVolume'] is! int) ref.read(soundSettingsProvider.notifier).checkChime('bind');
+    }
     if (smartMirrorChanged) {
       _smartHeadlightOn = smartMirror;
       if (smartMirror) _triggerSmartLight('restore');
@@ -1732,6 +1900,8 @@ class AidlVehicleNotifier extends VehicleNotifier {
       _triggerSmartLight('unlock');
     }
     _customRideAfterUnlock(delta, unlocked);
+    final bbwAnswer = delta['BOOL_BBW_RESPONSE'];
+    if (bbwAnswer is bool && _bbwAnswer?.isCompleted == false) _bbwAnswer!.complete(bbwAnswer);
     final customRideAnswer = delta['BOOL_CUSTOM_RIDE_MODE_RESPONSE'];
     if (customRideAnswer is bool && _customRideAnswer?.isCompleted == false) _customRideAnswer!.complete(customRideAnswer);
     _syncSmartHeadlight();
@@ -1769,6 +1939,32 @@ class AidlVehicleNotifier extends VehicleNotifier {
     }
     final vehicleCommand = delta['INT_VEHICLE_COMMAND'];
     if (vehicleCommand is int) _vehicleCommand(vehicleCommand);
+    final cruise = delta['INT_VEHICLE_CRUISE_MODE_STATUS'];
+    if (cruise is int) _cruiseStatus(cruise);
+    final callVolume = delta['INT_CALL_VOLUME'];
+    if (callVolume is int && _callPhase == CallPhase.active) {
+      logEvent('call', 'volume', {'level': callVolume});
+      onCallVolume?.call(callVolume);
+    }
+    final appNotification = delta['STR_APP_NOTIFICATION_MESSAGE'];
+    if (appNotification is String) _appNotification(appNotification);
+    final absLamp = delta['BOOL_ABS_STATUS'];
+    if (absLamp is bool && absLamp != _lastAbsLamp) {
+      _lastAbsLamp = absLamp;
+      logEvent('hhmis', 'abs_lamp', {'on': absLamp});
+    }
+    _techPackRegen();
+    // 7.1.30 `onVehicleFeatureAvailable(13, …)`: anything but available
+    // switches smart park off (`toggleScooterFeatureSettings(17, 0)`).
+    final smartPark = delta['INT_SMART_PARK_FEATURE_AVAILABLE'];
+    final smartParkCmd = profile.smartParkCommand;
+    if (smartPark is int && smartPark != 1 && smartParkCmd != null && capabilities.sends(smartParkCmd)) {
+      logEvent('hhmis', 'smart_park_off', {'available': smartPark});
+      _int(smartParkCmd, 0);
+    }
+    final tyre = delta['INT_TYRE_PRESSURE_STATUS'];
+    if (tyre == 0 || tyre == 1) _tyreStatus(tyre as int);
+    _tyreNotices();
     final companion = delta['INT_RIDING_SETTING_CAPP_TOGGLE_REQUEST'];
     if (companion is int) {
       final handler = companionRequestHandler;
@@ -1795,14 +1991,14 @@ class AidlVehicleNotifier extends VehicleNotifier {
   /// HHMIS's `showNotificationPopup` ids (stock `Constants.NotificationPopupId`)
   /// and what the stock popups they drive tell the rider. HHMIS plays the
   /// chime itself; without the text the rider hears a warning and sees
-  /// nothing (seen on a ride attempt with the charger plugged in).
+  /// nothing (seen on a ride attempt with the charger plugged in). Only
+  /// the ids some HHMIS sends: 4.6.14 {2, 3, 5, 6}, 5.0.x {5, 6}, 7.1.30
+  /// {3, 5, 6}.
   static const notificationPopups = {
     2: 'Start the motor to use reverse',
     3: 'Start the motor to change mode',
-    4: 'Hold the brake to start',
     5: 'Stop the scooter to switch off',
-    6: 'Unplug the charger to ride',
-    7: 'Close the side stand to ride',
+    6: 'Unplug the charger first',
   };
 
   /// `INT_VEHICLE_COMMAND` one-shots that are a toast. Derate, fault and
@@ -1814,7 +2010,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
     42: 'Charger connected but not charging',
     61: 'Put the side stand down to lock',
     112: 'Charging stopped: battery too hot',
-    137: 'Release the emergency button to start charging',
+    137: 'Emergency button pressed. Release it to charge',
     170: 'Release the throttle to ride',
   };
 
@@ -1832,7 +2028,8 @@ class AidlVehicleNotifier extends VehicleNotifier {
       logEvent('hhmis', 'stand_inferred', {'command': value});
       state = state.copyWith(sideStand: true);
     }
-    final command = vehicleCommands[value];
+    final screenOnly = profile.screenOnlyCommands.contains(value);
+    final command = screenOnly ? null : vehicleCommands[value];
     final toastText = vehicleCommandToasts[value];
     final hint = switch (value) {
       59 || 160 => showStandHint,
@@ -1849,7 +2046,8 @@ class AidlVehicleNotifier extends VehicleNotifier {
           command != null ||
           toastText != null ||
           hint != null ||
-          knownUnmapped,
+          knownUnmapped ||
+          screenOnly,
       if (command != null) 'effect': command.effect.name,
       if (knownUnmapped) 'unmapped': true,
     });
@@ -1921,6 +2119,128 @@ class AidlVehicleNotifier extends VehicleNotifier {
     }
     if (toastText != null) toast(toastText, ToastType.warning);
     hint?.call();
+  }
+
+  /// MoveOS 5 phone-app notifications, as stock
+  /// `NotificationInfoManager.handleAppNotification` shows them: only in
+  /// PARK, MOTOR_ON and PARK_ASSIST (riding too), 5 s, with the success
+  /// chime. Who sent what is never logged.
+  void _appNotification(String raw) {
+    Map<String, Object?>? m;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, Object?>) m = decoded;
+    } on FormatException {
+      m = null;
+    }
+    final app = m?['applicationId'], sender = m?['senderName'], text = m?['senderMessage'];
+    final shown = m != null &&
+        const {HhmisCmd.vehicleStatePark, HhmisCmd.vehicleStateMotorOn, HhmisCmd.vehicleStateParkAssist}
+            .contains(_lastRaw['INT_VEHICLE_STATE']) &&
+        (sender is String && sender.isNotEmpty || text is String && text.isNotEmpty);
+    logEvent('hhmis', 'app_notification', {'app': app is int ? app : null, 'type': m?['messageType'], 'shown': shown});
+    if (!shown) return;
+    final from = [
+      if (app is int && app > 0 && app < _notificationApps.length) _notificationApps[app],
+      if (sender is String && sender.isNotEmpty) sender,
+    ].join(' · ');
+    final body = text is String ? text : '';
+    final message = from.isEmpty ? body : (body.isEmpty ? from : '$from: $body');
+    ref.read(toastProvider.notifier).show(message, duration: const Duration(seconds: 5), logAs: 'app notification');
+    _send('sendIntCmd', {'cmd': HhmisCmd.playChime, 'value': HhmisCmd.chimeSuccess});
+  }
+
+  /// Stock `AppNotificationType`, by `applicationId`.
+  static const _notificationApps = [
+    '', 'WhatsApp', 'Facebook', 'Instagram', 'Telegram', 'Gmail', 'Snapchat', 'Twitter', 'Google Calendar',
+    'LinkedIn', 'Google Chat', 'Slack', 'WeChat',
+  ];
+
+  int? _lastCruiseStatus;
+  bool? _lastAbsLamp;
+
+  bool _techPackRegenReset = false;
+
+  /// 4.6.14 and 7.1.30 (`TechPackInfoManager.setTechPackRegenFeature` /
+  /// `setUnlockRegen`): when the scooter withdraws the regen levels
+  /// (INT_TECH_PACH_REGEN not 1) with one set, back to Default, once per
+  /// lapse and unlock. Stock also does it at each unlock before the signal
+  /// has come; here only once the scooter has said, and only proven
+  /// stopped.
+  void _techPackRegen() {
+    final v = state;
+    if (v.featureAvailable['regen'] != false || v.locked) {
+      _techPackRegenReset = false;
+      return;
+    }
+    if (!profile.obeysTechPackRegen || _techPackRegenReset || v.regenMode == RegenMode.standard || !v.provenStopped) return;
+    _techPackRegenReset = true;
+    logEvent('tech_pack', 'regen_reset', {'from': v.regenMode.name});
+    _int(HhmisCmd.regenSettingsUpdate, RegenMode.standard.index);
+  }
+
+  int? _lastTyreStatus;
+  bool _tyreToldThisRide = false;
+  bool _tyreParkNotice = false;
+
+  /// Stock hands each estimate back to the vehicle service for the profile
+  /// (`updateTyrePressureStatus` -> TPMS_VALUE), which replays it at the
+  /// next start.
+  void _tyreStatus(int status) {
+    if (status == _lastTyreStatus) return;
+    _lastTyreStatus = status;
+    logEvent('hhmis', 'tyre_pressure', {'low': status == 0});
+    final cmd = profile.tpmsValueCommand;
+    if (cmd != null && capabilities.sends(cmd)) _int(cmd, status);
+  }
+
+  /// Stock: with the alert on, a 5 s notice once a ride is under way with
+  /// the estimate low, and a longer one at the next PARK.
+  void _tyreNotices() {
+    final v = state;
+    if (v.tpmsOn == false) return;
+    if (v.tyrePressureLow == true && v.vehicleState.motorOn && v.speed > 1 && !_tyreToldThisRide) {
+      _tyreToldThisRide = true;
+      _tyreParkNotice = true;
+      toast('Tyre pressure looks low. Check it when you stop', ToastType.warning);
+    } else if (v.vehicleState == VehicleState.parked && _tyreParkNotice) {
+      _tyreParkNotice = false;
+      _tyreToldThisRide = false;
+      toast('A tyre looks low on air. Check both before riding', ToastType.warning);
+    }
+  }
+
+  /// `handleTPMSVisibility`: with the feature off in the config, stock
+  /// sends TPMS_TOGGLE 0 whatever the scooter is doing.
+  @override
+  void tpmsOffByConfig() {
+    final cmd = profile.tpmsToggleCommand;
+    if (cmd == null || !capabilities.sends(cmd) || state.tpmsOn == false) return;
+    logEvent('tech_pack', 'tpms_off_by_config', const {});
+    _int(cmd, 0);
+    state = state.copyWith(tpmsOn: () => false);
+  }
+
+  @override
+  void setTyrePressureAlerts(bool on) {
+    if (!capabilities.tpms) return;
+    if (refuseUnlessStopped(ref, state, 'tpms', 'Stop to change riding settings')) return;
+    logSettingsChange('riding.tyrePressureAlerts', state.tpmsOn, on);
+    _int(profile.tpmsToggleCommand!, on ? 1 : 0);
+    state = state.copyWith(tpmsOn: () => on);
+  }
+
+  /// HHMIS sends 2 (mode unsuitable) or 3 (speed out of range) as the VCU
+  /// refuses cruise, and beeps; the reason was only shown from CAN before.
+  /// Cruise can be asked for only with the motor on, so a value replayed at
+  /// bind while parked is no refusal.
+  void _cruiseStatus(int status) {
+    final changed = status != _lastCruiseStatus;
+    _lastCruiseStatus = status;
+    if (!changed || (status != 2 && status != 3) || !state.vehicleState.motorOn) return;
+    logEvent('hhmis', 'cruise_refused', {'status': status});
+    final message = _cruiseWatch.onRefused(status, nowMs: AnalyticsLogger.instance.monoMicros ~/ 1000);
+    if (message != null) toast(message, ToastType.info);
   }
 
   /// [v] with [c] as the one vehicle notice. A timed one closes by itself,
@@ -1996,20 +2316,26 @@ class AidlVehicleNotifier extends VehicleNotifier {
   /// countdown, anything else hides the countdown.
   VehicleData _hillHold(VehicleData v, int status) {
     if (status == 4) return _withNotice(v, hillHoldNoticeId, hillHoldReleasing);
-    if (status == 2) toast('Hill hold activated', ToastType.success);
     if (v.notice?.command != hillHoldNoticeId) return v;
     _noticeTimer?.cancel();
     return v.copyWith(notice: () => null);
   }
 
   /// Stock `BatteryInfoManager.setHyperChargeStatus`: 0, then 150 ms later
-  /// the limit, or 100 once the pack is already past it. Stock's 70 %
-  /// default for a rider who never set one is not copied; ours stays "none".
-  void _sendChargeLimitAtHyperStart(VehicleData v) {
-    final limit = v.chargeLimit > v.batterySoc ? v.chargeLimit : 100;
+  /// the limit. A rider who never set one, or whose limit the pack is
+  /// already past, gets stock's default for the session: 70 below 70 %,
+  /// else 100.
+  VehicleData _sendChargeLimitAtHyperStart(VehicleData v) {
+    final rider = _riderLimit;
+    final limit = rider == -1 || rider <= v.batterySoc
+        ? (v.batterySoc < defaultLimitBelow ? defaultLimitBelow : 100)
+        : rider;
+    _riderLimit = limit;
+    _hcLimit = limit;
     logEvent('hhmis', 'charge_limit_armed', {
       'limit': limit,
       'soc': v.batterySoc,
+      'rider': rider,
     });
     _int(HhmisCmd.chargeLimit, 0);
     _chargeLimitTimer?.cancel();
@@ -2017,9 +2343,189 @@ class AidlVehicleNotifier extends VehicleNotifier {
       chargeLimitDelay,
       () => _int(HhmisCmd.chargeLimit, limit),
     );
+    return v.copyWith(chargeLimit: limit);
+  }
+
+  static const defaultLimitBelow = 70;
+
+  @override
+  void stopCharging() {
+    final sends = state.hyperCharging && capabilities.sends(HhmisCmd.stopCharge);
+    logEvent('hhmis', 'stop_charge', {'sent': sends, 'soc': state.batterySoc});
+    if (!sends) return;
+    _hcLimit = noLimit;
+    _void(HhmisCmd.stopCharge, onSent: 'Stopping the charge');
+  }
+
+  /// Stock `onAccessRevokeStatus`: the profile service's time fence for the
+  /// rider ended (revoke) or was changed or deleted (restore); the vehicle
+  /// decides what a revoked rider may still do.
+  void _driverAccess(bool revoke) {
+    final cmd = revoke ? HhmisCmd.driverAccessRevoked : HhmisCmd.driverAccessRestored;
+    final sends = capabilities.sends(cmd);
+    logEvent('hhmis', 'driver_access', {'revoke': revoke, 'sent': sends});
+    if (sends) _void(cmd);
+  }
+
+  /// The rider's own limit (-1: never set); stock's default takes its place
+  /// for the rest of the boot once used, as `userSetSocLimit` does.
+  late int _riderLimit = PrefsService.getInt(PrefsKeys.chargeLimit, -1);
+
+  /// Stock `hcSocLimitSet`: where this session stops; [noLimit] once
+  /// reached, or with no hyper or boost charger.
+  static const noLimit = 101;
+  int _hcLimit = noLimit;
+
+  /// Stock `onBatterySocChanged`: at the limit on a charger that is not the
+  /// rider's own (`always_allow_PrivateBC`), "limit reached" and stop
+  /// charge; on their own charger the limit becomes 100.
+  ///
+  /// 5.0.x acts only at a full pack with the limit at 100, once per
+  /// payment answer, and not while the payment question is out.
+  void _chargeLimitReached(VehicleData v) {
+    if (!v.hyperCharging) return;
+    final atFull = profile.limitActsOnlyAtFull;
+    if (atFull) {
+      if (v.batterySoc != 100 || _hcLimit != 100 || _fullLimitDone || _paymentAsking) return;
+      _fullLimitDone = true;
+    } else if (v.batterySoc != _hcLimit) {
+      return;
+    }
+    final limit = _hcLimit;
+    logEvent('hhmis', 'charge_limit_reached', {'limit': limit, 'private': _privateCharger});
+    _limitTrigger(limit);
+    if (_privateCharger) {
+      if (!atFull) _hcLimit = 100;
+      return;
+    }
+    if (!atFull) _hcLimit = noLimit;
+    toast('Stopped at your charge limit', ToastType.info);
+    _void(HhmisCmd.stopCharge);
+    _duesPending();
+  }
+
+  bool _fullLimitDone = false;
+  bool _paymentAsking = false;
+
+  Future<void> _limitTrigger(int limit) async {
+    Object? ok;
+    try {
+      ok = await _rawInvoke('sendHyperChargeLimitTrigger', limit);
+    } catch (_) {}
+    logEvent('hpms', 'limit_trigger', {'limit': limit, 'ok': ok == true});
   }
 
   static const chargeLimitDelay = Duration(milliseconds: 150);
+
+  /// What the profile service may answer about paying at this charger, and
+  /// whether the stock dashboard then tells the vehicle the dues are paid
+  /// (`startHcCharging` / always allow). Any other answer blocks the
+  /// session: DUES_PENDING, which also stops the charge.
+  static const chargerPaymentAnswers = {
+    'always_allow': true,
+    'always_allow_PrivateBC': true,
+    'true2_showFTUX': true,
+    'true2_hideFTUX': true,
+    'offline_true': true,
+    'offline_false': false,
+  };
+
+  /// `ChargingDueStatus` DUES_PAID / DUES_PENDING / SNA, as HPMS passes
+  /// them to the vehicle (CAN 0x439).
+  static const duesPaid = 2, duesPending = 1, duesNothing = 0;
+
+  /// Stock `sendDuesPending` / `handleAllowNowFalseState`: SNA follows a
+  /// DUES_PENDING after this long.
+  static const duesPendingFor = Duration(milliseconds: 1100);
+  Timer? _duesPendingTimer;
+
+  /// A blocked answer that came while locked: stock tells the vehicle at
+  /// the next unlock, if the charger is still in (`setScreenState`).
+  bool _blockedAtUnlock = false;
+
+  void _duesPending() {
+    _sendDues(duesPending);
+    _duesPendingTimer?.cancel();
+    _duesPendingTimer = Timer(duesPendingFor, () => _sendDues(duesNothing));
+  }
+
+  void _blockedAnswerAtUnlock() {
+    if (!_blockedAtUnlock) return;
+    _blockedAtUnlock = false;
+    final charging = state.hyperCharging || state.isCharging;
+    logEvent('hpms', 'blocked_at_unlock', {'charging': charging});
+    if (charging) _duesPending();
+  }
+
+  int _chargerPrev = -1;
+  int _chargerZeros = 0;
+  int _chargerSession = 0;
+  bool _privateCharger = false;
+
+  /// Stock `setHyperChargeStatus` / `setChargingStatus`: a new paid-charger
+  /// state asks the profile service, which asks Ola; an allowed session is
+  /// told DUES_PAID, a blocked one DUES_PENDING. Any other state clears it
+  /// (SNA), at boot too: on 4.6.14 at the fourth report in a row, on
+  /// MoveOS 5 at each until the state settles there. Zeros count only from
+  /// the fourth in a row, as on stock, so a blip does not ask again.
+  /// Unproven: whether a charger or the VCU waits for it is not in any
+  /// head-unit code (`hpms.*` in the log says what happened).
+  void _chargerPayment(int status, StockProfile p) {
+    if (status != _chargerPrev) {
+      if (p.paidChargerStates.contains(status)) {
+        _askChargerPayment(status);
+      } else if (!p.duesClearWaitsForZeros || _chargerZeros >= 3) {
+        _chargerSession++;
+        _privateCharger = false;
+        _blockedAtUnlock = false;
+        _sendDues(duesNothing);
+      }
+    }
+    if (status == 0 && _chargerZeros < 3) {
+      _chargerZeros++;
+    } else {
+      _chargerZeros = 0;
+      _chargerPrev = status;
+    }
+  }
+
+  Future<void> _askChargerPayment(int status) async {
+    final session = ++_chargerSession;
+    logEvent('hpms', 'payment_ask', {'charger': status});
+    Object? answer;
+    _paymentAsking = true;
+    try {
+      answer = await _rawInvoke('hyperChargePaymentStatus', null);
+    } catch (_) {}
+    _paymentAsking = false;
+    final allowed = chargerPaymentAnswers[answer];
+    final current = session == _chargerSession;
+    if (current) {
+      _privateCharger = answer == 'always_allow_PrivateBC';
+      _fullLimitDone = false;
+    }
+    logEvent('hpms', 'payment_answer', {
+      'answer': answer == null || allowed != null ? answer : 'other',
+      'paid': allowed == true,
+      'current': current,
+    });
+    if (!current || answer is! String) return;
+    if (allowed == true) {
+      _sendDues(duesPaid);
+    } else if (state.locked) {
+      _blockedAtUnlock = true;
+    } else {
+      _duesPending();
+    }
+  }
+
+  Future<void> _sendDues(int status) async {
+    Object? ok;
+    try {
+      ok = await _rawInvoke('sendHyperChargerDueStatus', status);
+    } catch (_) {}
+    logEvent('hpms', 'due_status', {'status': status, 'ok': ok == true});
+  }
 
   void _notificationPopup(Map<Object?, Object?> popup) {
     final id = popup['id'];
@@ -2029,9 +2535,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
     final text = notificationPopups[id];
     final hint = switch (id) {
       3 => showModeHint,
-      4 => showBrakeHint,
       6 => showUnplugHint,
-      7 => showStandHint,
       _ => null,
     };
     logEvent('hhmis', 'notification_popup', {
@@ -2098,6 +2602,8 @@ class AidlVehicleNotifier extends VehicleNotifier {
     final connected = delta['_connected'];
     if (connected == true && _connectedAtMicros == null) {
       _connectedAtMicros = now;
+      _chimeResynced = false;
+      _chimeChecked = false;
       _batchCounter = 0;
       _resetReattach();
       logEvent('hhmis', 'bind_success', {
@@ -2152,6 +2658,10 @@ class AidlVehicleNotifier extends VehicleNotifier {
       _inbound.reset();
       _inboundFromBatch = _batchCounter;
     }
+    final revoke = delta['_accessRevoke'];
+    if (revoke is bool) _driverAccess(revoke);
+    final calibrated = delta['BOOL_USER_CALIBRATION_STATUS'];
+    if (calibrated is bool) _calibrationAnswer(calibrated);
     if (delta['_vdpMissing'] == true) {
       logEvent('hhmis', 'unbind', {
         'reason': 'vdp_missing',
@@ -2350,6 +2860,13 @@ class AidlVehicleNotifier extends VehicleNotifier {
         ref.read(sunTimesProvider.notifier).set(times);
       }
     }
+    // The mood the rider's profile stores, replayed at profile load: shown
+    // as stock's `setPersistedMode` does, never sent back.
+    final mood = delta['INT_PROFILE_MODE_UPDATE'];
+    if (mood is int) {
+      logEvent('hhmis', 'sound_mood', {'mood': mood});
+      ref.read(soundSettingsProvider.notifier).mirrorMood(mood);
+    }
     final motor = delta['_motorVolume'];
     final chime = delta['_chimeVolume'];
     if (motor is int || chime is int) {
@@ -2362,9 +2879,8 @@ class AidlVehicleNotifier extends VehicleNotifier {
           );
     }
     // The cloud battery-health popup. Stock HHMIC's handler for this
-    // callback is empty and sends no acknowledgement (it acknowledges only
-    // its own, file-driven SOH popup once that is on screen), so neither do
-    // we: nothing is shown, and HHMIS keeps its copy.
+    // callback is empty; it acknowledges once its own battery-health popup
+    // is on screen, as [acknowledgeHealthPopup] does for ours.
     final popup = delta['_popupCommand'];
     if (popup is Map) {
       final content = popup['content'];
@@ -2398,7 +2914,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
     }
     // Nothing is sent to a locked or sleeping scooter: one night every
     // hourly wake sent the pair, 14 times overnight. The unlock sends it.
-    if (state.locked || !_resumed) return;
+    if (state.locked || lockHeld || !_resumed) return;
     final sun = ref.read(sunTimesProvider);
     // With no believable clock (TrustedClock): a light reading, if this
     // scooter's sensor has proven itself (`VehicleData.ambientReading`;
@@ -2480,13 +2996,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
   void _resumeSmartHeadlight(String source) {
     if (!_smartHeadlightPaused) return;
     _setSmartHeadlightPaused(false, source);
-    if (_highBeamOverride) {
-      _highBeamOverride = false;
-      logEvent('hhmis', 'high_beam_override', {
-        'on': false,
-        'source': 'smart_resume',
-      });
-      _void(HhmisCmd.highBeamOff);
+    if (_putOutOurBeam('smart_resume')) {
       state = state.copyWith(
         highBeam: _lastRaw['BOOL_HIGH_BEAM_STATUS'] == true,
       );
@@ -2594,16 +3104,60 @@ class AidlVehicleNotifier extends VehicleNotifier {
     if (live) _scheduleCustomRide();
   }
 
-  void _sendCustomRide() {
+  Future<void> _sendCustomRide() async {
     final cmd = profile.customRideCommand;
     if (cmd == null) return;
+    // The mode reconfigures the motor controller: with the motor on it
+    // waits for Park, as a rider's own change does.
+    if (!lockStateAllowed(state)) {
+      logEvent('hhmis', 'custom_ride_waits_for_park', {'state': state.vehicleState.name});
+      _customRideTimer?.cancel();
+      _customRideTimer = Timer(const Duration(seconds: 5), _sendCustomRide);
+      return;
+    }
+    final owner = await _riderIsOwner();
+    if (!ref.mounted) return;
+    if (owner == false) return _sendGuestCustomRide(cmd);
     final json = customRideJson(state.customRide, sendsDefault: customRideSendsDefault);
     final listed = capabilities.sends(cmd);
-    if (json == null || state.locked || !state.provenStopped || !listed) {
-      logEvent('hhmis', 'custom_ride_skipped', {'known': json != null, 'locked': state.locked, 'listed': listed});
+    if (json == null || state.locked || lockHeld || !state.provenStopped || !listed) {
+      logEvent('hhmis', 'custom_ride_skipped', {'known': json != null, 'locked': state.locked, 'held': lockHeld, 'listed': listed});
       return;
     }
     _cmd('sendStringCmd', {'cmd': cmd, 'value': json});
+  }
+
+  /// Whether the rider who unlocked is the owner, from HPMS's profile type
+  /// as stock reads it at every unlock; null when it cannot be read, which
+  /// keeps the owner's resend.
+  Future<bool?> _riderIsOwner() async {
+    try {
+      final type = await ref.read(btBridgeProvider).invoke('profileType');
+      final owner = type is String ? type == 'OWNER' : null;
+      logEvent('custom_ride', 'profile_type', {'owner': owner});
+      return owner;
+    } catch (e) {
+      logEvent('custom_ride', 'profile_type', {'owner': null, 'error': e is PlatformException ? (e.message ?? e.code) : e.runtimeType.toString()});
+      return null;
+    }
+  }
+
+  /// Stock `sendCustomRideBasedOnProfile(false)`: anyone but the owner gets
+  /// a Save with the mode off, full power, throttle 2 and regen 3 at the
+  /// profile's top speed, so a guest never rides the owner's My Mode. Held
+  /// to the same limits as every save.
+  void _sendGuestCustomRide(String cmd) {
+    final speed = state.customRide.topSpeedKmh;
+    final limits = customRideLimits;
+    final allowed = speed != null && limits != null && limits.allows(power: 100, topSpeed: speed);
+    if (!allowed || state.locked || lockHeld || !state.provenStopped || !capabilities.sends(cmd)) {
+      logEvent('custom_ride', 'guest_skipped', {'allowed': allowed, 'locked': state.locked, 'held': lockHeld});
+      return;
+    }
+    final off = CustomRideMode(enabled: false, isDefault: false, topSpeedKmh: speed, powerPercent: 100, throttle: 2, regen: 3);
+    _cmd('sendStringCmd', {'cmd': cmd, 'value': customRideJson(off, save: true)!});
+    logEvent('custom_ride', 'guest_off', {});
+    state = state.copyWith(customRide: state.customRide.copyWith(enabled: false));
   }
 
   /// `HMIServerConnectionSingle.onCustomRideModeUpdate` for the owner: every
@@ -2643,6 +3197,45 @@ class AidlVehicleNotifier extends VehicleNotifier {
   /// at every unlock.
   static const profileCustomRideMode = 'INT_CUSTOM_RIDE_MODE';
   static const profileDefaultRideMode = 'INT_DEFAULT_RIDE_MODE';
+  static const profileAutoIndicator = 'INT_AUTO_INDICATOR';
+
+  /// Where the stock dashboard keeps the custom mode's name; the vehicle
+  /// service holds it only in memory (`VehicleManager.sendCustomRideName`)
+  /// and reads it back from the profile.
+  static const profileCustomRideName = 'STR_CUSTOM_RIDE_MODE_NAME';
+
+  @override
+  bool get renamesCustomRide {
+    final cmd = profile.customRideNameCommand;
+    return cmd != null && capabilities.sends(cmd);
+  }
+
+  /// Stock sends the name to the vehicle service and the profile once the
+  /// editor's save is answered (`setCustomRideModeNotification`); here a
+  /// rename goes on its own, with no write to the motor controller.
+  @override
+  Future<bool> renameCustomRide(String name) async {
+    final clean = name.trim().toUpperCase();
+    if (CustomRideMode.nameProblem(clean) != null || !renamesCustomRide || state.locked || lockHeld) return false;
+    if (refuseUnlessStopped(ref, state, 'custom_ride', 'Stop to change your ride mode')) return false;
+    final r = await _send('sendStringCmd', {'cmd': profile.customRideNameCommand, 'value': clean});
+    if (!r.ok) {
+      _toastFailure(r);
+      return false;
+    }
+    var saved = false;
+    try {
+      saved = await ref.read(btBridgeProvider).invoke('profileUpdateString', {'cmd': profileCustomRideName, 'value': clean}) == true;
+    } catch (e) {
+      logEvent('custom_ride', 'profile_error', {'cmd': profileCustomRideName, 'error': e is PlatformException ? (e.message ?? e.code) : e.runtimeType.toString()});
+    }
+    // The rider's own text stays out of the log.
+    logEvent('custom_ride', 'rename', {'length': clean.length, 'saved': saved});
+    if (!ref.mounted) return true;
+    state = state.copyWith(customRide: state.customRide.copyWith(name: clean));
+    if (!saved) toast("Renamed until restart: the scooter didn't keep it", ToastType.warning);
+    return true;
+  }
 
   /// How long a save waits for `BOOL_CUSTOM_RIDE_MODE_RESPONSE`. The stock
   /// 5.0.2 dashboard waits for ever and 7.1.30 gives it 3 s. 2026-11-28,
@@ -2659,6 +3252,28 @@ class AidlVehicleNotifier extends VehicleNotifier {
   @override
   Future<bool> setCustomRideEnabled(bool on) =>
       _pushCustomRide(state.customRide.copyWith(enabled: on), profileCustomRideMode, on, 'enabled');
+
+  /// How long after the first READY since an unlock the DIY mode has to
+  /// show up when "Start in this mode" is on.
+  static const diyStartWithin = Duration(seconds: 3);
+
+  bool _diyStartPending = false;
+  bool _diyStartSeen = false;
+  Timer? _diyStartCheck;
+
+  /// Log only, until a scooter log shows whether the VCU honours the
+  /// switch: nothing is shown to the rider.
+  void _watchDiyStart() {
+    _diyStartPending = false;
+    if (state.customRide.isDefault != true) return;
+    _diyStartSeen = state.customRideActive;
+    _diyStartCheck?.cancel();
+    _diyStartCheck = Timer(diyStartWithin, () {
+      _diyStartCheck = null;
+      if (_diyStartSeen || state.customRideActive) return;
+      logEvent('diy', 'start_mode_missed', {'mode': state.driveMode.label});
+    });
+  }
 
   /// `ACTION_DEFAULT_RIDE_MODE_TOGGLE`, on software whose dashboard sends it.
   @override
@@ -2681,7 +3296,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
     if (!ref.mounted) return saved;
     // The service does not echo either switch until the next unlock.
     state = state.copyWith(customRide: next);
-    if (!saved) toast('Changed for now. The scooter did not keep it: it comes back at the next unlock', ToastType.warning);
+    if (!saved) toast("Changed until unlock: the scooter didn't keep it", ToastType.warning);
     return saved;
   }
 
@@ -2723,12 +3338,52 @@ class AidlVehicleNotifier extends VehicleNotifier {
     return ok;
   }
 
+  /// How long a brake-by-wire pick waits for `BOOL_BBW_RESPONSE` (HVSM's
+  /// DID answer). The stock dashboard waits for ever; a custom-mode save,
+  /// the same kind of write, once took 8.9 s.
+  static const brakeByWireAnswerWithin = Duration(seconds: 30);
+
+  Completer<bool>? _bbwAnswer;
+
+  /// Stock 7.1.30 `ACTION_BBWSTRENGTH_SELECTED`: `REGEN_BBW_UPDATE` with
+  /// the strength, then the scooter's answer. Offered in PARK only, as
+  /// stock, and nothing below the dashboard checks the value.
+  @override
+  Future<bool?> setBrakeByWire(int strength) async {
+    final levels = profile.brakeByWireLevels;
+    final cmd = profile.brakeByWireCommand;
+    if (cmd == null ||
+        !capabilities.brakeByWire ||
+        strength < 0 ||
+        strength >= levels ||
+        state.locked ||
+        lockHeld ||
+        _lastRaw['INT_VEHICLE_STATE'] != HhmisCmd.vehicleStatePark ||
+        _bbwAnswer != null) {
+      logEvent('brake_by_wire', 'refused', {'strength': strength, 'levels': levels});
+      return false;
+    }
+    if (refuseUnlessParkedForSettings(ref, state, 'brake_by_wire')) return false;
+    final answer = _bbwAnswer = Completer<bool>();
+    final r = await _send('sendIntCmd', {'cmd': cmd, 'value': strength});
+    if (!r.ok) {
+      _bbwAnswer = null;
+      _toastFailure(r);
+      return false;
+    }
+    final ok = await answer.future.then<bool?>((v) => v).timeout(brakeByWireAnswerWithin, onTimeout: () => null);
+    _bbwAnswer = null;
+    logEvent('brake_by_wire', 'set', {'strength': strength, 'answer': ok});
+    if (ok == true && ref.mounted) state = state.copyWith(bbwStrength: () => strength);
+    return ok;
+  }
+
   /// The command, when a custom-mode write may go now: the software has
   /// one, and the scooter is unlocked and provably standing.
   String? _customRideCmd() {
     final cmd = profile.customRideCommand;
-    if (cmd == null || !capabilities.sends(cmd) || state.locked) return null;
-    if (refuseUnlessStopped(ref, state, 'custom_ride', 'Stop to change your ride mode')) return null;
+    if (cmd == null || !capabilities.sends(cmd) || state.locked || lockHeld) return null;
+    if (refuseUnlessParkedForSettings(ref, state, 'custom_ride')) return null;
     return cmd;
   }
 
@@ -2920,6 +3575,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
   bool _idleCounting = false;
   bool _idleWasMoving = false;
   bool _idleStandWasUp = false;
+  bool _idleWasLocked = true;
   bool _standUpWaiting = false;
   bool _standUpHinted = false;
   int _standUpSinceMicros = 0;
@@ -2987,6 +3643,11 @@ class AidlVehicleNotifier extends VehicleNotifier {
     if (counting && _idleWasMoving) _awakeAtMicros = now;
     // So does the stand going down.
     if (counting && _idleStandWasUp) _awakeAtMicros = now;
+    // And an unlock, however it comes: the phone app or a proximity unlock
+    // touches nothing here. 2026-12-10, a Gen 3: unlocked from the phone 47 s
+    // after a tap on the lock screen, "Locking in 14 s" came up at once.
+    if (!v.locked && _idleWasLocked) _awakeAtMicros = now;
+    _idleWasLocked = v.locked;
     _idleStandWasUp = idle && !v.sideStand;
     _updateStandUpHint(idle && !v.sideStand, now);
     _idleWasMoving = !v.locked && v.vehicleState != VehicleState.parked;
@@ -3055,6 +3716,12 @@ class AidlVehicleNotifier extends VehicleNotifier {
   /// most returns from another app need nothing.
   void onLifecycleResume() {
     if (_resumed) return;
+    // The Apps sheet over another app resumes the lent engine; the
+    // dashboard is still behind that app (audit 2026-12-12 I1).
+    if (ref.read(appSurfaceProvider) == AppSurface.overlay) {
+      logEvent('hhmis', 'lifecycle_resume_ignored', {'surface': 'overlay'});
+      return;
+    }
     _resumed = true;
     _resumedAtMicros = AnalyticsLogger.instance.monoMicros;
     // The rider is here: touches on the island and on the app behind it
@@ -3080,6 +3747,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
   void _resetReattach() {
     _reattachAttempts = 0;
     _nextReattachAfter = null;
+    _reattachHeldLogged = false;
   }
 
   /// While paused the stock dashboard may legitimately hold HHMIS's single
@@ -3087,12 +3755,23 @@ class AidlVehicleNotifier extends VehicleNotifier {
   void _checkStaleness({
     bool resumeTriggered = false,
     Duration threshold = stalenessThreshold,
+    bool passcodeUnanswered = false,
   }) {
     final connectedAt = _connectedAtMicros;
     if (!_resumed || connectedAt == null) return;
     final now = AnalyticsLogger.instance.monoMicros;
     final gap = now - (_lastHhmisMicros ?? connectedAt);
     if (gap < threshold.inMicroseconds) return;
+    // addCallback in PASSCODE leaves HHMIS's state blocker set, holding back
+    // LOCK and CHARGING until PARK. Only a PIN waiting on an answer is worth
+    // that: the unlock it brings clears the blocker.
+    if (!passcodeUnanswered && _lastRaw['INT_VEHICLE_STATE'] == HhmisCmd.vehicleStatePasscode) {
+      if (!_reattachHeldLogged) {
+        _reattachHeldLogged = true;
+        logEvent('hhmis', 'reattach_held', {'gap_s': gap ~/ 1000000, 'reason': 'passcode'});
+      }
+      return;
+    }
     if (_reattachAttempts >= reattachBackoffs.length) return;
     if (now < (_nextReattachAfter ?? 0)) return;
     logEvent('hhmis', 'reattach_scheduled', {
@@ -3295,6 +3974,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
         engaged:
             liveInputs.cruiseEngaged || state.cruiseMode == CruiseMode.active,
         availability: liveInputs.cruiseAvailability,
+        otherUse: liveInputs.cruiseLong || state.parkAssist || state.reverse || state.speed == 0,
         nowMs: AnalyticsLogger.instance.monoMicros ~/ 1000,
       );
       if (cruiseMsg != null) {
@@ -3309,9 +3989,14 @@ class AidlVehicleNotifier extends VehicleNotifier {
   final _versions = VersionTally();
 
   /// HHMIS TX 2 `onUpdateHardwareInfo(int id, String value)`. Ids from the
-  /// decompiled stock stub: 0 BCM, 1 BMS, 2 BLE, 3 HU, 4 HBC, 5 MCU, 6 VIN.
-  /// 0x14-0x16 are bootloaders the UI doesn't surface.
+  /// decompiled stock stub: 0 BCM, 1 BMS, 2 BLE, 3 HU, 4 HBC, 5 MCU, 6 VIN;
+  /// 20-22 the BCM, BMS and head unit bootloaders (stock
+  /// `VersionInfoManager`).
+  static const _bootloaders = {20: 'BCM Bootloader', 21: 'BMS Bootloader', 22: 'Head Unit Bootloader'};
+
   VehicleData _applyHardwareInfo(VehicleData v, int id, String value) {
+    final boot = _bootloaders[id];
+    if (boot != null) return value.isEmpty ? v : v.copyWith(moreVersions: {...v.moreVersions, boot: value});
     if (id != 4 && id != 6) value = _versions.add('$id', value);
     switch (id) {
       case 0:
@@ -3372,6 +4057,16 @@ class AidlVehicleNotifier extends VehicleNotifier {
       logEvent('hhmis', 'cmd_refused', {'cmd': cmd, 'method': method});
       return (ok: false, rejected: false, held: null);
     }
+    // The handlebar switch knows nothing of these: only with the backup
+    // on, or the one Off that puts out a beam of ours.
+    if (cmd == HhmisCmd.highBeamOn || cmd == HhmisCmd.highBeamOff) {
+      final owed = cmd == HhmisCmd.highBeamOff && _beamOffOwed;
+      _beamOffOwed = false;
+      if (!owed && !beamBackupOn) {
+        logEvent('hhmis', 'cmd_refused', {'cmd': cmd, 'method': method, 'why': 'backup_off'});
+        return (ok: false, rejected: false, held: null);
+      }
+    }
     final seq = ++_seq;
     final started = AnalyticsLogger.instance.monoMicros;
     logEvent('hhmis', 'cmd_send', {
@@ -3420,10 +4115,11 @@ class AidlVehicleNotifier extends VehicleNotifier {
       case 'unchecked':
         toast('Allow OpenDash on this scooter first', ToastType.warning);
         _uncheckedDismissed = false;
+        if (PrefsService.has(PrefsKeys.uncheckedLater)) PrefsService.remove(PrefsKeys.uncheckedLater);
         _checkScooter(state.vehicleType);
       case 'identifying':
         toast(
-          'Still reading the scooter\'s software. Try again in a moment',
+          'Still reading the scooter. Try again shortly',
           ToastType.warning,
         );
       default:
@@ -3495,8 +4191,8 @@ class AidlVehicleNotifier extends VehicleNotifier {
   void _bool(String cmd, bool value) =>
       _cmd('sendBoolCmd', {'cmd': cmd, 'value': value});
 
-  /// The phone app's lock over the bus first (`CanLink.lockLikeApp`), as
-  /// S1Mods does: CTA_LOCK (`INT_ESCL_LOCK_CMD`=0, 0x6BC 0x16) is what the
+  /// The phone app's lock over the bus first (`CanLink.lockLikeApp`):
+  /// CTA_LOCK (`INT_ESCL_LOCK_CMD`=0, 0x6BC 0x16) is what the
   /// stock head unit sends, but only as the reply to the VCU's lock popup,
   /// and outside one the VCU may ignore it. CTA_LOCK only when the frame
   /// could not be written. Either way the lock stays pending
@@ -3517,6 +4213,40 @@ class AidlVehicleNotifier extends VehicleNotifier {
     HhmisCmd.sideStandStatus,
     HhmisCmd.sideStandLockNow,
   );
+
+  /// Locked, with the handlebar free ([VehicleData.handlebarFree]):
+  /// CTA_LOCK (`INT_ESCL_LOCK_CMD`=0) again, as the Lock on stock's
+  /// lock-failed overlay sends it, re-checked after 3 s: still failed means
+  /// CTA_IGNORE and the negative chime, as stock. Only locked, in Park and
+  /// on proven-stopped data.
+  @override
+  void lockHandlebar() {
+    if (!state.locked || !state.handlebarFree) return;
+    if (refuseUnlessStopped(ref, state, 'escl_retry', 'Stop to lock the handlebar')) return;
+    if (refuseUnlessParked(ref, state, 'escl_retry')) return;
+    _handlebarRecheck?.cancel();
+    _handlebarRecheck = Timer(esclFailDebounce, () {
+      _handlebarRecheck = null;
+      final failed = _lastRaw['INT_VEHICLE_ESCL_STATUS'] == HhmisCmd.esclStatusLockFailed;
+      logEvent('safety', 'escl_retry_checked', {'locked': !failed});
+      if (!failed) return;
+      _sendEsclIgnore(HhmisCmd.esclStatusLockFailed, 'escl_retry_recheck');
+      _send('sendIntCmd', {
+        'cmd': HhmisCmd.playChime,
+        'value': HhmisCmd.chimeNegative,
+      });
+    });
+    logEvent('safety', 'escl_retry', {
+      'cmd': HhmisCmd.esclLock,
+      'value': HhmisCmd.esclLockValue,
+    });
+    _send('sendIntCmd', {
+      'cmd': HhmisCmd.esclLock,
+      'value': HhmisCmd.esclLockValue,
+    }).then((r) {
+      if (!r.ok) _toastFailure(r);
+    });
+  }
 
   /// CTA_UNLOCK (INT_ESCL_LOCK_CMD=1).
   /// Mirrors stock's lock-recheck pattern so a still-failing unlock after
@@ -3591,6 +4321,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
     )) {
       return;
     }
+    if (source == LockSource.userLock && refuseUnlessParked(ref, state, source.name)) return;
     // Hazards off with the lock, as stock's vacation flow does before its
     // lock (SettingsInfoManager on ACTION_LOCKSCOOTER, the vacation popup's
     // button): a lock that leaves them flashing drains the battery.
@@ -3634,14 +4365,19 @@ class AidlVehicleNotifier extends VehicleNotifier {
         logEvent('safety', 'lock_can', {'via': can.via, 'why': ?can.reason});
         if (state.pendingLock != attempt) return;
         if (can.via != null) {
-          toast('Locking');
+          // No "Locking" toast: the lock key or the shade says it, and the
+          // lock screen follows (2026-12-06: seven in one log).
           // The server's success says the frame was queued, not that the VCU
           // saw it (an asleep bridge drops it and still answers success):
           // with no "locked" echo in time, CTA_LOCK goes too.
           _lockCanCheck?.cancel();
           _lockCanCheck = Timer(canLockEchoWait, () {
             _lockCanCheck = null;
-            if (state.pendingLock != attempt || !state.provenStopped) return;
+            if (state.pendingLock != attempt || state.lockFailedAtMicros != null || !state.provenStopped) return;
+            if (source == LockSource.userLock && !lockStateAllowed(state)) {
+              logEvent('safety', 'lock_fallback_dropped', {'state': state.vehicleState.name});
+              return;
+            }
             logEvent('safety', 'lock_can_unconfirmed', {'via': can.via});
             _send('sendIntCmd', {'cmd': cmd, 'value': value});
           });
@@ -3655,10 +4391,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
         }
       }
       final r = await _send('sendIntCmd', {'cmd': cmd, 'value': value});
-      if (r.ok) {
-        toast('Locking');
-        return;
-      }
+      if (r.ok) return;
       _toastFailure(r);
       if (state.pendingLock != attempt) return;
       _lockTimer?.cancel();
@@ -3666,6 +4399,32 @@ class AidlVehicleNotifier extends VehicleNotifier {
     }
 
     unawaited(send());
+  }
+
+  /// The rider's lock was called off (moving, or the screen lost): no
+  /// CTA_LOCK follows and the attempt ends. True when something may
+  /// already have reached the scooter (the bus frame, or CTA_LOCK), so the
+  /// scooter may still lock.
+  @override
+  bool abandonLock(String reason) {
+    final attempt = state.pendingLock;
+    if (attempt == null) return false;
+    final mayStillLock = state.lockFailedAtMicros == null;
+    _lockTimer?.cancel();
+    _lockCanCheck?.cancel();
+    _lockCanCheck = null;
+    _lockFailedTimer?.cancel();
+    state = state.copyWith(
+      pendingLock: () => null,
+      lockFailedAtMicros: () => null,
+    );
+    logEvent('safety', 'lock_abandoned', {
+      'source': attempt.source.name,
+      'reason': reason,
+      'after_ms': (AnalyticsLogger.instance.monoMicros - attempt.sentAtMicros) ~/ 1000,
+      'may_still_lock': mayStillLock,
+    });
+    return mayStillLock;
   }
 
   /// No echo in time, or ESCL said "lock failed" (4). A timeout is only a
@@ -3678,6 +4437,10 @@ class AidlVehicleNotifier extends VehicleNotifier {
       return;
     }
     _lockTimer?.cancel();
+    _lockStateWaitTimer?.cancel();
+    _lockStateWaitTimer = null;
+    // ESCL has answered: CTA_LOCK after it would be a lock nobody asked for.
+    _lockCanCheck?.cancel();
     final now = AnalyticsLogger.instance.monoMicros;
     final waited = (now - attempt.sentAtMicros) ~/ 1000;
     if (timedOut) {
@@ -3687,11 +4450,15 @@ class AidlVehicleNotifier extends VehicleNotifier {
       });
       toast('Scooter did not confirm the lock', ToastType.warning);
     } else {
-      logEvent('safety', 'lock_rejected', {
+      // Not "rejected": the vehicle may still latch it later
+      // (lock_confirmed after_failure).
+      logEvent('safety', 'lock_not_latched', {
         'source': attempt.source.name,
         'took_ms': waited,
       });
-      toast('Steering lock failed', ToastType.warning);
+      // No toast: it flashed under the lock screen coming in (2026-12-06).
+      // Locked, the lock screen says the handlebar is free; not locked, the
+      // banner says so after its 3 s re-check.
     }
     state = state.copyWith(lockFailedAtMicros: () => now);
     _lockFailedTimer?.cancel();
@@ -3711,7 +4478,10 @@ class AidlVehicleNotifier extends VehicleNotifier {
     final attempt = next.pendingLock;
     if (attempt == null) return next;
     _lockTimer?.cancel();
+    _lockStateWaitTimer?.cancel();
+    _lockStateWaitTimer = null;
     _lockFailedTimer?.cancel();
+    _lockCanCheck?.cancel();
     logEvent('safety', 'lock_confirmed', {
       'source': attempt.source.name,
       'took_ms':
@@ -3719,18 +4489,14 @@ class AidlVehicleNotifier extends VehicleNotifier {
       'after_failure': next.lockFailedAtMicros != null,
       if (handlebarFree) 'handlebar_free': true,
     });
-    // Takes back a "did not confirm" the rider has already seen.
-    if (next.lockFailedAtMicros != null) {
-      toast('Scooter locked', ToastType.success);
-    }
+    // A "did not confirm" the rider has seen is taken back by the lock
+    // screen itself: no "Scooter locked" under it.
     // ESCL still at 4 after the vehicle locked: the latch holds but the
-    // handlebar is free. Warn, don't fail.
-    if (handlebarFree) {
-      toast('Scooter locked - handlebar still free', ToastType.warning);
-    }
+    // handlebar is free. The lock screen says so, with Lock handlebar.
     return next.copyWith(
       pendingLock: () => null,
       lockFailedAtMicros: () => null,
+      handlebarFree: handlebarFree ? true : null,
     );
   }
 
@@ -3824,14 +4590,14 @@ class AidlVehicleNotifier extends VehicleNotifier {
 
   @override
   void openTrunk() {
-    if (refuseUnlessStopped(ref, state, 'trunk', 'Stop to open the boot')) {
+    if (refuseUnlessStopped(ref, state, 'trunk', 'Stop to open the trunk')) {
       return;
     }
     // Don't send unlockSeat while locked. What the VCU
     // does with the command in LOCK is still unknown; the error
     // overlay and safe-mode screen also hide the button in this state.
     if (state.locked) {
-      toast('Unlock the scooter to open the boot', ToastType.warning);
+      toast('Unlock the scooter to open the trunk', ToastType.warning);
       return;
     }
     // Seen on a ride: two taps 157 ms apart sent unlockSeat twice; the
@@ -3842,7 +4608,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
         _toastFailure(r);
         return;
       }
-      toast('Opening boot');
+      toast('Opening trunk');
       if (!state.trunkStateKnown || state.trunkOpen) return;
       _trunkWatch?.cancel();
       _trunkWatch = Timer(trunkOpenWithin, () {
@@ -3956,19 +4722,59 @@ class AidlVehicleNotifier extends VehicleNotifier {
   /// locally and BOOL_HAZARD_LIGHT_PERSIST_TOGGLE_STAT overwrites it. Reading
   /// it off both turn signals sent 1 on every tap: they flash on separate
   /// frames, so they are never true together.
+  ///
+  /// The scooter does not echo the toggle, so a rider's tap is checked
+  /// against the turn signals: no flashing within [hazardEcho] of an on
+  /// puts the button back off, flashing still there at the end of it after
+  /// an off shows it on again. Nothing is sent again.
   @override
   void toggleHazard() {
     if (throttled('hazard')) return;
-    _setHazard(!hazardOn, onSent: true);
+    final on = !hazardOn;
+    _setHazard(on);
+    _watchHazard(on);
   }
 
-  void _setHazard(bool on, {bool onSent = false}) {
+  static const hazardEcho = Duration(milliseconds: 2500);
+
+  /// An off still counts flashes seen in this last part of [hazardEcho].
+  static const hazardStillFlashing = Duration(milliseconds: 1000);
+
+  Timer? _hazardCheck;
+  Timer? _hazardLate;
+  bool _hazardFlashed = false;
+  int? _hazardFlashMs;
+  final _hazardWatch = Stopwatch();
+
+  void _watchHazard(bool on) {
+    _hazardCheck?.cancel();
+    _hazardLate?.cancel();
+    _hazardFlashed = false;
+    _hazardFlashMs = null;
+    _hazardWatch
+      ..reset()
+      ..start();
+    if (!on) {
+      _hazardLate = Timer(hazardEcho - hazardStillFlashing, () {
+        _hazardFlashed = false;
+        _hazardFlashMs = null;
+      });
+    }
+    _hazardCheck = Timer(hazardEcho, () {
+      _hazardCheck = null;
+      final ok = _hazardFlashed == on;
+      logEvent('hazard', 'confirm', {'asked': on, 'ok': ok, 'ms': _hazardFlashMs});
+      if (ok || state.hazard != on) return;
+      state = state.copyWith(hazard: !on);
+      if (on) toast('Scooter did not confirm hazard', ToastType.warning);
+    });
+  }
+
+  /// No toast on success: both arrows flash and the key is lit. Only a
+  /// hazard the scooter did not confirm is said.
+  void _setHazard(bool on) {
     state = state.copyWith(hazard: on);
-    _int(
-      HhmisCmd.hazardToggle,
-      on ? HhmisCmd.hazardOn : HhmisCmd.hazardOff,
-      onSent: onSent ? (on ? 'Hazard on' : 'Hazard off') : null,
-    );
+    _int(HhmisCmd.hazardToggle, on ? HhmisCmd.hazardOn : HhmisCmd.hazardOff);
   }
 
   /// PARTY_MODE_HIGH_BEAM_ON/OFF drive the lamp directly and HHMIS never
@@ -3983,6 +4789,10 @@ class AidlVehicleNotifier extends VehicleNotifier {
   /// park, lock or long-press.
   @override
   void toggleHighBeam() {
+    if (!beamBackupOn) {
+      logEvent('hhmis', 'high_beam_refused', {'why': 'backup_off'});
+      return;
+    }
     if (state.smartHeadlight == SmartHeadlight.auto &&
         state.highBeam &&
         !_highBeamOverride) {
@@ -4005,18 +4815,16 @@ class AidlVehicleNotifier extends VehicleNotifier {
       return;
     }
     final on = !state.highBeam;
-    _highBeamOverride = on;
+    _setHighBeamOverride(on);
     logEvent('hhmis', 'high_beam_override', {'on': on, 'source': 'tap'});
     state = state.copyWith(
       highBeam: on || _lastRaw['BOOL_HIGH_BEAM_STATUS'] == true,
     );
-    _void(
-      on ? HhmisCmd.highBeamOn : HhmisCmd.highBeamOff,
-      onSent: on ? 'High beam on' : 'High beam off',
-    );
-    // "High beam off" is what was asked, not what happened: the vehicle
-    // keeps the beam when its own headlight logic has it (once,
-    // thirteen such toasts with the beam on throughout). Say so.
+    // No toast on success: the beam tell-tale and the key say it.
+    _void(on ? HhmisCmd.highBeamOn : HhmisCmd.highBeamOff);
+    // "Off" is what was asked, not what happened: the vehicle keeps the
+    // beam when its own headlight logic has it (once, thirteen "High beam
+    // off" toasts with the beam on throughout). Say so.
     _highBeamCheck?.cancel();
     if (!on) {
       _highBeamCheck = Timer(highBeamEcho, () {
@@ -4041,14 +4849,12 @@ class AidlVehicleNotifier extends VehicleNotifier {
     _void(on ? HhmisCmd.frontDrlOn : HhmisCmd.frontDrlOff);
     // The reported state often does not follow this command (once,
     // parked: three "off" taps, still reported on, three "off" toasts).
-    // Say what the scooter reported, not what was asked.
+    // Only a refusal is said: the tell-tale shows what the scooter did.
     _positionLightCheck?.cancel();
     _positionLightCheck = Timer(positionLightEcho, () {
       final did = state.positionLight == on;
       logEvent('hhmis', 'position_light_result', {'asked': on, 'did': did});
-      did
-          ? toast(on ? 'Position light on' : 'Position light off')
-          : toast('Position light: scooter did not confirm', ToastType.warning);
+      if (!did) toast('Position light: scooter did not confirm', ToastType.warning);
     });
   }
 
@@ -4074,6 +4880,12 @@ class AidlVehicleNotifier extends VehicleNotifier {
 
   @override
   void sendRegenMode(RegenMode mode) {
+    // Below the settings' own check: a regen change reconfigures the motor
+    // controller and must never go with the motor live.
+    if (!lockStateAllowed(state) || !state.provenStopped) {
+      logEvent('hhmis', 'regen_refused', {'state': state.vehicleState.name, 'stopped': state.provenStopped});
+      return;
+    }
     if (mode != RegenMode.standard && !capabilities.regenModes) {
       logEvent('hhmis', 'feature_blocked', {
         'feature': 'regen',
@@ -4086,6 +4898,25 @@ class AidlVehicleNotifier extends VehicleNotifier {
 
   @override
   void acceptHillHoldTerms() => _void(HhmisCmd.hillHoldConditionAccepted);
+
+  @override
+  bool calibrateHillHold() {
+    final sends = capabilities.sends(HhmisCmd.hillHoldCalibration);
+    logEvent('hhmis', 'hill_hold_calibration', {'asked': true, 'sent': sends});
+    if (!sends) return false;
+    _void(HhmisCmd.hillHoldCalibration);
+    return true;
+  }
+
+  void _calibrationAnswer(bool ok) {
+    final mine = ref.read(calibrationProvider.notifier).answered(ok);
+    logEvent('hhmis', 'hill_hold_calibration', {'ok': ok, 'asked_by_rider': mine});
+    if (!mine) return;
+    toast(
+      ok ? 'Hill hold calibrated' : 'Calibration failed. Park on level ground and try again',
+      ok ? ToastType.success : ToastType.warning,
+    );
+  }
 
   @override
   void sendAlarmSound(int index) => _int(HhmisCmd.alarmSoundAlert, index);
@@ -4155,18 +4986,19 @@ class AidlVehicleNotifier extends VehicleNotifier {
     // phone: show it, as stock does (`SettingsInfoManager.updateVolume` ->
     // `showVolumePopup`, 3 s). Once the buttons moved the volume
     // 5 to 14 and the screen showed nothing.
-    final external =
-        _volumeIndex != null &&
-        index != _volumeIndex &&
-        index != _volumeSentIndex;
+    final ours = index == _volumeSentIndex || _sentRecently(index);
+    final external = _volumeIndex != null && index != _volumeIndex && !ours;
     if (external) {
       Future.microtask(() {
         if (ref.mounted) onExternalVolume?.call();
       });
     }
     _volumeIndex = index;
+    logEvent('hhmis', 'volume', {'index': index, 'max': _volumeSteps, if (ours) 'echo': true});
+    // An earlier step of the rider's own drag: the level they moved on to
+    // stays.
+    if (ours && index != _volumeSentIndex) return state.volume;
     if (index != _volumeSentIndex) _volumeSentIndex = null;
-    logEvent('hhmis', 'volume', {'index': index, 'max': _volumeSteps});
     return volumeIndexFor(state.volume, _volumeSteps) == index
         ? state.volume
         : volumePercentFor(index, _volumeSteps);
@@ -4231,6 +5063,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
     }
     _report(HhmisCmd.btCallActiveStatus, update.activeStatus);
     _report(HhmisCmd.callStatus, update.callStatus);
+    callStateHandler?.call();
   }
 
   /// Switch-cube press while HHMIS knows a call is up (`setDepadEvent`):
@@ -4304,14 +5137,17 @@ class AidlVehicleNotifier extends VehicleNotifier {
   /// The limit is stock's hypercharge
   /// limit. It is kept across restarts and sent only while a hyper or boost
   /// charger is connected; [_sendChargeLimitAtHyperStart] sends it when one
-  /// starts. VOID_STOP_CHARGE (25) at the limit is not sent: whether the
-  /// VCU stops by itself is unanswered.
+  /// starts, and [_chargeLimitReached] stops the charge there, as stock.
   @override
   void setChargeLimit(int percent) {
     final limit = percent.clamp(50, 100);
+    _riderLimit = limit;
     state = state.copyWith(chargeLimit: limit);
     PrefsService.setInt(PrefsKeys.chargeLimit, limit);
-    if (state.hyperCharging) _int(HhmisCmd.chargeLimit, limit);
+    if (state.hyperCharging) {
+      _hcLimit = limit;
+      _int(HhmisCmd.chargeLimit, limit);
+    }
   }
 
   @override
@@ -4320,6 +5156,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
     final index = volumeIndexFor(state.volume, _volumeSteps);
     if (index == _volumeSentIndex) return;
     _volumeSentIndex = index;
+    _volumeSent[index] = AnalyticsLogger.instance.monoMicros;
     _cmd('setVolume', index);
   }
 
@@ -4347,8 +5184,64 @@ class AidlVehicleNotifier extends VehicleNotifier {
   @override
   void setChimeVolume(int level) => _cmd('setChimeVolume', level.clamp(0, 14));
 
+  bool _chimeResynced = false;
+  bool _chimeChecked = false;
+
+  /// Once per bind, and only on what any rider command would wait for: the
+  /// volume calls are not numbered, so [_invoke] would not hold this one on
+  /// an unchecked build. No toast: the rider did not ask for it.
+  @override
+  String? resyncChimeVolume(int level) {
+    if (_chimeResynced) return 'done';
+    final v = state;
+    final why = software.value == null
+        ? 'identifying'
+        : _commandsHeld
+        ? 'unchecked'
+        : !v.hhmisConnected
+        ? 'unbound'
+        : v.locked || v.scooterAsleep || v.touchDisabled
+        ? 'locked'
+        : ref.read(lockHeldProvider)
+        ? 'lock_held'
+        : !v.provenStopped
+        ? 'not_stopped'
+        : null;
+    if (why != null) return why;
+    _chimeResynced = true;
+    setChimeVolume(level);
+    return null;
+  }
+
+  @override
+  void acknowledgeHealthPopup() {
+    _send('acknowledgePopup', null).then((r) => logEvent('hhmis', 'popup_ack', {'ok': r.ok}));
+  }
+
   @override
   void setSoundMood(int mood) => _int(HhmisCmd.modeUpdate, mood);
+
+  @override
+  void playChime(int chime) => _int(HhmisCmd.playChime, chime);
+
+  /// Stock sends the rider's pick and says nothing when it does not go:
+  /// the look has changed either way.
+  @override
+  void saveThemeToProfile(int theme) {
+    if (!capabilities.sends(HhmisCmd.themeUpdate)) return;
+    _send('sendIntCmd', {'cmd': HhmisCmd.themeUpdate, 'value': theme});
+  }
+
+  /// HPMS `updateInt(INT_AUTO_INDICATOR)`: the vehicle service does not
+  /// keep this switch, so without it the next profile load replays the
+  /// old one (U10-F1).
+  @override
+  void saveAutoTurnOffToProfile(bool on) {
+    ref.read(btBridgeProvider).invoke('profileUpdateInt', {'cmd': profileAutoIndicator, 'value': on ? 1 : 0}).then(
+      (r) => logEvent('hpms', 'profile_save', {'what': 'autoTurnOff', 'ok': r == true}),
+      onError: (Object e) => logEvent('hpms', 'profile_save', {'what': 'autoTurnOff', 'ok': false, 'error': e is PlatformException ? (e.message ?? e.code) : e.runtimeType.toString()}),
+    );
+  }
 
   @override
   void setFeature(RidingFeature feature, bool on) {
@@ -4366,7 +5259,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
         }
       }
     }
-    final cmd = HhmisCmd.features[feature];
+    final cmd = HhmisCmd.features[feature] ?? (feature == RidingFeature.smartPark ? profile.smartParkCommand : null);
     if (cmd == null) return;
     // Never switch on something the scooter says it lacks,
     // or that its software has no command for.
@@ -4497,7 +5390,13 @@ class AidlVehicleNotifier extends VehicleNotifier {
       'hhmis_up_s': _upForSeconds(),
     });
     _lockWhileMovingTimer = Timer.periodic(lockWhileMovingCheck, (_) => _checkLockHold());
+    ref.read(lockHeldProvider.notifier).set(true);
   }
+
+  /// A LOCK is being held back until the scooter is seen stopped: the
+  /// dashboard shows it unlocked, but it may really be locked, so nothing
+  /// that is only for an unlocked scooter is sent meanwhile.
+  bool get lockHeld => _lockWhileMovingTimer != null;
 
   void _checkLockHold() {
     final since = _lockWhileMovingSinceMicros;
@@ -4529,6 +5428,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
   void _endLockHold() {
     _lockWhileMovingTimer?.cancel();
     _lockWhileMovingTimer = null;
+    if (ref.mounted) ref.read(lockHeldProvider.notifier).set(false);
     _lockWhileMovingSinceMicros = null;
     _lockWhileMovingStoppedMicros = null;
   }
@@ -4629,7 +5529,7 @@ class AidlVehicleNotifier extends VehicleNotifier {
     logEvent('safety', 'passcode_no_answer', {});
     toast("Scooter didn't answer, try again", ToastType.warning);
     _finishPasscode(false, VehicleNotifier.passcodeNoAnswer);
-    _checkStaleness(threshold: passcodeStaleness);
+    _checkStaleness(threshold: passcodeStaleness, passcodeUnanswered: true);
   }
 
   void _finishPasscode(bool ok, int remaining) {

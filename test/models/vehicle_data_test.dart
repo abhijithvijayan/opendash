@@ -159,7 +159,7 @@ void main() {
     test('banner actions: retry on a failed unlock, the notice passes its own through', () {
       final unlock = const VehicleData(unlockFailedWarning: true).alerts.single;
       expect(unlock.action, AlertAction.retryUnlock);
-      const restart = VehicleNotice(72, 'Scooter issue', 'Restart the scooter', AlertPriority.critical,
+      const restart = VehicleNotice(72, 'Scooter fault', 'Restart to clear it', AlertPriority.critical,
           action: AlertAction.restartScooter);
       expect(const VehicleData(notice: restart).alerts.single.action, AlertAction.restartScooter);
       expect(const VehicleData(lockFailedWarning: true).alerts.single.action, isNull);

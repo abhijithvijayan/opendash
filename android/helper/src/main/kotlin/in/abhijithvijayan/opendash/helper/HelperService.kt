@@ -1,6 +1,7 @@
 package `in`.abhijithvijayan.opendash.helper
 
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
 import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
@@ -16,6 +17,7 @@ import android.graphics.PixelFormat
 import android.graphics.Point
 import android.os.SystemClock
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -29,6 +31,8 @@ import `in`.abhijithvijayan.opendash.helper.Rules.Button
 import `in`.abhijithvijayan.opendash.helper.Rules.Cause
 import `in`.abhijithvijayan.opendash.helper.Rules.Shown
 import `in`.abhijithvijayan.opendash.island.IslandHost
+import `in`.abhijithvijayan.opendash.island.IslandScale
+import `in`.abhijithvijayan.opendash.island.IslandTab
 import `in`.abhijithvijayan.opendash.island.IslandWindow
 
 /// The helper's eyes and hands. It sees which app is in front (never what
@@ -52,7 +56,12 @@ class HelperService : AccessibilityService() {
     private val main get() = Hub.main
 
     private var front: String? = null
-    private var fullScreen = false
+    /// When Android last named a new app in front, and when OpenDash last
+    /// started saying its own screen is (elapsed realtime).
+    private var frontAt = 0L
+    private var ownFrontAt = 0L
+    private var lastOwnFront = false
+    private var linkedSinceBoot = false
     private var lastTouch = SystemClock.elapsedRealtime()
     private var cardClosed = false
     private var installed = true
@@ -97,6 +106,10 @@ class HelperService : AccessibilityService() {
     }
 
     override fun onServiceConnected() {
+        // As helper_service.xml says, and also here: after an update Android
+        // keeps the old file's 100 ms until the service is turned on again
+        // (api29_test, 2026-12-07).
+        serviceInfo = serviceInfo?.apply { notificationTimeout = 0 }
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         Recovery.init(this)
         ignored = buildSet {
@@ -112,6 +125,7 @@ class HelperService : AccessibilityService() {
             addDataScheme("package")
         })
         Hub.onChange = { update() }
+        Hub.onBack = { performGlobalAction(GLOBAL_ACTION_BACK) }
         Hub.accessibilityOn = true
         main.post(tick)
     }
@@ -129,6 +143,7 @@ class HelperService : AccessibilityService() {
     private fun stop() {
         main.removeCallbacks(tick)
         Hub.onChange = null
+        Hub.onBack = null
         Hub.accessibilityOn = false
         try {
             unregisterReceiver(packages)
@@ -150,8 +165,8 @@ class HelperService : AccessibilityService() {
                 if (pkg != front) {
                     front = pkg
                     lastTouch = SystemClock.elapsedRealtime()
+                    frontAt = lastTouch
                 }
-                fullScreen = readFullScreen()
                 update()
             }
         }
@@ -168,14 +183,6 @@ class HelperService : AccessibilityService() {
         island = null
         update()
     }
-
-    /// The status bar is gone: the app in front is in full screen (a video).
-    /// Read from the insets of the helper's own corner window (the landscape
-    /// lock, up whenever another app is in front): the window list that would
-    /// say it is not given to a service that reads no window content.
-    private var statusBarShown = true
-
-    private fun readFullScreen(): Boolean = lock != null && !statusBarShown
 
     /// `currentWindowMetrics` is Android 11; Gen 1 is Android 10.
     @Suppress("DEPRECATION")
@@ -202,6 +209,10 @@ class HelperService : AccessibilityService() {
         home = packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == HelperContract.OPENDASH
     }
 
+    /// Since when OpenDash has said its activity is not on top (elapsed
+    /// realtime), 0 while it is or has not said.
+    private var notTopSince = 0L
+
     private fun inputs(): Rules.Inputs {
         val now = SystemClock.elapsedRealtime()
         val s = Hub.state
@@ -209,12 +220,14 @@ class HelperService : AccessibilityService() {
         // the moment it fell silent past the limit.
         val hung = Hub.hung(now)
         val linked = Hub.linked && !hung
+        if (linked) linkedSinceBoot = true
         val goneMs = if (hung) now - Hub.lastHeard - HelperContract.HUNG_MS else now - Hub.goneAt
         if (linked) cardClosed = false else refreshPackages()
         Recovery.check(linked)
         val moving = s.getBoolean(HelperContract.K_MOVING, false)
         val lastMoving = s.getLong(HelperContract.K_LAST_MOVING, 0L)
         val model = if (linked) Hub.island else null
+        val sheet = model?.get("state") == "sheet"
         // Android names the app in front only when it changes, and the helper
         // reads no window content, so after a (re)start it may not know. What
         // Android said wins: it is said at once, and OpenDash's word lags at
@@ -224,15 +237,23 @@ class HelperService : AccessibilityService() {
         // said nothing yet.
         val said = linked && s.containsKey(HelperContract.K_OWN_FRONT)
         val ownFront = s.getBoolean(HelperContract.K_OWN_FRONT, false)
+        if (ownFront && !lastOwnFront) ownFrontAt = now
+        lastOwnFront = ownFront
+        val top = openDashTop()
+        val saysTop = linked && s.containsKey(HelperContract.K_OWN_TOP)
+        if (!saysTop || top) notTopSince = 0L else if (notTopSince == 0L) notTopSince = now
+        // OpenDash's own stamp of when its screen came forward: unlike the
+        // moment the helper saw "in front" begin, it moves on every return,
+        // including one where "in front" never went false.
+        val ownSince = maxOf(ownFrontAt, if (linked) s.getLong(HelperContract.K_OWN_FRONT_AT, 0L) else 0L)
         val known = when {
             front != null -> front
-            said && ownFront -> HelperContract.OPENDASH
+            said && (ownFront || top) -> HelperContract.OPENDASH
             else -> UNKNOWN
         }
         return Rules.Inputs(
             front = known,
             keyguard = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked,
-            fullScreen = fullScreen,
             idleMs = now - lastTouch,
             portrait = portrait(),
             lockSettled = lock != null && now - lockAt > 1000,
@@ -247,7 +268,14 @@ class HelperService : AccessibilityService() {
             openDashKnowsHelper = knowsHelper,
             locked = s.getBoolean(HelperContract.K_LOCKED, false),
             moving = moving,
-            ownFront = s.getBoolean(HelperContract.K_OWN_FRONT, false),
+            ownFront = ownFront,
+            // Android named another app after OpenDash last said it was in
+            // front: how long ago. 0 while OpenDash's word is the newer one.
+            otherFrontMs = Rules.otherFrontMs(now, frontAt, ownSince),
+            openDashTop = top,
+            notTopMs = if (notTopSince == 0L) 0L else now - notTopSince,
+            linkedSinceBoot = linkedSinceBoot,
+            sinceBootMs = now,
             islandShowing = s.getBoolean(HelperContract.K_ISLAND, false),
             attention = if (model != null) IslandWindow.holding(model) else s.getBoolean(HelperContract.K_ATTENTION, false),
             islandMoving = s.getBoolean(HelperContract.K_ISLAND_MOVING, false),
@@ -256,11 +284,20 @@ class HelperService : AccessibilityService() {
             stockChosen = s.getBoolean(HelperContract.K_STOCK_CHOSEN, false),
             islandModel = model != null,
             islandGhost = model?.get("ghost") == true,
-            islandExpandable = model?.get("expandable") == true,
-            islandOffersDashboard = (model?.get("apps") as? List<*>).orEmpty().any { (it as? Map<*, *>)?.get("id") == "dashboard" },
+            islandManagesTuck = model?.get("autoTuck") == true,
+            islandTucked = model?.get("tucked") == true,
+            islandTucking = model?.get("tucking") == true,
+            islandUp = model != null || s.getBoolean(HelperContract.K_ISLAND_UP, false),
+            islandOffersDashboard = model?.get("wayBack") == true || (model?.get("apps") as? List<*>).orEmpty().any { (it as? Map<*, *>)?.get("id") == "dashboard" },
             silentMs = now - Hub.lastHeard,
+            islandSheet = sheet,
+            guide = model?.get("guide") != null,
         )
     }
+
+    /// OpenDash says Android has its activity on top; only from a live,
+    /// talking OpenDash, whose word it is.
+    private fun openDashTop() = Hub.linked && !Hub.hung() && Hub.state.getBoolean(HelperContract.K_OWN_TOP, false)
 
     private fun update() {
         if (!::wm.isInitialized) return
@@ -287,12 +324,17 @@ class HelperService : AccessibilityService() {
     /// row never blinks when the island lands somewhere else.
     private fun show(shown: Shown) {
         val s = Hub.state
-        val content = listOf(shown, s.getBoolean(HelperContract.K_LIGHT), s.getInt(HelperContract.K_BONE))
+        val tabGravity = if (shown is Shown.Row && shown.tucked) tabGravity() else null
+        val content = listOf(shown, s.getBoolean(HelperContract.K_LIGHT), s.getInt(HelperContract.K_BONE), tabGravity, Hub.island?.get("guide"))
         if (shown is Shown.Row && shown.island && showIsland(shown, content)) return
-        dropIsland()
+        // OpenDash's Apps sheet is coming up under this window (an
+        // accessibility overlay, always above it): the open panel stayed
+        // over the sheet while it faded (2026-12-06). Gone at once.
+        val sheet = Hub.island?.get("state") == "sheet"
+        dropIsland(now = sheet)
         val current = win
         if (shown is Shown.Nothing) {
-            fadeOut(current)
+            if (sheet && current != null) remove(current) else fadeOut(current)
             win = null
             return
         }
@@ -306,7 +348,7 @@ class HelperService : AccessibilityService() {
         win = null
         val view = when (shown) {
             is Shown.Card -> cardView(shown)
-            is Shown.Row -> if (shown.tucked) tabView() else rowView(shown)
+            is Shown.Row -> if (tabGravity != null) tabView(tabGravity) else rowView(shown)
             else -> return
         }
         val params = placement(shown, view)
@@ -342,6 +384,14 @@ class HelperService : AccessibilityService() {
                 openDashboard("island")
                 return
             }
+            if (id == "navBack") {
+                val model = Hub.island
+                if (model?.get("state") == "panel" && model["navBack"] == true &&
+                    !Hub.state.getBoolean(HelperContract.K_MOVING) && !Hub.state.getBoolean(HelperContract.K_OWN_FRONT)) {
+                    androidBack()
+                }
+                return
+            }
             Hub.islandEvent(HelperContract.EV_TAP) { putString(HelperContract.K_ID, id) }
         }
 
@@ -352,7 +402,9 @@ class HelperService : AccessibilityService() {
             }
         }
 
-        override fun carried(on: Boolean) {}
+        override fun carried(on: Boolean) {
+            Hub.islandEvent(HelperContract.EV_CARRIED) { putBoolean(HelperContract.K_ON, on) }
+        }
 
         override fun drawn(seq: Int, state: Any?, ghost: Boolean) {
             // Only now, with its first frame on screen, does OpenDash's own
@@ -370,6 +422,13 @@ class HelperService : AccessibilityService() {
         }
 
         override fun placed(rect: android.graphics.Rect?, holding: Boolean) {}
+
+        override fun gesture(kind: String, upUptimeMs: Long) {
+            Hub.islandEvent(HelperContract.EV_PULL) {
+                putString(HelperContract.K_KIND, kind)
+                putLong(HelperContract.K_UP, upUptimeMs)
+            }
+        }
 
         override fun lost() = unhost()
     }
@@ -414,16 +473,47 @@ class HelperService : AccessibilityService() {
 
     /// The row under the island, or nothing while the island is held (an
     /// alert, the open panel): the row adds nothing then.
-    private fun attachment(shown: Shown.Row): View? = if (shown.buttons.isEmpty()) null else rowView(shown)
+    private fun attachment(shown: Shown.Row): View? {
+        val row = if (shown.buttons.isEmpty()) null else rowView(shown)
+        val guide = Hub.island?.get("guide") as? Map<*, *>
+        if (!shown.guide || guide == null) return row
+        val l = look()
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            if (row != null) addView(row)
+            addView(
+                GuideMarks.view(context, l, guide) { choice ->
+                    touched()
+                    Hub.islandEvent(HelperContract.EV_GUIDE) { putString(HelperContract.K_CHOICE, choice) }
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    if (row != null) topMargin = l.px(IslandWindow.GAP)
+                },
+            )
+        }
+    }
 
-    private fun dropIsland() {
+    private fun dropIsland(now: Boolean = false) {
         val w = island ?: return
         island = null
         islandModel = null
         islandRow = null
         w.animate().cancel()
-        w.animate().alpha(0f).setDuration(120).withEndAction { w.remove() }.start()
+        if (now) {
+            w.visibility = View.INVISIBLE
+            w.remove()
+        } else {
+            w.animate().alpha(0f).setDuration(120).withEndAction { w.remove() }.start()
+        }
         unhost()
+    }
+
+    private fun remove(old: Win) {
+        old.view.animate().cancel()
+        try {
+            wm.removeViewImmediate(old.view)
+        } catch (_: Exception) {
+        }
     }
 
     private fun unhost() {
@@ -470,7 +560,7 @@ class HelperService : AccessibilityService() {
 
     private fun look(): Look {
         val (w, h) = screenSize()
-        return Look(this, maxOf(w, h) / 1280f, Hub.state)
+        return Look(this, IslandScale.of(w, h).f, Hub.state)
     }
 
     // --- Windows -----------------------------------------------------------
@@ -497,19 +587,23 @@ class HelperService : AccessibilityService() {
         }
         val row = shown as Shown.Row
         if (row.tucked) {
-            return params(l.px(160f), l.px(88f)).apply {
-                gravity = Gravity.TOP or Gravity.START
-                x = (sw - l.px(160f)) / 2
+            // The band reaches the edge. Laid out under the status bar while
+            // that shows, as the island's window is, so Android's pull for
+            // the notification shade stays Android's.
+            return params(l.px(IslandTab.BAND_WIDTH.toFloat()), l.px(IslandTab.BAND_DEPTH.toFloat())).apply {
+                gravity = tabGravity()
+                flags = flags and WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN.inv()
+                x = 0
+                y = 0
             }
         }
         val s = Hub.state
         val iw = s.getInt(HelperContract.K_ISLAND_W)
         val edge = l.px(12f)
         if (!row.underIsland || iw <= 0) {
-            val w = l.px(460f)
-            return params(w, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.TOP or Gravity.START
-                x = (sw - w) / 2
+            return params(l.px(460f), WindowManager.LayoutParams.WRAP_CONTENT).apply {
+                gravity = tabGravity()
+                x = if (gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.CENTER_HORIZONTAL) 0 else edge
                 y = edge
             }
         }
@@ -558,25 +652,9 @@ class HelperService : AccessibilityService() {
         }
         if (lock != null) return
         val v = View(this)
-        v.setOnApplyWindowInsetsListener { _, insets ->
-            @Suppress("DEPRECATION")
-            val shown = insets.systemWindowInsetTop > 0
-            if (shown != statusBarShown) {
-                statusBarShown = shown
-                fullScreen = readFullScreen()
-                // Into full screen: the row has its five seconds from now.
-                touched()
-                main.post { update() }
-            }
-            insets
-        }
         val p = params(1, 1, touchable = false).apply {
             screenOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             gravity = Gravity.TOP or Gravity.START
-            // Asks for the system bars' insets, which say whether the status
-            // bar is up (readFullScreen).
-            @Suppress("DEPRECATION")
-            flags = flags or WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR
         }
         try {
             wm.addView(v, p)
@@ -643,14 +721,12 @@ class HelperService : AccessibilityService() {
         Button.DASHBOARD -> l.button("Dashboard", Glyph.Kind.DIAL, primary, 64f, 88f, size, pad) { openDashboard("dashboard") }
         Button.OPEN_DASHBOARD -> l.button("Open dashboard", Glyph.Kind.DIAL, primary, 64f, 88f, size, pad) { openDashboard("open") }
         Button.BACK -> l.button("Back", Glyph.Kind.BACK, primary, 64f, 88f, size, pad) {
-            touched()
-            Hub.tap("back")
-            performGlobalAction(GLOBAL_ACTION_BACK)
+            androidBack()
         }
-        Button.MORE -> l.button("More", Glyph.Kind.MORE, primary, 64f, 88f, size, pad) {
+        Button.APPS -> l.button("Apps", Glyph.Kind.APPS, primary, 64f, 88f, size, pad) {
             touched()
-            // OpenDash opens the panel as a tap on the island does.
-            Hub.tap("more")
+            // OpenDash decides: its Apps sheet over the app.
+            Hub.tap(Rules.APPS_TAP)
         }
         Button.ROTATE -> l.button("Rotate", Glyph.Kind.ROTATE, primary, 64f, 88f, size, pad) {
             touched()
@@ -661,28 +737,51 @@ class HelperService : AccessibilityService() {
         Button.STOCK_DASHBOARD -> l.button("Stock dashboard", null, primary, 64f, 88f, size, pad) { openStock() }
     }
 
-    private fun tabView(): View {
+    private fun androidBack() {
+        touched()
+        Hub.tap("back")
+        performGlobalAction(GLOBAL_ACTION_BACK)
+    }
+
+    private fun tabGravity(): Int {
+        val snap = Hub.state.getString(HelperContract.K_SNAP) ?: Hub.island?.get(HelperContract.K_SNAP) as? String
+        val vertical = if (snap?.getOrNull(0) == 'b') Gravity.BOTTOM else Gravity.TOP
+        val horizontal = when (snap?.getOrNull(1)) {
+            'l' -> Gravity.LEFT
+            'r' -> Gravity.RIGHT
+            else -> Gravity.CENTER_HORIZONTAL
+        }
+        return vertical or horizontal
+    }
+
+    /// The whole band takes the finger: any touch on it, a tap or a pull,
+    /// brings the row back (untouched for a while is what tucked it).
+    @SuppressLint("ClickableViewAccessibility")
+    private fun tabView(gravity: Int): View {
         val l = look()
-        // Settings follows Android's day/night mode. Other apps can draw any
-        // colour here, so the tab also needs an edge that contrasts with its fill.
-        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-        val fill = if (front == "com.android.settings") {
-            when (night) {
-                Configuration.UI_MODE_NIGHT_NO -> Color.rgb(20, 22, 26)
-                Configuration.UI_MODE_NIGHT_YES -> Color.rgb(232, 234, 240)
-                else -> l.primaryFill
-            }
-        } else l.primaryFill
-        val edge = if (Color.luminance(fill) > 0.18f) Color.BLACK else Color.WHITE
+        val tab = IslandTab.drawable(l.light, l.f)
+        val vertical = gravity and Gravity.VERTICAL_GRAVITY_MASK
         return FrameLayout(this).apply {
-            addView(View(context).apply {
-                background = l.rounded(fill, 8f).apply { setStroke(maxOf(1, l.px(2f)), edge) }
-            }, FrameLayout.LayoutParams(l.px(120f), l.px(10f), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            addView(View(context).apply { background = tab },
+                FrameLayout.LayoutParams(l.px(IslandTab.WIDTH.toFloat()), l.px(IslandTab.HEIGHT.toFloat()),
+                    vertical or Gravity.CENTER_HORIZONTAL).apply {
+                    if (vertical == Gravity.BOTTOM) bottomMargin = l.px(IslandTab.INSET.toFloat()) else topMargin = l.px(IslandTab.INSET.toFloat())
+                })
             contentDescription = "Show the dashboard controls"
             isClickable = true
             setOnClickListener {
                 touched()
                 update()
+            }
+            setOnTouchListener { v, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> touched()
+                    MotionEvent.ACTION_UP -> {
+                        v.performClick()
+                        return@setOnTouchListener true
+                    }
+                }
+                false
             }
         }
     }
@@ -782,7 +881,7 @@ class HelperService : AccessibilityService() {
             ))
         } catch (_: Exception) {
         }
-        main.postDelayed({ if (front != HelperContract.OPENDASH) performGlobalAction(GLOBAL_ACTION_HOME) }, 2000)
+        main.postDelayed({ if (front != HelperContract.OPENDASH && !openDashTop()) performGlobalAction(GLOBAL_ACTION_HOME) }, 2000)
     }
 
     private fun openStock() {

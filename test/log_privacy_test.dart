@@ -50,7 +50,7 @@ void main() {
       }
     }
     final net = File('android/app/src/main/kotlin/in/abhijithvijayan/opendash/Net.kt').readAsStringSync();
-    expect(RegExp(r'Analytics\.log\("net", "state", mapOf\("networks" to state\.map\(::forLog\)\)\)').hasMatch(net), isTrue);
+    expect(RegExp(r'Analytics\.log\("net", "state", mapOf\("networks" to state\.map\(::forLog\), "cell" to cell\(context\)\)\)').hasMatch(net), isTrue);
     expect(RegExp(r'"networks" to state\)').hasMatch(net), isFalse);
   });
 
@@ -73,12 +73,15 @@ void main() {
     test('the network error lines in Kotlin go through LogText', () {
       const dir = 'android/app/src/main/kotlin/in/abhijithvijayan/opendash';
       final net = File('$dir/Net.kt').readAsStringSync();
+      final resolvers = File('$dir/ResolverChain.kt').readAsStringSync();
+      final direct = File('$dir/DirectTls.kt').readAsStringSync();
       final plugin = File('$dir/PlatformPlugin.kt').readAsStringSync();
-      for (final src in [net, plugin]) {
+      for (final src in [net, resolvers, direct, plugin]) {
         expect(RegExp(r'"error" to e\.toString\(\)').hasMatch(src), isFalse);
         expect(RegExp(r'javaClass\.simpleName \+ \(\w+\.message').hasMatch(src), isFalse);
       }
-      expect(net.contains('LogText.error(e)'), isTrue);
+      expect(resolvers.contains('LogText.error(e)'), isTrue);
+      expect(direct.contains('LogText.error(e'), isTrue);
       expect(plugin.contains('LogText.error(e)'), isTrue);
     });
   });

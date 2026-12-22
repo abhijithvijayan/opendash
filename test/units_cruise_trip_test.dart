@@ -173,7 +173,7 @@ void main() {
         v.setAlbumArt('');
         expect(c.read(vehicleProvider).hasAlbumArt, isFalse);
         expect(c.read(vehicleProvider).customerSupportNumber, '080-33113311');
-        expect(c.read(vehicleProvider).rejectCallText, "Hey, I'm riding. I'll call you back later");
+        expect(c.read(vehicleProvider).rejectCallText, "Riding now, I'll call you back");
       });
     });
   });
@@ -303,10 +303,13 @@ void main() {
       v().setVehicleState(VehicleState.parked);
       await settle(tester);
       container.read(settingsScreenOpenProvider.notifier).open();
+      container.read(settingsSectionProvider.notifier).set(SettingsSection.general);
       await settle(tester);
-      await tester.ensureVisible(k('temp-unit'));
+      await tester.ensureVisible(k('distance-unit'));
       await settle(tester);
       await tester.tap(find.descendant(of: k('distance-unit'), matching: find.text('mi')));
+      await tester.ensureVisible(k('temp-unit'));
+      await settle(tester);
       await tester.tap(find.descendant(of: k('temp-unit'), matching: find.text('°F')));
       await settle(tester);
       expect(container.read(useMilesProvider), isTrue);
@@ -325,16 +328,15 @@ void main() {
       expect(find.text('mi range'), findsOneWidget);
     });
 
-    testWidgets('now playing shows a letter tile with art and a note without', (tester) async {
+    testWidgets('now playing shows a music note, never the title\'s first letter (it read as a gear)', (tester) async {
       await pumpApp(tester);
       v().setMediaPlaying(true);
       await settle(tester);
-      expect(find.descendant(of: k('np-letter'), matching: find.text('N'), matchRoot: true), findsOneWidget);
-      expect(find.byIcon(Icons.music_note_rounded), findsNothing);
+      expect(find.descendant(of: k('np-art'), matching: find.byIcon(Icons.music_note_rounded)), findsOneWidget);
+      expect(find.descendant(of: k('np-art'), matching: find.text('N')), findsNothing);
       v().setAlbumArt('');
       await settle(tester);
-      expect(k('np-letter'), findsNothing);
-      expect(find.byIcon(Icons.music_note_rounded), findsOneWidget);
+      expect(find.descendant(of: k('np-art'), matching: find.byIcon(Icons.music_note_rounded)), findsOneWidget);
     });
 
     testWidgets('emergency sheet lists the support number and toasts it on tap', (tester) async {

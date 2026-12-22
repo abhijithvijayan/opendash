@@ -5,12 +5,18 @@ import '../providers/mock_provider.dart';
 import 'access_state.dart';
 import 'crash_recovery.dart';
 import 'firmware_state.dart';
+import 'flagged_prompt.dart';
+import 'gallery_state.dart' show galleryOfferWantedProvider;
+import 'hints.dart';
+import 'notices_state.dart';
 import 'prompt_surface.dart';
 import 'riding_lockout.dart';
 import 'storage_wear_state.dart';
 import 'terms.dart';
 import 'theme_offer.dart';
 import 'theme_states.dart';
+import 'link_update.dart';
+import 'update_offer.dart';
 import 'whats_new.dart';
 
 /// Every prompt, card or dialog that comes up by itself, in the order they
@@ -38,18 +44,45 @@ enum DashPrompt {
   /// The tour after the rider's own Keep: an answer to their tap.
   themeGuide,
 
+  /// An installed app the catalogue flags: what it does and a one-tap
+  /// Remove, at a calm stop in Park.
+  flaggedApp,
+
   /// The head unit's storage is wearing out: about the hardware, before
   /// news about the app.
   storageWarning,
 
+  /// An update is downloaded, checked and ready: one the rider sent from
+  /// the phone (an answer to what they just did) or one this dashboard
+  /// found and fetched on Wi-Fi. Before the app's own news.
+  update,
+
+  /// A notice from the project in the signed catalogue: a known problem,
+  /// an update to take, news. Before the app's own news.
+  notice,
+
   /// An update's notes (or the way back to them after a Show me).
   whatsNew,
+
+  /// No check for updates has been answered for days: join Wi-Fi. After
+  /// the notes of the build that runs, before tours and offers.
+  updateNudge,
+
+  /// A fresh install's tour of its dashboard, once, before any theme card.
+  welcomeTour,
 
   /// A new theme to try; while What's new is unread, its notes are the offer.
   themeOffer,
 
+  /// New themes in the gallery: one card per batch, at most one in 14 days.
+  galleryOffer,
+
   /// Where something moved on the rider's own theme after an update.
   themeMoved,
+
+  /// A one-line tip about a gesture: last, and only at a stop where nothing
+  /// else came up (`lib/state/hints.dart`).
+  hint,
 }
 
 /// [UncheckedScooter] as a provider, for the turn.
@@ -76,10 +109,18 @@ final promptWantsProvider = Provider.family<bool, DashPrompt>((ref, p) => switch
       DashPrompt.firmwareChanged => ref.watch(firmwareChangeNoticeProvider) != null,
       DashPrompt.themeWithdrawn => ref.watch(themeWithdrawnCardProvider) != null,
       DashPrompt.themeGuide => ref.watch(themeGuideProvider) != null,
+      DashPrompt.flaggedApp => ref.watch(flaggedPromptProvider.select((a) => a.isNotEmpty)) && ref.watch(homeCalmProvider),
       DashPrompt.storageWarning => ref.watch(storageWarningProvider) != null && ref.watch(homeCalmProvider),
+      DashPrompt.update => ref.watch(updateCardProvider) != null || ref.watch(partUpdateCardProvider) != null,
+      DashPrompt.notice => ref.watch(noticeWantedProvider) != null,
       DashPrompt.whatsNew => ref.watch(whatsNewCardProvider) != null || ref.watch(whatsNewReturnProvider) != null,
+      DashPrompt.updateNudge =>
+        ref.watch(updateHintCardProvider) != null || ref.watch(updateNudgeCardProvider) != null || ref.watch(linkNudgeCardProvider),
+      DashPrompt.welcomeTour => ref.watch(welcomeTourWantedProvider) != null,
       DashPrompt.themeOffer => ref.watch(themeOfferWantedProvider) != null,
+      DashPrompt.galleryOffer => ref.watch(galleryOfferWantedProvider) != null,
       DashPrompt.themeMoved => ref.watch(themeMovedWantedProvider) != null,
+      DashPrompt.hint => ref.watch(hintWantedProvider) != null,
     });
 
 /// The one prompt that may be up now: the first in [DashPrompt]'s order

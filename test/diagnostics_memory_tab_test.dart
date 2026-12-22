@@ -47,7 +47,7 @@ void main() {
     await settle(tester);
     await tester.tap(k('section-diagnostics'));
     await settle(tester);
-    container.read(diagTabProvider.notifier).set(DiagTab.memory);
+    container.read(diagTabProvider.notifier).set(DiagTab.system);
     await settle(tester);
   }
 
@@ -71,7 +71,7 @@ void main() {
     seed();
     await openMemory(tester);
     expect(k('diag-memory'), findsOneWidget);
-    expect(find.text('590 MB'), findsNWidgets(2), reason: 'now, and the most so far');
+    expect(find.text('590 MB'), findsNWidgets(3), reason: 'the bar, now, and the most so far');
     expect(find.text('Most since it started'), findsOneWidget);
     expect(find.textContaining('Dart 420'), findsOneWidget);
     expect(find.text('620 MB of 2845 MB'), findsOneWidget);
@@ -127,12 +127,4 @@ void main() {
     expect(k('safe-report'), findsNothing);
   });
 
-  testWidgets('with the real typeface the fifth tab ends well clear of Service Mode', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(1280, 768));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await openMemory(tester);
-    final tab = tester.getRect(k('diag-tab-memory'));
-    final service = tester.getRect(k('diag-service-mode'));
-    expect(tab.right, lessThan(service.left - 100));
-  });
 }

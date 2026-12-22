@@ -8,6 +8,9 @@ enum ShowMe {
   /// Settings → Display at the theme list: several new themes to look at.
   themes,
 
+  /// The Themes page, whatever is installed: it also offers the gallery.
+  themeList,
+
   /// The gesture and control guide for the rider's current theme.
   themeGuide,
 
@@ -33,6 +36,12 @@ enum ShowMe {
   /// Settings → Display, whose Appearance switch is near the top.
   appearance,
 
+  /// Diagnostics, on its overview.
+  diagnostics,
+
+  /// Settings → Updates, at Ola's firmware and the switch that blocks it.
+  firmware,
+
   /// Diagnostics → Memory.
   memory,
 
@@ -41,6 +50,12 @@ enum ShowMe {
 
   /// Apps, as the swipe up opens it.
   apps,
+
+  /// Settings, on the page it opens on.
+  settings,
+
+  /// Settings → Display, where the shortcut key is chosen.
+  shortcutKey,
 }
 
 /// What a line is, shown as a tag of its own colour before it.
@@ -57,13 +72,13 @@ enum NoteKind {
 enum NoteNeed {
   /// The rider's own ride mode, DIY or My Mode (MoveOS 5 and later).
   customRide,
-
-  /// The low-battery "Got it" the scooter waits for (MoveOS 5 and later).
-  lowBatteryAck,
 }
 
 class ReleaseNote {
-  const ReleaseNote(this.id, this.text, {required this.kind, this.showMe, this.theme, this.needs});
+  const ReleaseNote(this.id, this.text, {required this.kind, this.showMe, this.theme, this.needs, this.detail});
+
+  /// A guide page's two lines under [text] ([ReleaseNotes.guide]).
+  final String? detail;
 
   /// Logged with `whats_new.action`; stable across text edits.
   final String id;
@@ -78,23 +93,113 @@ class ReleaseNote {
 }
 
 class ReleaseNotes {
-  const ReleaseNotes(this.version, this.items);
+  const ReleaseNotes(this.version, this.items, {this.guide = false});
   final String version;
   final List<ReleaseNote> items;
+
+  /// Shown a page at a time, [ReleaseNote.text] as the title and
+  /// [ReleaseNote.detail] under it ([upgradeGuide]).
+  final bool guide;
 }
 
+/// Riders who last saw the notes of a stable release before 0.6 (0.4.x,
+/// 0.5.x) missed most of what 0.6 changed: one update's short list would
+/// not tell them. They get this guide in its place, a page per change,
+/// each Show me landing on it ([upgradeGuideFor]).
+const upgradeGuide = ReleaseNotes('0.6.0-guide', guide: true, [
+  ReleaseNote('g-island', 'The island, over every app',
+      detail: 'Tap it for hazard and quick keys, pull it down for all your apps, push it up to tuck it away, hold it to move it. '
+          'It shows you how the first time.',
+      kind: NoteKind.improved),
+  ReleaseNote('g-apps', 'Apps and the Store',
+      detail: 'One Apps key at every stop, over every app. The Store puts updates first, with Update all. '
+          'Low on memory, Apps names what to close.',
+      kind: NoteKind.improved, showMe: ShowMe.apps),
+  ReleaseNote('g-themes', 'Themes from the gallery',
+      detail: 'The theme you use came along. Get new ones in Themes, and try each for 30 seconds before you keep it. '
+          'The phone app makes one from your photos.',
+      kind: NoteKind.added, showMe: ShowMe.themeList),
+  ReleaseNote('g-dash', "Your dashboard's own tour",
+      detail: 'Where the swipes, the trip and the pages are on your theme. '
+          'On every theme, pull down from the top for Wi-Fi, Bluetooth, brightness and Lock.',
+      kind: NoteKind.added, showMe: ShowMe.themeGuide),
+  ReleaseNote('g-lock', 'Locking',
+      detail: 'Lock works only in Park. On most themes the shortcut key is Lock: tap it, then tap again. '
+          'If the handlebar stays free, the lock screen says so.',
+      kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
+  ReleaseNote('g-updates', "OpenDash's updates, and Ola's",
+      detail: 'OpenDash downloads its own on Wi-Fi and waits in one card until you install. '
+          "Ola's firmware updates are kept off, where your scooter allows it, so OpenDash stays.",
+      kind: NoteKind.improved, showMe: ShowMe.firmware),
+  ReleaseNote('g-safety', 'Safety you can see',
+      detail: 'Tyre pressure warnings. Shift to Park when the motor is on over an app that is not for riding. '
+          'And the dash says why the scooter refused something.',
+      kind: NoteKind.added),
+  ReleaseNote('g-settings', 'Settings you can search',
+      detail: 'Grouped by what you do, in plain words. Each rider with their own passcode keeps their own settings.',
+      kind: NoteKind.improved, showMe: ShowMe.settings),
+  ReleaseNote('g-diagnostics', 'Diagnostics at a glance',
+      detail: 'All good, or what needs a look. Each battery cell against the average, a test for each handlebar switch, '
+          'and a report for a workshop.',
+      kind: NoteKind.improved, showMe: ShowMe.diagnostics),
+  ReleaseNote('g-helper', 'OpenDash Helper',
+      detail: "Dashboard and Back over every app, Android's own screens too. The stock dashboard stays in Apps, under System.",
+      kind: NoteKind.added, showMe: ShowMe.helper),
+]);
+
+/// The first release [upgradeGuide] covers.
+const upgradeGuideSince = '0.6.0-beta.1';
+
+/// The first release that carries [upgradeGuide]: the beta before the 0.6
+/// stable release. Earlier versions show their own notes, as they did.
+const upgradeGuideFirst = '0.6.0-beta.9';
+
+/// [upgradeGuide], for a rider who last saw notes before [upgradeGuideSince]
+/// (or none, "0") and now runs [upgradeGuideFirst] or later; null otherwise.
+ReleaseNotes? upgradeGuideFor(String seen, String version) =>
+    compareVersions(seen, upgradeGuideSince) < 0 && compareVersions(version, upgradeGuideFirst) >= 0 ? upgradeGuide : null;
+
 /// What a rider sees after an update, one short list per version, read on
-/// a 7-inch screen at a stop: 4 to 7 plain lines, each at most 90 letters.
-/// A version with no entry shows the newest entry before it, once.
+/// a 7-inch screen at a stop: up to 7 plain lines, each at most 90 letters.
+/// A version with no entry shows the newest entry before it, once. Betas'
+/// entries go when their stable release is made: its own says it all.
 const releaseNotes = <String, ReleaseNotes>{
-  '0.6.0-beta.1': ReleaseNotes('0.6.0-beta.1', [
-    ReleaseNote('touch-diagnostics', 'Touch diagnostics now show whether taps reach the dashboard.', kind: NoteKind.improved),
-    ReleaseNote('quick-controls-centered', 'The riding quick controls are centered in the pull-down strip.', kind: NoteKind.fixed),
-    ReleaseNote('touch-failure-toast', 'A dashboard touch failure now shows a more accurate message.', kind: NoteKind.fixed),
-    ReleaseNote('touch-event-tracing', 'Touch diagnostics trace delivery through Android and Flutter.', kind: NoteKind.improved),
+  // Also the release's text on the update screen of the build before it
+  // (`scripts/rider_notes.dart`): it says what 0.6 is to a 0.5 rider, not
+  // what changed since the last beta.
+  '0.6.0': ReleaseNotes('0.6.0', [
+    ReleaseNote('v060-themes', 'A theme gallery: get new themes, or make one from your photos in the phone app.',
+        kind: NoteKind.added, showMe: ShowMe.themeList),
+    ReleaseNote('v060-apps', 'Apps opens over any app: pull the island down, or swipe up on the dash.',
+        kind: NoteKind.added, showMe: ShowMe.apps),
+    ReleaseNote('v060-firmware', "Ola's firmware updates are kept off, where your scooter allows it, so OpenDash stays.",
+        kind: NoteKind.added, showMe: ShowMe.firmware),
+    ReleaseNote('v060-safety', 'Tyre pressure warnings, and Shift to Park over an app that is not for riding.',
+        kind: NoteKind.added),
+    ReleaseNote('v060-settings', 'Settings is grouped in plain words, and you can search it.',
+        kind: NoteKind.improved, showMe: ShowMe.settings),
+    ReleaseNote('v060-diagnostics', 'Diagnostics says all good or what needs a look, down to each battery cell.',
+        kind: NoteKind.improved, showMe: ShowMe.diagnostics),
+    ReleaseNote('v060-lock', 'Lock works only in Park, and needs a second tap.',
+        kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
+  ]),
+  '0.6.0-beta.40': ReleaseNotes('0.6.0-beta.40', [
+    ReleaseNote('link-stays', 'Over-the-air updates keep working after OpenDash Link is updated, with no restart.',
+        kind: NoteKind.fixed),
+    ReleaseNote('apps-tiles', 'An app keeps its tile while it updates; Recent also shows running music and maps apps.',
+        kind: NoteKind.fixed),
+    ReleaseNote('themes-refresh', 'More themes has a Refresh, and its cards line up.',
+        kind: NoteKind.improved),
+    ReleaseNote('drive-lte', 'Mobile data stays on while riding, where a 12 V dip had switched it off.',
+        kind: NoteKind.fixed),
+    ReleaseNote('ota-link', 'Over-the-air updates: a second route to updates. They still need Wi-Fi or a hotspot.',
+        kind: NoteKind.added),
+    ReleaseNote('firmware-write', "The block on Ola's firmware updates: it did not take before. Check it in Updates.",
+        kind: NoteKind.fixed, showMe: ShowMe.firmware),
+    ReleaseNote('guide-060', 'A page for each big change in 0.6, in Settings, General, Guides.', kind: NoteKind.added),
   ]),
   '0.5.0': ReleaseNotes('0.5.0', [
-    ReleaseNote('stable-themes', 'Try Cockpit, Pulse, Ember, Blades, Ribbon and Terrain in Settings → Display.',
+    ReleaseNote('v060-themes', 'Try Cockpit, Pulse, Ember, Blades, Ribbon and Terrain in Settings → Display.',
         kind: NoteKind.added, showMe: ShowMe.themes),
     ReleaseNote('theme-guide', 'See where to find apps, quick controls and ride information on your theme.',
         kind: NoteKind.improved, showMe: ShowMe.themeGuide),
@@ -108,93 +213,6 @@ const releaseNotes = <String, ReleaseNotes>{
         kind: NoteKind.added, showMe: ShowMe.memory),
     ReleaseNote('storage', 'Check storage wear and see which apps write the most in Diagnostics → Storage.',
         kind: NoteKind.added, showMe: ShowMe.storage),
-  ]),
-  '0.5.0-beta.8': ReleaseNotes('0.5.0-beta.8', [
-    ReleaseNote('island-controls', 'Dashboard, Back and More stay together in a compact row over other apps.', kind: NoteKind.improved),
-    ReleaseNote('island-more', 'Tap More to open the full island over your app.', kind: NoteKind.improved),
-    ReleaseNote('lock-stable', 'The Lock control is available in the quick panel on stable builds too.',
-        kind: NoteKind.added, showMe: ShowMe.quickControls),
-    ReleaseNote('lock-progress', 'A clear progress ring shows while the scooter is locking.', kind: NoteKind.improved),
-  ]),
-  '0.5.0-beta.7': ReleaseNotes('0.5.0-beta.7', [
-    ReleaseNote('lock-phone', 'The Lock control now uses the scooter bus, as the phone app does.', kind: NoteKind.improved),
-    ReleaseNote('diagnostics-available', 'Diagnostics only offers actions this scooter supports.', kind: NoteKind.improved),
-    ReleaseNote('side-stand-caption', 'Side stand captions and thermal runaway warnings say what to expect.', kind: NoteKind.improved),
-    ReleaseNote('text-floor', 'Dashboard text stays above a readable 20 px minimum.', kind: NoteKind.fixed),
-  ]),
-  '0.5.0-beta.6': ReleaseNotes('0.5.0-beta.6', [
-    ReleaseNote('companion-restart', 'The companion app restarts the scooter only when it is parked and unplugged.',
-        kind: NoteKind.added),
-    ReleaseNote('helper-more', "The helper's More opens the island over parked apps and Android's screens.",
-        kind: NoteKind.improved),
-    ReleaseNote('helper-update', 'Updates bring the helper along only if you already use it.', kind: NoteKind.improved),
-    ReleaseNote('update-retry', 'If an update with the helper fails, OpenDash installs again on its own.',
-        kind: NoteKind.fixed),
-  ]),
-  '0.5.0-beta.5': ReleaseNotes('0.5.0-beta.5', [
-    ReleaseNote('helper-updates', 'The dashboard helper offers itself after updates, and again when a newer one is ready.',
-        kind: NoteKind.improved),
-    ReleaseNote('island', 'The floating island fits its contents and stays together as one clear control.',
-        kind: NoteKind.improved),
-    ReleaseNote('diagnostics', 'Long labels in Diagnostics stay whole, with every value lined up.', kind: NoteKind.fixed),
-    ReleaseNote('style-preview', 'Style previews show their countdown; each tap gets one toast, with text that wraps.',
-        kind: NoteKind.improved),
-    ReleaseNote('prompts', 'Prompts take turns in a steady order, so one does not cover another.', kind: NoteKind.fixed),
-    ReleaseNote('trunk-key', 'The boot key works after unlock even when the scooter reports the boot open.',
-        kind: NoteKind.fixed),
-  ]),
-  '0.5.0-beta.4': ReleaseNotes('0.5.0-beta.4', [
-    ReleaseNote('helper', "A Dashboard and a Back button over every app, on Android's own screens too.",
-        kind: NoteKind.added),
-    ReleaseNote('recovery', 'If the dashboard stops or freezes, one tap opens it again, or the stock dashboard.',
-        kind: NoteKind.added),
-    ReleaseNote('appearance', 'Light, Dark or Auto, by sunrise and sunset: in Settings → Display and quick controls.',
-        kind: NoteKind.added, showMe: ShowMe.appearance),
-    ReleaseNote('storage', "Diagnostics → Storage: how worn the scooter's storage is, and which apps write most.",
-        kind: NoteKind.added, showMe: ShowMe.storage),
-    ReleaseNote('updating', 'While the dashboard updates, the screen says so and the new one opens by itself.',
-        kind: NoteKind.improved),
-    ReleaseNote('landscape', 'A video leaving full screen no longer turns the screen sideways.', kind: NoteKind.fixed),
-    ReleaseNote('boot-key', 'The Trunk key opens the boot right after you unlock, even if it wrongly reads open.',
-        kind: NoteKind.fixed),
-  ]),
-  '0.5.0-beta.3': ReleaseNotes('0.5.0-beta.3', [
-    ReleaseNote('new-themes', 'Six new themes from riders, on beta: Cockpit, and five Motion themes with moving art.',
-        kind: NoteKind.added, showMe: ShowMe.themes),
-    ReleaseNote('theme-cards', 'Each theme shows its own picture in Settings → Display, with BETA on the new ones.',
-        kind: NoteKind.improved),
-    ReleaseNote('theme-trying', 'Go back from a theme you are trying returns you to the list, to try the next.',
-        kind: NoteKind.improved),
-    ReleaseNote('entrance', 'The new themes sweep in when you unlock, standing still, and stay calm on the move.',
-        kind: NoteKind.added),
-  ]),
-  '0.5.0-beta.2': ReleaseNotes('0.5.0-beta.2', [
-    ReleaseNote('low-battery-card', 'Low battery: Got it now comes up in the middle of the screen, where you see it.',
-        kind: NoteKind.improved, needs: NoteNeed.lowBatteryAck),
-    ReleaseNote('quieter', 'Fewer pop-ups on the move: battery limit is on the power bar, reduced power up top.',
-        kind: NoteKind.improved),
-    ReleaseNote('passcode-screen', "The passcode screen has your theme's keys at full size, clear of the dash behind.",
-        kind: NoteKind.improved),
-    ReleaseNote('dialogs', 'Pop-ups stand out from the dash in light and dark themes.', kind: NoteKind.fixed),
-    ReleaseNote('buttons', 'Cancel and the Bluetooth pairing buttons are bigger and easier to hit.', kind: NoteKind.fixed),
-  ]),
-  '0.5.0-beta.1': ReleaseNotes('0.5.0-beta.1', [
-    // No line for the terms: they come up by themselves, before this list.
-    ReleaseNote('hotspot', 'A hotspot key beside Wi-Fi and in quick controls: tap to switch it, hold for settings.',
-        kind: NoteKind.added, showMe: ShowMe.quickControls),
-    ReleaseNote('memory', 'Diagnostics → Memory: what OpenDash uses; it restarts itself, locked, if it stays high.',
-        kind: NoteKind.added, showMe: ShowMe.memory),
-    ReleaseNote('low-battery-ack', 'Low battery: tap Got it to ride on, as on the stock dashboard.',
-        kind: NoteKind.added, needs: NoteNeed.lowBatteryAck),
-    ReleaseNote('apex', 'Apex: a larger clock in the middle of its top strip, and pages that go round.',
-        kind: NoteKind.improved, showMe: ShowMe.tryTheme, theme: 'apex'),
-    ReleaseNote('apps', 'Apps checked by the OpenDash team arrive between updates; a bad version is held back.',
-        kind: NoteKind.improved, showMe: ShowMe.apps),
-    // No Show me: the passcode and the tell-tales land on no one place.
-    ReleaseNote('passcode', 'One right passcode covers two minutes; turn signals green and high beam blue.',
-        kind: NoteKind.improved),
-    ReleaseNote('fixes', 'The island reads clearly over apps and Back works; slow swipes turn pages; speed fixes.',
-        kind: NoteKind.fixed),
   ]),
   '0.4.0': ReleaseNotes('0.4.0', [
     ReleaseNote('themes', 'Themes. Try Apex, light by day and dark at night, before you keep it.',

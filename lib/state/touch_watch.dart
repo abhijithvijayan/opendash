@@ -253,5 +253,5 @@ final touchHintProvider = Provider<({String where, String message})?>((ref) {
     return (where: 'lock', message: "Touch isn't working. Try restarting the scooter");
   }
   if (!ref.watch(vehicleProvider.select((v) => v.provenStopped))) return null;
-  return (where: 'dashboard', message: "Touch isn't working. Lock and try again, or restart");
+  return (where: 'dashboard', message: "Touch isn't working. Lock, or restart");
 });

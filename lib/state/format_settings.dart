@@ -69,6 +69,22 @@ class UseFahrenheit extends Notifier<bool> {
   }
 }
 
+/// Whether the battery shows a tenth of a percent where core draws it with
+/// room for one: Classic's battery panel, the charging and lock screens.
+/// A theme's own readouts stay whole. Off by default.
+final chargingPercentDecimalProvider = NotifierProvider<ChargingPercentDecimal, bool>(ChargingPercentDecimal.new);
+
+class ChargingPercentDecimal extends Notifier<bool> {
+  @override
+  bool build() => PrefsService.getBool(PrefsKeys.chargingPercentDecimal, false);
+
+  void set(bool on) {
+    logSettingsChange('chargingPercentDecimal', state, on);
+    state = on;
+    PrefsService.setBool(PrefsKeys.chargingPercentDecimal, on);
+  }
+}
+
 const kmPerMile = 1.609344;
 
 int toDisplayDistance(int km, bool useMiles) => useMiles ? (km / kmPerMile).round() : km;

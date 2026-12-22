@@ -15,6 +15,15 @@ object Rules {
     /// An app in full screen, untouched this long, gets the object tucked.
     const val TUCK_AFTER_MS = 5_000L
 
+    /// How long OpenDash's "my screen is in front" outweighs another app
+    /// Android has named since, or Android's own word to OpenDash that its
+    /// activity is not on top ([Inputs.notTopMs]).
+    const val OWN_FRONT_TRUST_MS = 3_000L
+
+    /// After the head unit starts, how long a helper that has not seen
+    /// OpenDash link yet stays quiet.
+    const val BOOT_GRACE_MS = 90_000L
+
     /// This many failed opens put the stock dashboard first.
     const val FAILED_OPENS = 3
 
@@ -26,7 +35,11 @@ object Rules {
 
     enum class Cause { STOPPED, NOT_HOME, NOT_INSTALLED, UPDATING, UPDATE_FAILED }
 
-    enum class Button { DASHBOARD, BACK, MORE, ROTATE, OPEN_DASHBOARD, STOCK_DASHBOARD }
+    enum class Button { DASHBOARD, BACK, APPS, ROTATE, OPEN_DASHBOARD, STOCK_DASHBOARD }
+
+    /// What [Button.APPS] sends OpenDash: its id from when it read More, so
+    /// an OpenDash from before Apps still hears it.
+    const val APPS_TAP = "more"
 
     enum class Body { NONE, RESTARTING, STOPPED, UPDATING }
 
@@ -38,7 +51,6 @@ object Rules {
         /// The package Android says is in front; null until it has said.
         val front: String?,
         val keyguard: Boolean,
-        val fullScreen: Boolean,
         /// Since the rider last touched the object, or the front app changed.
         val idleMs: Long,
         val portrait: Boolean,
@@ -66,6 +78,28 @@ object Rules {
         val locked: Boolean = false,
         val moving: Boolean = false,
         val ownFront: Boolean = false,
+        /// How long ago Android named another app in front, after OpenDash
+        /// last said its own screen was; 0 when OpenDash's word is newer
+        /// ([otherFrontMs]).
+        val otherFrontMs: Long = 0L,
+        /// OpenDash's activity is the top resumed one, as Android told it
+        /// (`onTopResumedActivityChanged`, [HelperContract.K_OWN_TOP]):
+        /// Android's word, passed on. It stands even where Android named
+        /// no window for it: coming back to the dashboard with the row's
+        /// Back or Dashboard, the last app named stayed "in front" and the
+        /// row sat over the dashboard (api33 and api29, 2026-12-07).
+        val openDashTop: Boolean = false,
+        /// How long OpenDash has passed on Android's word that its activity
+        /// is not the top resumed one; 0 while it is, and from an OpenDash
+        /// that does not say ([HelperContract.K_OWN_TOP] absent). An "in
+        /// front" that Android contradicts this long is stale: the Apps
+        /// sheet's lent engine once said it and the helper drew nothing,
+        /// whatever came after (audit 2026-12-12 I5).
+        val notTopMs: Long = 0L,
+        /// OpenDash has linked at least once since the head unit started.
+        val linkedSinceBoot: Boolean = true,
+        /// Since the head unit started (elapsed realtime).
+        val sinceBootMs: Long = Long.MAX_VALUE,
         val islandShowing: Boolean = false,
         val attention: Boolean = false,
         /// The rider is carrying the island, or it is gliding to its snap.
@@ -81,12 +115,26 @@ object Rules {
         /// That model draws no island (Dart's `ghost`: Android's own screens,
         /// where the row is the way back): the row alone is the object.
         val islandGhost: Boolean = false,
-        /// A parked, non-ride app can reveal the island from its More button.
-        val islandExpandable: Boolean = false,
+        // Modern OpenDash manages idle time, including for navigation-only models.
+        val islandManagesTuck: Boolean = false,
+        val islandTucked: Boolean = false,
+        /// The island is saying "Tucking away" before it tucks: it carries
+        /// the way back for that moment, and the row steps aside.
+        val islandTucking: Boolean = false,
+        /// OpenDash has an island model up for the app in front
+        /// ([HelperContract.K_ISLAND_UP]), whoever draws it, ghost or not.
+        /// An OpenDash from before the key never says so; there
+        /// [islandShowing] stands for it.
+        val islandUp: Boolean = false,
         /// The model's panel lists Dashboard (OpenDash does on the move).
         val islandOffersDashboard: Boolean = false,
         /// Since OpenDash last said anything.
         val silentMs: Long = 0,
+        /// OpenDash's Apps sheet is up over the app (model state `sheet`,
+        /// contract SHEET_SINCE): it draws its own way back.
+        val islandSheet: Boolean = false,
+        /// The model carries a step of the island guide.
+        val guide: Boolean = false,
     )
 
     sealed class Shown {
@@ -104,6 +152,8 @@ object Rules {
             val island: Boolean = false,
             /// That island shows no numbers: OpenDash has gone quiet.
             val islandStale: Boolean = false,
+            /// Coach marks for the model's guide step go round it.
+            val guide: Boolean = false,
         ) : Shown()
 
         data class Card(val cause: Cause, val stockFirst: Boolean) : Shown()
@@ -120,6 +170,13 @@ object Rules {
     /// island window is no app.
     fun cameToFront(pkg: String, className: String?) = pkg != HelperContract.OPENDASH || className == HelperContract.OPENDASH_ACTIVITY
 
+    /// How long ago Android named another app in front ([frontAt]), if it
+    /// did so after OpenDash's screen last came forward ([ownSince]: the
+    /// newer of OpenDash's own stamp, [HelperContract.K_OWN_FRONT_AT], and
+    /// when the helper saw it start saying so); 0 when OpenDash's word is
+    /// the newer one. All elapsed realtime, one clock in both processes.
+    fun otherFrontMs(now: Long, frontAt: Long, ownSince: Long) = if (frontAt > ownSince) now - frontAt else 0L
+
     fun decide(i: Inputs): Out {
         val front = i.front
         if (i.keyguard || front == null) return Out(Shown.Nothing, false)
@@ -127,21 +184,41 @@ object Rules {
         // not: an OpenDash that cannot link (an older build) is still the
         // dashboard, and Android restarts a home app that died in front.
         if (ours(front) || !i.openDashKnowsHelper) return Out(Shown.Nothing, false)
+        // Starting up, OpenDash has not linked yet and Android's boot screen
+        // (FallbackHome) is in front: nothing has gone wrong. The helper drew
+        // its row over the boot on a Gen 1 (2026-12-07).
+        if (!i.linked && !i.linkedSinceBoot && i.sinceBootMs < BOOT_GRACE_MS) return Out(Shown.Nothing, false)
         val lock = true
         val stock = front == HelperContract.STOCK
         return Out(if (i.linked) alive(i, stock) else gone(i, stock), lock && !stock)
     }
 
     private fun alive(i: Inputs, stock: Boolean): Shown {
-        if (i.locked || i.ownFront) return Shown.Nothing
+        // OpenDash saying its own screen is in front stands for a moment over
+        // what Android named (a window passing over it), then Android's word
+        // wins: a stale "in front" would leave the rider nothing to tap over
+        // another app, as a hidden Apps sheet did on a Gen 3 (2026-12-07).
+        if (i.locked || i.openDashTop || (i.ownFront && i.otherFrontMs < OWN_FRONT_TRUST_MS && i.notTopMs < OWN_FRONT_TRUST_MS)) return Shown.Nothing
+        // The sheet covers the app and carries its own Dashboard and Back, so
+        // nothing is drawn over it: the row left up until the sheet was
+        // touched sat over its corner and took the rider's first tap on it
+        // (owner's Gen 1, 2026-12-12). Where Android may hide the sheet,
+        // OpenDash brings the dash with it if no finger lands on it soon.
+        if (i.islandSheet) return Shown.Nothing
         // The island the helper draws: OpenDash handed it over.
         val draws = i.islandModel
         val body = draws && !i.islandGhost
         val stale = draws && i.silentMs > ISLAND_STALE_MS
         val showing = if (draws) body else i.islandShowing
+        if (stock && i.stockChosen) return Shown.Nothing
+        // The compact island saying "Tucking away" already offers the way
+        // back; a row under it repeated Dashboard at another width (a Gen 3
+        // rider's recording, 2026-12-07).
+        if (draws && (i.islandTucked || (body && i.islandTucking))) {
+            return Shown.Row(Body.NONE, emptyList(), underIsland = true, tucked = false, island = true, islandStale = stale)
+        }
         if (stock) {
-            return if (i.stockChosen) Shown.Nothing
-            else row(i, Body.NONE, listOf(Button.DASHBOARD), under = body, island = draws, stale = stale)
+            return row(i, Body.NONE, listOf(Button.DASHBOARD), under = body, island = draws, stale = stale)
         }
         // A critical alert holds the island; the row adds nothing to it.
         if (i.attention) {
@@ -158,10 +235,13 @@ object Rules {
             // other island (stale, OpenDash's own, an older OpenDash's) keeps it.
             if (!i.moving || !(body && !stale && i.islandOffersDashboard)) add(Button.DASHBOARD)
             if (!i.moving) add(Button.BACK)
-            // The ride island itself opens its panel, so it needs no duplicate
-            // More button. A parked, non-ride app hides the island, so More
-            // reveals it. Older, separately drawn islands keep their action.
-            if (!i.moving && (if (draws) i.islandGhost && i.islandExpandable else showing)) add(Button.MORE)
+            // Apps opens OpenDash's Apps sheet, the same key over every app
+            // at a stop, ride apps included: over CarPlay the owner looked for
+            // it and it was only inside the island's panel (2026-12-06).
+            // Whoever draws the island: a ghost one OpenDash draws itself
+            // (its window places nothing) has a model up all the same.
+            // Not over the sheet itself: it is already up.
+            if (!i.moving && !i.islandSheet && (draws || i.islandUp || i.islandShowing)) add(Button.APPS)
             if (i.portrait && i.lockSettled) add(Button.ROTATE)
         }
         return row(i, Body.NONE, buttons, under = showing, island = draws, stale = stale)
@@ -204,7 +284,12 @@ object Rules {
         // Only a quiet row on its own tucks away, and never on the move. Under
         // the island it stays: the island stays over a video too, and half an
         // object tucked would read as broken.
-        val tucked = body == Body.NONE && !under && i.fullScreen && !i.moving && i.idleMs >= TUCK_AFTER_MS
-        return Shown.Row(body, buttons, under, tucked, cause, island = island && !tucked, islandStale = island && !tucked && stale)
+        val tucked = body == Body.NONE && !under && !i.islandManagesTuck && !i.moving && i.idleMs >= TUCK_AFTER_MS
+        return Shown.Row(
+            body, buttons, under, tucked, cause,
+            island = island && !tucked,
+            islandStale = island && !tucked && stale,
+            guide = i.guide && island && !tucked && !stale && !i.moving,
+        )
     }
 }

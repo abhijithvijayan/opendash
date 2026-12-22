@@ -9,8 +9,12 @@ import 'package:opendash/state/riding_settings.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/overlay_state.dart';
 import 'package:opendash/state/toast_state.dart';
+import 'package:opendash/state/backup_controls.dart';
 
 void main() {
+  // These tests are about the beam key, a backup control that is off by default.
+  setUp(() => BackupControls.debugInitial = {BackupControl.highBeam});
+  tearDown(() => BackupControls.debugInitial = null);
   void withApp(void Function(FakeAsync async, ProviderContainer c, VehicleNotifier v) body) {
     fakeAsync((async) {
       final c = ProviderContainer();
@@ -40,7 +44,7 @@ void main() {
   group('defaults', () {
     test('reject with message is off until enabled, with the longer text', () {
       expect(const VehicleData().rejectCallAllowed, isFalse);
-      expect(const VehicleData().rejectCallText, "Hey, I'm riding. I'll call you back later");
+      expect(const VehicleData().rejectCallText, "Riding now, I'll call you back");
       withApp((async, c, v) {
         expect(c.read(vehicleProvider).rejectCallAllowed, isFalse);
         v.simulateIncomingCall();
@@ -58,15 +62,15 @@ void main() {
   });
 
   group('lights', () {
-    test('position light toggles on its own and announces itself', () {
+    test('position light toggles on its own; the tell-tale says it, no toast', () {
       withApp((async, c, v) {
         v.setPositionLight(false);
         v.togglePositionLight();
         expect(c.read(vehicleProvider).positionLight, isTrue);
-        expect(c.read(toastProvider)?.message, 'Position light on');
+        expect(c.read(toastProvider), isNull);
         v.togglePositionLight();
         expect(c.read(vehicleProvider).positionLight, isFalse);
-        expect(c.read(toastProvider)?.message, 'Position light off');
+        expect(c.read(toastProvider), isNull);
       });
     });
 

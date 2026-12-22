@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/unfold.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:opendash/constants.dart';
 import 'package:opendash/models/vehicle_data.dart';
@@ -92,6 +93,8 @@ void main() {
     ));
     container = ProviderScope.containerOf(tester.element(find.byWidget(child)));
     await tester.pump();
+
+    await unfoldAll(tester);
   }
 
   Future<void> send(WidgetTester tester, Map<String, Object?> batch) async {
@@ -112,8 +115,11 @@ void main() {
       expect(apply({'_mobile': false}, const VehicleData(mobileValidated: true)).mobileValidated, isFalse);
       expect(apply({'_ip': '192.168.4.20'}).ipAddress, '192.168.4.20');
       expect(apply({'_ip': ''}, const VehicleData(ipAddress: '10.0.0.2')).ipAddress, '');
-      expect(apply({'_btName': 'bluebird'}).scooterBtName, 'bluebird');
-      expect(apply({'_btName': ''}, const VehicleData(scooterBtName: 'kept')).scooterBtName, 'kept');
+      expect(apply({'_btName': 'bluebird_Music'}).btAdapterName, 'bluebird_Music');
+      expect(apply({'_btName': ''}, const VehicleData(btAdapterName: 'kept')).btAdapterName, 'kept');
+      expect(apply({'_btName': 'bluebird_Music'}, const VehicleData(scooterBtName: 'bluebird')).scooterBtName, 'bluebird',
+          reason: 'the adapter name is never the scooter name');
+      expect(apply({'STR_PROFILE_SCOOTER_NAME': 'bluebird'}, const VehicleData(btAdapterName: 'bluebird_Music')).btAdapterName, 'bluebird_Music');
       expect(apply({'_btDevice': 'Pixel 8'}).btDeviceName, 'Pixel 8');
       expect(apply({'_btBonded': ['Pixel 8', 7, 'iPhone']}).btBondedDevices, ['Pixel 8', 'iPhone']);
       final v = apply({'_moveOs': '4.6.14', '_vsw': '4.6.0.1', '_vdp': '2.3.1'});
@@ -149,14 +155,18 @@ void main() {
   });
 
   group('Connectivity section', () {
-    testWidgets('mock: the demo Wi-Fi list and both switches are there', (tester) async {
+    testWidgets('mock: the head unit\'s rows, fed by mock data', (tester) async {
       await pump(tester, const ConnectivitySection(), live: false);
-      expect(k('wifi-toggle'), findsOneWidget);
-      expect(k('wifi-HomeWifi_5G'), findsOneWidget);
-      expect(k('wifi-scan'), findsOneWidget);
-      expect(k('bt-toggle'), findsOneWidget);
-      expect(k('wifi-android-settings'), findsNothing);
-      expect(find.text('BT MAC'), findsOneWidget);
+      expect(k('wifi-toggle'), findsNothing);
+      expect(k('wifi-HomeWifi_5G'), findsNothing);
+      expect(k('wifi-scan'), findsNothing);
+      expect(k('bt-toggle'), findsNothing);
+      expect(k('wifi-status'), findsOneWidget);
+      expect(k('bt-status'), findsOneWidget);
+      expect(k('wifi-panel'), findsOneWidget);
+      expect(k('hotspot-settings'), findsOneWidget);
+      expect(k('wifi-android-settings'), findsOneWidget);
+      expect(find.text('Bluetooth address'), findsOneWidget);
     });
 
     testWidgets('head unit: no mock networks or switches; real link state, IP and names', (tester) async {
@@ -167,21 +177,22 @@ void main() {
       expect(k('bt-toggle'), findsNothing);
       expect(find.text('Not connected'), findsOneWidget);
       expect(find.text('No phone connected'), findsOneWidget);
-      expect(find.text('IP Address'), findsNothing, reason: 'blank rows are hidden');
-      expect(find.text('BT MAC'), findsNothing);
-      expect(find.text('Scooter BT Name'), findsNothing);
+      expect(find.text('IP address'), findsNothing, reason: 'blank rows are hidden');
+      expect(find.text('Bluetooth address'), findsNothing);
+      expect(find.text('Bluetooth name'), findsNothing);
 
       await send(tester, {'_wifi': true, '_ip': '192.168.4.20', '_btDevice': 'Pixel 8', '_bt': true, '_btName': 'bluebird'});
       expect(find.text('Online'), findsOneWidget);
       expect(find.text('192.168.4.20'), findsOneWidget);
       expect(find.descendant(of: k('bt-status'), matching: find.text('Pixel 8')), findsOneWidget);
       expect(find.descendant(of: k('bt-scooter-name'), matching: find.text('bluebird')), findsOneWidget);
-      expect(find.text('BT MAC'), findsNothing, reason: 'not readable by a non-system app');
+      expect(find.text('Bluetooth address'), findsNothing, reason: 'not readable by a non-system app');
     });
 
     testWidgets('head unit: Android Settings opens behind the passcode gate', (tester) async {
       await pump(tester, const ConnectivitySection(), live: true);
       await send(tester, {'_connected': true, 'INT_VEHICLE_STATE': 3});
+      await tester.ensureVisible(k('wifi-android-settings'));
       await tester.tap(find.descendant(of: k('wifi-android-settings'), matching: find.text('Open Android Settings')));
       await tester.pump();
       expect(container.read(passcodeGateProvider).open, isTrue);
@@ -283,10 +294,13 @@ void main() {
   });
 
   group('profile and emergency card', () {
-    testWidgets('mock profile keeps its demo rows', (tester) async {
+    testWidgets('mock profile shows the scooter\'s rows with demo names', (tester) async {
       await pump(tester, const ProfileSection(), live: false);
-      expect(find.text('KL 01 AB 1234'), findsOneWidget);
-      expect(k('profile-add-rider'), findsOneWidget);
+      expect(k('profile-live'), findsOneWidget);
+      expect(find.text('My S1 Pro'), findsOneWidget);
+      expect(find.text('Registration'), findsNothing);
+      expect(find.text('Purchased'), findsNothing);
+      expect(k('profile-add-rider'), findsNothing);
     });
 
     testWidgets('head unit profile: only what HHMIS sent', (tester) async {
@@ -319,9 +333,9 @@ void main() {
       expect(find.descendant(of: k('emergency-owner'), matching: find.text('Asha')), findsOneWidget);
     });
 
-    testWidgets('mock emergency card is unchanged', (tester) async {
+    testWidgets('mock emergency card shows what the scooter shows, no placeholders', (tester) async {
       await pump(tester, EmergencySheet(onClose: () {}), live: false, stack: true);
-      expect(find.text('Add in settings'), findsNWidgets(2));
+      expect(find.text('Add in settings'), findsNothing);
       expect(k('emergency-owner'), findsOneWidget);
     });
   });
@@ -331,7 +345,7 @@ void main() {
       await pump(tester, const VehicleInfoSection(), live: true);
       expect(find.text('Dashboard'), findsOneWidget);
       expect(find.text(appVersion), findsOneWidget);
-      for (final label in ['MoveOS', 'Vehicle Software', 'Vehicle Data Protocol', 'Body Control Module', 'VIN', 'SIM Card (ICCID)']) {
+      for (final label in ['MoveOS', 'Vehicle Software', 'Vehicle Data Protocol', 'Body Control Module', 'VIN', 'SIM card (ICCID)']) {
         expect(find.text(label), findsNothing, reason: label);
       }
       await send(tester, {'_moveOs': '4.6.14', '_vdp': '2.3.1', '_hwInfo_6': 'MA3LRDE43P0001234'});
@@ -339,7 +353,7 @@ void main() {
       expect(find.text('4.6.14'), findsOneWidget);
       expect(find.text('Vehicle Data Protocol'), findsOneWidget);
       expect(find.text('Vehicle Software'), findsNothing);
-      expect(find.text('SIM Card (ICCID)'), findsNothing, reason: 'the ICCID is not readable on Android 10');
+      expect(find.text('SIM card (ICCID)'), findsNothing, reason: 'the ICCID is not readable on Android 10');
       expect(find.text('•••• 1234'), findsOneWidget);
       expect(find.text('MA3LRDE43P0001234'), findsNothing);
     });
@@ -387,9 +401,8 @@ void main() {
   });
 
   group('status bar', () {
-    testWidgets('head unit: signal bars follow the modem, no GPS icon', (tester) async {
+    testWidgets('head unit: signal bars follow the modem', (tester) async {
       await pump(tester, const StatusBar(), live: true, stack: true);
-      expect(find.byType(GpsIcon), findsNothing);
       expect(tester.widget<SignalIcon>(find.byType(SignalIcon)).bars, 0);
       await send(tester, {'_signal': 3});
       expect(tester.widget<SignalIcon>(find.byType(SignalIcon)).bars, 3);
@@ -410,6 +423,18 @@ void main() {
       expect(find.byKey(const ValueKey('signal-none')), findsOneWidget);
     });
 
+    testWidgets('Wi-Fi: its level, and "no internet" on a network Android has not validated', (tester) async {
+      await pump(tester, const StatusBar(), live: true, stack: true);
+      WifiIcon icon() => tester.widget<WifiIcon>(find.descendant(of: find.byType(StatusBar), matching: find.byType(WifiIcon)));
+      expect((icon().on, icon().level, icon().noInternet), (false, null, false));
+      await send(tester, {'_wifi': true, '_wifiSsid': {'ssid': '', 'level': 2, 'reason': 'location_off'}, '_wifiValidated': true});
+      expect((icon().on, icon().level, icon().noInternet), (true, 2, false));
+      await send(tester, {'_wifiValidated': false});
+      expect(icon().noInternet, isTrue);
+      await send(tester, {'_wifi': false});
+      expect((icon().on, icon().level, icon().noInternet), (false, null, false));
+    });
+
     test('the shown bars and the raw level', () {
       expect(const VehicleData(signalBars: 0, mobileValidated: true).shownSignalBars, 1);
       expect(const VehicleData(signalBars: 0, mobileValidated: false).shownSignalBars, 0);
@@ -418,20 +443,11 @@ void main() {
       expect(const VehicleData(signalBars: 1, mobileValidated: false).noMobileNetwork, isFalse);
     });
 
-    testWidgets('head unit: the GPS icon shows while location updates come, not the position', (tester) async {
+    // The GPS icon left the strip on 2026-12-05: it only said a fix came.
+    testWidgets('location updates show no icon and never the position', (tester) async {
       await pump(tester, const StatusBar(), live: true, stack: true);
-      expect(find.byType(GpsIcon), findsNothing);
       await send(tester, {'STR_LOCATION_UPDATE': '12.9716 77.5946'});
-      expect(find.byType(GpsIcon), findsOneWidget);
       expect(find.textContaining('77.59'), findsNothing);
-      await tester.pump(AidlVehicleNotifier.gpsFreshFor);
-      await tester.pump();
-      expect(find.byType(GpsIcon), findsNothing);
-    });
-
-    testWidgets('mock keeps the GPS icon', (tester) async {
-      await pump(tester, const StatusBar(), live: false, stack: true);
-      expect(find.byType(GpsIcon), findsOneWidget);
     });
   });
 }

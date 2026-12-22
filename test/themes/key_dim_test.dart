@@ -5,17 +5,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:opendash/state/riding_lockout.dart';
+import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/themes/engine/core_kit.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 
 import '../conformance/support.dart';
-
-class _Riding extends RidingLockout {
-  @override
-  bool build() => true;
-}
 
 Iterable<Layer> _layers(Layer l) sync* {
   yield l;
@@ -26,7 +21,7 @@ Iterable<Layer> _layers(Layer l) sync* {
   }
 }
 
-/// Core's keys stand back at 35 % on the move. A key a theme stands on core's
+/// Core's keys stand back at 35 % while they cannot be used. A key a theme stands on core's
 /// solid background blends its colours toward it instead of fading through
 /// an Opacity: on Impeller that layer was an offscreen pass per key on every
 /// frame of a ride (Apex's four keys, 0.4.0). The pixels must not change.
@@ -36,7 +31,6 @@ void main() {
   Future<Uint8List> shot(WidgetTester tester, DashTheme palette, {required bool onGround}) async {
     final key = GlobalKey();
     await tester.pumpWidget(ProviderScope(
-      overrides: [ridingLockoutProvider.overrideWith(_Riding.new)],
       child: Consumer(builder: (context, ref, _) {
         final p = ref.watch(uiThemeProvider);
         final kit = CoreKit(p);
@@ -69,6 +63,8 @@ void main() {
     ));
     final container = ProviderScope.containerOf(tester.element(find.byType(Consumer)));
     container.read(themeProvider.notifier).setTheme(palette);
+    // Locked: the keys stand back (on the move they are not drawn at all).
+    container.read(vehicleProvider.notifier).setLocked(true);
     await tester.pump(const Duration(seconds: 1));
     if (onGround) {
       final dimmed = _layers(tester.binding.renderViews.single.debugLayer!).whereType<OpacityLayer>().where((l) => (l.alpha ?? 255) < 255);

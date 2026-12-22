@@ -28,4 +28,11 @@ class ManifestTest {
     fun theServiceReadsNoWindowContent() {
         assertTrue(File("src/main/res/xml/helper_service.xml").readText().contains("android:canRetrieveWindowContent=\"false\""))
     }
+
+    /// A timeout keeps only the last window event within it: OpenDash's
+    /// island window then hid the app it had just opened.
+    @Test
+    fun everyWindowEventArrives() {
+        assertTrue(File("src/main/res/xml/helper_service.xml").readText().contains("android:notificationTimeout=\"0\""))
+    }
 }

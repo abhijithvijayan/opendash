@@ -22,6 +22,7 @@ class _Profile extends BtBridge {
 
   @override
   Future<Object?> invoke(String method, [Object? args]) async {
+    if (method == 'profileType') return 'OWNER';
     writes.add('$method $args');
     return ok;
   }
@@ -38,6 +39,7 @@ class _Scooter {
             events: events.stream,
             invoke: (method, args) async {
               if (args is Map && args['cmd'] == 'CUSTOM_RIDE_DATA') sent.add(jsonDecode(args['value'] as String) as Map<String, dynamic>);
+              if (args is Map && args['cmd'] == 'CUSTOM_RIDE_MODE_NAME') names.add(args['value'] as String);
               return sendOk;
             },
           )),
@@ -61,6 +63,7 @@ class _Scooter {
   final events = StreamController<dynamic>();
   final profile = _Profile();
   final sent = <Map<String, dynamic>>[];
+  final names = <String>[];
   late final ProviderContainer container;
 
   AidlVehicleNotifier get notifier => container.read(vehicleProvider.notifier) as AidlVehicleNotifier;
@@ -286,6 +289,47 @@ void main() {
         expect(noTable.notifier.customRideLimits, isNull);
         expect(noTable.wait(noTable.notifier.saveCustomRide(topSpeedKmh: 60, powerPercent: 50, throttle: 1, regen: 2)), isFalse);
         expect(noTable.sent, isEmpty);
+      });
+    });
+  });
+
+  group('the name, as the stock dashboard takes it', () {
+    test('up to 8 characters with a letter in them, never a stock mode\'s name', () {
+      for (final ok in ['TOUR', 'MY MODE', 'R2D2', 'commute', 'ABCDEFGH']) {
+        expect(CustomRideMode.nameProblem(ok), isNull, reason: ok);
+      }
+      for (final bad in ['', '   ', '1234', 'ABCDEFGHI', 'Sport', 'ECO', 'normal', 'HYPER', 'coast', 'Eco Max', 'A-B']) {
+        expect(CustomRideMode.nameProblem(bad), isNotNull, reason: bad);
+      }
+    });
+
+    test('a rename goes to the vehicle service and the profile, in capitals', () {
+      fakeAsync((async) {
+        final s = _Scooter(async, software: gen1);
+        expect(s.wait(s.notifier.renameCustomRide(' tour ')), isTrue);
+        expect(s.names, ['TOUR']);
+        expect(s.profile.writes, contains('profileUpdateString {cmd: STR_CUSTOM_RIDE_MODE_NAME, value: TOUR}'));
+        expect(s.mode.label, 'TOUR');
+        expect(AnalyticsLogger.instance.recent('custom_ride', 'rename').single['data'], {'length': 4, 'saved': true});
+      });
+    });
+
+    test('a name stock refuses, or a moving scooter, sends nothing', () {
+      fakeAsync((async) {
+        final s = _Scooter(async, software: gen3, type: 25);
+        expect(s.wait(s.notifier.renameCustomRide('sport')), isFalse);
+        s.notifier.onEvent({'INT_VEHICLE_STATE': 4, 'INT_VEHICLE_SPEED': 20});
+        expect(s.wait(s.notifier.renameCustomRide('TOUR')), isFalse);
+        expect(s.names, isEmpty);
+        expect(s.profile.writes.where((w) => w.startsWith('profileUpdateString')), isEmpty);
+      });
+    });
+
+    test('MoveOS 4 has no such command', () {
+      fakeAsync((async) {
+        final s = _Scooter(async, software: 'gen1-moveos4-4.6.14');
+        expect(s.wait(s.notifier.renameCustomRide('TOUR')), isFalse);
+        expect(s.names, isEmpty);
       });
     });
   });

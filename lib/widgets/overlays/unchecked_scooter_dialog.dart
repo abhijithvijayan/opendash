@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/scooter_model.dart';
 import '../../providers/mock_provider.dart';
-import '../../screens/settings/widgets.dart';
-import '../../services/analytics_logger.dart';
+import '../../theme/colors.dart';
+import '../../theme/modal.dart';
+import '../../theme/tokens.dart';
+import '../../theme/typography.dart';
+import 'card_actions.dart';
 import '../../state/prompt_turn.dart';
 
 /// Shown, parked only, when the scooter's own software or its model is
@@ -32,28 +35,70 @@ class UncheckedScooterDialog extends ConsumerWidget {
         'If anything looks wrong, use the stock dashboard.',
       ].join(' ');
 
+  /// The two plain lines a rider reads; [body] is behind "More".
+  static String summary(UncheckedScooter u) => u.serviceVersion != null
+      ? "OpenDash hasn't been tested on this scooter's software yet. Scooter buttons stay off until you allow them."
+      : "OpenDash hasn't been tested on this scooter model yet. Some readings may be wrong.";
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final vehicle = ref.read(vehicleProvider.notifier);
     // Its own gates (our screen, not riding) are in its want.
     final u = ref.watch(uncheckedScooterProvider);
     if (u == null || ref.watch(promptTurnProvider) != DashPrompt.uncheckedScooter) return const SizedBox.shrink();
-    return Positioned.fill(
-      key: const ValueKey('unchecked-scooter'),
-      child: ConfirmCard(
-        width: 620,
-        title: 'Not checked on this scooter',
-        body: body(u),
-        primaryLabel: 'Use OpenDash here',
-        onPrimary: () {
-          uiTap('unchecked-allow');
-          vehicle.allowUnchecked();
-        },
-        secondaryLabel: 'Not now',
-        onSecondary: () {
-          uiTap('unchecked-later');
-          vehicle.dismissUnchecked();
-        },
+    return Positioned.fill(key: const ValueKey('unchecked-scooter'), child: _Card(u));
+  }
+}
+
+class _Card extends ConsumerStatefulWidget {
+  const _Card(this.u);
+  final UncheckedScooter u;
+
+  @override
+  ConsumerState<_Card> createState() => _CardState();
+}
+
+class _CardState extends ConsumerState<_Card> {
+  bool _more = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final vehicle = ref.read(vehicleProvider.notifier);
+    // A decision: a tap beside the card answers nothing.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {},
+      child: ColoredBox(
+        color: DashModal.scrim(),
+        child: Center(
+          child: Container(
+            width: 620,
+            padding: const EdgeInsets.all(DashSpace.dialogPad),
+            decoration: DashModal.card(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Not checked on this scooter', style: DashText.title(22, color: DashColors.bone)),
+                const SizedBox(height: 10),
+                Text(UncheckedScooterDialog.summary(widget.u),
+                    key: const ValueKey('unchecked-summary'), style: DashText.caption(20, color: DashColors.bone)),
+                if (_more) ...[
+                  const SizedBox(height: 12),
+                  Text(UncheckedScooterDialog.body(widget.u),
+                      key: const ValueKey('unchecked-details'), style: DashText.caption(20, color: DashColors.ash)),
+                ],
+                const SizedBox(height: 24),
+                CardActions(
+                  links: [
+                    if (!_more) (id: 'unchecked-more', label: 'More', onTap: () => setState(() => _more = true)),
+                    (id: 'unchecked-later', label: 'Not now', onTap: vehicle.dismissUnchecked),
+                  ],
+                  primary: (id: 'unchecked-allow', label: 'Use OpenDash here', onTap: vehicle.allowUnchecked),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

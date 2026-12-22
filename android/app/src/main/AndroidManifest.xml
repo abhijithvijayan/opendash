@@ -7,6 +7,14 @@
         android:name="in.abhijithvijayan.opendash.permission.HELPER"
         android:protectionLevel="signature" />
     <uses-permission android:name="in.abhijithvijayan.opendash.permission.HELPER" />
+    <!-- The separate OpenDash Link engine app's service is guarded by this
+         signature permission: only an app signed like OpenDash may bind it,
+         and OpenDash binds only an engine signed like itself (LinkContract,
+         LinkEngineBridge.kt). Defined here, the always-present app. -->
+    <permission
+        android:name="in.abhijithvijayan.opendash.permission.LINK"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="in.abhijithvijayan.opendash.permission.LINK" />
     <!-- Which app is in front, for the island's way back (granted by the
          rider on Android's "Usage access" page; without it nothing changes). -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
@@ -15,6 +23,8 @@
     <!-- ACTION_DELETE: going back from a bad version of an app; a normal permission. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- The Apps sheet's Close: the polite close for background apps, never a force stop. -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
     <!-- "Modify system settings": switching the hotspot (Hotspot.kt). Granted by the command service. -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -26,6 +36,11 @@
          Android's installer does not, so Connectivity asks. No location is
          read, and never in the background. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- A phone offering an update on the local network (LanUpdate.kt):
+         mDNS answers are multicast, which some Wi-Fi chips drop unless an
+         app holds a multicast lock. Held only while OpenDash looks, parked
+         or locked. A normal permission. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
@@ -45,7 +60,23 @@
     <application
         android:label="OpenDash"
         android:name="${applicationName}"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher">
+        <service
+            android:name=".CellFirewallService"
+            android:exported="false"
+            android:directBootAware="true"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Restore and maintain cellular ingress firewall rules" />
+        </service>
+        <receiver android:name=".CellFirewallReceiver" android:exported="false" android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -111,12 +142,15 @@
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
         <!-- The bundled OpenDash Helper's install session (HelperBridge.kt). -->
         <receiver android:name=".HelperInstallReceiver" android:exported="false" />
+        <!-- The install session of one of OpenDash's parts, such as OpenDash
+             Link (PartInstall.kt). -->
+        <receiver android:name=".PartInstallReceiver" android:exported="false" />
         <receiver android:name=".PackageReplacedReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
             </intent-filter>
         </receiver>
-        <!-- The companion phone app's questions over adb (CompanionQuery.kt):
+        <!-- The companion phone app's questions and signals over adb (CompanionQuery.kt):
              only the shell holds DUMP, so no app on the scooter can ask. -->
         <receiver
             android:name=".CompanionQueryReceiver"
@@ -124,6 +158,8 @@
             android:permission="android.permission.DUMP">
             <intent-filter>
                 <action android:name="in.abhijithvijayan.opendash.RESTART_CHECK"/>
+                <action android:name="in.abhijithvijayan.opendash.LOOK_INBOX"/>
+                <action android:name="in.abhijithvijayan.opendash.UPDATING"/>
             </intent-filter>
         </receiver>
         <receiver android:name=".BootReceiver" android:exported="true">
@@ -163,6 +199,12 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- And every home screen app: a mod's home app may have no launcher
+             icon, and Apps warns about it (launchableApps). -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
         <!-- Apps' list as the build carries it, named as well. -->
         <package android:name="com.andrerinas.headunitrevived" />
         <package android:name="com.shihab.diplay" />
@@ -176,13 +218,19 @@
         <package android:name="com.termux" />
         <!-- OpenDash Helper: bound by name, installed and checked (HelperBridge.kt). -->
         <package android:name="in.abhijithvijayan.opendash.helper" />
-        <!-- OTA Shield: its status service is bound by name (Android 11+). -->
-        <package android:name="com.hxmst.otablocker" />
+        <!-- OpenDash Link engine: bound by name for the update link (LinkEngineBridge.kt). -->
+        <package android:name="in.abhijithvijayan.opendash.link" />
         <!-- Stock software whose versions the log records (scooter survey). -->
         <package android:name="com.android.hmiserverapp" />
         <package android:name="com.olaelectric.hmiclient" />
         <package android:name="com.olaelectric.vehicleparser" />
         <package android:name="com.olaelectric.connectivityservice" />
         <package android:name="com.olaelectric.profilemanagerservice" />
+        <!-- The rest of stock's About page (SystemStatus.STOCK_VERSIONS). -->
+        <package android:name="com.olaelectric.vehiclestatemanager" />
+        <package android:name="com.olaelectric.vehiclerangeservice" />
+        <package android:name="com.olaelectric.cloudconnectivitymanager" />
+        <package android:name="com.olaelectric.dataaggregator" />
+        <package android:name="com.olaelectric.olaevnavigation" />
     </queries>
 </manifest>

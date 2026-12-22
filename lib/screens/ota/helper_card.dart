@@ -61,7 +61,7 @@ class HelperCard extends ConsumerWidget {
           const SizedBox(height: 6),
           Text(
             'A small app that comes with OpenDash: Dashboard and Back over every app, and it reopens the dashboard if it stops.',
-            style: DashText.caption(18),
+            style: DashText.caption(DashType.floor),
           ),
           const SizedBox(height: 14),
           Text(row.headline, key: const ValueKey('helper-status'), style: DashText.title(20, color: color)),
@@ -70,7 +70,7 @@ class HelperCard extends ConsumerWidget {
             Text(
               [?version, if (row == HelperRow.update) 'this OpenDash carries build ${status.bundled}'].join(' · '),
               key: const ValueKey('helper-version'),
-              style: DashText.caption(18),
+              style: DashText.caption(DashType.floor),
             ),
           ],
           if (row.action != null) ...[
@@ -80,7 +80,7 @@ class HelperCard extends ConsumerWidget {
               key: const ValueKey('helper-action'),
               onTap: () {
                 uiTap('helper-action', {'row': row.name});
-                ref.read(accessProvider.notifier).setUpHelper();
+                ref.read(accessProvider.notifier).setUpHelper(retry: row.action!);
               },
             ),
           ],

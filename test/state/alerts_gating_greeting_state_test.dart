@@ -22,7 +22,6 @@ import 'package:opendash/state/safety_watchdog.dart';
 import 'package:opendash/state/screen_state.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/toast_state.dart';
-import 'package:opendash/state/wifi_state.dart';
 import 'package:opendash/theme/dash_theme.dart';
 import 'package:opendash/widgets/gauges/speed_dial.dart';
 import 'package:opendash/widgets/indicators/telltale_strip.dart';
@@ -36,7 +35,7 @@ void main() {
       for (final p in [
         sessionProvider, toastProvider, safetyWatchdogProvider, dismissedAlertsProvider, alertCycleProvider,
         passcodeGateProvider, greetingProvider, errorMinimizedProvider, licensesScreenOpenProvider,
-        serviceModeOpenProvider, sohPopupOpenProvider, wifiDetailsOpenProvider, ridingSettingsProvider,
+        serviceModeOpenProvider, sohPopupOpenProvider, ridingSettingsProvider,
         settingsScreenOpenProvider, appLauncherOpenProvider, btScreenOpenProvider, otaScreenOpenProvider,
       ]) {
         c.listen(p, (_, _) {});
@@ -161,7 +160,7 @@ void main() {
         riding.confirmStandBypass();
         expect(c.read(ridingSettingsProvider).standBypassPrompt, isFalse);
         expect(c.read(ridingSettingsProvider).isOn(RidingFeature.sideStandCutOff), isFalse);
-        expect(toast(c), 'Side stand sensor disabled');
+        expect(toast(c), isNull, reason: 'the tell-tale says it');
         expect(standBypassTelltale(c.read(ridingSettingsProvider)), isNotNull);
         riding.setFeature(RidingFeature.sideStandCutOff, true);
         expect(c.read(passcodeGateProvider).open, isFalse, reason: 're-enabling needs no passcode');
@@ -278,17 +277,15 @@ void main() {
   });
 
   group('overlays auto-close when riding', () {
-    test('licenses, service mode, SOH and Wi-Fi details all drop', () {
+    test('licenses, service mode and SOH all drop', () {
       withApp((async, c, v) {
         c.read(licensesScreenOpenProvider.notifier).open();
         c.read(serviceModeOpenProvider.notifier).open();
         c.read(sohPopupOpenProvider.notifier).open();
-        c.read(wifiDetailsOpenProvider.notifier).open();
         v.setSpeed(15);
         expect(c.read(licensesScreenOpenProvider), isFalse);
         expect(c.read(serviceModeOpenProvider), isFalse);
         expect(c.read(sohPopupOpenProvider), isFalse);
-        expect(c.read(wifiDetailsOpenProvider), isFalse);
       });
     });
 
@@ -353,26 +350,7 @@ void main() {
       expect(greetingFor(DateTime(2026, 11, 7, 9), ''), 'Good morning');
     });
 
-    test('shows on the first unlock only, for three seconds', () {
-      fakeAsync((async) {
-        final c = ProviderContainer();
-        c.listen(sessionProvider, (_, _) {});
-        c.listen(greetingProvider, (_, _) {});
-        final v = c.read(vehicleProvider.notifier);
-        v.setConnected(true);
-        expect(c.read(greetingProvider), isNull);
-        v.setLocked(false);
-        expect(c.read(greetingProvider), startsWith('Good '));
-        expect(c.read(greetingProvider), endsWith(', Owner'));
-        async.elapse(const Duration(seconds: 3));
-        expect(c.read(greetingProvider), isNull);
-        v.setLocked(true);
-        v.setLocked(false);
-        expect(c.read(greetingProvider), isNull, reason: 'once per boot');
-        c.dispose();
-      });
-    });
-
+    // When it shows: test/state/greeting_state_test.dart.
   });
 
   group('call over pairing', () {
@@ -391,7 +369,8 @@ void main() {
     test('every symbol has a description, and the bypass glyph follows the setting', () {
       final all = telltalesFor(const VehicleData(
         cruiseMode: CruiseMode.active,
-        speed: 42,
+        speed: 47,
+        cruiseSetSpeed: 42,
         hillHoldActive: true,
         apbActive: true,
         regenActive: true, regenNotification: true,
@@ -405,10 +384,10 @@ void main() {
         positionLight: true,
       ));
       expect(all.map((t) => t.description), everyElement(isNotEmpty));
-      expect(all.firstWhere((t) => t.id == 'cruise').description, 'Cruise control — active at 42 km/h');
+      expect(all.firstWhere((t) => t.id == 'cruise').description, 'Cruise control — active at 42 km/h', reason: 'the set speed, as the state word');
       expect(all.firstWhere((t) => t.id == 'regen').description, 'Regenerative braking — City (strong)');
       expect(all.firstWhere((t) => t.id == 'takeMeHome').description, 'Take-me-home lights — 30s');
-      expect(speedLimitTelltale(const VehicleData(speed: 10), RidingSettings(speedLimitEnabled: true, speedLimit: 60))!.description,
+      expect(speedLimitTelltale(const VehicleData(speed: 55), RidingSettings(speedLimitEnabled: true, speedLimit: 60))!.description,
           'Speed limit warning — 60 km/h');
       expect(standBypassTelltale(RidingSettings()), isNull);
       expect(standBypassTelltale(RidingSettings(features: {RidingFeature.sideStandCutOff: false}))!.description,

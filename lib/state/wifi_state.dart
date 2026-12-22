@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/mock_provider.dart';
-import 'riding_lockout.dart';
 import 'toast_state.dart';
 
 enum WifiNetwork { connected, saved, secured, open }
@@ -157,22 +156,4 @@ class WifiNotifier extends Notifier<WifiSettings> {
   }
 
   void failConnection() => _toast('Connection failed', type: ToastType.warning);
-}
-
-final wifiDetailsOpenProvider = NotifierProvider<WifiDetailsOpen, bool>(WifiDetailsOpen.new);
-
-class WifiDetailsOpen extends Notifier<bool> {
-  @override
-  bool build() {
-    onRidingLockout(ref, close);
-    onLock(ref, close);
-    return false;
-  }
-
-  void open() {
-    if (ridingOrLocked(ref)) return;
-    state = true;
-  }
-
-  void close() => state = false;
 }

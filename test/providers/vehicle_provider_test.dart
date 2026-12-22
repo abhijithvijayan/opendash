@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
@@ -10,10 +12,17 @@ import 'package:opendash/providers/vehicle_commands.dart';
 import 'package:opendash/providers/vehicle_provider.dart';
 import 'package:opendash/services/ambient_health.dart';
 import 'package:opendash/services/analytics_logger.dart';
-import 'package:opendash/services/can_link.dart' show CanLockResult;
+import 'package:opendash/providers/battery_diagnostics_provider.dart';
+import 'package:opendash/services/can_link.dart' show CanLink, CanLockResult;
+import 'package:opendash/services/can_session.dart' show canWriteTimeout;
+import 'package:opendash/state/app_surface.dart';
+import 'package:opendash/state/prompt_surface.dart';
+import 'package:opendash/state/control_panel.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/alert_state.dart';
+import 'package:opendash/state/backup_controls.dart';
 import 'package:opendash/state/passcode_state.dart';
+import 'package:opendash/state/riding_lockout.dart' show lockHeldProvider;
 import 'package:opendash/state/riding_settings.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/theme_state.dart';
@@ -21,11 +30,24 @@ import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/theme/dash_theme.dart';
 import 'package:opendash/state/auto_brightness.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:opendash/services/bt_bridge.dart';
 import '../helpers/stock.dart';
 
+class _Hpms extends BtBridge {
+  _Hpms(this.profileType);
+  final String? profileType;
+
+  @override
+  Stream<dynamic> events() => const Stream.empty();
+
+  @override
+  Future<Object?> invoke(String method, [Object? args]) async => method == 'profileType' ? profileType : true;
+}
+
 class _Harness {
-  _Harness({bool sendOk = true, String software = 'gen1-moveos4-4.6.14'}) {
+  _Harness({bool sendOk = true, String software = 'gen1-moveos4-4.6.14', BtBridge? bridge}) {
     container = ProviderContainer(overrides: [
+      if (bridge != null) btBridgeProvider.overrideWithValue(bridge),
       vehicleProvider.overrideWith(() => AidlVehicleNotifier(identity: stockIdentity(software), 
             events: events.stream,
             invoke: (method, args) async {
@@ -35,6 +57,9 @@ class _Harness {
                 projectLoaded++;
               } else if (args is Map && method == 'sendBoolCmd' && args['cmd'] == HhmisCmd.touchStatus) {
                 touches.add(args['value'] as bool);
+              } else if (method == 'hyperChargePaymentStatus' || method == 'sendHyperChargerDueStatus') {
+                // hypercharger_dues_test.dart
+                return null;
               } else {
                 calls.add('$method $args');
               }
@@ -264,9 +289,12 @@ void main() {
     h.dispose();
   });
 
+  void beamBackup(_Harness h, bool on) => h.container.read(backupControlsProvider.notifier).set(BackupControl.highBeam, on);
+
   group('high beam (PARTY_MODE 29/30, never echoed)', () {
     test('a second tap sends Off even though HHMIS never reported the beam on', () async {
       final h = _Harness();
+      beamBackup(h, true);
       h.notifier.onEvent({'INT_VEHICLE_STATE': 4, 'BOOL_HIGH_BEAM_STATUS': false});
       h.notifier.toggleHighBeam();
       expect(h.state.highBeam, isTrue);
@@ -281,6 +309,7 @@ void main() {
 
     test('the handlebar switching the beam off ends an override', () async {
       final h = _Harness();
+      beamBackup(h, true);
       h.notifier.onEvent({'INT_VEHICLE_STATE': 4, 'BOOL_HIGH_BEAM_STATUS': false});
       h.notifier.toggleHighBeam();
       h.notifier.onEvent({'BOOL_HIGH_BEAM_STATUS': true});
@@ -294,6 +323,7 @@ void main() {
 
     test('LOCK switches an override off', () async {
       final h = _Harness();
+      beamBackup(h, true);
       h.notifier.onEvent({'INT_VEHICLE_STATE': 4});
       h.notifier.toggleHighBeam();
       h.notifier.onEvent({'INT_VEHICLE_STATE': 3});
@@ -303,6 +333,89 @@ void main() {
       h.notifier.onEvent({'INT_VEHICLE_STATE': 0});
       await Future<void>.delayed(Duration.zero);
       expect(h.calls, ['sendVoidCmd {cmd: PARTY_MODE_HIGH_BEAM_ON}', 'sendVoidCmd {cmd: PARTY_MODE_HIGH_BEAM_OFF}'], reason: 'Off goes out once');
+      h.dispose();
+    });
+  });
+
+  group('the high beam is a backup control, off by default', () {
+    setUp(() async {
+      AnalyticsLogger.instance.resetForTest();
+      SharedPreferences.setMockInitialValues({});
+      await PrefsService.init();
+    });
+    tearDown(PrefsService.resetForTest);
+
+    test('with it off a tap sends nothing and the beam is what the scooter says', () async {
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4, 'BOOL_HIGH_BEAM_STATUS': false});
+      h.notifier.toggleHighBeam();
+      expect(h.state.highBeam, isFalse);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.calls.where((c) => c.contains('HIGH_BEAM')), isEmpty);
+      h.dispose();
+    });
+
+    test('with it off the send site refuses both beam commands', () async {
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4});
+      expect(await h.notifier.debugSend('sendVoidCmd', {'cmd': HhmisCmd.highBeamOn}), isFalse);
+      expect(await h.notifier.debugSend('sendVoidCmd', {'cmd': HhmisCmd.highBeamOff}), isFalse);
+      expect(h.calls, isEmpty);
+      expect(AnalyticsLogger.instance.recent('hhmis', 'cmd_refused').map((e) => (e['data']! as Map)['why']), ['backup_off', 'backup_off']);
+      beamBackup(h, true);
+      expect(await h.notifier.debugSend('sendVoidCmd', {'cmd': HhmisCmd.highBeamOn}), isTrue);
+      expect(h.calls, ['sendVoidCmd {cmd: PARTY_MODE_HIGH_BEAM_ON}']);
+      h.dispose();
+    });
+
+    test('with it off a tap on a beam the smart headlight holds sends nothing either', () async {
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4, 'BOOL_HIGH_BEAM_STATUS': true});
+      h.notifier.setSmartHeadlightMode(SmartHeadlight.auto);
+      h.calls.clear();
+      h.notifier.toggleHighBeam();
+      await Future<void>.delayed(Duration.zero);
+      expect(h.calls, isEmpty);
+      expect(h.state.smartHeadlight, SmartHeadlight.auto);
+      h.dispose();
+    });
+
+    test('turned off with our beam lit: Off goes out once, then nothing', () async {
+      final h = _Harness();
+      beamBackup(h, true);
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4, 'BOOL_HIGH_BEAM_STATUS': false});
+      h.notifier.toggleHighBeam();
+      expect(h.state.highBeam, isTrue);
+      beamBackup(h, false);
+      expect(h.state.highBeam, isFalse);
+      expect(AnalyticsLogger.instance.recent('hhmis', 'high_beam_override').last['data'], {'on': false, 'source': 'backup_off'});
+      h.notifier.toggleHighBeam();
+      h.notifier.onEvent({'INT_VEHICLE_STATE': 0});
+      await Future<void>.delayed(Duration.zero);
+      expect(h.calls.where((c) => c.contains('HIGH_BEAM')), ['sendVoidCmd {cmd: PARTY_MODE_HIGH_BEAM_ON}', 'sendVoidCmd {cmd: PARTY_MODE_HIGH_BEAM_OFF}']);
+      h.dispose();
+    });
+
+    test('turned off with no beam of ours lit: nothing is sent', () async {
+      final h = _Harness();
+      beamBackup(h, true);
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4});
+      beamBackup(h, false);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.calls.where((c) => c.contains('HIGH_BEAM')), isEmpty);
+      h.dispose();
+    });
+
+    test('a beam an older dashboard lit is put out once at the bind, the backup being off', () async {
+      SharedPreferences.setMockInitialValues({PrefsKeys.highBeamOverride: true});
+      await PrefsService.init();
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4, 'BOOL_HIGH_BEAM_STATUS': false});
+      expect(h.state.highBeam, isFalse);
+      h.notifier.onEvent({'INT_VEHICLE_STATE': 0});
+      await Future<void>.delayed(Duration.zero);
+      expect(h.calls.where((c) => c.contains('HIGH_BEAM')), ['sendVoidCmd {cmd: PARTY_MODE_HIGH_BEAM_OFF}']);
+      expect(PrefsService.getBool(PrefsKeys.highBeamOverride, true), isFalse);
       h.dispose();
     });
   });
@@ -363,7 +476,7 @@ void main() {
     });
 
     // A refused start reaches us as a vehicle command (59 / 62), as a TX 14
-    // popup (3 / 4 / 6 / 7), or as both: one banner, never a toast as well.
+    // popup (3 / 6), or as both: one banner, never a toast as well.
     test('a ride refusal is one surface: its banner, no toast and no notice', () {
       fakeAsync((async) {
         AnalyticsLogger.instance.resetForTest();
@@ -373,11 +486,9 @@ void main() {
           ({'INT_VEHICLE_COMMAND': 59}, AlertKind.standToRide),
           ({'INT_VEHICLE_COMMAND': 62}, AlertKind.brakeToStart),
           ({'_notificationPopup': {'id': 3, 'type': 0, 'status': true}}, AlertKind.driveModeInPark),
-          ({'_notificationPopup': {'id': 4, 'type': 0, 'status': true}}, AlertKind.brakeToStart),
           ({'_notificationPopup': {'id': 6, 'type': 0, 'status': true}}, AlertKind.unplugChargerToRide),
-          ({'_notificationPopup': {'id': 7, 'type': 0, 'status': true}}, AlertKind.standToRide),
           // Both callbacks for the one refusal.
-          ({'INT_VEHICLE_COMMAND': 59, '_notificationPopup': {'id': 7, 'type': 0, 'status': true}}, AlertKind.standToRide),
+          ({'INT_VEHICLE_COMMAND': 130, '_notificationPopup': {'id': 6, 'type': 0, 'status': true}}, AlertKind.unplugChargerToRide),
         ];
         for (final (batch, kind) in refusals) {
           h.notifier.onEvent(batch);
@@ -1029,17 +1140,17 @@ void main() {
       const held = {
         108: 'Charging not started',
         109: 'Charging not started',
-        125: 'Riding access revoked',
+        125: 'Riding access withdrawn',
         134: 'Hill hold',
-        138: 'Access revoked',
-        139: 'Scooter issue',
-        140: 'Scooter issue',
+        138: 'Access withdrawn',
+        139: 'Scooter fault',
+        140: 'Scooter fault',
         180: 'Not delivered yet',
-        181: 'Scooter ready',
+        181: 'Ready for delivery',
         182: 'Service mode',
         183: 'Service mode',
-        184: 'Part mismatch',
-        185: "Can't ride",
+        184: "Parts don't match",
+        185: 'Drive blocked',
       };
       for (final MapEntry(key: ordinal, value: title) in held.entries) {
         h.notifier.onEvent({'INT_VEHICLE_COMMAND': ordinal});
@@ -1060,23 +1171,242 @@ void main() {
       // 3 s popups in stock: toasts.
       h.notifier.onEvent({'INT_VEHICLE_COMMAND': 146});
       h.notifier.onEvent({'INT_VEHICLE_COMMAND': 147});
-      expect(shown, ['Not allowed to switch to Sport or Hyper', 'Not allowed to switch to Hyper']);
+      expect(shown, ['Sport and Hyper blocked by the owner', 'Hyper blocked by the owner']);
       expect(h.state.notice, isNull);
       // 160 is 59's popup.
       h.notifier.onEvent({'INT_VEHICLE_COMMAND': 160});
       expect(h.state.hintStandToRide, isTrue);
-      expect(knownUnmappedCommands, {60, 111, 148}, reason: '60 and 148: stock shows nothing of its own; 111: the charge status says it once');
+      expect(knownUnmappedCommands, {60, 111, 148, 192, 208}, reason: '60, 148, 192 and 208: stock shows nothing of its own; 111: the charge status says it once');
       final logged = AnalyticsLogger.instance.recent('hhmis', 'vehicle_command').map((e) => e['data']! as Map);
       expect(logged.where((d) => d['value'] != 0).every((d) => d['known'] == true), isTrue);
       expect(logged.any((d) => d['unmapped'] == true), isFalse);
       h.dispose();
     }));
 
+    // MoveOS 5 HHMIC `handleDerateEvents` and `COTAConfigurationManager`'s
+    // default texts: refusals that say why a press did nothing.
+    group('MoveOS 5 refusal and restriction notices', () {
+      List<String> appCommands() {
+        final kt = File('android/app/src/main/kotlin/in/abhijithvijayan/opendash/hhmis/StockFixtures.kt').readAsStringSync();
+        final list = kt.substring(kt.indexOf('APP_VEHICLE_COMMANDS'), kt.indexOf('val ALL'));
+        return [for (final m in RegExp(r'"(\w+)"').allMatches(list)) m.group(1)!];
+      }
+
+      const named = {
+        152: 'Accident_Detected',
+        176: 'UPGRADE_FOR_BOOSTCHARGER',
+        177: 'UPGRADE_FOR_FASTCHARGER',
+        178: 'UPGRADE_FOR_HILLHOLD',
+        187: 'ENABLE_RIDE_TO_REVERSE',
+        194: 'PM_SCHEME_NOTIF_1',
+        198: 'PM_SCHEME_NOTIF_5',
+        201: 'ENABLE_RIDE_TO_SWITCH_MODE',
+        202: 'COME_TO_HALT_TO_TURNOFF',
+        203: 'TP_HYPER_NA',
+        204: 'TP_SPORT_NA',
+        205: 'TP_ECO_NA',
+        206: 'TP_REVERSE_NA',
+        207: 'TP_CRUISE_NA',
+        208: 'TP_CHARGING_NA',
+        211: 'JOB_OPEN_RANGE_EXHAUST',
+        212: 'NOT_DELIVERED_RANGE_EXHAUST',
+        213: 'NOT_DELIVER_RESTRICTED_ECO',
+        214: 'NOT_DELIVER_RESTRICTED_NORMAL',
+        215: 'JOB_OPEN_RESTRICTED_ECO',
+        216: 'JOB_OPEN_RESTRICTED_NORMAL',
+      };
+
+      test('the app numbers them by their stock names', () {
+        final app = appCommands();
+        for (final MapEntry(key: ordinal, value: name) in named.entries) {
+          expect(app[ordinal], name, reason: '$ordinal');
+        }
+      });
+
+      test('held refusals and restrictions show until the next command', () => fakeAsync((async) {
+        AnalyticsLogger.instance.resetForTest();
+        final h = _Harness(software: 'gen1-moveos5-5.0.2');
+        const held = {
+          201: "Can't change mode",
+          202: "Can't switch off",
+          203: 'Hyper not included',
+          204: 'Sport not included',
+          205: 'Eco not included',
+          206: 'Reverse not included',
+          207: 'Cruise not included',
+          211: 'Service mode',
+          212: 'Pre-delivery',
+          213: 'Pre-delivery',
+          214: 'Pre-delivery',
+          215: 'Service mode',
+          216: 'Service mode',
+          194: 'PM e-drive incomplete',
+          198: 'PM e-drive incomplete',
+        };
+        for (final MapEntry(key: ordinal, value: title) in held.entries) {
+          h.notifier.onEvent({'INT_VEHICLE_COMMAND': ordinal});
+          async.elapse(AidlVehicleNotifier.noticeMinDisplay);
+          expect(h.state.notice?.command, ordinal);
+          expect(h.state.notice?.title, title);
+          expect(vehicleCommands[ordinal]!.effect, CommandEffect.info, reason: '$ordinal');
+        }
+        expect(vehicleCommands[194]!.priority, AlertPriority.critical, reason: 'red in stock');
+        expect(vehicleCommands[207]!.body, 'Needs MoveOS+');
+        h.notifier.onEvent({'INT_VEHICLE_COMMAND': 0});
+        expect(h.state.notice, isNull);
+        expect(knownUnmappedCommands, contains(208), reason: 'stock has no popup for TP_CHARGING_NA');
+        final logged = AnalyticsLogger.instance.recent('hhmis', 'vehicle_command').map((e) => e['data']! as Map);
+        expect(logged.every((d) => d['known'] == true), isTrue);
+        h.dispose();
+      }));
+
+      test('the brake hint for reverse is a toast, the MoveOS+ upsells close by themselves', () => fakeAsync((async) {
+        final h = _Harness(software: 'gen1-moveos5-5.0.2');
+        final shown = <String>[];
+        h.container.listen(toastProvider, (_, t) {
+          if (t != null) shown.add(t.message);
+        });
+        h.notifier.onEvent({'INT_VEHICLE_COMMAND': 187});
+        expect(shown, ['Press Reverse with the brake held']);
+        expect(h.state.notice, isNull);
+        for (final ordinal in [176, 177, 178]) {
+          h.notifier.onEvent({'INT_VEHICLE_COMMAND': ordinal});
+          expect(h.state.notice?.command, ordinal);
+          expect(h.state.notice?.body, 'Needs MoveOS+');
+          async.elapse(const Duration(seconds: 5));
+          expect(h.state.notice, isNull, reason: 'stock closes it after 5 s');
+        }
+        h.dispose();
+      }));
+
+      // 7.1.30 `handleDerateEvents` 142/143, `BBW_DRIVE_POPUP` / `BBW_PARK_POPUP`.
+      test('Gen 3 brake-by-wire failures are held until the scooter clears them', () {
+        AnalyticsLogger.instance.resetForTest();
+        final app = appCommands();
+        expect([app[190], app[191], app[192]], ['BBW_BRAKE_FAILURE_DRIVE', 'BBW_BRAKE_FAILURE_PARK', 'BBW_BREAKSENSOR_FAULT']);
+        final h = _Harness(software: 'gen3-moveos5-7.1.30');
+        h.notifier.onEvent({'INT_VEHICLE_COMMAND': 190});
+        expect(h.state.notice?.body, 'Disabling brake by wire');
+        expect(h.state.notice?.priority, AlertPriority.warning);
+        h.notifier.onEvent({'INT_VEHICLE_COMMAND': 191});
+        expect(h.state.notice?.body, 'Switch brake by wire off');
+        expect(h.state.notice?.priority, AlertPriority.critical);
+        expect(h.state.faultActive, isFalse, reason: 'closed by 0, latches nothing');
+        expect(knownUnmappedCommands, contains(192), reason: 'no case in the 7.1.30 dashboard');
+        final logged = AnalyticsLogger.instance.recent('hhmis', 'vehicle_command').map((e) => e['data']! as Map);
+        expect(logged.every((d) => d['known'] == true), isTrue);
+        h.dispose();
+      });
+
+      test('Accident_Detected is a 3 s line on 4.6.14 only; MoveOS 5 shows the screen alone', () {
+        for (final (software, line) in [('gen1-moveos4-4.6.14', true), ('gen1-moveos5-5.0.2', false)]) {
+          AnalyticsLogger.instance.resetForTest();
+          final h = _Harness(software: software);
+          final shown = <String>[];
+          h.container.listen(toastProvider, (_, t) {
+            if (t != null) shown.add(t.message);
+          });
+          h.notifier.onEvent({'INT_VEHICLE_COMMAND': 152});
+          expect(shown, line ? ['Fall detected. Now in Park'] : isEmpty, reason: software);
+          final logged = AnalyticsLogger.instance.recent('hhmis', 'vehicle_command').map((e) => e['data']! as Map);
+          expect(logged.last['known'], isTrue, reason: software);
+          h.dispose();
+        }
+      });
+    });
+
+    // MoveOS 5 `NotificationInfoManager.onNotificationMessageReceived`:
+    // PARK, MOTOR_ON and PARK_ASSIST only, 5 s, chime 2.
+    group('phone-app notifications', () {
+      const message = '{"applicationId":1,"messageType":0,"senderName":"Asha","senderMessage":"On my way"}';
+
+      test('shown for 5 s with the success chime, the text never logged', () => fakeAsync((async) {
+        AnalyticsLogger.instance.resetForTest();
+        final h = _Harness(software: 'gen1-moveos5-5.0.2');
+        h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4});
+        h.calls.clear();
+        h.notifier.onEvent({'STR_APP_NOTIFICATION_MESSAGE': message});
+        async.flushMicrotasks();
+        final t = h.container.read(toastProvider)!;
+        expect(t.message, 'WhatsApp · Asha: On my way');
+        expect(t.duration, const Duration(seconds: 5));
+        expect(h.calls, contains('sendIntCmd {cmd: ${HhmisCmd.playChime}, value: ${HhmisCmd.chimeSuccess}}'));
+        expect(AnalyticsLogger.instance.recent('hhmis', 'app_notification').single['data'], {'app': 1, 'type': 0, 'shown': true});
+        final logged = [for (final cat in ['ui', 'hhmis', 'survey']) ...AnalyticsLogger.instance.recent(cat)].map((e) => '${e['data']}').join();
+        expect(logged, isNot(contains('Asha')));
+        expect(logged, isNot(contains('On my way')));
+        expect(AnalyticsLogger.instance.recent('hhmis', 'unknown_key_seen'), isEmpty);
+        h.dispose();
+      }));
+
+      test('not while locked, charging or reversing, and nothing from a message it cannot read', () => fakeAsync((async) {
+        AnalyticsLogger.instance.resetForTest();
+        final h = _Harness(software: 'gen1-moveos5-5.0.2');
+        for (final state in [0, 5, 6]) {
+          h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': state});
+          h.notifier.onEvent({'STR_APP_NOTIFICATION_MESSAGE': message});
+        }
+        h.notifier.onEvent({'INT_VEHICLE_STATE': 3});
+        h.notifier.onEvent({'STR_APP_NOTIFICATION_MESSAGE': 'not json'});
+        async.flushMicrotasks();
+        expect(h.container.read(toastProvider), isNull);
+        expect(h.calls.where((c) => c.contains(HhmisCmd.playChime)), isEmpty);
+        expect(AnalyticsLogger.instance.recent('hhmis', 'app_notification').map((e) => (e['data']! as Map)['shown']),
+            [false, false, false, false]);
+        h.dispose();
+      }));
+    });
+
+    // Whether 7.1.30's ABS lamp means a fault or ABS at work is not settled:
+    // a Gen 3 log should say.
+    test('the ABS lamp is logged when it changes', () {
+      AnalyticsLogger.instance.resetForTest();
+      final h = _Harness(software: 'gen3-moveos5-7.1.30');
+      h.notifier.onEvent({'_connected': true, 'BOOL_ABS_STATUS': true});
+      h.notifier.onEvent({'BOOL_ABS_STATUS': true});
+      h.notifier.onEvent({'BOOL_ABS_STATUS': false});
+      expect(h.state.absLamp, isFalse);
+      expect(AnalyticsLogger.instance.recent('hhmis', 'abs_lamp').map((e) => e['data']), [
+        {'on': true},
+        {'on': false},
+      ]);
+      h.dispose();
+    });
+
+    // HHMIS `cruiseControlAvailability`: 2 / 3 come with the refusal beep.
+    test('a cruise refusal from the service says why, without the CAN link', () {
+      AnalyticsLogger.instance.resetForTest();
+      final h = _Harness();
+      final shown = <String>[];
+      h.container.listen(toastProvider, (_, t) {
+        if (t != null) shown.add(t.message);
+      });
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4, 'INT_VEHICLE_CRUISE_MODE_STATUS': 0});
+      h.notifier.onEvent({'INT_VEHICLE_CRUISE_MODE_STATUS': 2});
+      expect(shown, ['Cruise not available in this mode']);
+      expect(h.state.cruiseMode, CruiseMode.off);
+      h.notifier.onEvent({'INT_VEHICLE_CRUISE_MODE_STATUS': 2});
+      expect(shown, hasLength(1), reason: 'a repeat is no new refusal');
+      expect(AnalyticsLogger.instance.recent('hhmis', 'cruise_refused').single['data'], {'status': 2});
+      h.dispose();
+    });
+
+    test('a cruise status replayed while parked is no refusal', () {
+      final h = _Harness();
+      final shown = <String>[];
+      h.container.listen(toastProvider, (_, t) {
+        if (t != null) shown.add(t.message);
+      });
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 3, 'INT_VEHICLE_CRUISE_MODE_STATUS': 3});
+      expect(shown, isEmpty);
+      h.dispose();
+    });
+
     // The VCU's own low-battery message.
     test('GENERAL_LOW_BATTERY (34) is a held warning that latches nothing', () {
       final h = _Harness();
       h.notifier.onEvent({'INT_VEHICLE_COMMAND': 34});
-      expect(h.state.notice?.title, 'Low battery');
+      expect(h.state.notice?.title, 'Battery low');
       expect(h.state.notice?.priority, AlertPriority.warning);
       expect(h.state.deratingActive, isFalse);
       h.dispose();
@@ -1250,14 +1580,14 @@ void main() {
       h.notifier.onEvent({'INT_VEHICLE_COMMAND': 47});
       expect(h.state.notice, isNull);
       expect(h.state.deratingActive, isTrue);
-      expect(shown, ["Reduced performance. Can't switch modes"]);
+      expect(shown, ['Power reduced. Mode locked for now']);
       h.dispose();
     });
   });
 
   // Stock `VehicleInfoManager.onHillHoldActive`.
   group('hill hold popups (INT_HILL_HOLD_STATUS)', () {
-    test('2 toasts "Hill hold activated"; 4 counts down 3 s to the release', () {
+    test('2 is said by the tell-tale alone; 4 counts down 3 s to the release', () {
       fakeAsync((async) {
         AnalyticsLogger.instance.resetForTest();
         final h = _Harness();
@@ -1268,9 +1598,8 @@ void main() {
         h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4});
         h.notifier.onEvent({'INT_HILL_HOLD_STATUS': 2});
         expect(h.state.hillHoldActive, isTrue);
-        expect(shown, ['Hill hold activated']);
         h.notifier.onEvent({'INT_HILL_HOLD_STATUS': 2});
-        expect(shown, hasLength(1), reason: 'only a change shows it');
+        expect(shown, isEmpty, reason: 'a toast at every stop on a slope was noise');
         h.notifier.onEvent({'INT_HILL_HOLD_STATUS': 4});
         expect(h.state.notice?.command, hillHoldNoticeId);
         expect(h.state.notice?.title, 'Hill hold');
@@ -1366,10 +1695,10 @@ void main() {
       h.notifier.onEvent({'INT_VEHICLE_TRUNK_STATUS': 2});
       h.notifier.onEvent({'INT_VEHICLE_TRUNK_STATUS': 2});
       h.notifier.onEvent({'INT_VEHICLE_TRUNK_STATUS': 3});
-      expect(shown, ['Boot open', 'Boot closed']);
+      expect(shown, ['Trunk open', 'Trunk closed']);
       h.notifier.onEvent({'INT_VEHICLE_STATE': 6});
       h.notifier.onEvent({'INT_VEHICLE_TRUNK_STATUS': 2});
-      expect(shown.last, 'Boot open');
+      expect(shown.last, 'Trunk open');
       h.notifier.onEvent({'INT_VEHICLE_STATE': 4, 'INT_VEHICLE_SPEED': 20});
       h.notifier.onEvent({'INT_VEHICLE_TRUNK_STATUS': 3});
       h.notifier.onEvent({'INT_VEHICLE_TRUNK_STATUS': 2});
@@ -1415,7 +1744,7 @@ void main() {
       });
     });
 
-    test('a limit the pack is already past is sent as 100; stop-charge (25) is never sent', () {
+    test('a limit the pack is already past falls back to stock\'s default: 100 from 70 %', () {
       fakeAsync((async) {
         final h = _Harness();
         h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 6, 'INT_BATTERY_SOC': 85});
@@ -1424,17 +1753,64 @@ void main() {
         expect(h.state.isBoostCharger, isTrue);
         async.elapse(const Duration(seconds: 1));
         expect(h.calls, ['sendIntCmd {cmd: INT_HC_SOC_LIMIT_SET, value: 0}', 'sendIntCmd {cmd: INT_HC_SOC_LIMIT_SET, value: 100}']);
-        h.notifier.onEvent({'INT_BATTERY_SOC': 100});
+        h.dispose();
+      });
+    });
+
+    test('a rider who never set one gets stock\'s 70 below 70 %, and only for this session', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 6, 'INT_BATTERY_SOC': 40});
+        h.notifier.onEvent({'INT_BOOST_HYPER_CHARGE_STATUS': 2});
         async.elapse(const Duration(seconds: 1));
-        expect(h.calls.where((c) => c.contains('cmd: 25')), isEmpty);
+        expect(h.calls.last, 'sendIntCmd {cmd: INT_HC_SOC_LIMIT_SET, value: 70}');
+        expect(h.state.chargeLimit, 70);
+        expect(PrefsService.getInt(PrefsKeys.chargeLimit, -1), -1, reason: 'the default is not the rider\'s choice');
+        h.dispose();
+      });
+    });
+
+    test('"Stop charging" sends stock\'s VOID_STOP_CHARGE, only on a hyper or boost charger', () async {
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 6, 'INT_BATTERY_SOC': 40});
+      h.notifier.stopCharging();
+      await pumpEventQueue();
+      expect(h.calls.where((c) => c.contains(HhmisCmd.stopCharge)), isEmpty);
+      h.notifier.onEvent({'INT_BOOST_HYPER_CHARGE_STATUS': 2});
+      h.notifier.stopCharging();
+      await pumpEventQueue();
+      expect(h.calls.where((c) => c.contains(HhmisCmd.stopCharge)), hasLength(1));
+      h.dispose();
+    });
+
+    test('at the limit on a public charger: told, and the charge is stopped, once', () {
+      fakeAsync((async) {
+        AnalyticsLogger.instance.resetForTest();
+        final h = _Harness();
+        h.container.listen(toastProvider, (_, _) {});
+        h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 6, 'INT_BATTERY_SOC': 68});
+        h.notifier.setChargeLimit(70);
+        h.notifier.onEvent({'INT_BOOST_HYPER_CHARGE_STATUS': 2});
+        async.elapse(const Duration(seconds: 1));
+        h.notifier.onEvent({'INT_BATTERY_SOC': 69});
+        expect(h.calls.where((c) => c.contains(HhmisCmd.stopCharge)), isEmpty);
+        h.notifier.onEvent({'INT_BATTERY_SOC': 70});
+        async.flushMicrotasks();
+        expect(h.calls.where((c) => c.contains(HhmisCmd.stopCharge)), hasLength(1));
+        expect(h.container.read(toastProvider)?.message, 'Stopped at your charge limit');
+        h.notifier.onEvent({'INT_BATTERY_SOC': 71});
+        h.notifier.onEvent({'INT_BATTERY_SOC': 70});
+        async.flushMicrotasks();
+        expect(h.calls.where((c) => c.contains(HhmisCmd.stopCharge)), hasLength(1));
+        expect(AnalyticsLogger.instance.recent('hhmis', 'charge_limit_reached'), hasLength(1));
         h.dispose();
       });
     });
   });
 
   // Stock `updateVehicleESCLLockStatus`.
-  group('handlebar prompt (ESCL unlock-failed -> unlocked)', () {
-    test('2 -> 1 raises the prompt with Retry unlock; it closes after 10 s', () {
+  group('handlebar notice (ESCL unlock-failed -> unlocked)', () {
+    test('2 -> 1 confirms the handlebar unlocked, as stock, for 3 s', () {
       fakeAsync((async) {
         AnalyticsLogger.instance.resetForTest();
         final h = _Harness();
@@ -1443,12 +1819,14 @@ void main() {
         expect(h.state.notice, isNull);
         h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 1});
         expect(h.state.notice?.command, handlebarNoticeId);
-        expect(h.state.notice?.action, AlertAction.retryUnlock);
+        expect(h.state.notice?.title, 'Steering unlocked');
+        expect(h.state.notice?.action, isNull, reason: 'stock confirms, it does not ask for a retry');
+        expect(h.state.notice?.priority, AlertPriority.info);
         expect(h.state.unlockFailedWarning, isFalse);
         expect(AnalyticsLogger.instance.recent('safety', 'handlebar_prompt'), hasLength(1));
-        async.elapse(const Duration(seconds: 9));
-        expect(h.state.notice?.body, 'Turn the handlebar, then retry', reason: 'timed, but no countdown in the text');
-        async.elapse(const Duration(seconds: 1));
+        async.elapse(const Duration(milliseconds: 2900));
+        expect(h.state.notice?.body, '', reason: 'no countdown in the text');
+        async.elapse(const Duration(milliseconds: 100));
         expect(h.state.notice, isNull);
         h.dispose();
       });
@@ -1488,15 +1866,17 @@ void main() {
       h.dispose();
     });
 
-    test('a cleared state popup, the side-stand id and unknown ids show nothing', () {
+    test('a cleared state popup, the side-stand id and ids no HHMIS sends show nothing', () {
       AnalyticsLogger.instance.resetForTest();
       final h = _Harness();
       h.container.listen(toastProvider, (_, _) {});
-      h.notifier.onEvent({'_notificationPopup': {'id': 4, 'type': 1, 'status': false}});
+      h.notifier.onEvent({'_notificationPopup': {'id': 6, 'type': 1, 'status': false}});
       h.notifier.onEvent({'_notificationPopup': {'id': 1, 'type': 0, 'status': true}});
+      h.notifier.onEvent({'_notificationPopup': {'id': 4, 'type': 0, 'status': true}});
+      h.notifier.onEvent({'_notificationPopup': {'id': 7, 'type': 0, 'status': true}});
       h.notifier.onEvent({'_notificationPopup': {'id': 99, 'type': 0, 'status': true}});
       expect(h.container.read(toastProvider), isNull);
-      expect(AnalyticsLogger.instance.recent('hhmis', 'notification_popup'), hasLength(3));
+      expect(AnalyticsLogger.instance.recent('hhmis', 'notification_popup'), hasLength(5));
       h.dispose();
     });
   });
@@ -1559,7 +1939,8 @@ void main() {
     h.notifier.autoPark();
     await Future<void>.delayed(Duration.zero);
     expect(h.calls, ['sendIntCmd {cmd: ${HhmisCmd.sideStandStatus}, value: ${HhmisCmd.sideStandLockNow}}']);
-    expect(h.container.read(toastProvider)?.message, 'Locking', reason: 'the vehicle state echo confirms the lock, not the send');
+    // No "Locking" toast (2026-12-06): the countdown and the lock screen say it.
+    expect(h.container.read(toastProvider), isNull);
     expect(HhmisCmd.sideStandStatus, 'INT_SIDE_STAND_STATUS');
     expect(HhmisCmd.sideStandLockNow, 1);
     expect(HhmisCmd.sideStandRideNow, 0);
@@ -1568,6 +1949,10 @@ void main() {
 
   test('each regen mode sends one REGEN_SETTINGS_UPDATE(41) with its RegenState value', () async {
     final h = _Harness();
+    // Parked and still: the only time a regen change goes.
+    h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 3, 'INT_VEHICLE_SPEED': 0});
+    await Future<void>.delayed(Duration.zero);
+    h.calls.clear();
     for (final m in RegenMode.values) {
       h.notifier.sendRegenMode(m);
     }
@@ -1579,6 +1964,17 @@ void main() {
       'sendIntCmd {cmd: REGEN_SETTINGS_UPDATE, value: 2}',
       'sendIntCmd {cmd: REGEN_SETTINGS_UPDATE, value: 3}',
     ]);
+    h.dispose();
+  });
+
+  test('a regen change never goes with the motor on, even stopped', () async {
+    final h = _Harness();
+    h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4, 'INT_VEHICLE_SPEED': 0});
+    await Future<void>.delayed(Duration.zero);
+    h.calls.clear();
+    h.notifier.sendRegenMode(RegenMode.city);
+    await Future<void>.delayed(Duration.zero);
+    expect(h.calls.where((c) => c.contains('REGEN_SETTINGS_UPDATE')), isEmpty);
     h.dispose();
   });
 
@@ -1675,6 +2071,17 @@ void main() {
     h.notifier.onEvent({'INT_BT_MUSIC_COMMAND': 7});
     await Future<void>.delayed(Duration.zero);
     expect(h.calls.length, 3, reason: 'unknown keys do nothing');
+    h.dispose();
+  });
+
+  // HHMIS answers every unlock with (true, 0): it zeroes its limit first.
+  test('a passcode success never reports attempts, so (true, 0) starts no lockout', () async {
+    final h = _Harness();
+    h.notifier.onEvent({'_passcode': {'success': true, 'remaining': 0}});
+    expect(h.container.read(passcodeReportProvider), isNull);
+    expect(h.notifier.passcodeAttemptsRemaining, VehicleNotifier.maxPasscodeAttempts);
+    h.notifier.onEvent({'_passcode': {'success': false, 'remaining': 2}});
+    expect(h.container.read(passcodeReportProvider)?.remaining, 2, reason: 'failures still count');
     h.dispose();
   });
 
@@ -2137,6 +2544,24 @@ void main() {
           });
         });
 
+        test('the boot is refused while a LOCK is held, though the scooter reads stopped', () {
+          onFakeClock((async, h) {
+            riding(h);
+            h.notifier.onEvent({'INT_VEHICLE_STATE': 0});
+            h.notifier.onEvent({'INT_VEHICLE_SPEED': 0});
+            expect(h.state.locked, isFalse);
+            expect(h.state.provenStopped, isTrue);
+            h.notifier.openTrunk();
+            expect(h.calls.where((c) => c.contains(HhmisCmd.unlockSeat)), isEmpty);
+            expect(data(events('safety', 'held_lock_refused').single), {'flow': 'trunk'});
+            h.notifier.lockScooter();
+            expect(h.state.pendingLock, isNull, reason: 'every stop-gated command waits for the held LOCK');
+            async.elapse(AidlVehicleNotifier.lockWhileMovingSettle + AidlVehicleNotifier.lockWhileMovingCheck);
+            expect(h.state.locked, isTrue);
+            expect(h.container.read(lockHeldProvider), isFalse);
+          });
+        });
+
         test('a LOCK that comes with the stop is applied at once', () {
           onFakeClock((async, h) {
             riding(h);
@@ -2226,6 +2651,20 @@ void main() {
         });
       });
 
+      // HHMIS answers addCallback with LOCK and leaves its passcode blocker
+      // set, holding back LOCK and CHARGING until PARK (U05-F2).
+      test('silence on the passcode screen does not reattach; an unanswered PIN still does', () {
+        onFakeClock((async, h) {
+          h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 2});
+          async.elapse(const Duration(seconds: 40));
+          expect(reattaches(h), 0);
+          expect(events('hhmis', 'reattach_held'), isNotEmpty);
+          h.notifier.verifyPasscode('123456');
+          async.elapse(AidlVehicleNotifier.passcodeTimeout + const Duration(milliseconds: 1));
+          expect(reattaches(h), 1, reason: 'the rider waits on an answer, and the unlock that follows clears the blocker');
+        });
+      });
+
       test('resume with fresh data does not reattach', () {
         onFakeClock((async, h) {
           h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_SPEED': 0});
@@ -2234,6 +2673,25 @@ void main() {
           h.notifier.onLifecycleResume();
           async.flushMicrotasks();
           expect(reattaches(h), 0);
+          expect(events('hhmis', 'lifecycle_resume'), hasLength(1));
+        });
+      });
+
+      test('the overlay Apps sheet resuming the lent engine is not the dashboard in front', () {
+        onFakeClock((async, h) {
+          h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_SPEED': 0});
+          h.notifier.onLifecyclePause();
+          async.elapse(const Duration(seconds: 74));
+          h.container.read(appSurfaceProvider.notifier).set(AppSurface.overlay);
+          h.notifier.onLifecycleResume();
+          async.flushMicrotasks();
+          expect(reattaches(h), 0, reason: 'stale data behind another app is not reclaimed from the sheet');
+          expect(events('hhmis', 'lifecycle_resume'), isEmpty);
+          expect(data(events('hhmis', 'lifecycle_resume_ignored').single), {'surface': 'overlay'});
+          expect(h.container.read(ownScreenVisibleProvider), isFalse);
+          h.container.read(appSurfaceProvider.notifier).set(AppSurface.dash);
+          h.notifier.onLifecycleResume();
+          async.flushMicrotasks();
           expect(events('hhmis', 'lifecycle_resume'), hasLength(1));
         });
       });
@@ -2441,6 +2899,65 @@ void main() {
         });
       });
 
+      test('ESCL refusing the bus lock is not followed by CTA_LOCK', () {
+        onFakeClock((async, h) {
+          h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_ESCL_STATUS': 1});
+          h.notifier.canLock = () async => const CanLockResult(0, 'app');
+          h.notifier.lockScooter();
+          async.flushMicrotasks();
+          async.elapse(const Duration(milliseconds: 1500));
+          h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 4});
+          async.elapse(AidlVehicleNotifier.lockStateWait);
+          expect(h.state.lockFailedAtMicros, isNotNull);
+          async.elapse(AidlVehicleNotifier.canLockEchoWait);
+          expect(h.calls.where((c) => c == 'sendIntCmd {cmd: INT_ESCL_LOCK_CMD, value: 0}'), isEmpty);
+          expect(events('safety', 'lock_can_unconfirmed'), isEmpty);
+        });
+      });
+
+      test('a lock cancelled by moving sends no CTA_LOCK when the scooter stops again', () {
+        debugUseAidlVehicle = true;
+        addTearDown(() => debugUseAidlVehicle = null);
+        onFakeClock((async, h) {
+          h.container.listen(lockingProvider, (_, _) {});
+          h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 3, 'INT_VEHICLE_SPEED': 0});
+          h.notifier.canLock = () async => const CanLockResult(0, 'app');
+          h.container.read(lockingProvider.notifier).start();
+          async.flushMicrotasks();
+          expect(h.state.pendingLock, isNotNull);
+          async.elapse(const Duration(seconds: 1));
+          h.notifier.onEvent({'INT_VEHICLE_SPEED': 4});
+          expect(h.container.read(lockingProvider), isFalse);
+          expect(h.state.pendingLock, isNull);
+          expect(h.container.read(toastProvider)?.message, LockingNotifier.mayStillLockMessage);
+          expect(data(events('safety', 'lock_abandoned').single), containsPair('may_still_lock', true));
+          async.elapse(const Duration(seconds: 1));
+          h.notifier.onEvent({'INT_VEHICLE_SPEED': 0});
+          expect(h.state.provenStopped, isTrue);
+          async.elapse(AidlVehicleNotifier.lockEchoTimeout);
+          expect(h.calls.where((c) => c.contains('INT_ESCL_LOCK_CMD')), isEmpty);
+          expect(events('safety', 'lock_can_unconfirmed'), isEmpty);
+          expect(events('safety', 'lock_timeout'), isEmpty);
+        });
+      });
+
+      test('an absent bus write goes straight to CTA_LOCK', () {
+        onFakeClock((async, h) {
+          h.notifier.onEvent({'_connected': true});
+          h.notifier.canLock = () async => const CanLockResult(-1, null, 'absent');
+          h.notifier.lockScooter();
+          async.flushMicrotasks();
+          expect(h.calls, contains('sendIntCmd {cmd: INT_ESCL_LOCK_CMD, value: 0}'));
+          expect(data(events('safety', 'lock_can').single), {'via': null, 'why': 'absent'});
+          async.elapse(AidlVehicleNotifier.canLockEchoWait);
+          expect(events('safety', 'lock_can_unconfirmed'), isEmpty);
+        });
+      });
+
+      test('a bus write ends before the dashboard stops waiting for it', () {
+        expect(CanLink.lockQueueWithin + canWriteTimeout, lessThan(BatteryDiagnosticsNotifier.lockWait));
+      });
+
       test('lockScooter is pending until ESCL says locked', () {
         onFakeClock((async, h) {
           h.notifier.onEvent({'_connected': true});
@@ -2475,7 +2992,7 @@ void main() {
           expect(h.state.pendingLock, isNull, reason: 'the attempt is over; a spinner must not outlive it');
           h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 4});
           h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 3});
-          expect(events('safety', 'lock_rejected'), isEmpty, reason: 'a later ESCL report is not this attempt');
+          expect(events('safety', 'lock_not_latched'), isEmpty, reason: 'a later ESCL report is not this attempt');
           expect(events('safety', 'lock_confirmed'), isEmpty);
         });
       });
@@ -2490,21 +3007,134 @@ void main() {
           expect(h.state.pendingLock, isNull);
           expect(h.state.lockFailedAtMicros, isNull);
           expect(data(events('safety', 'lock_confirmed').single)['after_failure'], isTrue);
-          expect(h.container.read(toastProvider)?.message, 'Scooter locked');
+          expect(h.container.read(toastProvider)?.message, isNot('Scooter locked'), reason: 'the lock screen says it');
+          expect(h.state.handlebarFree, isFalse, reason: 'the late echo was "locked"');
         });
       });
 
-      test('ESCL "lock failed" (4) fails the lock at once', () {
+      test('ESCL "lock failed" (4) fails the lock when no LOCK follows within the wait', () {
         onFakeClock((async, h) {
           h.notifier.onEvent({'_connected': true});
           h.notifier.lockScooter();
           async.elapse(const Duration(milliseconds: 600));
           h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 4});
+          expect(h.state.lockFailedAtMicros, isNull, reason: 'the vehicle may still say LOCK');
+          expect(data(events('safety', 'lock_escl_free').single), {'source': 'userLock', 'took_ms': 600});
+          async.elapse(AidlVehicleNotifier.lockStateWait);
           expect(h.state.lockFailedAtMicros, isNotNull);
-          expect(data(events('safety', 'lock_rejected').single), {'source': 'userLock', 'took_ms': 600});
-          expect(h.container.read(toastProvider)?.message, 'Steering lock failed');
+          expect(data(events('safety', 'lock_not_latched').single), {'source': 'userLock', 'took_ms': 1600});
+          expect(h.container.read(toastProvider), isNull, reason: 'no toast under the lock screen coming in');
           async.elapse(AidlVehicleNotifier.lockEchoTimeout);
           expect(events('safety', 'lock_timeout'), isEmpty, reason: 'one failure, not two');
+        });
+      });
+
+      // 2026-12-12 log: ESCL 4 at 2.34 s, LOCK 270 ms later with the handlebar
+      // free. One lock, never failed: the key keeps its spinner throughout.
+      test('ESCL 4 then LOCK within the wait confirms the lock, never failed', () {
+        onFakeClock((async, h) {
+          h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 3});
+          h.notifier.lockScooter();
+          async.elapse(const Duration(milliseconds: 2340));
+          h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 4});
+          async.elapse(const Duration(milliseconds: 270));
+          expect(h.state.lockFailedAtMicros, isNull);
+          h.notifier.onEvent({'INT_VEHICLE_STATE': 0});
+          expect(h.state.pendingLock, isNull);
+          expect(h.state.handlebarFree, isTrue);
+          expect(data(events('safety', 'lock_confirmed').single)['after_failure'], isFalse);
+          async.elapse(AidlVehicleNotifier.lockStateWait * 2);
+          expect(events('safety', 'lock_not_latched'), isEmpty);
+          expect(h.state.lockFailedAtMicros, isNull);
+        });
+      });
+
+      // 2026-12-06 log: lock_rejected then lock_confirmed after_failure, and
+      // "Steering lock failed" flashed under the incoming lock screen.
+      group('locked with the handlebar free', () {
+        void lockWithFreeHandlebar(FakeAsync async, _Harness h) {
+          h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 3});
+          h.notifier.lockScooter();
+          async.elapse(const Duration(milliseconds: 600));
+          h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 4});
+          async.elapse(const Duration(seconds: 1));
+          h.notifier.onEvent({'INT_VEHICLE_STATE': 0});
+          // The lock's own 3 s re-check is over.
+          async.elapse(AidlVehicleNotifier.esclFailDebounce);
+        }
+
+        test('the lock screen says so, with no toast', () {
+          onFakeClock((async, h) {
+            lockWithFreeHandlebar(async, h);
+            expect(h.state.locked, isTrue);
+            expect(h.state.handlebarFree, isTrue);
+            expect(data(events('safety', 'lock_confirmed').single)['after_failure'], isTrue);
+            expect(h.container.read(toastProvider), isNull);
+          });
+        });
+
+        test('Lock handlebar sends CTA_LOCK, logged; "locked" clears the line', () {
+          onFakeClock((async, h) {
+            lockWithFreeHandlebar(async, h);
+            h.calls.clear();
+            h.notifier.lockHandlebar();
+            async.flushMicrotasks();
+            expect(h.calls, ['sendIntCmd {cmd: INT_ESCL_LOCK_CMD, value: 0}']);
+            expect(data(events('safety', 'escl_retry').single), {'cmd': 'INT_ESCL_LOCK_CMD', 'value': 0});
+            h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 3});
+            expect(h.state.handlebarFree, isFalse);
+            async.elapse(AidlVehicleNotifier.esclFailDebounce);
+            expect(h.calls.where((c) => c.contains('CHIME')), isEmpty, reason: 'locked: no re-check');
+          });
+        });
+
+        test('still failed after 3 s: CTA_IGNORE and the negative chime, as stock; the line stays', () {
+          onFakeClock((async, h) {
+            lockWithFreeHandlebar(async, h);
+            h.notifier.lockHandlebar();
+            async.flushMicrotasks();
+            h.calls.clear();
+            async.elapse(AidlVehicleNotifier.esclFailDebounce);
+            expect(h.calls, [
+              'sendIntCmd {cmd: INT_ESCL_LOCK_CMD, value: ${HhmisCmd.esclIgnoreValue}}',
+              'sendIntCmd {cmd: ${HhmisCmd.playChime}, value: ${HhmisCmd.chimeNegative}}',
+            ]);
+            expect(h.state.handlebarFree, isTrue);
+          });
+        });
+
+        test('the unlock clears the line', () {
+          onFakeClock((async, h) {
+            lockWithFreeHandlebar(async, h);
+            h.notifier.onEvent({'INT_VEHICLE_STATE': 3, '_unlocked': true});
+            expect(h.state.locked, isFalse);
+            expect(h.state.handlebarFree, isFalse);
+          });
+        });
+
+        test('nothing goes unless locked with the handlebar free, in Park and proven stopped', () {
+          onFakeClock((async, h) {
+            h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 3});
+            h.calls.clear();
+            h.notifier.lockHandlebar();
+            async.flushMicrotasks();
+            expect(h.calls, isEmpty, reason: 'not locked');
+            lockWithFreeHandlebar(async, h);
+            h.calls.clear();
+            h.notifier.onEvent({'INT_VEHICLE_SPEED': 12});
+            h.notifier.lockHandlebar();
+            async.flushMicrotasks();
+            expect(h.calls.where((c) => c.contains('INT_ESCL_LOCK_CMD')), isEmpty, reason: 'moving');
+            expect(events('safety', 'escl_retry'), isEmpty);
+          });
+        });
+
+        test('a first ESCL 4 at bind while locked is yesterday\'s, not a line', () {
+          onFakeClock((async, h) {
+            h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 0, 'INT_VEHICLE_ESCL_STATUS': 4});
+            expect(h.state.locked, isTrue);
+            expect(h.state.handlebarFree, isFalse);
+          });
         });
       });
 
@@ -2578,7 +3208,7 @@ void main() {
           h.notifier.onEvent({'INT_VEHICLE_ESCL_STATUS': 4, 'INT_VEHICLE_STATE': 0});
           expect(h.state.pendingLock, isNull, reason: 'confirmed via the state change');
           expect(h.state.lockFailedAtMicros, isNull);
-          expect(events('safety', 'lock_rejected'), isEmpty);
+          expect(events('safety', 'lock_not_latched'), isEmpty);
           expect(events('safety', 'lock_confirmed'), hasLength(1));
         });
       });
@@ -2650,8 +3280,15 @@ void main() {
           h.notifier.onEvent({'BOOL_PROFILE_PASSCODE_CHANGED_ACK': false});
           async.flushMicrotasks();
           expect(h.container.read(changePasscodeOpenProvider), isTrue);
-          expect(h.container.read(changePasscodeProvider).lastResult, ChangePasscodeResult.failure);
-          async.elapse(ChangePasscodeNotifier.clearDelay);
+          expect(h.container.read(changePasscodeProvider).lastResult, ChangePasscodeResult.notChanged,
+              reason: 'a refusal is not a wrong passcode');
+          async.elapse(ChangePasscodeNotifier.notChangedDelay);
+          expect(h.container.read(changePasscodeProvider).step, PasscodeStep.verify, reason: 'stock starts over');
+          enter('123456');
+          async.flushMicrotasks();
+          h.notifier.onEvent({'_passcode': {'success': true, 'remaining': -1}});
+          async.flushMicrotasks();
+          enter('246810');
           enter('246810');
           async.flushMicrotasks();
           h.notifier.onEvent({'BOOL_PROFILE_PASSCODE_CHANGED_ACK': true});
@@ -2905,6 +3542,43 @@ void main() {
         });
       });
 
+      test('anyone but the owner gets stock\'s Save with the mode off; the owner their mode', () {
+        for (final (type, owner) in [('GUEST', false), ('OWNER', true)]) {
+          fakeAsync((async) {
+            AnalyticsLogger.instance.resetForTest();
+            AnalyticsLogger.instance.monoOverride = () => async.elapsed.inMicroseconds;
+            final h = _Harness(software: 'gen1-moveos5-5.0.2', bridge: _Hpms(type));
+            h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 0, 'INT_VEHICLE_ESCL_STATUS': 3, 'INT_VEHICLE_SPEED': 0, 'INT_PROFILE_VEHICLE_TYPE': 3});
+            h.notifier.allowUnchecked();
+            h.notifier.onEvent({'INT_VEHICLE_STATE': 3, 'INT_VEHICLE_ESCL_STATUS': 1});
+            async.flushMicrotasks();
+            h.notifier.onEvent({...replay, 'CUSTOM_RIDE_POWER_TORQUE': 80, 'CUSTOM_RIDE_SPEED': 100, 'DEFAULT_RIDE_MODE': 0});
+            for (var i = 0; i < 12; i++) {
+              h.notifier.onEvent({'INT_VEHICLE_SPEED': 0});
+              async.elapse(const Duration(milliseconds: 500));
+            }
+            final json = jsonDecode(RegExp(r'value: (\{[^}]*\})').firstMatch(sent(h).single)!.group(1)!) as Map;
+            if (owner) {
+              expect(json, containsPair('enableCustomRideMode', '1'));
+              expect(json, containsPair('powerTorque', '80'));
+            } else {
+              expect(json, {
+                'diyRideModeToggle': 'false',
+                'topSpeed': '100',
+                'powerTorque': '100',
+                'throttleSensitivity': '2',
+                'regenIntensity': '3',
+                'enableCustomRideMode': '0',
+                'defaultCustomRideMode': '0',
+              });
+              expect(h.state.customRide.enabled, isFalse);
+            }
+            expect(AnalyticsLogger.instance.recent('custom_ride', 'profile_type').single['data'], {'owner': owner});
+            h.dispose();
+          });
+        }
+      });
+
       test('a replay that came before the unlock was reported is not lost: sent from what the scooter said, and logged', () {
         fakeAsync((async) {
           AnalyticsLogger.instance.monoOverride = () => async.elapsed.inMicroseconds;
@@ -3090,6 +3764,8 @@ void main() {
         onClock((async, h) {
           h.notifier.onEvent({'INT_VEHICLE_STATE': 3});
           AnalyticsLogger.instance.resetForTest();
+          // The reset drops the fake clock; on the real one the PARK looks as old as the run.
+          AnalyticsLogger.instance.monoOverride = () => async.elapsed.inMicroseconds;
           sensor(h, 3);
           expect(AnalyticsLogger.instance.recent('can', 'lock_asserted'), isEmpty);
         });

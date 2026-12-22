@@ -11,6 +11,7 @@ import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:opendash/widgets/controls/control_panel.dart';
+import 'package:opendash/widgets/controls/edge_handle.dart';
 import 'package:opendash/widgets/overlays/nav_bar.dart';
 import 'package:opendash/widgets/status_bar/status_bar.dart';
 
@@ -52,12 +53,12 @@ class Dash {
 
   VehicleNotifier get vehicle => container.read(vehicleProvider.notifier);
 
-  static Future<Dash> boot(WidgetTester tester, DisplayProfile profile, {DashSkin? theme}) async {
+  static Future<Dash> boot(WidgetTester tester, DisplayProfile profile, {DashSkin? theme, List overrides = const []}) async {
     tester.view.physicalSize = profile.pixels;
     tester.view.devicePixelRatio = profile.dpi / 160;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(
-      overrides: [if (theme != null) chosenSkinProvider.overrideWithValue(theme)],
+      overrides: [if (theme != null) chosenSkinProvider.overrideWithValue(theme), ...overrides],
       child: const OpenDashApp(),
     ));
     await tester.pump();
@@ -120,7 +121,7 @@ class Dash {
 
   /// The theme's own text that one of core's standing layers lies over: the
   /// status strip, the tell-tales, the quick controls at rest, the turn
-  /// signals and the nav bar. Found from what is drawn, so a theme's author
+  /// signals, the nav bar and the edge handles. Found from what is drawn, so a theme's author
   /// lists nothing for it. Meant for a dash with no panel pulled out.
   List<String> themeTextUnderCore() {
     final text = [
@@ -129,7 +130,7 @@ class Dash {
           (p.text.toPlainText(), Rect.fromPoints(p.localToGlobal(Offset.zero) * _scale, p.localToGlobal(p.size.bottomRight(Offset.zero)) * _scale)),
     ];
     return [
-      for (final layer in [StatusBar, HostTelltales, ControlPanel, TurnCorners, NavBar])
+      for (final layer in [StatusBar, HostTelltales, ControlPanel, TurnCorners, NavBar, EdgeHandle])
         for (final c in drawnUnder(find.byType(layer)))
           for (final (s, r) in text)
             // A line box carries room above and below its glyphs: a pixel and
@@ -138,6 +139,12 @@ class Dash {
     ];
   }
 
+  /// Marks that take no touch (core's edge handles, `EdgeHandle`): held
+  /// apart from what the others draw, not from their touch boxes. The pull
+  /// handle lies in the strip, whose clock takes its long press across the
+  /// strip's whole height.
+  static const marks = {'apps-handle', 'pull-handle'};
+
   /// Every pair of [ids] on screen that share glass.
   List<String> overlaps(Iterable<String> ids) {
     final shown = {
@@ -145,10 +152,18 @@ class Dash {
         if (rect(id) case final r?) id: r.deflate(0.5),
     };
     final keys = shown.keys.toList();
+    bool apart(String a, String b) {
+      if (marks.contains(a) == marks.contains(b)) return !shown[a]!.overlaps(shown[b]!);
+      final (mark, other) = marks.contains(a) ? (a, b) : (b, a);
+      // A line box carries room above and below its glyphs, as in
+      // [themeTextUnderCore].
+      return !drawnUnder(find.byKey(ValueKey(other))).any((c) => c.deflate(1.5).overlaps(shown[mark]!));
+    }
+
     return [
       for (var i = 0; i < keys.length; i++)
         for (var j = i + 1; j < keys.length; j++)
-          if (shown[keys[i]]!.overlaps(shown[keys[j]]!))
+          if (!apart(keys[i], keys[j]))
             '${keys[i]} ${_fmt(shown[keys[i]]!)} over ${keys[j]} ${_fmt(shown[keys[j]]!)}',
     ];
   }

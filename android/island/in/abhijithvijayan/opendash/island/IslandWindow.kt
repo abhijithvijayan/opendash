@@ -12,20 +12,24 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.SystemClock
 import android.text.TextPaint
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import java.util.Random
 import kotlin.math.abs
@@ -63,6 +67,12 @@ interface IslandHost {
 
     /// Android stopped showing the window.
     fun lost()
+
+    /// A pull ([IslandGesture.PULL_DOWN], [IslandGesture.PULL_UP]) was
+    /// released, or a hold picked the island up ([IslandGesture.HOLD]), at
+    /// [upUptimeMs] (SystemClock.uptimeMillis). Only for a model that
+    /// carries `pulls`; what it does is Dart's.
+    fun gesture(kind: String, upUptimeMs: Long)
 }
 
 /// The dash island: a glass capsule over another app, drawn from the model
@@ -74,8 +84,10 @@ interface IslandHost {
 /// one, and the row sits over the island instead when it snaps to the
 /// bottom.
 ///
-/// Main thread only. The panel is 1280x768, so design pixels are physical
-/// pixels: nothing here is in dp.
+/// Main thread only. Everything here is in design pixels on the 1280x768
+/// canvas, drawn through a canvas scaled by [IslandScale] and turned into
+/// the panel's pixels only where Android is told a size or a place (the
+/// window, the row hung under it, touches, [IslandHost.placed]): never dp.
 @SuppressLint("ViewConstructor")
 class IslandWindow(
     context: Context,
@@ -89,7 +101,7 @@ class IslandWindow(
         val FACES = listOf("'wdth' 125, 'wght' 600", "'wdth' 100, 'wght' 600", "'wdth' 100, 'wght' 400")
 
         const val M = 12f
-        const val EDGE = 16
+        const val EDGE = IslandTab.EDGE
         const val ROW = 72f
         // At least 460, wider only as its content needs ([IslandRow]):
         // at 460 the boot button sat on "100%" when stopped in a mode.
@@ -102,7 +114,7 @@ class IslandWindow(
         const val BOOT = IslandRow.BOOT
         const val W_ATTENTION = 560f
         const val W_ACTION = 600f
-        const val W_EXPANDED = 680f
+        const val W_EXPANDED = IslandRow.PANEL_MAX
         const val H_ATTENTION = 96f
         const val H_ACTION = 120f
         const val H_EXPANDED = 220f
@@ -127,6 +139,7 @@ class IslandWindow(
         }
     var draws = 0
     var maxDrawNanos = 0L
+    // The tab and the full island share the saved anchor for this app.
     var snap = "tc"
         private set
 
@@ -156,7 +169,8 @@ class IslandWindow(
         private set
     private var seq = -1
     private var reportedSeq = -1
-    private val screen = Point().also { @Suppress("DEPRECATION") wm.defaultDisplay.getRealSize(it) }
+    private val screen = Point()
+    private var scale = readScreen()
     private val params = WindowManager.LayoutParams(
         0, 0,
         type,
@@ -176,12 +190,20 @@ class IslandWindow(
     private var grow = 1f
     private var destW = W_COLLAPSED
     private var destH = ROW
+    // The last frame drew the tab; the island now growing came out of it.
+    private var tabDrawn = false
+    private var fromTab = false
+    // A move and a resize wait for one empty frame ([relayout]).
+    private var blank = false
+    private var blankPosted = false
     private var blink: ValueAnimator? = null
     private var blinkOn = true
     private var animator: ValueAnimator? = null
     private var pulse: ValueAnimator? = null
     private var pulseAlpha = 1f
 
+    private val lightTab = IslandTab.drawable(true)
+    private val darkTab = IslandTab.drawable(false)
     private val rect = RectF()
     private val tmp = RectF()
     private val icon = RectF()
@@ -206,14 +228,67 @@ class IslandWindow(
     private var dragging = false
     private var travelled = 0f
     private var settle: ValueAnimator? = null
-    // Android's 8 dp at the head unit's own density (236), in pixels like
+    private var downAt = 0L
+    private var holdCheck: Runnable? = null
+    // The drawn island follows a pull ([IslandGesture.stretch]) in place,
+    // without asking Dart; it springs back on release.
+    private var stretching = false
+    private var stretchBase = 0f
+    private var tabPull = 0f
+    private var spring: ValueAnimator? = null
+    // Android's 8 dp at Gen 1's own density (236), in design pixels like
     // the rest of the island: scaledTouchSlop follows whatever density
     // the scooter or another app set (one boot came up at 480).
-    private val slop = 12
+    private val slop = 12f
+
+    // The hold made visible: from touch-down an outline fills round the
+    // island as it grows a little; at [IslandGesture.HOLD_MS] it lifts and
+    // follows the finger. A press that showed nothing became a tap.
+    private var holdP = 0f
+    private var holdFrom = 0f
+    private var lifted = false
+    // The press came down on the island itself, not on one of its buttons.
+    private var downOnBody = false
+    private var holdTold = false
+    private val ring = Path()
+    private val ringPart = Path()
+    private val ringMeasure = PathMeasure()
+    private val arc = RectF()
+    private val ringFor = RectF()
+    private var ringRadius = -1f
+    private val holdIn = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = IslandGesture.HOLD_MS
+        interpolator = LinearInterpolator()
+        addUpdateListener {
+            holdP = IslandGesture.holdProgress(SystemClock.uptimeMillis() - downAt)
+            invalidate()
+        }
+    }
+    private val holdOut = ValueAnimator.ofFloat(1f, 0f).apply {
+        duration = 160
+        interpolator = DecelerateInterpolator(1.5f)
+        addUpdateListener {
+            holdP = holdFrom * (it.animatedValue as Float)
+            invalidate()
+        }
+    }
 
     init {
         setWillNotDraw(false)
         clipChildren = false
+    }
+
+    /// `currentWindowMetrics` is Android 11; Gen 1 is Android 10.
+    private fun readScreen(): IslandScale {
+        @Suppress("DEPRECATION") wm.defaultDisplay.getRealSize(screen)
+        return IslandScale.of(screen.x, screen.y)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        scale = readScreen()
+        if (isAttachedToWindow && !dragging) relayout(max(w, destW), max(h, destH))
+        invalidate()
     }
 
     private fun noise(): Bitmap {
@@ -238,6 +313,10 @@ class IslandWindow(
 
     fun remove() {
         settle?.cancel()
+        holdIn.cancel()
+        holdOut.cancel()
+        spring?.cancel()
+        holdCheck?.let { removeCallbacks(it) }
         if (dragging) host.carried(false)
         host.placed(null, false)
         animator?.cancel()
@@ -309,12 +388,14 @@ class IslandWindow(
     }
 
     /// The island draws nothing: over Android's own screens with the
-    /// helper's row as the way back (Dart's `ghost`), or drawn elsewhere.
-    private fun ghost() = bool("ghost") || elsewhere
+    /// helper's row as the way back (Dart's `ghost`), drawn elsewhere, or
+    /// under OpenDash's Apps sheet (state `sheet`), where the window stays
+    /// only to hear touches for the scooter's idle lock.
+    private fun ghost() = bool("ghost") || elsewhere || model["state"] == "sheet"
 
     private fun rowShown() = !elsewhere && attachment?.let { it.visibility == VISIBLE } == true
 
-    private fun attachmentWidth() = max(if (ghost()) 0f else destW, attachmentMin).toInt()
+    private fun attachmentWidth() = scale.px(max(if (ghost()) 0f else destW, attachmentMin))
 
     /// Sizes and place again after something other than the model changed.
     private fun refit() {
@@ -327,9 +408,18 @@ class IslandWindow(
 
     private fun att(): Map<*, *>? = model["att"] as? Map<*, *>
 
+    private fun navCount(): Int {
+        val apps = (model["apps"] as? List<*>)?.size ?: 0
+        return apps + (if (bool("navBack")) 1 else 0) + (if (model["wayBack"] != false) 1 else 0) + (if (bool("allApps")) 1 else 0)
+    }
+
     private fun measureTarget() {
         val a = att()
         when {
+            bool("tucked") -> {
+                targetW = IslandTab.BAND_WIDTH - 2 * M
+                targetH = IslandTab.BAND_DEPTH - 2 * M
+            }
             // The window stays (OpenDash's is what tells the scooter the
             // rider is there, BackgroundTouch), draws no island and, with
             // nothing hung under it, takes no touch.
@@ -343,18 +433,30 @@ class IslandWindow(
                 targetH = ROW + if (action) H_ACTION else H_ATTENTION
             }
             model["state"] == "panel" -> {
-                targetW = W_EXPANDED
-                targetH = ROW + H_EXPANDED
+                val count = navCount()
+                // Allow 144 px per destination plus the gaps and side insets.
+                targetW = maxOf(rowWidth(), (36f + 144f * count + 12f * (count - 1)).coerceAtMost(W_EXPANDED))
+                targetH = ROW + if (count == 0) 132f else H_EXPANDED
             }
             else -> {
-                targetW = if (bool("pill")) W_PILL else rowWidth()
+                targetW = if (bool("pill")) max(W_PILL, subWidth()) else rowWidth()
                 targetH = ROW + if (model["sub"] != null) SUB else 0f
             }
         }
     }
 
+    /// Room for a line of words under the narrow pill ("Move it when
+    /// stopped"); a line with a bar fits as it is.
+    private fun subWidth(): Float {
+        val sub = model["sub"] as? Map<*, *> ?: return 0f
+        if (sub["bar"] != null) return 0f
+        text.typeface = label
+        text.textSize = 20f
+        return text.measureText(sub["text"] as? String ?: "") + 52f
+    }
+
     /// What [drawRow] will draw, measured with its paints.
-    private fun rowWidth(): Float {
+    private fun rowWidth(compact: Boolean = model["state"] == "compact"): Float {
         fun measure(s: String, face: Typeface, size: Float): Float {
             if (s.isEmpty()) return 0f
             text.typeface = face
@@ -367,18 +469,24 @@ class IslandWindow(
             speed = measure(speed, numeral, 50f),
             speedRoom = if (speed.all { it.isDigit() }) measure("88", numeral, 50f) else 0f,
             label = maxOf(measure(str("unit"), caption, 20f), measure(str("mode"), label, 20f)),
-            socNumber = if (soc == null) 0f else measure(soc.toInt().toString(), numeral, 30f),
+            socNumber = if (soc == null) 0f else measure(model["socText"] as? String ?: soc.toInt().toString(), numeral, 30f),
             percent = if (soc == null) 0f else measure("%", caption, 20f),
-            trunk = bool("trunk") && model["state"] == "compact",
+            trunk = bool("trunk") && compact,
             lamps = listOf("highBeam", "trunkOpen").count { bool(it) },
         )
     }
+
+    /// The closed island this model stands for, tucked or not: where the
+    /// tab goes.
+    private fun closedWidth(): Float = if (bool("pill")) max(W_PILL, subWidth()) else rowWidth(compact = true)
 
     /// One resize to the larger of the two sizes, the animation inside
     /// it, then one more to the final size: a resize per frame is a
     /// relayout and a new buffer each time.
     private fun resize() {
         animator?.cancel()
+        spring?.cancel()
+        stretching = false
         val fromW = w
         val fromH = h
         val toW = targetW
@@ -386,6 +494,7 @@ class IslandWindow(
         destW = toW
         destH = toH
         val growing = toW * toH >= fromW * fromH
+        fromTab = tabDrawn && !bool("tucked")
         relayout(max(fromW, toW), max(fromH, toH))
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = if (growing) 250 else 200
@@ -428,18 +537,20 @@ class IslandWindow(
     /// The window around an island [width] x [height] and anything under it.
     private fun place(width: Float, height: Float) {
         val (aw, ah) = attachmentSize()
-        val objectW = max(width, aw.toFloat())
-        val objectH = if (ah == 0) height else height + (if (height > 0f) GAP else 0f) + ah
-        val ww = max(1, (objectW + 2 * M).toInt())
-        val wh = max(1, (objectH + 2 * M).toInt())
+        val (ww, wh) = scale.window(width, height, aw, ah, M, GAP)
         params.width = ww
         params.height = wh
-        params.x = when (snap[1]) {
-            'l' -> EDGE - M.toInt()
-            'r' -> screen.x - EDGE - ww + M.toInt()
-            else -> (screen.x - ww) / 2
+        // The tab's band reaches the edge: Android keeps the window under
+        // the status bar while that shows over the app.
+        val tucked = bool("tucked")
+        val inset = if (tucked) 0 else scale.px(EDGE - M)
+        params.x = if (tucked) {
+            val b = band()
+            (scale.px((b.left + b.right) / 2f) - ww / 2).coerceIn(0, max(0, screen.x - ww))
+        } else {
+            IslandTab.windowLeft(screen.x, snap, ww, inset)
         }
-        params.y = if (snap[0] == 'b') screen.y - EDGE - wh + M.toInt() else EDGE - M.toInt()
+        params.y = if (snap[0] == 'b') screen.y - wh - inset else inset
         report()
     }
 
@@ -461,11 +572,12 @@ class IslandWindow(
             host.placed(null, false)
             return
         }
-        val vw = destW.toInt()
-        val vh = destH.toInt()
+        val vw = scale.px(destW)
+        val vh = scale.px(destH)
+        val edge = scale.px(EDGE.toFloat())
         val x = when (snap[1]) {
-            'l' -> EDGE
-            'r' -> screen.x - EDGE - vw
+            'l' -> edge
+            'r' -> screen.x - edge - vw
             else -> (screen.x - vw) / 2
         }
         // The window is laid out below the status bar, not from the top
@@ -477,9 +589,17 @@ class IslandWindow(
         } else {
             0
         }
-        val y = (if (snap[0] == 'b') screen.y - EDGE - vh else EDGE) + shift
+        if (bool("tucked")) {
+            val b = band()
+            val top = scale.px(b.top) + shift
+            host.placed(Rect(scale.px(b.left), top, scale.px(b.right), top + scale.px(IslandTab.BAND_DEPTH.toFloat())), holding(model))
+            return
+        }
+        val y = (if (snap[0] == 'b') screen.y - edge - vh else edge) + shift
         host.placed(Rect(x, y, x + vw, y + vh), holding(model))
     }
+
+    private fun band() = IslandTab.band(scale.design(screen.x.toFloat()), scale.design(screen.y.toFloat()), snap, 0f, closedWidth())
 
     // isLaidOut turns true only after onLayout returns.
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -494,22 +614,59 @@ class IslandWindow(
         val a = attachment ?: return
         val aw = a.measuredWidth.toFloat()
         val ah = a.measuredHeight.toFloat()
+        val m = scale.pxf(M)
         a.translationX = when (snap[1]) {
-            'l' -> M
-            'r' -> width - M - aw
+            'l' -> m
+            'r' -> width - m - aw
             else -> (width - aw) / 2f
         }
-        val gap = if (h > 0f) GAP else 0f
-        a.translationY = if (snap[0] == 'b') height - M - h - gap - ah else M + h + gap
+        val above = scale.pxf(h + if (h > 0f) GAP else 0f)
+        a.translationY = if (snap[0] == 'b') height - m - above - ah else m + above
     }
 
     private fun relayout(width: Float, height: Float) {
+        val x = params.x
+        val y = params.y
+        val pw = params.width
+        val ph = params.height
         place(width, height)
+        val moved = params.x != x || params.y != y
+        val sized = params.width != pw || params.height != ph
+        // Android moves a window at once but shows its last frame, drawn
+        // for the old size, at the new place until the next one: the tab
+        // flicked sideways by half the island's width as it grew into it,
+        // and back as it tucked (2026-12-06). Into or out of the tab, one
+        // empty frame goes first; the tab is too small to be missed for it.
+        if (blank || (moved && sized && (tabDrawn || bool("tucked")) && isAttachedToWindow && isLaidOut && windowVisibility == VISIBLE)) {
+            blank = true
+            invalidate()
+            return
+        }
+        applyLayout()
+    }
+
+    private fun applyLayout() {
         try {
             wm.updateViewLayout(this, params)
         } catch (_: Exception) {
         }
         placeAttachment()
+    }
+
+    override fun draw(canvas: Canvas) {
+        if (!blank) {
+            super.draw(canvas)
+            return
+        }
+        if (blankPosted) return
+        blankPosted = true
+        // The next frame, once this empty one is on screen.
+        postOnAnimation {
+            blank = false
+            blankPosted = false
+            if (isAttachedToWindow) applyLayout()
+            invalidate()
+        }
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
@@ -523,7 +680,13 @@ class IslandWindow(
     private fun alpha(color: Int, a: Float): Int = Color.argb((Color.alpha(color) * a).toInt(), Color.red(color), Color.green(color), Color.blue(color))
 
     override fun onDraw(canvas: Canvas) {
-        if (!ghost() && h > 0f) drawIsland(canvas)
+        tabDrawn = false
+        if (!ghost() && h > 0f) {
+            canvas.save()
+            canvas.scale(scale.f, scale.f)
+            drawIsland(canvas, scale.design(width.toFloat()), scale.design(height.toFloat()))
+            canvas.restore()
+        }
         if (seq != reportedSeq) {
             reportedSeq = seq
             val drawn = seq
@@ -532,23 +695,41 @@ class IslandWindow(
         }
     }
 
-    private fun drawIsland(canvas: Canvas) {
+    /// [width] x [height]: the window, in design pixels.
+    private fun drawIsland(canvas: Canvas, width: Float, height: Float) {
         val started = System.nanoTime()
         val light = bool("light")
         val bone = int("bone")
         val ash = int("ash")
         val hair = alpha(bone, 0.12f)
 
-        // The island keeps its snapped edge while it changes size.
-        val left = when (snap[1]) {
-            'l' -> M
-            'r' -> width - M - w
-            else -> (width - w) / 2f
+        if (bool("tucked")) {
+            // The window is laid out under the status bar when that shows,
+            // so the band's top in it is its own top.
+            // The window is placed round the band ([place]).
+            val band = IslandTab.band(width, height, "${snap[0]}c", 0f)
+            val pill = IslandTab.pill(band, snap, tabPull)
+            tabDrawn = true
+            val tab = if (light) lightTab else darkTab
+            tab.setBounds(pill.left.toInt(), pill.top.toInt(), pill.right.toInt(), pill.bottom.toInt())
+            tab.draw(canvas)
+            hits.clear()
+            hits.add(RectF(band.left, band.top, band.right, band.bottom) to "untuck")
+            draws++
+            maxDrawNanos = max(maxDrawNanos, System.nanoTime() - started)
+            return
         }
+
+        val left = IslandTab.drawnLeft(width, snap, w, destW, M, fromTab)
         val top = if (snap[0] == 'b') height - M - h else M
         rect.set(left, top, left + w, top + h)
         val radius = if (model["state"] == "panel") 32f else 36f
         hits.clear()
+        val lift = canvas.save()
+        if (holdP > 0f) {
+            val s = IslandGesture.holdScale(holdP, w, M)
+            canvas.scale(s, s, rect.centerX(), rect.centerY())
+        }
 
         if (glass == null || gradientFor != h || glassLight != light) {
             gradientFor = h
@@ -573,7 +754,11 @@ class IslandWindow(
         // 9 % it drew the open panel almost clear over the app behind.
         fill.color = Color.BLACK
         fill.shader = glass
-        fill.setShadowLayer(10f, 0f, 3f, if (light) Color.argb(110, 10, 15, 25) else Color.argb(150, 0, 0, 0))
+        if (lifted) {
+            fill.setShadowLayer(12f, 0f, 5f, if (light) Color.argb(150, 10, 15, 25) else Color.argb(200, 0, 0, 0))
+        } else {
+            fill.setShadowLayer(10f, 0f, 3f, if (light) Color.argb(110, 10, 15, 25) else Color.argb(150, 0, 0, 0))
+        }
         canvas.drawRoundRect(tmp, radius, radius, fill)
         fill.clearShadowLayer()
         fill.shader = null
@@ -595,6 +780,7 @@ class IslandWindow(
         canvas.drawRoundRect(tmp, radius - 1.25f, radius - 1.25f, stroke)
         stroke.shader = null
         canvas.restore()
+        if (holdP > 0f && !lifted) holdRing(canvas, radius, if (model["accent"] is Number) int("accent") else bone)
 
         val a = att()
         if (a != null) {
@@ -623,9 +809,68 @@ class IslandWindow(
             canvas.restore()
             canvas.restore()
         }
+        countdown(canvas, radius, bone)
+        canvas.restoreToCount(lift)
 
         draws++
         maxDrawNanos = max(maxDrawNanos, System.nanoTime() - started)
+    }
+
+    /// The outline of a hold under way, from the top centre round,
+    /// [holdP] of the way.
+    private fun holdRing(canvas: Canvas, radius: Float, color: Int) {
+        val r = minOf(radius, rect.height() / 2f, rect.width() / 2f)
+        if (ringFor != rect || ringRadius != r) {
+            ringFor.set(rect)
+            ringRadius = r
+            val b = rect
+            ring.rewind()
+            ring.moveTo(b.centerX(), b.top)
+            ring.lineTo(b.right - r, b.top)
+            arc.set(b.right - 2 * r, b.top, b.right, b.top + 2 * r)
+            ring.arcTo(arc, -90f, 90f)
+            ring.lineTo(b.right, b.bottom - r)
+            arc.set(b.right - 2 * r, b.bottom - 2 * r, b.right, b.bottom)
+            ring.arcTo(arc, 0f, 90f)
+            ring.lineTo(b.left + r, b.bottom)
+            arc.set(b.left, b.bottom - 2 * r, b.left + 2 * r, b.bottom)
+            ring.arcTo(arc, 90f, 90f)
+            ring.lineTo(b.left, b.top + r)
+            arc.set(b.left, b.top, b.left + 2 * r, b.top + 2 * r)
+            ring.arcTo(arc, 180f, 90f)
+            ring.close()
+            ringMeasure.setPath(ring, true)
+        }
+        ringPart.rewind()
+        ringMeasure.getSegment(0f, ringMeasure.length * holdP, ringPart, true)
+        stroke.strokeWidth = 3f
+        stroke.color = color
+        stroke.strokeCap = Paint.Cap.ROUND
+        canvas.drawPath(ringPart, stroke)
+        stroke.strokeCap = Paint.Cap.BUTT
+    }
+
+    /// Dart's deadline for what the island shows now (`ends_at`, over
+    /// `ends_ms`: the open panel closing, the island tucking away): a thin
+    /// bar on its far edge drains to it. Without the keys (an older
+    /// OpenDash), none.
+    private fun countdown(canvas: Canvas, radius: Float, bone: Int) {
+        if (stale) return
+        val at = (model["ends_at"] as? Number)?.toLong() ?: return
+        val span = (model["ends_ms"] as? Number)?.toFloat() ?: return
+        val left = at - SystemClock.uptimeMillis()
+        if (span <= 0f || left <= 0L) return
+        val f = (left / span).coerceIn(0f, 1f)
+        val inset = radius * 0.75f
+        val y = if (snap[0] == 'b') rect.top + 3f else rect.bottom - 6f
+        fill.color = alpha(bone, 0.12f)
+        tmp.set(rect.left + inset, y, rect.right - inset, y + 3f)
+        canvas.drawRoundRect(tmp, 1.5f, 1.5f, fill)
+        fill.color = if (model["accent"] is Number) int("accent") else bone
+        tmp.right = tmp.left + (tmp.width()) * f
+        canvas.drawRoundRect(tmp, 1.5f, 1.5f, fill)
+        // A slow bar: 30 redraws a second are plenty.
+        postInvalidateDelayed(32)
     }
 
     private fun drawRow(canvas: Canvas, x0: Float, y0: Float, bone: Int, ash: Int, hair: Int) {
@@ -697,7 +942,7 @@ class IslandWindow(
             text.typeface = numeral
             text.textSize = 30f
             text.color = bone
-            val value = soc.toInt().toString()
+            val value = model["socText"] as? String ?: soc.toInt().toString()
             canvas.drawText(value, x, mid + 11f, text)
             x += text.measureText(value) + 3f
             text.typeface = caption
@@ -875,11 +1120,27 @@ class IslandWindow(
 
         val apps = (model["apps"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
         val navBack = bool("navBack")
-        val extra = apps.size + if (navBack) 1 else 0
-        val weights = 1.3f + extra
-        val unit = (inner - gap * extra) / weights
+        val count = navCount()
+        if (count == 0) return
+        val dashboard = model["wayBack"] != false
+        text.typeface = label
+        text.textSize = 22f
+        val allAppsGlyph = 18f
+        val allAppsNeed = if (bool("allApps")) text.measureText("Apps") + allAppsGlyph + 8f + 24f else 0f
+        val (unit, allAppsW) = IslandRow.navKeys(inner, gap, count, dashboard, allAppsNeed)
         var x = x0 + 18f
         val top = y0 + 130f
+        if (dashboard) {
+            tmp.set(x, top, x + unit * 1.3f, top + 72f)
+            fill.color = bone
+            canvas.drawRoundRect(tmp, 20f, 20f, fill)
+            text.typeface = label
+            text.textSize = 22f
+            text.color = if (bool("light")) Color.WHITE else Color.rgb(11, 13, 17)
+            backLabel(canvas, tmp.centerX(), tmp.centerY(), 22f, text.color)
+            hits.add(RectF(tmp) to "back")
+            x += unit * 1.3f + gap
+        }
         // Android's Back, for the page in the app: a curved arrow, so it
         // does not read as the way back to OpenDash beside it.
         if (navBack) {
@@ -900,19 +1161,8 @@ class IslandWindow(
             hits.add(RectF(tmp) to "navBack")
             x += unit + gap
         }
-        // With OpenDash Helper drawing the way back under the island, the
-        // panel has none of its own.
-        if (model["wayBack"] != false) {
-            tmp.set(x, top, x + unit * 1.3f, top + 72f)
-            fill.color = bone
-            canvas.drawRoundRect(tmp, 20f, 20f, fill)
-            text.typeface = label
-            text.textSize = 22f
-            text.color = if (bool("light")) Color.WHITE else Color.rgb(11, 13, 17)
-            backLabel(canvas, tmp.centerX(), tmp.centerY(), 22f, text.color)
-            hits.add(RectF(tmp) to "back")
-            x += unit * 1.3f + gap
-        }
+        text.typeface = label
+        text.textSize = 22f
         for (app in apps) {
             tmp.set(x, top, x + unit, top + 72f)
             fill.color = alpha(bone, 0.09f)
@@ -925,6 +1175,32 @@ class IslandWindow(
             canvas.drawText(name, tmp.centerX() - text.measureText(name) / 2, tmp.centerY() + 8f, text)
             hits.add(RectF(tmp) to "app:${app["id"]}")
             x += unit + gap
+        }
+        // Every app: Dart opens the Apps sheet.
+        if (bool("allApps")) {
+            tmp.set(x, top, x + allAppsW, top + 72f)
+            fill.color = alpha(bone, 0.09f)
+            canvas.drawRoundRect(tmp, 20f, 20f, fill)
+            stroke.strokeWidth = 1f
+            stroke.color = hair
+            canvas.drawRoundRect(tmp, 20f, 20f, stroke)
+            text.color = bone
+            val glyph = allAppsGlyph
+            val word = TextUtils.ellipsize("Apps", text, allAppsW - glyph - 24f, TextUtils.TruncateAt.END).toString()
+            val left = tmp.centerX() - (glyph + 8f + text.measureText(word)) / 2
+            grid(canvas, left, tmp.centerY() - glyph / 2, glyph, bone)
+            canvas.drawText(word, left + glyph + 8f, tmp.centerY() + 8f, text)
+            hits.add(RectF(tmp) to "allApps")
+        }
+    }
+
+    /// Four squares: every app.
+    private fun grid(canvas: Canvas, x: Float, y: Float, size: Float, color: Int) {
+        fill.color = color
+        val cell = size * 0.42f
+        for (i in 0..1) for (j in 0..1) {
+            icon.set(x + i * (size - cell), y + j * (size - cell), x + i * (size - cell) + cell, y + j * (size - cell) + cell)
+            canvas.drawRoundRect(icon, 2f, 2f, fill)
         }
     }
 
@@ -995,7 +1271,7 @@ class IslandWindow(
     /// and a head, round ends) with the name beside it, so leaving
     /// another app looks like going back does inside OpenDash.
     private fun backLabel(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
-        val name = "OpenDash"
+        val name = "Dashboard"
         text.typeface = label
         text.textSize = size
         text.color = color
@@ -1049,27 +1325,170 @@ class IslandWindow(
                 host.touched()
                 downX = e.rawX
                 downY = e.rawY
+                downAt = e.eventTime
                 startX = params.x
                 startY = params.y
                 dragging = false
                 travelled = 0f
+                holdTold = false
+                downOnBody = !ghost() && IslandGesture.onBody(hitAt(e))
+                if (pullsModel()) {
+                    armHold()
+                    if (movable() && downOnBody) showHold()
+                }
             }
-            MotionEvent.ACTION_MOVE -> travelled = max(travelled, max(abs(e.rawX - downX), abs(e.rawY - downY)))
+            MotionEvent.ACTION_MOVE -> {
+                travelled = max(travelled, max(abs(e.rawX - downX), abs(e.rawY - downY)))
+                if (travelled > scale.pxf(IslandGesture.SLOP)) cancelHold()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> cancelHold()
         }
         return super.dispatchTouchEvent(e)
     }
 
+    /// The model comes from an OpenDash that decides pulls: a drag starts
+    /// only on a hold. Without the key (an older OpenDash beside this
+    /// helper) any travel picks the island up, as before.
+    private fun pullsModel() = model["pulls"] is Boolean
+
+    private fun movable() = !bool("moving") && !bool("tucked") && !stale
+
+    private fun armHold() {
+        cancelHold()
+        val check = Runnable {
+            holdCheck = null
+            val held = IslandGesture.holdReached(scale.design(travelled), SystemClock.uptimeMillis() - downAt) && !dragging && !stretching
+            if (held && movable()) {
+                holdIn.cancel()
+                holdOut.cancel()
+                holdP = 1f
+                lifted = true
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                startDrag()
+                invalidate()
+                host.gesture(IslandGesture.HOLD, SystemClock.uptimeMillis())
+            } else {
+                settleHold()
+                if (held && bool("moving") && !bool("tucked") && !stale && downOnBody) {
+                    holdTold = true
+                    host.gesture(IslandGesture.HELD_MOVING, SystemClock.uptimeMillis())
+                }
+            }
+        }
+        holdCheck = check
+        postDelayed(check, IslandGesture.HOLD_MS)
+    }
+
+    private fun cancelHold() {
+        holdCheck?.let { removeCallbacks(it) }
+        holdCheck = null
+        if (!lifted) settleHold()
+    }
+
+    private fun showHold() {
+        holdOut.cancel()
+        lifted = false
+        holdIn.start()
+    }
+
+    /// The outline drops back and the island to its size, smoothly.
+    private fun settleHold() {
+        holdIn.cancel()
+        lifted = false
+        if (holdP <= 0f || holdOut.isRunning) return
+        holdFrom = holdP
+        holdOut.start()
+    }
+
+    /// The id of what the finger came down on, or null between buttons.
+    private fun hitAt(e: MotionEvent): String? {
+        val x = scale.design(e.x)
+        val y = scale.design(e.y)
+        return hits.lastOrNull { it.first.contains(x, y) }?.second
+    }
+
+    private fun startDrag() {
+        dragging = true
+        settle?.cancel()
+        host.carried(true)
+    }
+
     /// A finger that sets off from the row's buttons carries the object too.
-    override fun onInterceptTouchEvent(e: MotionEvent): Boolean = e.actionMasked == MotionEvent.ACTION_MOVE && pickUp()
+    override fun onInterceptTouchEvent(e: MotionEvent): Boolean =
+        e.actionMasked == MotionEvent.ACTION_MOVE && (pickUp() || follow(e))
 
     private fun pickUp(): Boolean {
-        val movable = !bool("moving") && !stale
-        if (!dragging && movable && travelled > 2 * slop) {
-            dragging = true
-            settle?.cancel()
-            host.carried(true)
-        }
+        if (pullsModel()) return dragging
+        if (!dragging && movable() && IslandGesture.legacyDrag(scale.design(travelled))) startDrag()
         return dragging
+    }
+
+    /// Draws the island stretched toward the finger while a pull is on;
+    /// true once one is.
+    private fun follow(e: MotionEvent): Boolean {
+        // Over Android's own screens the row alone is the object: it takes
+        // the pull, with no island to stretch.
+        val drawn = !ghost()
+        if (model["pulls"] != true || dragging || (!drawn && !rowShown())) return false
+        val dx = scale.design(e.rawX - downX)
+        val dy = scale.design(e.rawY - downY)
+        val tucked = bool("tucked")
+        if (!stretching) {
+            if (abs(dy) <= IslandGesture.SLOP || abs(dy) <= abs(dx)) return false
+            spring?.cancel()
+            stretching = true
+            cancelHold()
+            stretchBase = destH
+            // One resize at the start, to the most it can stretch to: a
+            // resize per frame is a relayout and a new buffer each time.
+            if (drawn && !tucked) relayout(max(w, destW), destH + downStep())
+        }
+        if (!drawn) return true
+        if (tucked) {
+            // The pill follows a pull away from its edge, inside the band.
+            val room = (IslandTab.BAND_DEPTH - 2 * IslandTab.INSET - IslandTab.HEIGHT).toFloat()
+            tabPull = if (snap[0] == 'b') -IslandGesture.stretch(max(0f, -dy), room) else IslandGesture.stretch(max(0f, dy), room)
+        } else {
+            h = stretchBase + IslandGesture.stretch(dy, if (dy > 0) downStep() else stretchBase - IslandTab.HEIGHT)
+            placeAttachment()
+        }
+        invalidate()
+        return true
+    }
+
+    private fun downStep() = H_EXPANDED - ROW
+
+    private fun springBack() {
+        if (!stretching) return
+        stretching = false
+        val fromH = h
+        val fromTab = tabPull
+        val toH = destH
+        spring?.cancel()
+        spring = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 180
+            interpolator = DecelerateInterpolator(1.8f)
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                h = fromH + (toH - fromH) * t
+                tabPull = fromTab * (1f - t)
+                placeAttachment()
+                invalidate()
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (spring !== animation) return
+                    spring = null
+                    tabPull = 0f
+                    if (animator?.isRunning != true) {
+                        h = destH
+                        relayout(max(w, destW), max(h, destH))
+                    }
+                    invalidate()
+                }
+            })
+            start()
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -1082,6 +1501,8 @@ class IslandWindow(
                     wm.updateViewLayout(this, params)
                 } catch (_: Exception) {
                 }
+            } else {
+                follow(e)
             }
             MotionEvent.ACTION_UP -> if (dragging) {
                 val cx = params.x + params.width / 2
@@ -1089,24 +1510,53 @@ class IslandWindow(
                 snap = (if (cy > screen.y / 2) "b" else "t") + (if (cx < screen.x / 3) "l" else if (cx > screen.x * 2 / 3) "r" else "c")
                 host.snapped(model, snap)
                 glideToSnap()
-            } else if (travelled <= (if (bool("moving")) 3 else 2) * slop) {
-                // A finger that travelled is never a tap: on the scooter,
-                // drags that did not start opened the panel and the boot.
-                // On the move the hand shakes, so a little more is a tap.
-                val x = e.x
-                val y = e.y
-                // Buttons are added after the row they sit in.
-                if (!ghost()) hits.lastOrNull { it.first.contains(x, y) }?.let { host.tap(it.second) }
+            } else if (pullsModel()) {
+                released(e)
+            } else if (travelled <= scale.pxf((if (bool("moving")) 3 else 2) * slop)) {
+                tapAt(e)
             }
-            MotionEvent.ACTION_CANCEL -> if (dragging) glideToSnap()
+            MotionEvent.ACTION_CANCEL -> if (dragging) glideToSnap() else springBack()
         }
         return true
+    }
+
+    private fun released(e: MotionEvent) {
+        val kind = IslandGesture.classify(
+            scale.design(e.rawX - downX),
+            scale.design(e.rawY - downY),
+            scale.design(travelled),
+            e.eventTime - downAt,
+            pulls = model["pulls"] == true,
+            moving = bool("moving"),
+        )
+        springBack()
+        when (kind) {
+            IslandGesture.Kind.PULL_DOWN -> host.gesture(IslandGesture.PULL_DOWN, e.eventTime)
+            IslandGesture.Kind.PULL_UP -> host.gesture(IslandGesture.PULL_UP, e.eventTime)
+            IslandGesture.Kind.TAP -> tapAt(e)
+            else -> {}
+        }
+    }
+
+    /// A finger that travelled is never a tap: on the scooter, drags that
+    /// did not start opened the panel and the boot. On the move the hand
+    /// shakes, so a little more is a tap.
+    private fun tapAt(e: MotionEvent) {
+        if (ghost()) return
+        // Buttons are added after the row they sit in.
+        val id = hitAt(e) ?: return
+        if (IslandGesture.tapCounts(id, e.eventTime - downAt)) {
+            host.tap(id)
+        } else if (pullsModel() && !holdTold) {
+            host.gesture(IslandGesture.HOLD_SHORT, e.eventTime)
+        }
     }
 
     /// From where the finger left it to its snap point, decelerating, in
     /// one window move per frame. It used to jump.
     private fun glideToSnap() {
         dragging = false
+        settleHold()
         val fromX = params.x
         val fromY = params.y
         val width = max(w, destW)

@@ -12,6 +12,22 @@ object CompanionInbox {
     private const val RELEASE = "opendash-release.json"
     private const val MAX_RELEASE_BYTES = 64 * 1024
     private const val MAX_THEME_BYTES = 1024
+    private const val MAX_NOTICES_BYTES = 16 * 1024
+
+    /// The link config carries the split tunnel's routes (`params.allowedIps`):
+    /// a few dozen to a couple of hundred address ranges, so more than the
+    /// small hand-offs.
+    private const val MAX_LINK_BYTES = 16 * 1024
+
+    /// The inbox is writable from any adb shell: an APK it names is copied
+    /// only when it is no larger than any OpenDash release could be, and
+    /// leaves room on the data partition for everything else.
+    private const val MAX_APK_BYTES = 200L * 1024 * 1024
+    private const val KEEP_FREE_BYTES = 64L * 1024 * 1024
+
+    @Volatile private var toldTooLarge = false
+
+    internal fun fits(size: Long, free: Long): Boolean = size in 1..MAX_APK_BYTES && free - size >= KEEP_FREE_BYTES
 
     private fun root(context: Context): File? = context.getExternalFilesDir(null)?.let { File(it, "companion") }
 
@@ -86,6 +102,55 @@ object CompanionInbox {
         false
     }
 
+    private fun linkPendingFile(context: Context): File? = root(context)?.let { File(it, "link-pending.json") }
+
+    /// The over-the-air update-link config the companion left; read once, then
+    /// cleared. A rotation id, a ttl, a short endpoint list and params (the
+    /// routes are the bulk of it).
+    fun linkPending(context: Context): String? = try {
+        linkPendingFile(context)?.takeIf { it.isFile && it.length() <= MAX_LINK_BYTES }?.readText()
+    } catch (_: Exception) {
+        null
+    }
+
+    fun linkPendingClear(context: Context): Boolean = try {
+        linkPendingFile(context)?.let { !it.exists() || it.delete() } ?: false
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun noticesPendingFile(context: Context): File? = root(context)?.let { File(it, "notices-pending.json") }
+
+    /// The notice ids the rider handled in the companion app; read once, then cleared.
+    fun noticesPending(context: Context): String? = try {
+        noticesPendingFile(context)?.takeIf { it.isFile && it.length() <= MAX_NOTICES_BYTES }?.readText()
+    } catch (_: Exception) {
+        null
+    }
+
+    fun noticesPendingClear(context: Context): Boolean = try {
+        noticesPendingFile(context)?.let { !it.exists() || it.delete() } ?: false
+    } catch (_: Exception) {
+        false
+    }
+
+    /// The notice ids handled on the dashboard, for the companion to read.
+    /// Written only when they differ from the file: never on every start.
+    fun publishNoticesHandled(context: Context, json: String): Boolean = try {
+        val dir = root(context) ?: throw IllegalStateException("no external files dir")
+        val file = File(dir, "notices-handled.json")
+        if (file.isFile && file.readText() == json) {
+            true
+        } else {
+            dir.mkdirs()
+            val tmp = File(dir, "notices-handled.json.tmp")
+            tmp.writeText(json)
+            tmp.renameTo(file)
+        }
+    } catch (_: Exception) {
+        false
+    }
+
     private fun apkNamed(json: String): String? = Regex("\"apk\"\\s*:\\s*\"([^\"/]+)\"").find(json)?.groupValues?.get(1)
 
     /// The release file the companion left, or null while there is none or
@@ -111,11 +176,17 @@ object CompanionInbox {
     fun copy(context: Context, build: Int): String? = try {
         val json = release(context)
         val apk = json?.let { apkNamed(it) }?.let { File(incoming(context), it) }
-        if (apk == null) {
+        val dir = File(context.cacheDir, "apks")
+        dir.mkdirs()
+        if (apk == null || !apk.isFile) {
+            null
+        } else if (!fits(apk.length(), dir.usableSpace)) {
+            if (!toldTooLarge) {
+                toldTooLarge = true
+                Analytics.log("selfupdate", "incoming", mapOf("result" to "too_large", "mb" to apk.length() / (1024 * 1024), "build" to build))
+            }
             null
         } else {
-            val dir = File(context.cacheDir, "apks")
-            dir.mkdirs()
             val out = File(dir, "opendash-incoming-$build.apk")
             apk.copyTo(out, overwrite = true)
             out.path

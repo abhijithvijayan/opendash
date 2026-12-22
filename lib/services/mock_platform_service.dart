@@ -1,14 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../constants.dart';
 import '../models/app_catalog.dart';
-import '../models/ota_shield.dart';
 import 'platform_service.dart';
 
 class MockPlatformService implements PlatformService {
   final Set<String> _installed = {};
   final launched = <String>[];
+
+  /// The Apps sheet's overlay window opened ('open') and closed ('close').
+  final overlayCalls = <String>[];
+
+  /// The calls whose order matters, by name, as they came.
+  final callOrder = <String>[];
   int homeSettingsOpened = 0;
 
   Set<String> get installedPackages => _installed;
@@ -32,10 +38,13 @@ class MockPlatformService implements PlatformService {
   @override
   Future<String> appState(String packageName) async =>
       appStates[packageName] ??
-      (packageName == stockDashboardPackage || _installed.contains(packageName) ? 'ok' : 'uninstalled');
+      (packageName == stockDashboardPackage || _installed.contains(packageName)
+          ? 'ok'
+          : 'uninstalled');
 
   @override
   Future<bool> launchApp(String packageName) async {
+    callOrder.add('launchApp');
     launched.add(packageName);
     return _installed.contains(packageName);
   }
@@ -80,8 +89,8 @@ class MockPlatformService implements PlatformService {
   bool notificationAccess = true;
 
   @override
-  Future<bool> openWifiPanel() async {
-    systemPages.add('wifi');
+  Future<bool> openWifiPanel({bool fullPage = false}) async {
+    systemPages.add(fullPage ? 'wifi_settings' : 'wifi');
     return true;
   }
 
@@ -133,12 +142,96 @@ class MockPlatformService implements PlatformService {
   Future<bool> requestUninstall(String packageName) async {
     uninstallRequests.add(packageName);
     if (uninstallConfirms && !uninstallHangs) {
-      unawaited(Future<void>.delayed(uninstallTakes, () {
-        _installed.remove(packageName);
-        installedInfos.remove(packageName);
-      }));
+      unawaited(
+        Future<void>.delayed(uninstallTakes, () {
+          _installed.remove(packageName);
+          installedInfos.remove(packageName);
+        }),
+      );
     }
     return true;
+  }
+
+  /// What [launchableApps] lists besides the catalogue's installed apps;
+  /// a package removed by [requestUninstall] goes from here too.
+  final launchable = <InstalledApp>[];
+
+  void addLaunchable(InstalledApp app) {
+    launchable.add(app);
+    _installed.add(app.package);
+  }
+
+  /// Null: Android would not say.
+  bool launchableFails = false;
+
+  @override
+  Future<List<InstalledApp>?> launchableApps() async {
+    if (launchableFails) return null;
+    launchable.removeWhere((a) => !_installed.contains(a.package));
+    final listed = {for (final a in launchable) a.package};
+    return [
+      ...launchable,
+      for (final p in _installed)
+        if (!listed.contains(p))
+          InstalledApp(
+            package: p,
+            label: p,
+            signers: [?installedInfos[p]?.signer],
+          ),
+    ];
+  }
+
+  final iconCalls = <String>[];
+  Duration iconDelay = Duration.zero;
+
+  /// A 1x1 PNG.
+  static final iconPng = Uint8List.fromList(
+    base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    ),
+  );
+
+  @override
+  Future<Uint8List?> appIconSized(String package) async {
+    iconCalls.add(package);
+    if (iconDelay > Duration.zero) await Future<void>.delayed(iconDelay);
+    return iconPng;
+  }
+
+  final _packageChanges = StreamController<PackageChange>.broadcast();
+  @override
+  Stream<PackageChange> get packageChanges => _packageChanges.stream;
+  void emitPackage(String package, String action) =>
+      _packageChanges.add(PackageChange(package, action));
+
+  String scooterModeValue = 'cust';
+
+  @override
+  Future<String> scooterMode() async => scooterModeValue;
+
+  ({String? path, String? text, bool denied, bool missing}) techPackConfig = (
+    path: null,
+    text: null,
+    denied: false,
+    missing: true,
+  );
+
+  @override
+  Future<({String? path, String? text, bool denied, bool missing})>
+  readTechPackConfig() async => techPackConfig;
+
+  final stockConfigs = <String, String>{};
+
+  @override
+  Future<({String? path, String? text, bool denied, bool missing})>
+  readStockConfig(List<String> paths) async {
+    for (final p in paths) {
+      final text = stockConfigs[p];
+      if (text != null) {
+        return (path: p, text: text, denied: false, missing: false);
+      }
+    }
+    return (path: null, text: null, denied: false, missing: true);
   }
 
   @override
@@ -153,6 +246,49 @@ class MockPlatformService implements PlatformService {
   @override
   Future<bool> openUsageAccessSettings() async {
     systemPages.add('usage_access');
+    return true;
+  }
+
+  /// Whether the overlay window would open (false: a system page that
+  /// hides app overlays).
+  bool overlayOpens = true;
+
+  /// Kotlin's reason when it does not.
+  String overlayRefusal = 'activity_visible';
+  final overlayFocusable = <bool>[];
+
+  @override
+  Future<String?> openAppsOverlay() async {
+    callOrder.add('openAppsOverlay');
+    if (!overlayOpens) return overlayRefusal;
+    overlayCalls.add('open');
+    return null;
+  }
+
+  @override
+  Future<void> closeAppsOverlay() async {
+    callOrder.add('closeAppsOverlay');
+    overlayCalls.add('close');
+  }
+
+  @override
+  Future<void> appsOverlayFocusable(bool on) async => overlayFocusable.add(on);
+
+  RecentRead? recent;
+  final closed = <String>[];
+
+  int recentReads = 0;
+
+  @override
+  Future<RecentRead?> recentApps() async {
+    recentReads++;
+    return recent;
+  }
+
+  @override
+  Future<bool> closeApp(String package) async {
+    callOrder.add('closeApp');
+    closed.add(package);
     return true;
   }
 
@@ -180,16 +316,25 @@ class MockPlatformService implements PlatformService {
   }
 
   int helperInstalls = 0;
-  Future<bool> Function()? onInstallHelper;
+
+  /// Android's answer; [neverAnswer] plays the confirmation hidden behind
+  /// the dashboard (seen on a scooter 2026-12-05), whose call only Dart's
+  /// own limit ends.
+  Future<HelperInstall> Function()? onInstallHelper;
+  bool neverAnswer = false;
 
   @override
-  Future<bool> installHelper() async {
+  Future<HelperInstall> installHelper() async {
     helperInstalls++;
-    return onInstallHelper != null ? await onInstallHelper!() : true;
+    if (neverAnswer) return Completer<HelperInstall>().future;
+    return onInstallHelper != null
+        ? await onInstallHelper!()
+        : HelperInstall.installed;
   }
 
   @override
   Future<bool> islandBack() async {
+    callOrder.add('islandBack');
     if (!islandBackOn) return false;
     backs++;
     return true;
@@ -198,6 +343,9 @@ class MockPlatformService implements PlatformService {
   /// Plays the head unit's command service refusing every grant, so a test
   /// reaches Android's own pages.
   bool grantsRefused = false;
+
+  /// Each access switched on through [grant], in order.
+  final granted = <String>[];
 
   /// What `Access.grant` would do on the head unit, by access name.
   bool grant(String access) {
@@ -217,13 +365,25 @@ class MockPlatformService implements PlatformService {
         islandBackOn = true;
       case 'hotspot':
         writeSettings = true;
+      case 'vpn':
+        linkConsentNow = true;
     }
+    granted.add(access);
     return true;
   }
 
   @override
   Future<bool> bringToFront() async {
+    callOrder.add('bringToFront');
     broughtToFront++;
+    return true;
+  }
+
+  final keyboardThemes = <bool>[];
+
+  @override
+  Future<bool> sendKeyboardTheme({required bool dark}) async {
+    keyboardThemes.add(dark);
     return true;
   }
 
@@ -250,8 +410,21 @@ class MockPlatformService implements PlatformService {
     downloadedAssets.add(asset);
     await Future<void>.delayed(const Duration(milliseconds: 800));
     if (cancelledDownloads.remove(filename)) return null;
+    if (downloadFailure case final reason?) throw FetchFailure(reason);
     return '/mock/cache/apks/$filename';
   }
+
+  /// Why the next downloads fail, as Android would say; null, they work.
+  String? downloadFailure;
+
+  /// Why release lookups fail, as Android would say; null, they work.
+  String? releasesFailure;
+
+  /// Bytes free for downloads.
+  int? freeBytes = 8000000000;
+
+  @override
+  Future<int?> apkSpace() async => freeBytes;
 
   final cancelledDownloads = <String>{};
 
@@ -291,12 +464,21 @@ class MockPlatformService implements PlatformService {
     onReleases?.call();
     releasesAsked.add(url);
     if (releasesUnreachable) return null;
+    if (releasesFailure case final reason?) throw FetchFailure(reason);
     final list = releaseLists[url];
     if (list != null) return list.take(count).toList();
     final set = latest[url];
     final app = appCatalog.where((a) => a.releaseUrl == url).firstOrNull;
-    final version = set?.version ?? installedInfos[app?.package]?.versionName ?? 'mock';
-    return [Release(version: version, title: version, prerelease: app?.previews ?? false, asset: set?.asset ?? 'mock.apk')];
+    final version =
+        set?.version ?? installedInfos[app?.package]?.versionName ?? 'mock';
+    return [
+      Release(
+        version: version,
+        title: version,
+        prerelease: app?.previews ?? false,
+        asset: set?.asset ?? 'mock.apk',
+      ),
+    ];
   }
 
   /// Unless a test says otherwise, a catalog app's download is that app,
@@ -357,6 +539,9 @@ class MockPlatformService implements PlatformService {
   @override
   String? externalFilesDir() => null;
 
+  @override
+  String? internalFilesDir() => null;
+
   List<Map<String, Object?>> networks = [
     {
       'transport': 'wifi',
@@ -369,6 +554,40 @@ class MockPlatformService implements PlatformService {
       'ipv6': false,
       'mtu': 1500,
       'cloudflare': {'ok': true, 'addresses': 2, 'took_ms': 120, 'dot': true},
+      'resolvers': [
+        {'name': 'cloudflare', 'ok': true, 'addresses': 1, 'took_ms': 95},
+        {
+          'name': 'google',
+          'ok': false,
+          'error': 'SocketTimeoutException: timeout',
+          'took_ms': 4001,
+        },
+      ],
+      'direct': {
+        'host': 'api.github.com',
+        'stage': 'done',
+        'dns_ms': 90,
+        'status': 200,
+        'https_ms': 280,
+      },
+      'volume': [
+        {
+          'what': 'github_by_address',
+          'status': 200,
+          'headers_ms': 300,
+          'bytes': 52340,
+          'done': true,
+          'ms': 640,
+        },
+        {
+          'what': 'mirror',
+          'status': 200,
+          'headers_ms': 280,
+          'bytes': 52900,
+          'done': true,
+          'ms': 700,
+        },
+      ],
       'hosts': [
         {
           'host': 'api.github.com',
@@ -396,6 +615,16 @@ class MockPlatformService implements PlatformService {
           'error': 'UnknownHostException',
           'failed_ms': 5020,
         },
+        {
+          'host': 'opendash-releases.abhijithvijayan.workers.dev',
+          'stage': 'done',
+          'dns_ms': 30,
+          'addresses': 2,
+          'v6': 0,
+          'connect_ms': 22,
+          'status': 404,
+          'https_ms': 180,
+        },
       ],
     },
   ];
@@ -403,41 +632,16 @@ class MockPlatformService implements PlatformService {
   @override
   Future<List<Map<String, Object?>>> networkCheck() async => networks;
 
-  /// What OTA Shield's daemon answers; the dev panel and tests set it.
-  OtaShieldReport otaShield = OtaShieldReport.notRunning;
-
-  @override
-  Future<OtaShieldReport> otaShieldStatus({
-    bool serviceWhenRunning = true,
-  }) async {
-    otaShieldStatusCalls.add(serviceWhenRunning);
-    return otaShield;
-  }
-
-  /// Each status read, by whether the service was asked while running.
-  final List<bool> otaShieldStatusCalls = [];
-
-  /// Calls OpenDash made to OTA Shield's service, in order.
-  final List<String> otaShieldCalls = [];
-
-  @override
-  Future<bool> otaShieldActivate() async {
-    otaShieldCalls.add('activate');
-    return otaShield.service != null;
-  }
-
-  @override
-  Future<bool> otaShieldDisableFailsafe() async {
-    otaShieldCalls.add('disableFailsafe');
-    return otaShield.service != null;
-  }
-
   @override
   Map<String, String> deviceInfo() => {
     'model': 'mock',
     'release': 'mock',
     'abis': abis,
+    'sdk': sdk,
   };
+
+  /// Android 10, as on Gen 1 and Gen 2.
+  String sdk = '29';
 
   /// Empty, like a platform that does not say.
   String abis = '';
@@ -457,6 +661,13 @@ class MockPlatformService implements PlatformService {
   List<Map<String, Object?>>? releases;
   final checks = <String?>[];
   final checkBeta = <bool>[];
+
+  /// The source each check asked, in order, and what a source answers
+  /// instead of [checkStatus] (0: no answer).
+  final checkBases = <String>[];
+  final checkCerts = <String?>[];
+  final downloadCerts = <String?>[];
+  final baseStatus = <String, int>{};
 
   /// What the downloaded file turns out to be.
   bool downloadFails = false;
@@ -514,24 +725,71 @@ class MockPlatformService implements PlatformService {
   /// request carrying the ETag of a 200 answer gets a 304, as from a server.
   final fetchAnswers = <String, ({int status, String? etag, String? body})>{};
   final fetched = <String>[];
+  final fetchedCerts = <String?>[];
 
   @override
-  Future<({int status, String? etag, String? body})> fetchText(String url, {String? etag}) async {
+  Future<({int status, String? etag, String? body})> fetchText(
+    String url, {
+    String? etag,
+    String? cert,
+    Map<String, String> headers = const {},
+  }) async {
     fetched.add(url);
+    fetchedCerts.add(cert);
     final a = fetchAnswers[url];
     if (a == null) return (status: 0, etag: null, body: null);
-    if (a.status == 200 && etag != null && etag == a.etag) return (status: 304, etag: etag, body: null);
+    if (a.status == 200 && etag != null && etag == a.etag) {
+      return (status: 304, etag: etag, body: null);
+    }
     return a;
   }
+
+  /// What [fetchBytes] answers, by URL; a URL not in it has no answer.
+  final byteAnswers = <String, ({int status, Uint8List? body})>{};
+  final fetchedBytes = <String>[];
+
+  @override
+  Future<({int status, Uint8List? body})> fetchBytes(
+    String url, {
+    required int max,
+    String? cert,
+  }) async {
+    fetchedBytes.add(url);
+    final a = byteAnswers[url];
+    if (a == null) return (status: 0, body: null);
+    if (a.body != null && a.body!.length > max) return (status: 0, body: null);
+    return a;
+  }
+
+  /// What a source that did not answer says of how far it got.
+  Map<String, Object?>? checkFailure;
 
   @override
   Future<Map<String, Object?>> selfUpdateCheck(
     String repo, {
     String? etag,
     bool beta = false,
+    required String base,
+    String? cert,
+    String? file,
   }) async {
+    if (file == PlatformService.linkReleaseFile) {
+      linkChecks.add(base);
+      final status = linkCheckStatus[base] ?? (linkRelease == null ? 404 : 200);
+      if (status != 200) return {'status': status};
+      return {'status': 200, ...linkRelease!};
+    }
+    // Another part's release file: what a test set for it, by file name.
+    if (file != null) {
+      partChecks.add(file);
+      final release = partReleases[file];
+      return release == null ? {'status': 404} : {'status': 200, ...release};
+    }
     checks.add(etag);
     checkBeta.add(beta);
+    checkBases.add(base);
+    checkCerts.add(cert);
+    final checkStatus = baseStatus[base] ?? this.checkStatus;
     if (beta && checkStatus == 200) {
       return {
         'status': 200,
@@ -542,19 +800,24 @@ class MockPlatformService implements PlatformService {
     if (checkStatus != 200 || release == null) {
       return {
         'status': release == null && checkStatus == 200 ? 404 : checkStatus,
+        ...?checkFailure,
       };
     }
     return {'status': 200, 'etag': 'W/"mock"', ...release!};
   }
 
   @override
-  Future<String?> selfUpdateDownload(String url) async {
+  Future<String?> selfUpdateDownload(String url, {String? cert}) async {
+    downloadCerts.add(cert);
     await Future<void>.delayed(const Duration(seconds: 3));
     return downloadFails ? null : updatePath;
   }
 
+  /// Bytes a download has written, by file name; 12 MB for any other.
+  final downloadBytes = <String, int>{};
+
   @override
-  int downloadProgress(String filename) => 12000000;
+  int downloadProgress(String filename) => downloadBytes[filename] ?? 12000000;
 
   @override
   Future<String?> fileSha256(String filePath) async => downloadedSha;
@@ -566,12 +829,40 @@ class MockPlatformService implements PlatformService {
   }
 
   @override
-  Future<String?> selfUpdateInstall(String filePath, int build, {bool withHelper = false}) async {
+  Future<String?> selfUpdateInstall(
+    String filePath,
+    int build, {
+    bool withHelper = false,
+    Map<String, String> parts = const {},
+  }) async {
     selfInstalls.add((filePath, build));
     selfInstallsWithHelper.add(withHelper);
+    selfInstallsWithLink.add(parts[linkEnginePackage]);
+    selfInstallsWithParts.add(parts);
     if (installError != null) return installError;
     record = {'from': installedBuild, 'to': build, 'starts': 0};
     return null;
+  }
+
+  /// What [soundStreams] answers; empty, as off Android.
+  Map<String, int> streams = {};
+
+  @override
+  Map<String, int> soundStreams() => streams;
+
+  /// Every [setChimeStream] level asked for.
+  final chimeStreamSets = <int>[];
+
+  /// Android refuses the stream change, as under Do Not Disturb.
+  bool chimeStreamRefused = false;
+
+  @override
+  Future<({bool ok, int? level})> setChimeStream(int level) async {
+    chimeStreamSets.add(level);
+    if (!chimeStreamRefused && streams.containsKey('chime')) {
+      streams = {...streams, 'chime': level};
+    }
+    return (ok: !chimeStreamRefused, level: streams['chime']);
   }
 
   @override
@@ -657,6 +948,38 @@ class MockPlatformService implements PlatformService {
     incoming = null;
   }
 
+  /// Every [lanUpdateBrowse] asked, the phones "found", and each fetch
+  /// asked for (host, port, build); a fetch of an offer whose `release` is
+  /// null fails.
+  final lanBrowse = <bool>[];
+  List<Map<String, Object?>> lanOffers = [];
+  final lanFetches = <(String, int, int)>[];
+
+  @override
+  Future<void> lanUpdateBrowse(bool on) async => lanBrowse.add(on);
+
+  @override
+  Future<List<Map<String, Object?>>> lanUpdateOffers() async => lanOffers;
+
+  @override
+  Future<({String path, String release})?> lanUpdateFetch(
+    String host,
+    int port,
+    int build,
+    int maxBytes,
+  ) async {
+    lanFetches.add((host, port, build));
+    for (final o in lanOffers) {
+      if (o['host'] == host && o['port'] == port && o['release'] is String) {
+        return (
+          path: incomingCopyPathFor(build),
+          release: o['release'] as String,
+        );
+      }
+    }
+    return null;
+  }
+
   @override
   Future<String?> companionUsagePending() async => usagePending;
 
@@ -678,8 +1001,31 @@ class MockPlatformService implements PlatformService {
   String? channelPending;
   int channelPendingCleared = 0;
 
+  String? noticesPending;
+  final noticesHandled = <String>[];
+
+  @override
+  Future<String?> companionNoticesPending() async => noticesPending;
+
+  @override
+  Future<void> companionNoticesPendingClear() async => noticesPending = null;
+
+  @override
+  Future<void> companionNoticesHandledPublish(String json) async =>
+      noticesHandled.add(json);
+
   String? termsPending;
   int termsPendingCleared = 0;
+
+  /// The start intent's `opendash.handoff`, taken once.
+  String? handoff;
+
+  @override
+  Future<String?> companionHandoffTake() async {
+    final h = handoff;
+    handoff = null;
+    return h;
+  }
 
   @override
   Future<String?> companionTermsPending() async => termsPending;
@@ -697,5 +1043,166 @@ class MockPlatformService implements PlatformService {
   Future<void> companionChannelPendingClear() async {
     channelPendingCleared++;
     channelPending = null;
+  }
+
+  String? linkPending;
+  int linkPendingCleared = 0;
+
+  /// The config of each `linkStart`, in order, and a tally of `linkStop`s, so
+  /// a test can see exactly what the notifier asked of the engine.
+  final linkStarts = <String>[];
+  int linkStops = 0;
+
+  @override
+  Future<String?> companionLinkPending() async => linkPending;
+
+  @override
+  Future<void> companionLinkPendingClear() async {
+    linkPendingCleared++;
+    linkPending = null;
+  }
+
+  @override
+  Future<void> linkStart(String configJson) async => linkStarts.add(configJson);
+
+  @override
+  Future<void> linkStop() async => linkStops++;
+
+  /// Whether the mock scooter has the link engine app.
+  bool linkEngine = true;
+
+  @override
+  Future<bool> linkEngineInstalled() async => linkEngine;
+
+  bool linkIsCarrying = false;
+
+  @override
+  Future<bool> linkCarrying() async => linkIsCarrying;
+
+  /// What the mock scooter's link has reached, and how often it was cleared.
+  String linkReached = '';
+  int linkReachClears = 0;
+
+  @override
+  Future<String> linkReach() async => linkReached;
+
+  /// What the mock scooter's flow probe answers (null: not on mobile data
+  /// alone), and each call's names and cap.
+  List<Map<String, Object?>>? flowProbeAnswer;
+  final flowProbes = <(List<String>, List<String>, int)>[];
+
+  /// What the mock scooter's small GET answers, and each address asked.
+  String? smallGetAnswer;
+  final smallGets = <String>[];
+
+  @override
+  Future<String?> smallGet(String url, int cap) async {
+    smallGets.add(url);
+    return smallGetAnswer;
+  }
+
+  @override
+  Future<List<Map<String, Object?>>?> flowProbe(List<String> names, List<String> urls, int cap) async {
+    flowProbes.add((names, urls, cap));
+    return flowProbeAnswer;
+  }
+
+  @override
+  Future<void> linkReachClear() async {
+    linkReachClears++;
+    linkReached = '';
+  }
+
+  // ---- OpenDash Link's own releases (lib/state/link_update.dart) ---------
+
+  /// The engine's build on the mock scooter; -1 with [linkEngine] off.
+  int linkBuild = 1;
+
+  /// What the sources answer about OpenDash Link's newest release (the
+  /// platform's answer map: `release` json text, `apk_url`, `apk_size`), or
+  /// null for none; [linkCheckStatus] overrides the status per source.
+  Map<String, Object?>? linkRelease;
+  final linkCheckStatus = <String, int>{};
+  final linkChecks = <String>[];
+
+  /// The path a link download lands at, null for one that fails.
+  String? linkDownloadPath = '/mock/apks/${PlatformService.linkUpdateFile}';
+  final linkDownloads = <String>[];
+
+  /// What Android's installer answers, and the files handed to it. An
+  /// `installed` answer puts [linkInstallsTo] on the mock scooter.
+  String linkInstallResult = 'installed';
+  int linkInstallsTo = 0;
+  final linkInstalls = <String>[];
+
+  /// The link APK each OpenDash update took along, null for none.
+  final selfInstallsWithLink = <String?>[];
+
+  /// What the link's control plane answers, and each request made of it.
+  ({int status, String? body}) linkConfigAnswer = (status: 0, body: null);
+  final linkConfigPosts = <({String url, String body})>[];
+
+  @override
+  Future<({int status, String? body})> linkConfigPost(String url, String body) async {
+    linkConfigPosts.add((url: url, body: body));
+    return linkConfigAnswer;
+  }
+
+  bool? linkConsentNow;
+  int linkConsentAsks = 0;
+
+  static Map<String, Object?> fakeLinkRelease({required int build, String version = '9.9.9', String sha256 = 'c0ffee'}) => {
+    'release': '{"version":"$version","build":$build,"apk":"opendash-link-$version.apk","sha256":"$sha256","min_build":0}',
+    'apk_url': 'https://example.invalid/opendash-link-$version.apk',
+    'apk_size': 1000,
+  };
+
+  /// The other parts of OpenDash (`CatalogPart`), by release file and by
+  /// package: what the sources answer, the builds on the mock scooter, and
+  /// what was downloaded and handed to Android.
+  final partReleases = <String, Map<String, Object?>>{};
+  final partChecks = <String>[];
+  final partBuilds = <String, int>{};
+  final partDownloads = <String>[];
+  final partInstalls = <(String path, String package)>[];
+  final selfInstallsWithParts = <Map<String, String>>[];
+
+  @override
+  Future<String?> partDownload(String url, {required String id, String? cert}) async {
+    if (id == 'link') {
+      linkDownloads.add(url);
+      return linkDownloadPath;
+    }
+    partDownloads.add(id);
+    return '/mock/apks/${PlatformService.partFile(id)}';
+  }
+
+  @override
+  Future<int> partInstalledVersion(String package) async =>
+      package == linkEnginePackage ? (linkEngine ? linkBuild : -1) : (partBuilds[package] ?? -1);
+
+  @override
+  Future<String> partInstall(String filePath, String package) async {
+    if (package != linkEnginePackage) {
+      partInstalls.add((filePath, package));
+      final info = apkInfos[filePath];
+      if (info != null) partBuilds[package] = info.versionCode;
+      return 'installed';
+    }
+    linkInstalls.add(filePath);
+    if (linkInstallResult == 'installed') {
+      linkEngine = true;
+      linkBuild = linkInstallsTo;
+    }
+    return linkInstallResult;
+  }
+
+  @override
+  Future<bool?> linkConsent() async => linkConsentNow;
+
+  @override
+  Future<bool> linkAskConsent() async {
+    linkConsentAsks++;
+    return true;
   }
 }
