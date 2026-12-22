@@ -48,6 +48,7 @@ import 'screens/settings/settings_look.dart';
 import 'screens/sleep/sleep_screen.dart';
 import 'state/passcode_gate.dart';
 import 'state/prompt_surface.dart';
+import 'state/ride_overlays.dart';
 import 'state/riding_lockout.dart';
 import 'services/frame_stats.dart';
 import 'services/analytics_health.dart';
@@ -529,6 +530,9 @@ void _start({bool themeHandoffPending = false}) {
     // switch-off, on by default.
     DriveLteNotifier.watching = true;
     container.read(driveLteProvider);
+    // No floating window of an app that is not for riding on the move.
+    RideOverlays.watching = true;
+    container.read(rideOverlaysProvider);
   }
   _heartbeat?.stop();
   _heartbeat = AnalyticsHeartbeat(container)..start();

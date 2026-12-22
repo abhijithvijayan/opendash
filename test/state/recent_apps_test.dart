@@ -6,6 +6,7 @@ import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/services/platform_service.dart';
 import 'package:opendash/services/prefs_service.dart';
+import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/recent_apps.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -59,7 +60,7 @@ void main() {
     expect(_logged('apps', 'recent').single, {'n': 2});
   });
 
-  test('apps for the ride that have been in front are listed beside Recent, and are never closed', () async {
+  test('apps for the ride that have been in front are listed beside Recent, and Close all leaves them', () async {
     final n = c.read(recentAppsProvider.notifier);
     expect(n.kept, isEmpty);
     await n.refresh();
@@ -67,6 +68,43 @@ void main() {
     await n.closeAll();
     expect(platform.closed, isNot(contains(pkg('android-auto'))));
     expect(n.kept.map((a) => a.package), [pkg('android-auto')]);
+  });
+
+  test('the rider\'s own Close on an app for the ride closes it, and it is off the row until opened again', () async {
+    final n = c.read(recentAppsProvider.notifier);
+    await n.refresh();
+    await n.close(pkg('android-auto'));
+    expect(platform.closed, [pkg('android-auto')]);
+    expect(_logged('apps', 'clear').single, {'count': 1});
+    expect(n.kept, isEmpty);
+    await n.refresh();
+    expect(n.kept, isEmpty);
+    platform.recent = RecentRead(apps: [RecentApp(pkg('android-auto'), 40)]);
+    await n.refresh();
+    expect(n.kept.map((a) => a.package), [pkg('android-auto')]);
+  });
+
+  test('an app for the ride in front is closed by its own Close; any other app in front is left', () async {
+    final n = c.read(recentAppsProvider.notifier);
+    await n.refresh();
+    platform.frontPackage = 'org.videolan.vlc';
+    await n.close('org.videolan.vlc');
+    expect(platform.closed, isEmpty);
+    platform.frontPackage = pkg('android-auto');
+    await n.close(pkg('android-auto'));
+    expect(platform.closed, [pkg('android-auto')]);
+  });
+
+  test('a closed app is no longer the dashboard\'s way back', () async {
+    final maps = appCatalog.firstWhere((a) => a.id == 'maps');
+    platform.recent = RecentRead(apps: [RecentApp(maps.package, 20), RecentApp(pkg('weather'), 10)]);
+    final n = c.read(recentAppsProvider.notifier);
+    await n.refresh();
+    c.read(projectionResumeProvider.notifier).offer(maps);
+    await n.close(pkg('weather'));
+    expect(c.read(projectionResumeProvider), maps);
+    await n.close(maps.package);
+    expect(c.read(projectionResumeProvider), isNull);
   });
 
   test('without usage access there is no Recent row', () async {
@@ -97,8 +135,11 @@ void main() {
 
   test('nothing protected is ever closed, even if asked', () async {
     await c.read(recentAppsProvider.notifier).refresh();
-    await c.read(recentAppsProvider.notifier).close('com.olaelectric.hmiclient');
-    await c.read(recentAppsProvider.notifier).close(pkg('android-auto'));
+    platform.recent = RecentRead(apps: platform.recent!.apps, ime: 'com.example.keys', launcher: 'com.example.home');
+    await c.read(recentAppsProvider.notifier).refresh();
+    for (final p in ['com.olaelectric.hmiclient', 'in.abhijithvijayan.opendash.helper', 'com.example.keys', 'com.example.home']) {
+      await c.read(recentAppsProvider.notifier).close(p);
+    }
     expect(platform.closed, isEmpty);
   });
 

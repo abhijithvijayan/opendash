@@ -42,6 +42,10 @@ abstract final class PrefsKeys {
   /// on). Cleared with the week (`usage_ping.dart`).
   static const driveLteWeek = 'connectivity.driveLteWeek';
 
+  /// Packages whose floating windows are hidden for the ride
+  /// (`ride_overlays.dart`), comma-separated.
+  static const rideOverlaysHidden = 'apps.rideOverlaysHidden';
+
   /// The over-the-air update link (`lib/state/link_state.dart`). [linkEnabled]
   /// is the rider's on/off, default on; the companion's handoff sets it on a
   /// first install, the scooter's Settings → Updates overrides after, and
