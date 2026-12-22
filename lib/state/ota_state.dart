@@ -1021,6 +1021,16 @@ class OtaNotifier extends Notifier<OtaData> {
     _publish();
   }
 
+  /// "Show it again": a skip taken back. Until 2026-12-22 a skipped
+  /// version could not be had again from the scooter.
+  void unskip() {
+    if (state.skippedBuild == 0) return;
+    logEvent('selfupdate', 'unskip', {'build': state.skippedBuild});
+    state = state.copyWith(skippedBuild: 0);
+    PrefsService.setInt(PrefsKeys.updateSkipped, 0);
+    _publish();
+  }
+
   // ---- updates the companion phone app sends ------------------------------
 
   /// OpenDash's answer for the companion app: send updates by itself only

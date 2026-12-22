@@ -1,4 +1,5 @@
 import 'update_hint.dart';
+import 'update_later.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/vehicle_data.dart';
@@ -13,9 +14,9 @@ import 'screen_state.dart';
 import 'whats_new.dart';
 
 /// The build whose card was answered during this stop in Park, or null.
-/// "Not now" (or "Install now", whatever Android's installer then says)
-/// puts it away until the scooter leaves Park, unlocked: the next stop in
-/// Park brings it back. The bell and the Updates row keep saying it waits.
+/// "Install now", whatever Android's installer then says, puts it away
+/// until the scooter leaves Park, unlocked; "Not now" for
+/// [updateLaterQuiet]. The bell and the Updates row keep saying it waits.
 final updateOfferProvider = NotifierProvider<UpdateOffer, int?>(UpdateOffer.new);
 
 class UpdateOffer extends Notifier<int?> {
@@ -34,6 +35,7 @@ class UpdateOffer extends Notifier<int?> {
   void later(int build) {
     _log(build, 'later');
     state = build;
+    ref.read(updateLaterProvider.notifier).put('opendash@$build');
   }
 
   /// The install's own gates, passcode and Android's confirmation follow.
@@ -54,6 +56,7 @@ final updateCardProvider = Provider<OtaRelease?>((ref) {
   final release = ota.release;
   if (ota.status != OtaStatus.ready || release == null || !ota.offered) return null;
   if (ref.watch(updateOfferProvider) == release.build) return null;
+  if (updatePutOff(ref.watch(updateLaterProvider), 'opendash@${release.build}')) return null;
   if (ref.watch(screenStateProvider) != ScreenState.parked) return null;
   // OpenDash Link is coming down too: a few seconds more and the two go to
   // Android together, instead of the rider being asked twice.

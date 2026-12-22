@@ -184,7 +184,7 @@ const releaseNotes = <String, ReleaseNotes>{
         kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
   ]),
   '0.6.0-beta.42': ReleaseNotes('0.6.0-beta.42', [
-    ReleaseNote('update-found', 'An update found away from Wi-Fi asks first: its size, the wait, Download or Wi-Fi.',
+    ReleaseNote('update-found', 'An update asks before a mobile download; Not now waits three days, a skip can be undone.',
         kind: NoteKind.added),
     ReleaseNote('link-status', 'Updates says whether the link is connected, and why not, with a Try now.',
         kind: NoteKind.added),

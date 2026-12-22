@@ -302,6 +302,9 @@ abstract final class PrefsKeys {
   static const updateSource = 'updateSource';
   static const updateFirstTrusted = 'updateFirstTrusted';
   static const updateNudgeLater = 'updateNudgeLater';
+
+  /// When "Not now" was answered on a ready update's card (`UpdateLater`).
+  static const updateLater = 'updateLater';
   static const updateCheckedAt = 'updateCheckedAt';
   static const updateCheckedBuild = 'updateCheckedBuild';
   static const updateFound = 'updateFound';

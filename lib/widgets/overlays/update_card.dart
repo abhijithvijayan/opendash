@@ -25,7 +25,7 @@ class UpdateCard extends ConsumerWidget {
 
   static String body({required bool fromPhone}) =>
       '${fromPhone ? 'It is checked and ready.' : 'It is downloaded and checked.'} '
-      'OpenDash closes for a few seconds while Android installs it. Not now keeps it in Settings, Updates.';
+      'OpenDash closes for a few seconds while Android installs it. It stays in Settings, Updates.';
 
   /// A part of OpenDash that is an app of its own (OpenDash Link, the engine
   /// of over-the-air updates): its install or update is put to the rider on
@@ -43,9 +43,9 @@ class UpdateCard extends ConsumerWidget {
   static String partBody(CatalogPart part, PartUpdateData data) => data.fresh
       ? '${part.why.isEmpty ? 'It is a part of OpenDash.' : part.why} '
           'It is a small app from the OpenDash project, downloaded and checked. Android asks you to confirm. '
-          'Not now keeps it in Settings, Updates.'
+          'It stays in Settings, Updates.'
       : 'An update to a part of OpenDash. '
-          'It is downloaded and checked; Android asks you to confirm. Not now keeps it in Settings, Updates.';
+          'It is downloaded and checked; Android asks you to confirm. It stays in Settings, Updates.';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

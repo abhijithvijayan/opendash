@@ -221,6 +221,12 @@ void main() {
     await tap(tester, 'ota-skip');
     expect(find.text('OpenDash is up to date'), findsOneWidget);
     expect(container.read(bellProvider), isFalse);
+    // A skip by mistake could not be taken back from the scooter.
+    await tap(tester, 'ota-unskip');
+    expect(find.text('OpenDash 0.2.0'), findsOneWidget);
+    expect(container.read(otaProvider).skippedBuild, 0);
+    expect(container.read(bellProvider), isTrue);
+    await tap(tester, 'ota-skip');
     await tester.ensureVisible(k('ota-auto'));
     await tester.tap(find.descendant(of: k('ota-auto'), matching: find.byType(DashSwitch)));
     await settle(tester);

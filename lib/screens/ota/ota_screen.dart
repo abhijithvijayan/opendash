@@ -254,6 +254,17 @@ class _UpToDate extends ConsumerWidget {
                   ref.read(otaProvider.notifier).check();
                 },
         ),
+        if (ota.release != null && !ota.offered)
+          Center(
+            child: TextButtonLink(
+              'You skipped ${ota.versionName}: show it again',
+              key: const ValueKey('ota-unskip'),
+              onTap: () {
+                uiTap('ota-unskip');
+                ref.read(otaProvider.notifier).unskip();
+              },
+            ),
+          ),
         if (ota.unreachable) const _GetCompanion(),
       ],
     );
