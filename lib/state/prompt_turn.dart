@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/scooter_model.dart';
 import '../providers/mock_provider.dart';
 import 'access_state.dart';
+import 'community_ask.dart';
 import 'crash_recovery.dart';
 import 'firmware_state.dart';
 import 'flagged_prompt.dart';
@@ -77,6 +78,10 @@ enum DashPrompt {
   /// New themes in the gallery: one card per batch, at most one in 14 days.
   galleryOffer,
 
+  /// The community, with its code: two days into an install, then every
+  /// three days after Not now, until joined or Don't ask again.
+  community,
+
   /// Where something moved on the rider's own theme after an update.
   themeMoved,
 
@@ -119,6 +124,7 @@ final promptWantsProvider = Provider.family<bool, DashPrompt>((ref, p) => switch
       DashPrompt.welcomeTour => ref.watch(welcomeTourWantedProvider) != null,
       DashPrompt.themeOffer => ref.watch(themeOfferWantedProvider) != null,
       DashPrompt.galleryOffer => ref.watch(galleryOfferWantedProvider) != null,
+      DashPrompt.community => ref.watch(communityAskWantedProvider) != null,
       DashPrompt.themeMoved => ref.watch(themeMovedWantedProvider) != null,
       DashPrompt.hint => ref.watch(hintWantedProvider) != null,
     });
