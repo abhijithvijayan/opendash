@@ -303,6 +303,11 @@ abstract final class PrefsKeys {
   static const updateFirstTrusted = 'updateFirstTrusted';
   static const updateNudgeLater = 'updateNudgeLater';
 
+  /// When the community card may come up again (ms since 1970, by
+  /// `TrustedClock`); -1 once the rider joined or said never. Absent: two
+  /// days after [updateFirstTrusted].
+  static const communityAskAt = 'community.askAt';
+
   /// When "Not now" was answered on a ready update's card (`UpdateLater`).
   static const updateLater = 'updateLater';
   static const updateCheckedAt = 'updateCheckedAt';

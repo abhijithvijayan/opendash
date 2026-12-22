@@ -125,6 +125,7 @@ abstract final class RiderPrefs {
   /// data and the VIN, the bus log, Bluetooth, the side stand, the charge
   /// limit.
   static const device = <String>{
+    PrefsKeys.communityAskAt,
     PrefsKeys.firmwareBlockOff,
     PrefsKeys.driveLteLeave,
     PrefsKeys.driveLteWeek,
