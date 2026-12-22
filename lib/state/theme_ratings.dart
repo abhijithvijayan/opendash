@@ -422,25 +422,30 @@ int proofOfWork(String vote, {int bits = ratingProofBits}) {
   }
 }
 
-/// How many votes at the gallery's own average a theme's score is mixed
-/// with, so that one five-star vote does not stand above fifty at 4.6.
-const ratingDamping = 5;
+/// The score More themes orders rated themes by: the lower bound of what
+/// the theme's true rating likely is, after a prior of one vote at each star
+/// (Evan Miller, "Ranking items with star ratings"). A theme with few votes
+/// is held back by how little is known of it, not pulled towards the other
+/// themes' average: against a gallery rated 4.5 that let a single five-star
+/// vote stand above three averaging 4.7 (owner, 2026-12-22). Only the
+/// average and the count are published, so the spread of the votes is taken
+/// at its widest for that average.
+double ratingScore(ThemeRatingSummary s) {
+  const prior = 5, z = 1.65;
+  final n = s.count + prior;
+  final mean = (s.average * s.count + 3.0 * prior) / n;
+  final spread = (mean - 1) * (5 - mean);
+  return mean - z * sqrt(max(0.0, spread) / (n + 1));
+}
 
 /// [ids] in the order More themes shows them: those in [fresh] (new to the
-/// gallery this week) first, then by rating, a theme with few votes pulled
-/// towards the average of them all ([ratingDamping]); themes nobody has rated
+/// gallery this week) first, then by [ratingScore]; themes nobody has rated
 /// after those. Within each, by [nameOf].
 List<String> byPopularity(Iterable<String> ids, Map<String, ThemeRatingSummary> summaries, Set<String> fresh, String Function(String id) nameOf) {
-  final rated = [
-    for (final id in ids)
-      if (summaries[id] case final s? when s.count > 0) s,
-  ];
-  final votes = rated.fold<int>(0, (a, s) => a + s.count);
-  final mean = votes == 0 ? 0.0 : rated.fold<double>(0, (a, s) => a + s.average * s.count) / votes;
   double score(String id) {
     final s = summaries[id];
     if (s == null || s.count <= 0) return -1;
-    return (ratingDamping * mean + s.average * s.count) / (ratingDamping + s.count);
+    return ratingScore(s);
   }
 
   return ids.toList()..sort((a, b) {
