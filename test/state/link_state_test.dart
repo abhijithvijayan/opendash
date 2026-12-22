@@ -236,4 +236,29 @@ void main() {
       expect(platform.linkStarts, hasLength(1));
     });
   });
+
+  // Owner, 2026-12-22: the engine's waits grow to many minutes where there
+  // was no signal, and it cannot know the signal is back.
+  test('Try now stops the engine and starts it again with the same setup; nothing while the link is not wanted', () async {
+    await boot(prefs: {PrefsKeys.linkConfig: jsonEncode(_config())});
+    platform.linkEngine = true;
+    container.read(vehicleProvider.notifier).setWifi(false);
+    container.read(linkStateProvider);
+    await pumpEventQueue();
+    expect(platform.linkStarts, hasLength(1));
+    notifier().retryNow();
+    await pumpEventQueue();
+    expect(platform.linkStops, 1);
+    expect(platform.linkStarts, hasLength(2));
+    expect(platform.linkStarts.last, platform.linkStarts.first);
+    expect(state().up, isTrue);
+    expect(AnalyticsLogger.instance.recent('link', 'retry_now'), hasLength(1));
+    notifier().setEnabled(false);
+    await pumpEventQueue();
+    final stops = platform.linkStops;
+    notifier().retryNow();
+    await pumpEventQueue();
+    expect(platform.linkStops, stops);
+    expect(platform.linkStarts, hasLength(2));
+  });
 }

@@ -183,7 +183,9 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-lock', 'Lock works only in Park, and needs a second tap.',
         kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
   ]),
-  '0.6.0-beta.41': ReleaseNotes('0.6.0-beta.41', [
+  '0.6.0-beta.42': ReleaseNotes('0.6.0-beta.42', [
+    ReleaseNote('link-status', 'Updates says whether the link is connected, and why not, with a Try now.',
+        kind: NoteKind.added),
     ReleaseNote('ride-overlays', "A video app's floating player is hidden while riding and back when parked.",
         kind: NoteKind.fixed),
     ReleaseNote('apps-close', 'Every app in Recent has a Close; Close all closes navigation and music too.',
@@ -193,8 +195,6 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('settings-follow', 'Hill hold and regen in Settings follow what the scooter has set.',
         kind: NoteKind.fixed),
     ReleaseNote('battery-reading', 'Battery health says its reading changed; it no longer calls the battery degraded.',
-        kind: NoteKind.fixed),
-    ReleaseNote('link-stays', 'Over-the-air updates keep working after OpenDash Link is updated, with no restart.',
         kind: NoteKind.fixed),
     ReleaseNote('firmware-write', "The block on Ola's firmware updates: it did not take before. Check it in Updates.",
         kind: NoteKind.fixed, showMe: ShowMe.firmware),

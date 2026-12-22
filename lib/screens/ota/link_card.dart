@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../constants.dart' show linkEnginePackage;
 import '../../services/analytics_logger.dart';
 import '../../services/platform_provider.dart';
+import '../../providers/mock_provider.dart' show vehicleProvider;
 import '../../state/link_state.dart';
+import '../../state/link_status.dart';
 import '../../state/link_update.dart';
 import '../../theme/colors.dart';
 import '../../theme/tokens.dart';
@@ -84,9 +86,21 @@ class LinkCard extends ConsumerWidget {
     final engine = ref.watch(linkEngineInstalledProvider).asData?.value;
     final update = ref.watch(linkUpdateProvider);
     final un = ref.read(linkUpdateProvider.notifier);
+    // The card reads whether the engine is there each time it opens: when
+    // it is not, the updater is told, so it has an Install to offer.
+    ref.listen(linkEngineInstalledProvider, (_, there) {
+      if (there.asData?.value == false) un.refreshInstalled();
+    });
     final consent = ref.watch(linkConsentProvider).asData?.value;
     final about = s.enabled ? engineLine(update, consent: consent) : null;
     final name = ref.watch(linkEngineNameProvider).asData?.value ?? '';
+    final now = linkStatusView(
+      link: s,
+      engine: engine,
+      status: ref.watch(linkStatusProvider),
+      full: name.contains('+full'),
+      wifi: ref.watch(vehicleProvider.select((v) => v.wifiConnected && v.wifiValidated)),
+    );
     return Container(
       key: const ValueKey('link-card'),
       width: double.infinity,
@@ -118,6 +132,34 @@ class LinkCard extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           Text(line(s, engine: engine), key: const ValueKey('link-line'), style: DashText.caption(DashType.floor)),
+          if (now != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    now.text,
+                    key: const ValueKey('link-status'),
+                    style: DashText.caption(
+                      DashType.floor,
+                      color: now.ok == true ? DashColors.eco : (now.ok == false ? DashColors.warning : DashColors.bone),
+                    ),
+                  ),
+                ),
+                if (now.canRetry) ...[
+                  const SizedBox(width: 12),
+                  PrimaryButton(
+                    'Try now',
+                    key: const ValueKey('link-try-now'),
+                    onTap: () {
+                      uiTap('link-try-now');
+                      n.retryNow();
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ],
           if (name.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(

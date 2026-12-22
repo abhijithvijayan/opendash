@@ -34,7 +34,28 @@ object LinkEngineBridge {
 
     /// The engine's last reported state, for the log and Diagnostics.
     var state: String = LinkContract.STATE_OFF
-        private set
+        private set(value) {
+            if (value != field) stateAt = android.os.SystemClock.elapsedRealtime()
+            field = value
+        }
+    private var stateAt = android.os.SystemClock.elapsedRealtime()
+
+    /// The engine's last "up" or "down" and what it said with it: why the
+    /// link is where it is, for the rider's status line.
+    private var lastEvent = ""
+    private var lastDetail = ""
+
+    /// What Settings and Diagnostics show of the link: its state, how long
+    /// it has held, and the engine's last word. Nothing is asked of the
+    /// engine for it.
+    fun status(): Map<String, Any?> = mapOf(
+        "state" to state,
+        "for_ms" to android.os.SystemClock.elapsedRealtime() - stateAt,
+        "event" to lastEvent,
+        "detail" to lastDetail,
+        "consent" to consent,
+        "bound" to (service != null),
+    )
 
     /// Whether the engine holds Android's VPN consent, as it last said; null
     /// until it has said (not bound yet, or an engine older than contract 2).
@@ -74,6 +95,11 @@ object LinkEngineBridge {
             // own. Never a key, a token or the scooter's tunnel address
             // (LinkContract.MSG_EVENT); the logger caps the text.
             LinkContract.MSG_EVENT -> {
+                val event = msg.data.getString(LinkContract.K_EVENT).orEmpty()
+                if (event == "up" || event == "down") {
+                    lastEvent = event
+                    lastDetail = msg.data.getString(LinkContract.K_DETAIL).orEmpty()
+                }
                 app?.let {
                     LinkReach.note(it, msg.data.getString(LinkContract.K_EVENT).orEmpty(), msg.data.getString(LinkContract.K_DETAIL).orEmpty())
                 }
