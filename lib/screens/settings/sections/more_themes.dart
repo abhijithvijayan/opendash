@@ -433,8 +433,11 @@ class _GalleryCard extends ConsumerWidget {
     final tooNew = e.minOpenDash > (BuildInfo.number ?? 0);
     final part = getting ? ref.watch(galleryProgressProvider.select((p) => p[e.id])) : null;
     final isNew = have == null && ref.watch(galleryNewProvider).contains(e.id);
+    final checking = getting && ref.watch(galleryCheckingProvider.select((c) => c.contains(e.id)));
     final action = getting
-        ? part != null && part > 0
+        ? checking
+              ? 'Checking…'
+              : part != null
               ? 'Getting… ${(part * 100).floor()}%'
               : 'Getting…'
         : update
@@ -483,7 +486,7 @@ class _GalleryCard extends ConsumerWidget {
                       alignment: Alignment.centerLeft,
                       child: FractionallySizedBox(
                         key: ValueKey('gallery-progress-${e.id}'),
-                        widthFactor: (part ?? 0).clamp(0.0, 1.0),
+                        widthFactor: checking ? 1.0 : (part ?? 0).clamp(0.0, 1.0),
                         child: Container(height: 6, color: DashColors.bone),
                       ),
                     ),

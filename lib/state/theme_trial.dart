@@ -47,16 +47,43 @@ class ThemeTrialNotifier extends Notifier<ThemeTrial?> {
   static const length = 30;
   Timer? _tick;
 
+  /// How long a trial waits for a speed that is no longer vouched for,
+  /// reading zero, to be proven again before it counts as moving.
+  static const unsureFor = Duration(seconds: 2);
+  Timer? _unsure;
+
   /// The theme a trial ended on the move gave back to, until the next stop.
   String? _endedMoving;
 
   @override
   ThemeTrial? build() {
-    ref.onDispose(() => _tick?.cancel());
+    ref.onDispose(() {
+      _tick?.cancel();
+      _unsure?.cancel();
+    });
     ref.listen(vehicleProvider.select((v) => v.provenStopped), (_, stopped) {
       if (!stopped) {
-        revert('moving');
-      } else if (_endedMoving case final from?) {
+        // A speed above zero is the rider setting off: back at once. A
+        // speed that only stopped being vouched for (the scooter's data
+        // quiet for a moment) is given [unsureFor] to come back: four
+        // trials in six ended within 25 ms of starting, standing still, when
+        // an install held the dashboard past the stale limit (the owner's
+        // log, 2026-12-22).
+        if (ref.read(vehicleProvider).speed > 0) {
+          _unsure?.cancel();
+          _unsure = null;
+          revert('moving');
+        } else if (state != null) {
+          _unsure ??= Timer(unsureFor, () {
+            _unsure = null;
+            if (!ref.read(vehicleProvider).provenStopped) revert('moving');
+          });
+        }
+        return;
+      }
+      _unsure?.cancel();
+      _unsure = null;
+      if (_endedMoving case final from?) {
         // Ended as the rider set off, with no time to read why: said at the
         // next stop.
         _endedMoving = null;

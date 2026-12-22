@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -195,17 +196,55 @@ class PackStore {
     bool gallery = false,
   }) {
     if (staged()?.storedId == storedId) discard();
-    final entry = _files(
+    return _listed(
       storedId,
-      packBytes,
-      pngs,
-      scrims,
-      name: name,
-      version: version,
-      origin: origin,
-      build: build,
-      gallery: gallery,
+      _files(
+        storedId,
+        packBytes,
+        pngs,
+        scrims,
+        name: name,
+        version: version,
+        origin: origin,
+        build: build,
+        gallery: gallery,
+      ),
     );
+  }
+
+  /// [write] with the hashing and the files written off the UI thread: a
+  /// pack of eight pictures held the dashboard still for four seconds, long
+  /// enough for the scooter's data to read as stale (the owner's log,
+  /// 2026-12-22).
+  Future<String?> writeOffThread(
+    String storedId,
+    Uint8List packBytes,
+    Map<String, Uint8List> pngs,
+    Map<String, double> scrims, {
+    required String name,
+    required int version,
+    required String origin,
+    required int build,
+    bool gallery = false,
+  }) async {
+    if (staged()?.storedId == storedId) discard();
+    return _listed(
+      storedId,
+      await _filesOffThread(
+        storedId,
+        packBytes,
+        pngs,
+        scrims,
+        name: name,
+        version: version,
+        origin: origin,
+        build: build,
+        gallery: gallery,
+      ),
+    );
+  }
+
+  String? _listed(String storedId, Object entry) {
     if (entry is String) return entry;
     final now = index();
     for (final old in now.where((p) => p.storedId == storedId)) {
@@ -234,18 +273,55 @@ class PackStore {
       return 'It is not installed.';
     }
     discard();
-    final entry = _files(
-      storedId,
-      packBytes,
-      pngs,
-      scrims,
-      name: name,
-      version: version,
-      origin: origin,
-      build: build,
-      gallery: gallery,
-      replacing: true,
+    return _stagedAs(
+      _files(
+        storedId,
+        packBytes,
+        pngs,
+        scrims,
+        name: name,
+        version: version,
+        origin: origin,
+        build: build,
+        gallery: gallery,
+        replacing: true,
+      ),
     );
+  }
+
+  /// [stage], off the UI thread as [writeOffThread] is.
+  Future<String?> stageOffThread(
+    String storedId,
+    Uint8List packBytes,
+    Map<String, Uint8List> pngs,
+    Map<String, double> scrims, {
+    required String name,
+    required int version,
+    required String origin,
+    required int build,
+    bool gallery = false,
+  }) async {
+    if (!index().any((p) => p.storedId == storedId && !p.setAside)) {
+      return 'It is not installed.';
+    }
+    discard();
+    return _stagedAs(
+      await _filesOffThread(
+        storedId,
+        packBytes,
+        pngs,
+        scrims,
+        name: name,
+        version: version,
+        origin: origin,
+        build: build,
+        gallery: gallery,
+        replacing: true,
+      ),
+    );
+  }
+
+  String? _stagedAs(Object entry) {
     if (entry is String) return entry;
     unawaited(
       PrefsService.setString(
@@ -316,6 +392,40 @@ class PackStore {
     required int build,
     required bool gallery,
     bool replacing = false,
+  }) =>
+      _noRoom(storedId, packBytes, pngs, gallery: gallery, replacing: replacing) ??
+      _put(storedId, packBytes, pngs, scrims, name: name, version: version, origin: origin, build: build, gallery: gallery);
+
+  /// [_files] with its hashing and writing on another thread. Whether there
+  /// is room is decided here, from the index; the other thread touches only
+  /// the pack's own folder.
+  Future<Object> _filesOffThread(
+    String storedId,
+    Uint8List packBytes,
+    Map<String, Uint8List> pngs,
+    Map<String, double> scrims, {
+    required String name,
+    required int version,
+    required String origin,
+    required int build,
+    required bool gallery,
+    bool replacing = false,
+  }) async {
+    final refused = _noRoom(storedId, packBytes, pngs, gallery: gallery, replacing: replacing);
+    if (refused != null) return refused;
+    final at = root.path;
+    return Isolate.run<Object>(
+      () => PackStore(Directory(at))._put(storedId, packBytes, pngs, scrims, name: name, version: version, origin: origin, build: build, gallery: gallery),
+    );
+  }
+
+  /// Why [storedId] may not be written, in the rider's words; null when it may.
+  String? _noRoom(
+    String storedId,
+    Uint8List packBytes,
+    Map<String, Uint8List> pngs, {
+    required bool gallery,
+    required bool replacing,
   }) {
     if (!installedId(storedId, gallery: gallery)) {
       return 'This theme is not from a source OpenDash knows.';
@@ -340,6 +450,24 @@ class PackStore {
         PackCore.maxInstalledBytes) {
       return 'Installed themes may take 40 MB in all; remove one first.';
     }
+    return null;
+  }
+
+  /// The files of one pack hashed and written; the entry for them, or why
+  /// not. Reads no setting, so it may run on another thread.
+  Object _put(
+    String storedId,
+    Uint8List packBytes,
+    Map<String, Uint8List> pngs,
+    Map<String, double> scrims, {
+    required String name,
+    required int version,
+    required String origin,
+    required int build,
+    required bool gallery,
+  }) {
+    final bytes =
+        packBytes.length + pngs.values.fold<int>(0, (a, b) => a + b.length);
     final sha = sha256Hex(packBytes);
     final tmp = Directory('${_packs.path}/.tmp-${_folder(sha, storedId)}');
     final scrimsText = jsonEncode(scrims);

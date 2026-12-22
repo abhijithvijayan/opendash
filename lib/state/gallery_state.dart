@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -625,6 +626,8 @@ class GalleryNotifier extends Notifier<GalleryView> {
   /// gallery's hosts, held to the index's size and hash, then the inbox's
   /// install path (check, re-encode, store) and a trial. An update of the
   /// theme the rider keeps is staged: tried, and kept only on Keep.
+  String? _lastAsked;
+
   Future<void> get(GalleryEntry e) async {
     if (state.getting.contains(e.id) || !offered.contains(e)) return;
     final v = ref.read(vehicleProvider);
@@ -644,6 +647,12 @@ class GalleryNotifier extends Notifier<GalleryView> {
     }
     if (!ref.mounted || state.getting.contains(e.id)) return;
     state = state.copyWith(getting: {...state.getting, e.id});
+    // Of several asked for together, the one asked for last is the one
+    // tried: each used to start its own trial as it arrived, the second
+    // taking the first off screen inside a second (the owner's log,
+    // 2026-12-22).
+    _lastAsked = e.id;
+    final checking = ref.read(galleryCheckingProvider.notifier);
     // How much of it has come, for the card: a few megabytes took minutes
     // on mobile data behind a bare "Getting…" (the owner, 2026-12-22).
     final progress = ref.read(galleryProgressProvider.notifier);
@@ -663,10 +672,17 @@ class GalleryNotifier extends Notifier<GalleryView> {
         progress.set(e.id, 0);
         final r = await _bytes(host, e.bytes);
         if (!ref.mounted) return;
-        if (r != null && r.length == e.bytes && sha256Hex(r) == e.sha256) {
+        if (r == null || r.length != e.bytes) continue;
+        // From here the card says Checking: the bytes are in, and what is
+        // left (their hash, OpenDash's check, the pictures) is not a download.
+        checking.set(e.id, true);
+        final sha = await _hashOffThread(r);
+        if (!ref.mounted) return;
+        if (sha == e.sha256) {
           bytes = r;
           break;
         }
+        checking.set(e.id, false);
       }
       if (bytes == null) {
         logEvent('gallery', 'get_failed', {'id': e.id, 'version': e.version});
@@ -693,13 +709,16 @@ class GalleryNotifier extends Notifier<GalleryView> {
       ref.read(installedThemesProvider.notifier).changed();
       if (got.staged) {
         inbox.tryUpdate(got.id, got.name, source: 'gallery');
-      } else {
+      } else if (_lastAsked == e.id && ref.read(themeTrialProvider) == null) {
         ref.read(themeTrialProvider.notifier).start(got.id, source: 'gallery');
+      } else {
+        logEvent('gallery', 'trial_skipped', {'id': e.id, 'reason': _lastAsked == e.id ? 'trial_running' : 'another_asked_later'});
       }
     } finally {
       tick.cancel();
       if (ref.mounted) {
         progress.clear(e.id);
+        checking.set(e.id, false);
         state = state.copyWith(getting: {...state.getting}..remove(e.id));
       }
     }
@@ -746,6 +765,24 @@ class GalleryProgress extends Notifier<Map<String, double>> {
 
   void clear(String id) {
     if (state.containsKey(id)) state = {...state}..remove(id);
+  }
+}
+
+/// [bytes]' SHA-256, found on another thread. A function of its own: a
+/// closure written where it is used would take that scope with it, and what
+/// is there (the platform, its streams) cannot be sent.
+Future<String> _hashOffThread(Uint8List bytes) => Isolate.run(() => sha256Hex(bytes));
+
+/// The themes whose bytes have arrived and are being checked and installed.
+final galleryCheckingProvider = NotifierProvider<GalleryChecking, Set<String>>(GalleryChecking.new);
+
+class GalleryChecking extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void set(String id, bool on) {
+    if (state.contains(id) == on) return;
+    state = on ? {...state, id} : ({...state}..remove(id));
   }
 }
 

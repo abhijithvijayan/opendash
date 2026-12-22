@@ -166,10 +166,12 @@ class _Customise extends ConsumerWidget {
           'Changes apply to the theme you keep, right away.',
           style: DashText.caption(20, color: DashColors.ash),
         ),
+        // The rating first: under the styles and the background it was a
+        // screen and a half down, and few riders found it (owner, 2026-12-22).
+        ThemeRatingPanel(themeId: skin.id, name: skin.name),
         const SizedBox(height: 16),
         const ThemeStyleControls(),
         const ThemeGroundRows(),
-        ThemeRatingPanel(themeId: skin.id, name: skin.name),
       ],
     );
   }

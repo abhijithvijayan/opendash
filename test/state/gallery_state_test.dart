@@ -223,6 +223,26 @@ void main() {
     expect(pingTheme(stored.storedId, installed: [stored]), 'dusk');
   });
 
+  // The owner's log, 2026-12-22: Get on Horizons and then on Blades; each
+  // started its own trial as it arrived, Blades taking Horizons off screen
+  // 0.85 s after it appeared.
+  test('of two asked for together, only the one asked for last is tried; both are installed', () async {
+    await serve(url, issued: 1, packs: {'dusk@1': pack(), 'dawn@1': pack(id: 'dawn')});
+    await boot();
+    final g = c.read(galleryProvider.notifier);
+    final dusk = g.offered.firstWhere((e) => e.id == 'dusk'), dawn = g.offered.firstWhere((e) => e.id == 'dawn');
+    final first = g.get(dusk);
+    final second = g.get(dawn);
+    await Future.wait([first, second]);
+    final installed = [for (final p in PackStore(Directory('${files.path}/themes')).index()) p.storedId]..sort();
+    expect(installed, ['pack:$galleryPackSpace/dawn', 'pack:$galleryPackSpace/dusk']);
+    expect(c.read(themeTrialProvider)?.to, 'pack:$galleryPackSpace/dawn');
+    final trials = [for (final e in AnalyticsLogger.instance.recent('theme', 'trial')) (e['data']! as Map)['theme']];
+    expect(trials, hasLength(1), reason: 'one trial, not one a theme');
+    expect((AnalyticsLogger.instance.recent('gallery', 'trial_skipped').single['data']! as Map)['id'], 'dusk');
+    expect(c.read(galleryCheckingProvider), isEmpty, reason: 'nothing is left saying Checking');
+  });
+
   // The owner, 2026-12-21: with the update link up on mobile data,
   // GitHub answered and themes were still refused as Wi-Fi only.
   test('off Wi-Fi a theme is fetched while the update link carries it, and refused without', () async {

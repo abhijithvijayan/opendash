@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart' show Alignment, CustomPainter, Rect;
@@ -142,6 +144,44 @@ abstract final class PackRegistry {
       files.scrims,
       origin: e.origin,
     );
+  }
+
+  /// [load] with the files read back, hashed and parsed on another thread:
+  /// for a pack that has just been written, with the dashboard on screen.
+  static Future<PackTheme?> loadOffThread(PackStore store, StoredPack e) async {
+    if (!PackStore.installedId(e.storedId, gallery: e.gallery)) return null;
+    final read = await _readOffThread(store, e);
+    if (read == null) return null;
+    final galleryTheme = isGalleryThemeId(e.storedId);
+    if (galleryTheme && (read.pack.id != e.storedId || !read.pack.galleryCopy)) {
+      return null;
+    }
+    return fromPack(e.storedId, read.pack, read.pngPaths, read.scrims, origin: e.origin);
+  }
+
+  /// [loadStaged], off the UI thread as [loadOffThread] is.
+  static Future<PackTheme?> loadStagedOffThread(PackStore store) async {
+    stagedThemes.clear();
+    final e = store.staged();
+    if (e == null) return null;
+    final read = await _readOffThread(store, e);
+    if (read == null) return null;
+    final t = fromPack(nextId(e.storedId), read.pack, read.pngPaths, read.scrims, origin: e.origin);
+    if (t != null) {
+      stagedThemes
+        ..clear()
+        ..add(t);
+    }
+    return t;
+  }
+
+  static Future<({Pack pack, Map<String, String> pngPaths, Map<String, double> scrims})?> _readOffThread(PackStore store, StoredPack e) {
+    final at = store.root.path;
+    return Isolate.run(() {
+      final files = PackStore(Directory(at)).read(e);
+      final pack = files == null ? null : parsePack(files.pack, fromGallery: e.gallery).pack;
+      return files == null || pack == null ? null : (pack: pack, pngPaths: files.pngPaths, scrims: files.scrims);
+    });
   }
 
   /// Official gallery themes keep their public id; other publishers use
