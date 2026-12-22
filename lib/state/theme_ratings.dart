@@ -421,3 +421,33 @@ int proofOfWork(String vote, {int bits = ratingProofBits}) {
     nonce++;
   }
 }
+
+/// How many votes at the gallery's own average a theme's score is mixed
+/// with, so that one five-star vote does not stand above fifty at 4.6.
+const ratingDamping = 5;
+
+/// [ids] in the order More themes shows them: those in [fresh] (new to the
+/// gallery this week) first, then by rating, a theme with few votes pulled
+/// towards the average of them all ([ratingDamping]); themes nobody has rated
+/// after those. Within each, by [nameOf].
+List<String> byPopularity(Iterable<String> ids, Map<String, ThemeRatingSummary> summaries, Set<String> fresh, String Function(String id) nameOf) {
+  final rated = [
+    for (final id in ids)
+      if (summaries[id] case final s? when s.count > 0) s,
+  ];
+  final votes = rated.fold<int>(0, (a, s) => a + s.count);
+  final mean = votes == 0 ? 0.0 : rated.fold<double>(0, (a, s) => a + s.average * s.count) / votes;
+  double score(String id) {
+    final s = summaries[id];
+    if (s == null || s.count <= 0) return -1;
+    return (ratingDamping * mean + s.average * s.count) / (ratingDamping + s.count);
+  }
+
+  return ids.toList()..sort((a, b) {
+    final byFresh = (fresh.contains(b) ? 1 : 0) - (fresh.contains(a) ? 1 : 0);
+    if (byFresh != 0) return byFresh;
+    final byScore = score(b).compareTo(score(a));
+    if (byScore != 0) return byScore;
+    return nameOf(a).toLowerCase().compareTo(nameOf(b).toLowerCase());
+  });
+}

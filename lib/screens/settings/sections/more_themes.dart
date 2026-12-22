@@ -9,6 +9,7 @@ import '../../../providers/mock_provider.dart' show vehicleProvider;
 import '../../../state/catalog_state.dart' show companionPageProvider, shownAddress;
 import '../../../state/bundled_themes.dart';
 import '../../../state/gallery_state.dart';
+import '../../../state/theme_ratings.dart';
 import '../../../state/link_state.dart' show linkCarryingProvider;
 import '../../../state/qr_card.dart';
 import '../../../state/pack_inbox.dart' show packStoreProvider;
@@ -115,7 +116,19 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
         ref.read(galleryFocusProvider.notifier).done();
       });
     }
-    final entries = gallery.offered;
+    // Liked themes first, new ones before them for their first week, the
+    // rest by name: in the index's own order a rider met the same twelve
+    // every time (owner, 2026-12-22).
+    final offered = {for (final e in gallery.offered) e.id: e};
+    final entries = [
+      for (final id in byPopularity(
+        offered.keys,
+        ref.watch(themeRatingsProvider.select((r) => r.summaries)),
+        ref.watch(galleryNewProvider),
+        (id) => offered[id]!.name,
+      ))
+        offered[id]!,
+    ];
     if (reachable && entries.isNotEmpty && ref.watch(galleryDotProvider)) {
       Future.microtask(() {
         if (mounted) ref.read(galleryDotProvider.notifier).seen();
