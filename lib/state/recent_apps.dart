@@ -6,11 +6,14 @@ import '../services/platform_provider.dart';
 import '../services/platform_service.dart';
 import '../services/prefs_service.dart';
 import '../services/protected_packages.dart';
+import 'apps_state.dart';
 import 'low_memory.dart';
 
-/// Whether Close must leave [pkg] alone: the list above, the keyboard, the
-/// launcher, the app in front, and every app for the ride (projection,
-/// navigation), which keeps playing under the island.
+/// Whether Close all must leave [pkg] alone: the list above, the keyboard,
+/// the launcher, the app in front, and every app for the ride (projection,
+/// navigation), which keeps playing under the island. The rider's own
+/// Close on one app for the ride does close it
+/// ([RecentAppsNotifier.close]).
 bool neverClose(
   String pkg, {
   required String? front,
@@ -88,28 +91,40 @@ class RecentAppsNotifier extends Notifier<List<RecentApp>?> {
   }
 
   /// Apps for the ride that have been in front since boot, newest first:
-  /// shown beside Recent so the row says what is running, with no Close
-  /// (they keep playing under the island). Until 2026-12-21 they were left
-  /// out altogether, and a music app the rider had just opened was nowhere
-  /// in the row.
+  /// shown beside Recent so the row says what is running. Close all leaves
+  /// them (they keep playing under the island); each has its own Close
+  /// (owner, 2026-12-22: Maps could not be closed at all). Until 2026-12-21
+  /// they were left out altogether, and a music app the rider had just
+  /// opened was nowhere in the row.
   List<RecentApp> get kept {
     final read = _read;
     if (read == null) return const [];
     final ride = {for (final a in appCatalog) if (a.usableWhileRiding) a.package};
     return [
       for (final a in [...read.apps]..sort((a, b) => b.at.compareTo(a.at)))
-        if (a.launchable && ride.contains(a.package) && !alwaysProtected(a.package) && !read.homes.contains(a.package)) a,
+        if (a.launchable &&
+            ride.contains(a.package) &&
+            !alwaysProtected(a.package) &&
+            !read.homes.contains(a.package) &&
+            a.package != read.ime &&
+            !_closedSince(a))
+          a,
     ];
   }
 
   List<RecentApp> top(int n) => (state ?? const <RecentApp>[]).take(n).toList();
 
-  bool _protected(String pkg) {
+  bool _closedSince(RecentApp a) => _closed[a.package] != null && a.at <= _closed[a.package]!;
+
+  /// [asked]: the rider's Close on this one app, which reaches an app for
+  /// the ride, in front or not.
+  bool _protected(String pkg, {bool asked = false}) {
+    if (_read?.homes.contains(pkg) ?? false) return true;
+    if (asked && kept.any((a) => a.package == pkg)) return false;
     String? front;
     try {
       front = ref.read(platformServiceProvider).foregroundPackage();
     } catch (_) {}
-    if (_read?.homes.contains(pkg) ?? false) return true;
     return neverClose(pkg, front: front, ime: _read?.ime, launcher: _read?.launcher, catalog: appCatalog);
   }
 
@@ -122,15 +137,18 @@ class RecentAppsNotifier extends Notifier<List<RecentApp>?> {
     final apps = [...read.apps]..sort((a, b) => b.at.compareTo(a.at));
     state = [
       for (final a in apps)
-        if (a.launchable && !_protected(a.package) && (_closed[a.package] == null || a.at > _closed[a.package]!)) a,
+        if (a.launchable && !_protected(a.package) && !_closedSince(a)) a,
     ];
   }
 
-  Future<int> _close(String pkg) async {
-    if (_protected(pkg)) return 0;
-    final at = state?.where((a) => a.package == pkg).firstOrNull?.at ?? 0;
+  Future<int> _close(String pkg, {bool asked = false}) async {
+    if (_protected(pkg, asked: asked)) return 0;
+    final at = _read?.apps.where((a) => a.package == pkg).firstOrNull?.at ?? 0;
     _closed.remove(pkg);
     _closed[pkg] = at;
+    // Closed, it is not a place to go back to. Closed while in front, the
+    // dashboard comes forward by itself (it is HOME) and the island goes.
+    if (ref.read(projectionResumeProvider)?.package == pkg) ref.read(projectionResumeProvider.notifier).clear();
     try {
       await ref.read(platformServiceProvider).closeApp(pkg);
     } catch (_) {}
@@ -138,7 +156,7 @@ class RecentAppsNotifier extends Notifier<List<RecentApp>?> {
   }
 
   Future<void> close(String pkg) async {
-    final n = await _close(pkg);
+    final n = await _close(pkg, asked: true);
     if (!ref.mounted) return;
     if (n > 0) _saveClosed();
     _publish();

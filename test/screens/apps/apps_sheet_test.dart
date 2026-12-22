@@ -254,6 +254,19 @@ void main() {
     expect(find.descendant(of: k('app-maps'), matching: k('app-download-bar')), findsNothing);
   });
 
+  testWidgets('Recent row: an app for the ride has its own Close, and Close all leaves it', (t) async {
+    final auto = appCatalog.firstWhere((a) => a.id == 'android-auto').package;
+    final (_, platform) = await pumpSheet(t, recent: RecentRead(apps: [const RecentApp('org.videolan.vlc', 30), RecentApp(auto, 20)]));
+    await t.tap(k('apps-recent-close-all'));
+    await t.pump();
+    expect(platform.closed, ['org.videolan.vlc']);
+    expect(k('apps-recent-close-all'), findsNothing);
+    await t.tap(k('apps-recent-close-$auto'));
+    await t.pump();
+    expect(platform.closed, ['org.videolan.vlc', auto]);
+    expect(k('apps-sheet-recent'), findsNothing);
+  });
+
   testWidgets('Recent row: titled Recent, per-app Close and Close all', (t) async {
     final (_, platform) = await pumpSheet(t);
     expect(find.text('Recent'), findsOneWidget);

@@ -564,7 +564,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
                 for (final r in [...kept, ...recent]..sort((a, b) => b.at.compareTo(a.at))) ...[
                   Container(
                     height: DashTouch.control,
-                    padding: EdgeInsets.only(left: 8, right: kept.contains(r) ? 16 : 0),
+                    padding: const EdgeInsets.only(left: 8),
                     decoration: BoxDecoration(
                       color: theme.ink,
                       borderRadius: BorderRadius.circular(DashRadius.button),
@@ -589,7 +589,6 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
                             ],
                           ),
                         ),
-                        if (!kept.contains(r))
                         GestureDetector(
                           key: ValueKey('apps-recent-close-${r.package}'),
                           behavior: HitTestBehavior.opaque,
