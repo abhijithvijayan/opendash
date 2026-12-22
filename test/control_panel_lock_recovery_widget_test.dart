@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/state/official_build.dart';
 import 'package:opendash/constants.dart';
 import 'package:opendash/screens/settings/sections/about_section.dart';
 import 'package:opendash/main.dart';
@@ -223,6 +224,21 @@ void main() {
       expect(container.read(vehicleProvider).time, matches(RegExp(r'^\d{2}:\d{2}$')));
     });
 
+    testWidgets('an unofficial release build says so in About and on the lock screen', (tester) async {
+      addTearDown(() => OfficialBuild.release = false);
+      OfficialBuild.release = true;
+      await pumpApp(tester);
+      container.read(settingsScreenOpenProvider.notifier).open();
+      await settle(tester);
+      await tester.tap(k('section-help'));
+      await settle(tester);
+      expect(k('about-unofficial'), findsOneWidget);
+      container.read(settingsScreenOpenProvider.notifier).close();
+      v().setLocked(true);
+      await tester.pump(const Duration(seconds: 6));
+      expect(find.descendant(of: k('lock-version'), matching: find.text('v$appVersion · unofficial build'), matchRoot: true), findsOneWidget);
+    });
+
     testWidgets('about shows the version; Report Issue opens the QR code', (tester) async {
       await pumpApp(tester);
       container.read(settingsScreenOpenProvider.notifier).open();
@@ -230,6 +246,7 @@ void main() {
       await tester.tap(k('section-help'));
       await settle(tester);
       expect(find.descendant(of: k('about-version'), matching: find.text('v$appVersion'), matchRoot: true), findsOneWidget);
+      expect(k('about-unofficial'), findsNothing, reason: 'a test build is no release');
       await tester.ensureVisible(k('about-report-bug'));
       await tester.tap(k('about-report-bug'));
       await settle(tester);

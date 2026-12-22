@@ -7,6 +7,7 @@ import 'package:opendash/constants.dart';
 import 'package:opendash/models/app_catalog.dart';
 import 'package:opendash/models/release_notes.dart';
 import 'package:opendash/providers/mock_provider.dart';
+import 'package:opendash/state/official_build.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/format_settings.dart';
 import 'package:opendash/state/hints.dart';
@@ -1816,7 +1817,8 @@ void noticesAndLock() {
 
         for (final connected in [true, false]) {
           testWidgets('${theme.id}: the lock screen${connected ? '' : ', not connected'} at ${profile.name}', (tester) async {
-            final d = await Dash.boot(tester, profile, theme: theme);
+            // The longest version line, an unofficial build's, on every face.
+            final d = await Dash.boot(tester, profile, theme: theme, overrides: [unofficialBuildProvider.overrideWith((ref) async => true)]);
             d.vehicle.setCharging(true);
             await d.settle();
             d.vehicle.setLocked(true);
@@ -1825,6 +1827,7 @@ void noticesAndLock() {
             await d.settle();
             expect(tester.takeException(), isNull);
             expect(d.rect('lock-time'), isNotNull);
+            expect(find.text('v$appVersion · unofficial build'), findsOneWidget);
             // Core's words over the dots on every face; the reason in their
             // place while the scooter cannot be reached.
             expect(d.rect('lock-heading') != null, connected);

@@ -1,3 +1,5 @@
+import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -17,6 +19,27 @@ val releaseKeyFields = listOf("storeFile", "storePassword", "keyAlias", "keyPass
 val hasReleaseKey = releaseKeyFields.all { !keyProperties.getProperty(it).isNullOrBlank() }
 if (!keyProperties.isEmpty && !hasReleaseKey) {
     throw GradleException("android/key.properties must set ${releaseKeyFields.joinToString()}")
+}
+
+// OpenDash's package belongs to OpenDash's key. A release under it signed by
+// another key can't install over OpenDash, and its helper then blocks
+// OpenDash from installing again (a copy shipped like that, 2026-12-22). So a
+// release build of this package must be signed by the release key on record;
+// a fork gives itself its own package first (AGENTS.md). A debug build, and
+// OPENDASH_UNOFFICIAL_RELEASE=1 for one's own scooter, are not held to it:
+// such a build calls itself unofficial on the scooter (official_build.dart).
+val openDashPackage = "in.abhijithvijayan.opendash"
+val openDashReleaseCert = "25f012a33b86ab2365b480b594998a131fa8e0edc3768c9e258440f98d4ba7ee"
+fun releaseKeyCert(): String? {
+    if (!hasReleaseKey) return null
+    return try {
+        val store = rootProject.file(keyProperties.getProperty("storeFile"))
+        val ks = KeyStore.getInstance(store, keyProperties.getProperty("storePassword").toCharArray())
+        val cert = ks.getCertificate(keyProperties.getProperty("keyAlias")) ?: return null
+        MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
+    } catch (e: Exception) {
+        null
+    }
 }
 
 android {
@@ -123,4 +146,24 @@ dependencies {
     // DirectTls is checked against a local TLS server with a test certificate.
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
+}
+
+gradle.taskGraph.whenReady {
+    val releasing = allTasks.any { it.project == project && Regex("^(assemble|bundle|package)\\w*Release$").matches(it.name) }
+    if (!releasing || android.defaultConfig.applicationId != openDashPackage) return@whenReady
+    if (System.getenv("OPENDASH_UNOFFICIAL_RELEASE") == "1") return@whenReady
+    if (releaseKeyCert() == openDashReleaseCert) return@whenReady
+    throw GradleException(
+        """
+        |A release build of $openDashPackage must be signed by OpenDash's release key.
+        |
+        |$openDashPackage is OpenDash's package. A release under it signed by any other key
+        |cannot install over OpenDash, and the helper inside it then stops OpenDash from
+        |installing again on that scooter.
+        |
+        |If this is a fork, give it its own package first: see AGENTS.md ("Forks").
+        |For a release-mode build for your own scooter only, set OPENDASH_UNOFFICIAL_RELEASE=1;
+        |that build shows itself as unofficial on the scooter.
+        """.trimMargin()
+    )
 }

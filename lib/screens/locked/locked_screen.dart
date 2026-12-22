@@ -28,6 +28,7 @@ import '../../widgets/overlays/toast_overlay.dart';
 import 'emergency_sheet.dart';
 import 'keypad.dart';
 import 'lock_kit.dart';
+import '../../state/official_build.dart';
 import '../../state/theme_state.dart';
 import '../../themes/engine/theme_api.dart'
     show ImageBackground, LockStyle, levelColor;
@@ -145,6 +146,7 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
     };
 
     final ground = ref.watch(lockGroundProvider);
+    final unofficial = ref.watch(unofficialBuildProvider).value ?? false;
     // A key is a control, not a word: its round shows where to press even
     // where its digit reads with no glass at all.
     final keypadGlass = ground is ImageBackground
@@ -377,13 +379,14 @@ class _LockedScreenState extends ConsumerState<LockedScreen> {
           top: lockStyle.centred ? 16 : null,
           bottom: lockStyle.centred ? null : 16,
           child: Text(
-            'v$appVersion',
+            unofficial ? 'v$appVersion · unofficial build' : 'v$appVersion',
             key: const ValueKey('lock-version'),
             // Over a picture at full strength, held by its halo alone: a
-            // plate under a version number was more than it is worth.
+            // plate under a version number was more than it is worth. An
+            // unofficial build says so at full strength too.
             style: DashText.caption(
               DashType.floor,
-              color: ground is ImageBackground
+              color: ground is ImageBackground || unofficial
                   ? DashColors.ash
                   : DashColors.ash.withValues(alpha: 0.3),
             ),
