@@ -435,6 +435,19 @@ class LinkNotifier extends Notifier<LinkState> {
     await platform.linkStart(jsonEncode(config.toJson()));
   }
 
+  /// The rider's "Try now" while the engine waits between tries: it is
+  /// stopped and started, which is the one way to ask it for a try at
+  /// once (a start it already has is nothing to it). Its waits grow to
+  /// many minutes where there was no signal, and it cannot know the
+  /// signal is back.
+  void retryNow() {
+    if (!state.up) return;
+    logEvent('link', 'retry_now', {});
+    ref.read(platformServiceProvider).linkStop();
+    state = state.copyWith(up: false);
+    _apply();
+  }
+
   /// OpenDash Link was just installed or updated: Android stopped the old
   /// one, so the start is sent again to the one that is there now.
   void engineChanged() {

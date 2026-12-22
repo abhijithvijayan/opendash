@@ -658,6 +658,10 @@ class DevicePlatformService implements PlatformService {
   Future<bool> linkCarrying() async => await _invoke<bool>('linkCarrying') ?? false;
 
   @override
+  Future<Map<String, Object?>> linkStatus() async =>
+      (await _invoke<Map<Object?, Object?>>('linkStatus'))?.map((k, v) => MapEntry('$k', v)) ?? const {};
+
+  @override
   Future<String> linkReach() async => await _invoke<String>('linkReach') ?? '';
 
   @override

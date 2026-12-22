@@ -578,6 +578,11 @@ abstract class PlatformService {
   /// goes through it, so what only Wi-Fi could fetch can be fetched.
   Future<bool> linkCarrying();
 
+  /// The engine's state as it last said (`state`: off / connecting / up /
+  /// backoff), how long it has held (`for_ms`), its last "up" or "down"
+  /// (`event`) with what it said (`detail`), and `consent`.
+  Future<Map<String, Object?>> linkStatus();
+
   /// How far the link has got since [linkReachClear] (`LinkReach.kt`): '',
   /// 'wifi', 'm-fail', 'm-up', 'm-udp', 'm-port' or 'm-tcp'. For the weekly
   /// count; nothing of the scooter's is in it.

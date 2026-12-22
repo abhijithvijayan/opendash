@@ -1079,6 +1079,11 @@ class MockPlatformService implements PlatformService {
   @override
   Future<bool> linkCarrying() async => linkIsCarrying;
 
+  Map<String, Object?> linkStatusNow = const {'state': 'off'};
+
+  @override
+  Future<Map<String, Object?>> linkStatus() async => linkStatusNow;
+
   /// What the mock scooter's link has reached, and how often it was cleared.
   String linkReached = '';
   int linkReachClears = 0;

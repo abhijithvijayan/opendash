@@ -16,6 +16,9 @@ import '../../state/access_state.dart';
 import '../../models/app_catalog.dart' show AppSection;
 import '../../state/apps_state.dart';
 import '../../state/helper_status.dart';
+import '../../state/link_state.dart';
+import '../../state/link_status.dart';
+import '../ota/link_card.dart';
 import '../../state/outside_apps.dart';
 import '../../state/riding_lockout.dart';
 import '../../theme/colors.dart';
@@ -72,6 +75,18 @@ class _ConnectionsTabState extends ConsumerState<ConnectionsTab> {
     _prevHhmis = hhmis;
     _prevGrpc = grpc;
     final riding = ref.watch(ridingLockoutProvider);
+    // The update link, as Settings → Updates says it: where a rider looks
+    // when something will not load away from Wi-Fi.
+    final link = ref.watch(linkStateProvider);
+    final linkName = ref.watch(linkEngineNameProvider).asData?.value ?? '';
+    final linkEngine = ref.watch(linkEngineInstalledProvider).asData?.value;
+    final linkNow = linkStatusView(
+      link: link,
+      engine: linkEngine,
+      status: ref.watch(linkStatusProvider),
+      full: linkName.contains('+full'),
+      wifi: ref.watch(vehicleProvider.select((v) => v.wifiConnected && v.wifiValidated)),
+    );
 
     // Opaque: the whole section is one target, gaps between its rows too.
     return ColoredBox(
@@ -162,6 +177,14 @@ class _ConnectionsTabState extends ConsumerState<ConnectionsTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const SectionHeader('Update link'),
+                DiagLine(
+                  'Status',
+                  linkNow?.text ?? LinkCard.line(link, engine: linkEngine),
+                  key: const ValueKey('diag-update-link'),
+                  ok: linkNow?.ok,
+                ),
+                if (linkName.isNotEmpty) DiagLine('OpenDash Link', linkName, key: const ValueKey('diag-update-link-version'), ok: null),
                 const SectionHeader('Vehicle data (HHMIS)'),
                 if (hhmis == null)
                   const DiagLine('Source', 'Mock data', ok: null)
