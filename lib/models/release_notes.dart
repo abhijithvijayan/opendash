@@ -183,7 +183,9 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-lock', 'Lock works only in Park, and needs a second tap.',
         kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
   ]),
-  '0.6.0-beta.42': ReleaseNotes('0.6.0-beta.42', [
+  '0.6.0-beta.43': ReleaseNotes('0.6.0-beta.43', [
+    ReleaseNote('update-found', 'An update found away from Wi-Fi asks first: its size, the wait, Download or Wi-Fi.',
+        kind: NoteKind.added),
     ReleaseNote('link-status', 'Updates says whether the link is connected, and why not, with a Try now.',
         kind: NoteKind.added),
     ReleaseNote('ride-overlays', "A video app's floating player is hidden while riding and back when parked.",
@@ -192,8 +194,6 @@ const releaseNotes = <String, ReleaseNotes>{
         kind: NoteKind.improved),
     ReleaseNote('themes-progress', 'Themes show their download progress and a NEW mark, in one grid of your themes.',
         kind: NoteKind.improved),
-    ReleaseNote('settings-follow', 'Hill hold and regen in Settings follow what the scooter has set.',
-        kind: NoteKind.fixed),
     ReleaseNote('battery-reading', 'Battery health says its reading changed; it no longer calls the battery degraded.',
         kind: NoteKind.fixed),
     ReleaseNote('firmware-write', "The block on Ola's firmware updates: it did not take before. Check it in Updates.",
