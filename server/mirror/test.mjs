@@ -1,7 +1,7 @@
 // node --test server/mirror/test.mjs
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import worker from './src/index.js';
+import worker, { warm } from './src/index.js';
 
 const ORIGIN = 'https://opendash-releases.example.workers.dev';
 const release = (tag) => ({
@@ -48,7 +48,8 @@ test('latest is GitHub with asset urls pointing back here', async () => {
 test('the list is rewritten too and per_page is bounded', async () => {
   upstream = () => new Response(JSON.stringify([release('v0.6.0-beta.9'), release('v0.5.0')]), { status: 200 });
   const r = await get('/gh/repos/abhijithvijayan/opendash-companion/releases?per_page=5');
-  assert.equal(calls[0].url, 'https://api.github.com/repos/abhijithvijayan/opendash-companion/releases?per_page=5');
+  // Always the whole list, cut to what was asked: one answer to keep.
+  assert.equal(calls[0].url, 'https://api.github.com/repos/abhijithvijayan/opendash-companion/releases?per_page=10');
   const body = await r.json();
   assert.match(body[0].assets[0].browser_download_url, /^https:\/\/opendash-releases.example.workers.dev\/gh\/asset\/abhijithvijayan\/opendash-companion\/v0.6.0-beta.9\//);
   assert.equal((await get('/gh/repos/abhijithvijayan/opendash/releases?per_page=50')).status, 400);
@@ -247,4 +248,149 @@ test('the newest release: a release file that is not what it should be is refuse
   store.clear();
   upstream = () => new Response(JSON.stringify([]), { status: 200 });
   assert.equal((await get('/gh/newest/abhijithvijayan/opendash?beta=1')).status, 404);
+});
+
+// ---- the store: what is left when GitHub gives nothing --------------------
+
+// R2 as the Worker uses it: put, get, head.
+function bucket() {
+  const m = new Map();
+  return {
+    m,
+    async put(key, body) {
+      const bytes = typeof body === 'string' ? new TextEncoder().encode(body) : new Uint8Array(await new Response(body).arrayBuffer());
+      m.set(key, bytes);
+    },
+    async get(key) {
+      const b = m.get(key);
+      return b ? { size: b.byteLength, body: new Response(b).body, text: async () => new TextDecoder().decode(b) } : null;
+    },
+    async head(key) {
+      const b = m.get(key);
+      return b ? { size: b.byteLength } : null;
+    },
+  };
+}
+
+const gone = () => new Response('Not Found', { status: 404 });
+const full = (tag, pre, size = 3) => ({
+  tag_name: tag,
+  prerelease: pre,
+  draft: false,
+  assets: [
+    { name: 'opendash-release.json', size: JSON.stringify({ version: tag.slice(1), build: 60000 }).length },
+    { name: `opendash-${tag.slice(1)}.apk`, size },
+  ],
+});
+const github = (url) => {
+  if (url.includes('/releases/latest')) return new Response(JSON.stringify(full('v0.6.0', false)));
+  if (url.includes('/releases?per_page=10')) return new Response(JSON.stringify([full('v0.6.1-beta.1', true), full('v0.6.0', false)]));
+  if (url.endsWith('-release.json')) return new Response(JSON.stringify({ version: url.includes('beta') ? '0.6.1-beta.1' : '0.6.0', build: 60000 }));
+  if (url.endsWith('.apk')) return new Response('apk');
+  if (url.endsWith('catalog.json')) return new Response('{"catalog":1}');
+  if (url.endsWith('catalog.json.sig')) return new Response('sig');
+  if (url.endsWith('themes/v1/index.json')) return new Response(JSON.stringify({ packs: [{ url: 'packs/paper-3.odtheme', preview: 'previews/paper-3.png' }] }));
+  if (url.endsWith('index.json.sig')) return new Response('sig');
+  if (url.endsWith('.odtheme')) return new Response('{"pack":1}');
+  if (url.endsWith('.png')) return new Response('png');
+  return gone();
+};
+
+test('the repository gone: releases, their files, the catalogue and the themes still come, from the store', async () => {
+  const env = { STORE: bucket() };
+  upstream = github;
+  assert.ok((await warm(env, ctx)).kept > 0);
+  // Every source of it gone, and nothing left in the edge cache.
+  store.clear();
+  upstream = gone;
+  const repo = 'abhijithvijayan/opendash';
+
+  const latest = await get(`/gh/repos/${repo}/releases/latest`, {}, env);
+  assert.equal(latest.status, 200);
+  const body = await latest.json();
+  assert.equal(body.tag_name, 'v0.6.0');
+  assert.equal(body.assets[1].browser_download_url, `${ORIGIN}/gh/asset/${repo}/v0.6.0/opendash-0.6.0.apk`);
+
+  store.clear();
+  const list = await (await get(`/gh/repos/${repo}/releases?per_page=5`, {}, env)).json();
+  assert.deepEqual(list.map((r) => r.tag_name), ['v0.6.1-beta.1', 'v0.6.0']);
+
+  const apk = await get(`/gh/asset/${repo}/v0.6.0/opendash-0.6.0.apk`, {}, env);
+  assert.equal(apk.status, 200);
+  assert.equal(await apk.text(), 'apk');
+  assert.equal(apk.headers.get('Content-Length'), '3');
+  assert.equal((await get(`/gh/asset/${repo}/v0.6.1-beta.1/opendash-0.6.1-beta.1.apk`, {}, env)).status, 200, 'the newest beta too');
+
+  store.clear();
+  assert.deepEqual(await (await get(`/gh/newest/${repo}`, {}, env)).json(), { version: '0.6.0', build: 60000 });
+  store.clear();
+  assert.equal(await (await get('/catalog/v1/catalog.json', {}, env)).text(), '{"catalog":1}');
+  assert.equal(await (await get('/catalog/v1/catalog.json.sig', {}, env)).text(), 'sig');
+  assert.equal((await get('/themes/v1/index.json', {}, env)).status, 200);
+  assert.equal(await (await get('/themes/v1/packs/paper-3.odtheme', {}, env)).text(), '{"pack":1}');
+  assert.equal(await (await get('/themes/v1/previews/paper-3.png', {}, env)).text(), 'png');
+  // The other repos were kept as well.
+  assert.equal((await get('/gh/repos/abhijithvijayan/opendash-companion/releases/latest', {}, env)).status, 200);
+  assert.equal((await get('/gh/repos/abhijithvijayan/opendash-link-releases/releases/latest', {}, env)).status, 200);
+});
+
+test('GitHub answering wins over the store, and a file is kept again only when its size changed', async () => {
+  const env = { STORE: bucket() };
+  upstream = github;
+  await warm(env, ctx);
+  store.clear();
+  calls = [];
+  assert.equal((await warm(env, ctx)).kept, 0, 'nothing new: no file fetched again');
+  assert.equal(calls.filter((c) => c.url.endsWith('.apk')).length, 0);
+  env.STORE.m.set('asset/abhijithvijayan/opendash/v0.6.0/opendash-0.6.0.apk', new TextEncoder().encode('older build under the same tag'));
+  store.clear();
+  assert.ok((await warm(env, ctx)).kept > 0);
+  assert.equal(new TextDecoder().decode(env.STORE.m.get('asset/abhijithvijayan/opendash/v0.6.0/opendash-0.6.0.apk')), 'apk');
+  assert.equal(await (await get('/gh/asset/abhijithvijayan/opendash/v0.6.0/opendash-0.6.0.apk', {}, env)).text(), 'apk');
+});
+
+test('UPSTREAM off: GitHub is not asked at all, only the store answers', async () => {
+  const env = { STORE: bucket() };
+  upstream = github;
+  await warm(env, ctx);
+  store.clear();
+  calls = [];
+  const off = { ...env, UPSTREAM: 'off' };
+  assert.equal((await get('/gh/repos/abhijithvijayan/opendash/releases/latest', {}, off)).status, 200);
+  assert.equal((await get('/gh/asset/abhijithvijayan/opendash/v0.6.0/opendash-0.6.0.apk', {}, off)).status, 200);
+  assert.equal((await get('/catalog/v1/catalog.json', {}, off)).status, 200);
+  assert.equal(calls.length, 0);
+  assert.equal((await get('/gh/asset/abhijithvijayan/opendash/v9/opendash-9.apk', {}, off)).status, 502, 'not kept: not here');
+});
+
+test('with nothing kept, GitHub gone is still "not found" and GitHub failing is still 502', async () => {
+  const env = { STORE: bucket() };
+  upstream = gone;
+  assert.equal((await get('/gh/repos/abhijithvijayan/opendash/releases/latest', {}, env)).status, 404);
+  assert.equal((await get('/gh/asset/abhijithvijayan/opendash/v1/opendash-1.apk', {}, env)).status, 404);
+  store.clear();
+  upstream = () => new Response('', { status: 500 });
+  assert.equal((await get('/gh/repos/abhijithvijayan/opendash/releases/latest', {}, env)).status, 502);
+  upstream = () => {
+    throw new Error('network');
+  };
+  store.clear();
+  assert.equal((await get('/catalog/v1/catalog.json', {}, env)).status, 502);
+});
+
+test('a release put in by hand is found as one from GitHub is', async () => {
+  const { entry, withRelease } = await import('./publish.mjs');
+  const env = { STORE: bucket(), UPSTREAM: 'off' };
+  const repo = 'abhijithvijayan/opendash';
+  const made = entry('v0.6.1', [{ name: 'opendash-release.json', size: 40 }, { name: 'opendash-0.6.1.apk', size: 3 }]);
+  await env.STORE.put(`api/${repo}/latest`, JSON.stringify(made));
+  await env.STORE.put(`api/${repo}/releases`, JSON.stringify(withRelease([full('v0.6.0', false), full('v0.6.1', false)], made)));
+  await env.STORE.put(`asset/${repo}/v0.6.1/opendash-0.6.1.apk`, 'apk');
+  await env.STORE.put(`asset/${repo}/v0.6.1/opendash-release.json`, JSON.stringify({ version: '0.6.1', build: 60100 }));
+  const latest = await (await get(`/gh/repos/${repo}/releases/latest`, {}, env)).json();
+  assert.equal(latest.assets[1].browser_download_url, `${ORIGIN}/gh/asset/${repo}/v0.6.1/opendash-0.6.1.apk`);
+  assert.equal(latest.draft, false);
+  const list = await (await get(`/gh/repos/${repo}/releases?per_page=10`, {}, env)).json();
+  assert.deepEqual(list.map((r) => r.tag_name), ['v0.6.1', 'v0.6.0'], 'in front, and once');
+  assert.deepEqual(await (await get(`/gh/newest/${repo}`, {}, env)).json(), { version: '0.6.1', build: 60100 });
 });

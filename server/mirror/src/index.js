@@ -4,6 +4,14 @@
 // part of GitHub's REST API the apps call, so to them it is just another base.
 // What makes a moved source safe is in the apps: an APK installs only if it is
 // signed with the release key.
+//
+// "The repository gone" was not true until 2026-12-22: everything here was
+// fetched from GitHub as it was asked for, so the mirror went with it. Now
+// each good answer is also kept in the STORE bucket (R2), a timer keeps the
+// newest releases, the catalogue and the themes there whether or not anybody
+// asks (`warm`), and an answer GitHub no longer gives comes from the store.
+// With UPSTREAM = "off" GitHub is not asked at all: the store is then filled
+// by hand (publish.mjs). Without a STORE binding it behaves as it always did.
 
 export const REPOS = new Set([
   'abhijithvijayan/opendash',
@@ -15,6 +23,30 @@ const API_TTL = 600;
 const ASSET_TTL = 86400;
 
 const notFound = () => new Response('not found', { status: 404 });
+
+const live = (env) => env.UPSTREAM !== 'off';
+
+function keep(env, ctx, key, body, type) {
+  if (!env.STORE) return;
+  ctx.waitUntil(env.STORE.put(key, body, { httpMetadata: { contentType: type } }).catch(() => {}));
+}
+
+async function kept(env, key) {
+  if (!env.STORE) return null;
+  try {
+    return await env.STORE.get(key);
+  } catch {
+    return null;
+  }
+}
+
+async function upstream(url, init) {
+  try {
+    return await fetch(url, init);
+  } catch {
+    return new Response(null, { status: 599 });
+  }
+}
 
 async function sha1(text) {
   const d = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text));
@@ -28,22 +60,30 @@ export function rewriteAssets(release, origin, repo) {
   return release;
 }
 
-async function upstreamJson(url, env, ctx) {
+// GitHub's answer for [url], kept under [key]; the kept one when GitHub
+// gives none (gone, refusing, or not asked).
+async function upstreamJson(url, env, ctx, key) {
   const cache = caches.default;
-  const key = new Request(url);
-  let res = await cache.match(key);
-  if (!res) {
+  const at = new Request(url);
+  let res = live(env) ? await cache.match(at) : null;
+  if (!res && live(env)) {
     const headers = { 'User-Agent': 'opendash-releases', Accept: 'application/vnd.github+json' };
     if (env.GITHUB_TOKEN) headers.Authorization = `Bearer ${env.GITHUB_TOKEN}`;
-    const up = await fetch(url, { headers });
-    if (up.status !== 200 && up.status !== 404) return { status: 502 };
-    res = new Response(await up.text(), {
-      status: up.status,
-      headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${API_TTL}` },
-    });
-    ctx.waitUntil(cache.put(key, res.clone()));
+    const up = await upstream(url, { headers });
+    if (up.status === 200 || up.status === 404) {
+      const text = await up.text();
+      res = new Response(text, {
+        status: up.status,
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${API_TTL}` },
+      });
+      ctx.waitUntil(cache.put(at, res.clone()));
+      if (up.status === 200) keep(env, ctx, key, text, 'application/json');
+    }
   }
-  return { status: res.status, text: await res.text() };
+  if (res?.status === 200) return { status: 200, text: await res.text() };
+  const stored = await kept(env, key);
+  if (stored) return { status: 200, text: await stored.text(), stored: true };
+  return { status: res ? res.status : 502 };
 }
 
 // A front door on a bare IP (vps/) forwards here and names itself, so the
@@ -55,21 +95,28 @@ export function originFor(request, url) {
   return url.origin;
 }
 
+const LIST = 10;
+const apiKey = (repo, path) => `api/${repo}/${path === 'releases' ? 'releases' : 'latest'}`;
+const assetKey = (repo, tag, name) => `asset/${repo}/${tag}/${name}`;
+
 async function api(request, env, ctx, repo, path, url) {
-  let upstream;
+  let from;
+  let n = LIST;
   if (path === 'releases/latest') {
-    upstream = `https://api.github.com/repos/${repo}/releases/latest`;
+    from = `https://api.github.com/repos/${repo}/releases/latest`;
   } else if (path === 'releases') {
-    const n = Number(url.searchParams.get('per_page') ?? '30');
-    if (!Number.isInteger(n) || n < 1 || n > 10) return new Response('per_page 1-10', { status: 400 });
-    upstream = `https://api.github.com/repos/${repo}/releases?per_page=${n}`;
+    n = Number(url.searchParams.get('per_page') ?? '30');
+    if (!Number.isInteger(n) || n < 1 || n > LIST) return new Response('per_page 1-10', { status: 400 });
+    // Always the whole list, cut to what was asked: one answer to keep.
+    from = `https://api.github.com/repos/${repo}/releases?per_page=${LIST}`;
   } else {
     return notFound();
   }
-  const up = await upstreamJson(upstream, env, ctx);
-  if (up.status === 502) return new Response('upstream unavailable', { status: 502 });
+  const up = await upstreamJson(from, env, ctx, apiKey(repo, path));
   if (up.status === 404) return notFound();
-  const parsed = JSON.parse(up.text);
+  if (up.status !== 200) return new Response('upstream unavailable', { status: 502 });
+  let parsed = JSON.parse(up.text);
+  if (Array.isArray(parsed)) parsed = parsed.slice(0, n);
   const origin = originFor(request, url);
   const body = JSON.stringify(
     Array.isArray(parsed) ? parsed.map((r) => rewriteAssets(r, origin, repo)) : rewriteAssets(parsed, origin, repo),
@@ -79,22 +126,32 @@ async function api(request, env, ctx, repo, path, url) {
   return new Response(body, { headers: { 'Content-Type': 'application/json', ETag: etag, 'Cache-Control': 'no-store' } });
 }
 
-async function asset(repo, tag, name) {
+const assetType = (name) => (name.endsWith('.apk') ? 'application/vnd.android.package-archive' : 'application/json');
+const assetUrl = (repo, tag, name) => `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
+
+async function asset(env, repo, tag, name) {
   if (!name.endsWith('.apk') && !name.endsWith('.json')) return notFound();
-  const up = await fetch(`https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`, {
-    headers: { 'User-Agent': 'opendash-releases' },
-    redirect: 'follow',
-    cf: { cacheEverything: true, cacheTtl: ASSET_TTL },
-  });
-  if (up.status === 404) return notFound();
-  if (up.status !== 200) return new Response('upstream unavailable', { status: 502 });
-  const headers = new Headers({
-    'Content-Type': name.endsWith('.apk') ? 'application/vnd.android.package-archive' : 'application/json',
-    'Cache-Control': `public, max-age=${ASSET_TTL}`,
-  });
-  const len = up.headers.get('Content-Length');
-  if (len) headers.set('Content-Length', len);
-  return new Response(up.body, { headers });
+  const headers = new Headers({ 'Content-Type': assetType(name), 'Cache-Control': `public, max-age=${ASSET_TTL}` });
+  let status = 502;
+  if (live(env)) {
+    const up = await upstream(assetUrl(repo, tag, name), {
+      headers: { 'User-Agent': 'opendash-releases' },
+      redirect: 'follow',
+      cf: { cacheEverything: true, cacheTtl: ASSET_TTL },
+    });
+    if (up.status === 200) {
+      const len = up.headers.get('Content-Length');
+      if (len) headers.set('Content-Length', len);
+      return new Response(up.body, { headers });
+    }
+    if (up.status === 404) status = 404;
+  }
+  const stored = await kept(env, assetKey(repo, tag, name));
+  if (stored) {
+    headers.set('Content-Length', String(stored.size));
+    return new Response(stored.body, { headers });
+  }
+  return status === 404 ? notFound() : new Response('upstream unavailable', { status: 502 });
 }
 
 // The newest release in as few bytes as say it: its version and build, and
@@ -106,14 +163,15 @@ async function asset(repo, tag, name) {
 export async function newest(env, ctx, repo, beta) {
   // Stable is GitHub's own "latest" (the newest ten can all be betas); with
   // beta, the newest of the list, which is whichever kind came last.
-  const up = await upstreamJson(`https://api.github.com/repos/${repo}/${beta ? 'releases?per_page=10' : 'releases/latest'}`, env, ctx);
-  if (up.status === 502) return new Response('upstream unavailable', { status: 502 });
+  const path = beta ? 'releases' : 'releases/latest';
+  const up = await upstreamJson(`https://api.github.com/repos/${repo}/${beta ? `releases?per_page=${LIST}` : 'releases/latest'}`, env, ctx, apiKey(repo, path));
   if (up.status === 404) return notFound();
+  if (up.status !== 200) return new Response('upstream unavailable', { status: 502 });
   const parsed = JSON.parse(up.text);
   const release = Array.isArray(parsed) ? parsed.find((r) => !r.draft) : parsed;
   const file = (release?.assets ?? []).find((a) => /-release\.json$/.test(a.name));
   if (!file) return notFound();
-  const res = await asset(repo, release.tag_name, file.name);
+  const res = await asset(env, repo, release.tag_name, file.name);
   if (res.status !== 200) return new Response('upstream unavailable', { status: 502 });
   let facts;
   try {
@@ -136,24 +194,38 @@ export async function newest(env, ctx, repo, beta) {
 export const CATALOG_FILES = new Set(['catalog.json', 'catalog.json.sig']);
 const CATALOG_UPSTREAM = 'https://abhijithvijayan.github.io/opendash/catalog/v1/';
 
-async function catalog(name, ctx) {
-  if (!CATALOG_FILES.has(name)) return notFound();
+// A file of a GitHub Pages site, kept under [key]; the kept one when Pages
+// gives none.
+async function page(env, ctx, from, key, { type, ttl, max }) {
   const cache = caches.default;
-  const key = new Request(CATALOG_UPSTREAM + name);
-  let res = await cache.match(key);
-  if (!res) {
-    const up = await fetch(CATALOG_UPSTREAM + name, { headers: { 'User-Agent': 'opendash-releases' } });
-    if (up.status === 404) return notFound();
-    if (up.status !== 200) return new Response('upstream unavailable', { status: 502 });
-    res = new Response(await up.arrayBuffer(), {
-      headers: {
-        'Content-Type': name.endsWith('.json') ? 'application/json' : 'application/octet-stream',
-        'Cache-Control': `public, max-age=${API_TTL}`,
-      },
-    });
-    ctx.waitUntil(cache.put(key, res.clone()));
+  const at = new Request(from);
+  let res = live(env) ? await cache.match(at) : null;
+  let status = 502;
+  if (!res && live(env)) {
+    const up = await upstream(from, { headers: { 'User-Agent': 'opendash-releases' } });
+    if (up.status === 200) {
+      const body = await up.arrayBuffer();
+      if (body.byteLength > max) return new Response('upstream file too large', { status: 502 });
+      res = new Response(body, { headers: { 'Content-Type': type, 'Cache-Control': `public, max-age=${ttl}` } });
+      ctx.waitUntil(cache.put(at, res.clone()));
+      keep(env, ctx, key, body, type);
+    } else if (up.status === 404) {
+      status = 404;
+    }
   }
-  return res;
+  if (res) return res;
+  const stored = await kept(env, key);
+  if (stored) return new Response(stored.body, { headers: { 'Content-Type': type, 'Cache-Control': `public, max-age=${ttl}` } });
+  return status === 404 ? notFound() : new Response('upstream unavailable', { status: 502 });
+}
+
+async function catalog(env, ctx, name) {
+  if (!CATALOG_FILES.has(name)) return notFound();
+  return page(env, ctx, CATALOG_UPSTREAM + name, `catalog/${name}`, {
+    type: name.endsWith('.json') ? 'application/json' : 'application/octet-stream',
+    ttl: API_TTL,
+    max: 4 * 1024 * 1024,
+  });
 }
 
 // The theme gallery's published tree, from its GitHub Pages: the signed
@@ -173,24 +245,66 @@ export function themesFile(path) {
   return null;
 }
 
-async function themes(path, ctx) {
+async function themes(env, ctx, path) {
   const file = themesFile(path);
   if (!file) return notFound();
-  const cache = caches.default;
-  const key = new Request(THEMES_UPSTREAM + path);
-  let res = await cache.match(key);
-  if (!res) {
-    const up = await fetch(THEMES_UPSTREAM + path, { headers: { 'User-Agent': 'opendash-releases' } });
-    if (up.status === 404) return notFound();
-    if (up.status !== 200) return new Response('upstream unavailable', { status: 502 });
-    const body = await up.arrayBuffer();
-    if (body.byteLength > file.max) return new Response('upstream file too large', { status: 502 });
-    res = new Response(body, {
-      headers: { 'Content-Type': file.type, 'Cache-Control': `public, max-age=${file.ttl}` },
-    });
-    ctx.waitUntil(cache.put(key, res.clone()));
+  return page(env, ctx, THEMES_UPSTREAM + path, `themes/${path}`, file);
+}
+
+// What the timer keeps, whether or not anybody asks: each repo's release
+// answers, the files of its newest release of each kind (a file is fetched
+// again only when the store has none of that size), the catalogue, and the
+// theme index with a few of its files not yet kept. Bounded, so one run
+// stays inside a free Worker's subrequests; the next run goes on.
+const WARM_THEME_FILES = 12;
+
+export async function warm(env, ctx) {
+  if (!env.STORE || !live(env)) return { kept: 0 };
+  let count = 0;
+  for (const repo of REPOS) {
+    await upstreamJson(`https://api.github.com/repos/${repo}/releases/latest`, env, ctx, apiKey(repo, 'releases/latest'));
+    const list = await upstreamJson(`https://api.github.com/repos/${repo}/releases?per_page=${LIST}`, env, ctx, apiKey(repo, 'releases'));
+    if (list.status !== 200 || list.stored) continue;
+    let all;
+    try {
+      all = JSON.parse(list.text).filter((r) => !r.draft);
+    } catch {
+      continue;
+    }
+    const wanted = [all[0], all.find((r) => !r.prerelease)].filter((r, i, a) => r && a.indexOf(r) === i);
+    for (const release of wanted) {
+      for (const a of release.assets ?? []) {
+        if (!a.name.endsWith('.apk') && !a.name.endsWith('.json')) continue;
+        const key = assetKey(repo, release.tag_name, a.name);
+        const have = await env.STORE.head(key);
+        if (have && have.size === a.size) continue;
+        const up = await upstream(assetUrl(repo, release.tag_name, a.name), { headers: { 'User-Agent': 'opendash-releases' }, redirect: 'follow' });
+        if (up.status !== 200) continue;
+        await env.STORE.put(key, up.body, { httpMetadata: { contentType: assetType(a.name) } });
+        count++;
+      }
+    }
   }
-  return res;
+  for (const name of CATALOG_FILES) await catalog(env, ctx, name);
+  const index = await themes(env, ctx, 'index.json');
+  await themes(env, ctx, 'index.json.sig');
+  if (index.status === 200) {
+    let packs = [];
+    try {
+      packs = (await index.clone().json()).packs ?? [];
+    } catch {}
+    let left = WARM_THEME_FILES;
+    for (const p of packs) {
+      for (const path of [p.url, p.preview]) {
+        if (left === 0 || typeof path !== 'string' || !themesFile(path)) continue;
+        if (await env.STORE.head(`themes/${path}`)) continue;
+        await themes(env, ctx, path);
+        left--;
+        count++;
+      }
+    }
+  }
+  return { kept: count };
 }
 
 export default {
@@ -202,11 +316,14 @@ export default {
     m = url.pathname.match(/^\/gh\/newest\/([^/]+\/[^/]+)$/);
     if (m) return REPOS.has(m[1]) ? newest(env, ctx, m[1], url.searchParams.get('beta') === '1') : notFound();
     m = url.pathname.match(/^\/gh\/asset\/([^/]+\/[^/]+)\/([^/]+)\/([^/]+)$/);
-    if (m) return REPOS.has(m[1]) ? asset(m[1], decodeURIComponent(m[2]), decodeURIComponent(m[3])) : notFound();
+    if (m) return REPOS.has(m[1]) ? asset(env, m[1], decodeURIComponent(m[2]), decodeURIComponent(m[3])) : notFound();
     m = url.pathname.match(/^\/catalog\/v1\/([^/]+)$/);
-    if (m) return catalog(m[1], ctx);
+    if (m) return catalog(env, ctx, m[1]);
     m = url.pathname.match(/^\/themes\/v1\/(.+)$/);
-    if (m) return themes(m[1], ctx);
+    if (m) return themes(env, ctx, m[1]);
     return notFound();
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(warm(env, ctx));
   },
 };

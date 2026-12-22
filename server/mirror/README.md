@@ -37,6 +37,51 @@ node --test server/mirror/test.mjs
 cd server/mirror && npx wrangler deploy
 ```
 
+## Its own copy, for when GitHub gives nothing
+
+Until 2026-12-22 everything here was fetched from GitHub as it was asked
+for, so the mirror would have gone with the repository. Now:
+
+- Each good answer (release lists, the catalogue, theme files) is also kept
+  in the `opendash-mirror` R2 bucket, bound as `STORE`.
+- A timer every 30 minutes (`warm`) keeps, for each of the three repos, the
+  release lists and the files of the newest release and the newest full
+  release, plus the catalogue and the theme index with its packs. A file is
+  fetched again only when the store has none of that size.
+- When GitHub answers 404, fails or is not asked, the kept copy answers.
+  GitHub answering always wins.
+
+Set up once: enable R2 on the account (free tier: 10 GB, no charge for
+downloads; it asks for a card), then
+
+    npx wrangler r2 bucket create opendash-mirror
+    npx wrangler deploy
+
+Without the bucket the deploy fails; without the binding the Worker behaves
+as it did before.
+
+### If the repository is taken down
+
+1. In `wrangler.toml`, uncomment `UPSTREAM = "off"` and deploy: GitHub is no
+   longer asked, so nothing at that address can answer for OpenDash.
+2. Build a release where the keys are (`scripts/release.sh <version>` in
+   each repo, with the keystore from its offline copy), then put it in:
+
+       node server/mirror/publish.mjs abhijithvijayan/opendash v0.6.1 \
+         dist/opendash-0.6.1.apk dist/opendash-release.json
+
+   Add `--prerelease` for a beta. The companion and OpenDash Link the same
+   way, under their own repo names.
+3. A new catalogue (a new source, a flagged app) goes in signed, as CI signs
+   it today:
+
+       node server/mirror/publish.mjs --catalog catalog.json catalog.json.sig
+
+   Its `updateSources` is how every installed app is told of a new address.
+
+The apps need nothing new for any of this: they already ask this mirror
+after GitHub, and install only what is signed with the release key.
+
 ## A front door on a bare IP (`front/`)
 
 On the scooter's mobile data, HTTPS stalled after connecting for every named

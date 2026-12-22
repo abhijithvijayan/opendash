@@ -2,3 +2,17 @@ name = "opendash-releases"
 main = "src/index.js"
 compatibility_date = "2025-11-01"
 workers_dev = true
+
+# The mirror's own copy (src/index.js): what it answers with when GitHub
+# gives nothing. Filled by the timer below, or by hand with publish.mjs.
+[[r2_buckets]]
+binding = "STORE"
+bucket_name = "opendash-mirror"
+
+[triggers]
+crons = ["*/30 * * * *"]
+
+# After a takedown: set to "off" and deploy, so GitHub is not asked at all
+# (a repository of the same name is then nobody's business).
+# [vars]
+# UPSTREAM = "off"
