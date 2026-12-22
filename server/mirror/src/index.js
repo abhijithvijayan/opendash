@@ -22,6 +22,8 @@ export const REPOS = new Set([
 const API_TTL = 600;
 const ASSET_TTL = 86400;
 
+import { APPS, DEFAULT_LINKS, homePage, reportPage } from './page.js';
+
 const notFound = () => new Response('not found', { status: 404 });
 
 const live = (env) => env.UPSTREAM !== 'off';
@@ -307,10 +309,137 @@ export async function warm(env, ctx) {
   return { kept: count };
 }
 
+// --- The page riders are sent to (page.js): the three apps, each from
+// GitHub or from here, on an address the project owns.
+
+const PAGE_TTL = 600;
+const HTML = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'Cache-Control': `public, max-age=${PAGE_TTL}`,
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+};
+
+// One release as the page shows it; null when it has no APK.
+async function shown(env, repo, release, origin) {
+  if (!release || release.draft) return null;
+  const apk = (release.assets ?? []).find((a) => typeof a.name === 'string' && a.name.endsWith('.apk'));
+  const facts = (release.assets ?? []).find((a) => typeof a.name === 'string' && /-release\.json$/.test(a.name));
+  if (!apk || typeof release.tag_name !== 'string') return null;
+  let version = release.tag_name.replace(/^v/, '');
+  let sha256 = '';
+  if (facts) {
+    try {
+      const res = await asset(env, repo, release.tag_name, facts.name);
+      const j = res.status === 200 ? JSON.parse(await res.text()) : null;
+      if (j && typeof j.version === 'string' && /^[0-9A-Za-z.+-]{1,40}$/.test(j.version)) version = j.version;
+      if (j && typeof j.sha256 === 'string' && /^[0-9a-fA-F]{64}$/.test(j.sha256)) sha256 = j.sha256.toLowerCase();
+    } catch {
+      // The page says less; the download is still offered.
+    }
+  }
+  const d = new Date(release.published_at ?? '');
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return {
+    version,
+    tag: release.tag_name,
+    date: Number.isNaN(d.getTime()) ? '' : `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`,
+    size: Number(apk.size) || 0,
+    direct: `${origin}/gh/asset/${repo}/${encodeURIComponent(release.tag_name)}/${encodeURIComponent(apk.name)}`,
+    sha256,
+  };
+}
+
+// The newest full release of [repo], and the newest release of any kind when
+// that is a later beta.
+export async function newestOf(env, ctx, repo, origin) {
+  const parse = (up) => {
+    try {
+      return up.status === 200 ? JSON.parse(up.text) : null;
+    } catch {
+      return null;
+    }
+  };
+  const [latest, list] = await Promise.all([
+    upstreamJson(`https://api.github.com/repos/${repo}/releases/latest`, env, ctx, apiKey(repo, 'releases/latest')),
+    upstreamJson(`https://api.github.com/repos/${repo}/releases?per_page=${LIST}`, env, ctx, apiKey(repo, 'releases')),
+  ]);
+  const all = parse(list);
+  const first = Array.isArray(all) ? all.find((r) => !r.draft) : null;
+  const full = parse(latest) ?? (Array.isArray(all) ? all.find((r) => !r.draft && !r.prerelease) : null);
+  const stable = await shown(env, repo, full, origin);
+  const beta = first && first.prerelease && first.tag_name !== full?.tag_name ? await shown(env, repo, first, origin) : null;
+  return { stable, beta };
+}
+
+// The project's own links, as the signed catalogue lists them.
+async function followLinks(env, ctx) {
+  try {
+    const res = await catalog(env, ctx, 'catalog.json');
+    const links = res.status === 200 ? (await res.json()).links : null;
+    const out = {};
+    for (const name of Object.keys(DEFAULT_LINKS)) {
+      if (typeof links?.[name] === 'string' && /^https:\/\/[^\s"<>]+$/.test(links[name])) out[name] = links[name];
+    }
+    return Object.keys(out).length ? out : DEFAULT_LINKS;
+  } catch {
+    return DEFAULT_LINKS;
+  }
+}
+
+async function home(request, env, ctx, url) {
+  const origin = originFor(request, url);
+  const at = new Request(`${url.origin}/__page?origin=${encodeURIComponent(origin)}&up=${live(env) ? 1 : 0}`);
+  const hit = await caches.default.match(at);
+  if (hit) return hit;
+  const [links, ...found] = await Promise.all([followLinks(env, ctx), ...APPS.map((a) => newestOf(env, ctx, a.repo, origin))]);
+  const apps = APPS.map((a, i) => ({ ...a, ...found[i] }));
+  const res = new Response(homePage({ apps, origin, links, githubUp: live(env) }), { headers: HTML });
+  // Only a page that found something is kept: a bad minute is not shown for ten.
+  if (apps.some((a) => a.stable || a.beta)) ctx.waitUntil(caches.default.put(at, res.clone()));
+  return res;
+}
+
+// /get/<app>: the newest file itself, for a link or a code that should just download.
+async function get(request, env, ctx, url, slug) {
+  const app = APPS.find((a) => a.slug === slug);
+  if (!app) return notFound();
+  const { stable, beta } = await newestOf(env, ctx, app.repo, originFor(request, url));
+  const pick = url.searchParams.get('beta') === '1' ? (beta ?? stable) : (stable ?? beta);
+  if (!pick) return new Response('upstream unavailable', { status: 502 });
+  return new Response(null, { status: 302, headers: { Location: pick.direct, 'Cache-Control': 'no-store' } });
+}
+
+const REPORT_MAX = 4000;
+// Where a report about each app is filed: ?app=companion from the phone app.
+const ISSUES = {
+  opendash: 'https://github.com/abhijithvijayan/opendash/issues/new',
+  companion: 'https://github.com/abhijithvijayan/opendash-companion/issues/new',
+};
+
+// /report: GitHub's new-issue form while there is one, with what the
+// dashboard filled in; without it, the same details to take to the community.
+async function report(env, ctx, url) {
+  const body = (url.searchParams.get('body') ?? '').slice(0, REPORT_MAX);
+  if (live(env)) {
+    const app = url.searchParams.get('app') ?? '';
+    const issues = Object.hasOwn(ISSUES, app) ? ISSUES[app] : ISSUES.opendash;
+    const to = body ? `${issues}?body=${encodeURIComponent(body)}` : issues;
+    return new Response(null, { status: 302, headers: { Location: to, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+  }
+  return new Response(reportPage({ body, links: await followLinks(env, ctx) }), { headers: { ...HTML, 'Cache-Control': 'no-store' } });
+}
+
 export default {
   async fetch(request, env, ctx) {
-    if (request.method !== 'GET') return new Response('GET only', { status: 405 });
+    // HEAD too: a browser or a download manager asks a file's size first.
+    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('GET only', { status: 405 });
     const url = new URL(request.url);
+    if (url.pathname === '/' || url.pathname === '/companion') return home(request, env, ctx, url);
+    if (url.pathname === '/report') return report(env, ctx, url);
+    const g = url.pathname.match(/^\/get\/([a-z]+)$/);
+    if (g) return get(request, env, ctx, url, g[1]);
     let m = url.pathname.match(/^\/gh\/repos\/([^/]+\/[^/]+)\/(releases(?:\/latest)?)$/);
     if (m) return REPOS.has(m[1]) ? api(request, env, ctx, m[1], m[2], url) : notFound();
     m = url.pathname.match(/^\/gh\/newest\/([^/]+\/[^/]+)$/);

@@ -117,6 +117,19 @@ final companionPageProvider = Provider<String>((ref) {
   return ref.read(catalogProvider.notifier).companionPage ?? 'https://$companionRepoUrl/releases/latest';
 });
 
+/// The project's own page: the catalogue's, else its repository.
+final projectPageProvider = Provider<String>((ref) {
+  ref.watch(catalogProvider);
+  return ref.read(catalogProvider.notifier).projectPage ?? 'https://$repoUrl';
+});
+
+/// Where a report goes when the catalogue names a place; null for GitHub's
+/// new-issue form.
+final issuesPageProvider = Provider<String?>((ref) {
+  ref.watch(catalogProvider);
+  return ref.read(catalogProvider.notifier).issuesPage;
+});
+
 /// [url] as a rider reads it under a code: without its scheme.
 String shownAddress(String url) => url.replaceFirst(RegExp(r'^https://'), '').replaceFirst(RegExp(r'/releases/latest$'), '');
 
@@ -287,6 +300,11 @@ class CatalogNotifier extends Notifier<List<CatalogApp>> {
   /// Where the companion app is had, by the catalogue in use; null for the
   /// build's own address.
   String? get companionPage => (_held ?? _bundled).companionPage;
+
+  /// The project's page and where a report goes, by the catalogue in use;
+  /// null for the build's own.
+  String? get projectPage => (_held ?? _bundled).projectPage;
+  String? get issuesPage => (_held ?? _bundled).issuesPage;
 
   /// The update sources of the catalogue in use, or null for the build's own.
   List<UpdateSource>? get updateSources => (_held ?? _bundled).updateSources;

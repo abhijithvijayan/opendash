@@ -22,6 +22,24 @@ class AboutSection extends ConsumerStatefulWidget {
 
   static const authorUrl = 'abhijithvijayan.in';
 
+  /// The project's page as a code: its repository, or the page the
+  /// catalogue names in its place.
+  static QrCard projectCard(String page) => page == 'https://$repoUrl'
+      ? const QrCard(
+          id: 'repo',
+          title: 'OpenDash on GitHub',
+          caption: 'Scan with your phone to open the source code, releases and issues.',
+          url: 'https://$repoUrl',
+          shown: repoUrl,
+        )
+      : QrCard(
+          id: 'repo',
+          title: 'OpenDash',
+          caption: 'Scan with your phone for the apps, the community and where to report a problem.',
+          url: page,
+          shown: shownAddress(page),
+        );
+
   @override
   ConsumerState<AboutSection> createState() => _AboutSectionState();
 }
@@ -47,6 +65,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
 
   @override
   Widget build(BuildContext context) {
+    final projectPage = ref.watch(projectPageProvider);
     return Center(
       child: Column(
         children: [
@@ -149,17 +168,8 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
           GestureDetector(
             key: const ValueKey('about-repo'),
             behavior: HitTestBehavior.opaque,
-            onTap: () => ref.read(qrCardProvider.notifier).show(
-              const QrCard(
-                id: 'repo',
-                title: 'OpenDash on GitHub',
-                caption: 'Scan with your phone to open the source code, releases and issues.',
-                url: 'https://$repoUrl',
-                shown: repoUrl,
-              ),
-              from: 'about',
-            ),
-            child: SizedBox(height: DashTouch.control, child: Center(widthFactor: 1, child: Text(repoUrl, style: DashText.caption(20)))),
+            onTap: () => ref.read(qrCardProvider.notifier).show(AboutSection.projectCard(projectPage), from: 'about'),
+            child: SizedBox(height: DashTouch.control, child: Center(widthFactor: 1, child: Text(shownAddress(projectPage), style: DashText.caption(20)))),
           ),
           const SizedBox(height: 14),
           GestureDetector(

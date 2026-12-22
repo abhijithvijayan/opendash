@@ -160,7 +160,7 @@ Ride as you would with the stock dashboard. If anything on screen looks wrong, s
 
 [**OpenDash Companion**](https://github.com/abhijithvijayan/opendash-companion) is an Android app that installs OpenDash over the scooter's own network. No computer, no command line.
 
-1. **Get the app, once.** OpenDash Companion isn't on the Play Store: on an Android phone (Android 10 or later), open [its latest release](https://github.com/abhijithvijayan/opendash-companion/releases/latest), download `opendash-companion-<version>.apk` and install it. From then on it updates itself.
+1. **Get the app, once.** OpenDash Companion isn't on the Play Store: on an Android phone (Android 10 or later), open [apps.opendash.abhijithvijayan.in](https://apps.opendash.abhijithvijayan.in) and download the Companion, or take `opendash-companion-<version>.apk` from [its latest release](https://github.com/abhijithvijayan/opendash-companion/releases/latest), and install it. From then on it updates itself.
 2. Put the phone on the same Wi-Fi as the scooter, on the scooter's hotspot, or share the phone's hotspot with the scooter.
 3. Open the app, tap **Scan** (or type the scooter's address) and connect. If the scooter doesn't accept the phone yet, the app shows the phone's adb key to add (see [Before You Install](#before-you-install)).
 4. With the scooter parked, tap **Install OpenDash**. You don't download OpenDash yourself: the app fetches the latest release, checks it against OpenDash's release key (below), installs it, turns off the screensaver, makes OpenDash the home screen and starts it. It also puts back the scooter's own display density if an earlier install changed it.
