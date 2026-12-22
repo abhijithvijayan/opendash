@@ -139,7 +139,7 @@ void main() {
     expect(k('ota-background'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
     await settle(tester);
-    expect(find.text('Downloaded by itself on Wi-Fi and checked. Ready to install.'), findsOneWidget);
+    expect(find.text('Downloaded by itself and checked. Ready to install.'), findsOneWidget);
   });
 
   testWidgets('download, ready, and the passcode before Android', (tester) async {

@@ -1794,6 +1794,23 @@ void main() {
       });
     });
 
+    // The owner, 2026-12-22: the link exists to bring updates to a
+    // scooter on its SIM.
+    test('away from Wi-Fi it downloads by itself over the update link, and never on bare mobile data', () {
+      run((async, c, p, o, v) {
+        o.check();
+        async.flushMicrotasks();
+        expect(s(c).status, OtaStatus.available);
+        expect(o.autoDownloadHeld(), 'no_wifi');
+        p.linkIsCarrying = true;
+        o.check();
+        async.flushMicrotasks();
+        expect(s(c).status, OtaStatus.downloading);
+        expect(s(c).background, isTrue);
+        async.elapse(const Duration(seconds: 10));
+      });
+    });
+
     test('not while riding, not with "Only when I ask", not a skipped release', () {
       run((async, c, p, o, v) {
         o.check();

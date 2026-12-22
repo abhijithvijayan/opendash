@@ -135,7 +135,7 @@ class _OpenDashCard extends ConsumerWidget {
           ToggleRow(
             key: const ValueKey('ota-auto'),
             label: 'Check by itself',
-            caption: ota.auto ? 'Looks for new versions and downloads them on Wi-Fi.' : 'Only when you tap Check now.',
+            caption: ota.auto ? 'Looks for new versions and downloads them.' : 'Only when you tap Check now.',
             value: ota.auto,
             onChanged: (auto) {
               uiTap('ota-auto', {'auto': auto});
@@ -309,7 +309,7 @@ class _Available extends ConsumerWidget {
         ],
         if (ota.auto) ...[
           const SizedBox(height: 8),
-          Text('It downloads by itself on Wi-Fi.', key: const ValueKey('ota-auto-download'), style: DashText.caption(DashType.floor)),
+          Text('It downloads by itself on Wi-Fi or over-the-air updates.', key: const ValueKey('ota-auto-download'), style: DashText.caption(DashType.floor)),
         ] else if (!ref.watch(vehicleProvider.select((v) => v.wifiConnected))) ...[
           const SizedBox(height: 8),
           Text(updateCardNote, key: const ValueKey('ota-mobile-note'), style: DashText.caption(DashType.floor)),
@@ -364,7 +364,7 @@ class _Downloading extends ConsumerWidget {
         ),
         if (ota.background) ...[
           const SizedBox(height: 4),
-          Text('Started by itself on Wi-Fi. It stops if Wi-Fi goes.', key: const ValueKey('ota-background'), style: DashText.caption(DashType.floor)),
+          Text('Started by itself.', key: const ValueKey('ota-background'), style: DashText.caption(DashType.floor)),
         ],
         const SizedBox(height: 8),
         Center(
@@ -399,7 +399,7 @@ class _Ready extends ConsumerWidget {
         Text(
           switch (ref.watch(otaProvider.select((o) => (o.fromPhone, o.background)))) {
             (true, _) => 'Sent from your phone and checked. Ready to install.',
-            (_, true) => 'Downloaded by itself on Wi-Fi and checked. Ready to install.',
+            (_, true) => 'Downloaded by itself and checked. Ready to install.',
             _ => 'Downloaded and checked. Ready to install.',
           },
           key: const ValueKey('ota-ready'),
