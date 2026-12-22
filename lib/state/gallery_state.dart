@@ -482,7 +482,7 @@ class GalleryNotifier extends Notifier<GalleryView> {
         if (!ref.mounted) return;
         if (got != null &&
             got.length == entry.bytes &&
-            sha256Hex(got) == entry.sha256) {
+            await _hashOffThread(got) == entry.sha256) {
           bytes = got;
           break;
         }
@@ -503,6 +503,7 @@ class GalleryNotifier extends Notifier<GalleryView> {
             sourceName: 'Gallery',
             gallery: true,
             silent: true,
+            hashed: (sha: entry.sha256, ms: 0),
           );
       if (!ref.mounted || got == null) return;
       ref.read(installedThemesProvider.notifier).changed();
@@ -667,6 +668,7 @@ class GalleryNotifier extends Notifier<GalleryView> {
     });
     try {
       Uint8List? bytes;
+      var hashMs = 0;
       for (final host in _hostsFor(e.url)) {
         fetching = host.url;
         progress.set(e.id, 0);
@@ -675,8 +677,12 @@ class GalleryNotifier extends Notifier<GalleryView> {
         if (r == null || r.length != e.bytes) continue;
         // From here the card says Checking: the bytes are in, and what is
         // left (their hash, OpenDash's check, the pictures) is not a download.
+        fetching = null;
+        progress.clear(e.id);
         checking.set(e.id, true);
+        final hashing = Stopwatch()..start();
         final sha = await _hashOffThread(r);
+        hashMs = hashing.elapsedMilliseconds;
         if (!ref.mounted) return;
         if (sha == e.sha256) {
           bytes = r;
@@ -699,6 +705,10 @@ class GalleryNotifier extends Notifier<GalleryView> {
         space: galleryPackSpace,
         sourceName: 'Gallery',
         gallery: true,
+        hashed: (sha: e.sha256, ms: hashMs),
+        // The pictures are most of the check: the card counts them, the
+        // last share kept for what follows them.
+        onPicture: (done, of) => progress.set(e.id, done / (of + 1)),
       );
       if (!ref.mounted || got == null) return;
       logEvent('gallery', got.staged ? 'updated' : 'got', {

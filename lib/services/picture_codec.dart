@@ -1,3 +1,5 @@
+import 'dart:io' show ZLibEncoder;
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -207,12 +209,13 @@ class EnginePictureCodec extends PictureCodec {
       final rgba = await out.toByteData(
         format: ui.ImageByteFormat.rawStraightRgba,
       );
-      final png = await out.toByteData(format: ui.ImageByteFormat.png);
-      if (rgba == null || png == null) return null;
-      return CodedPicture(
-        PackPicture(out.width, out.height, rgba.buffer.asUint8List()),
-        png.buffer.asUint8List(),
+      if (rgba == null) return null;
+      final picture = PackPicture(
+        out.width,
+        out.height,
+        rgba.buffer.asUint8List(),
       );
+      return CodedPicture(picture, await _pngOffThread(picture));
     } catch (_) {
       return null;
     } finally {
@@ -224,3 +227,67 @@ class EnginePictureCodec extends PictureCodec {
     }
   }
 }
+
+/// [encodePng] on another thread. A function of its own, so the isolate
+/// takes the picture and nothing of the caller's scope.
+Future<Uint8List> _pngOffThread(PackPicture p) => Isolate.run(() => encodePng(p));
+
+/// [p] as a PNG, made here rather than by the engine: the engine makes its
+/// PNGs one at a time on one thread, which was most of a photo pack's
+/// install on the scooter, and these are made on as many threads as there
+/// are pictures in hand. Each row is stored as its difference from the
+/// pixel to its left (PNG's Sub filter), then deflated: as small as the
+/// engine's for a photograph, in less time. The pixels are kept exactly.
+Uint8List encodePng(PackPicture p) {
+  final w = p.width, h = p.height, src = p.rgba;
+  final row = w * 4;
+  final raw = Uint8List((row + 1) * h);
+  for (var y = 0; y < h; y++) {
+    final o = y * (row + 1) + 1, s = y * row;
+    raw[o - 1] = 1;
+    for (var i = 0; i < 4 && i < row; i++) {
+      raw[o + i] = src[s + i];
+    }
+    for (var i = 4; i < row; i++) {
+      raw[o + i] = (src[s + i] - src[s + i - 4]) & 0xFF;
+    }
+  }
+  final idat = ZLibEncoder(level: 3).convert(raw);
+  final ihdr = ByteData(13)
+    ..setUint32(0, w)
+    ..setUint32(4, h)
+    ..setUint8(8, 8)
+    ..setUint8(9, 6);
+  final out = BytesBuilder(copy: false)
+    ..add(const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+    ..add(_chunk('IHDR', ihdr.buffer.asUint8List()))
+    ..add(_chunk('IDAT', idat))
+    ..add(_chunk('IEND', const []));
+  return out.takeBytes();
+}
+
+Uint8List _chunk(String type, List<int> data) {
+  final c = Uint8List(12 + data.length);
+  final v = ByteData.sublistView(c);
+  v.setUint32(0, data.length);
+  c.setRange(4, 8, type.codeUnits);
+  c.setRange(8, 8 + data.length, data);
+  var crc = 0xFFFFFFFF;
+  for (var i = 4; i < 8 + data.length; i++) {
+    crc = _crcTable[(crc ^ c[i]) & 0xFF] ^ (crc >> 8);
+  }
+  v.setUint32(8 + data.length, crc ^ 0xFFFFFFFF);
+  return c;
+}
+
+final _crcTable = () {
+  final t = Uint32List(256);
+  for (var n = 0; n < 256; n++) {
+    var c = n;
+    for (var k = 0; k < 8; k++) {
+      c = c & 1 != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+    }
+    t[n] = c;
+  }
+  return t;
+}();

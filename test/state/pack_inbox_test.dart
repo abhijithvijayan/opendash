@@ -9,6 +9,7 @@ import 'dart:ui' show Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/providers/mock_provider.dart';
+import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/picture_codec.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/pack_inbox.dart';
@@ -186,6 +187,31 @@ void main() {
     expect(PackStore(files).index().single.origin, 'Yours');
     expect(c.read(themeTrialProvider)?.to, 'pack:local/dusk');
     expect(inboxEmpty(), isTrue);
+  });
+
+  // The owner's log, 2026-12-22: Horizons sat on Checking with nothing to
+  // say where the time went.
+  test('an install is timed once, step by step, and counts its pictures as it goes', () async {
+    AnalyticsLogger.instance.resetForTest();
+    boot();
+    send(packBytes());
+    await c.read(packInboxProvider.notifier).look();
+    final timing = AnalyticsLogger.instance.recent('theme', 'install_timing').single['data']! as Map;
+    expect(timing['id'], isNotNull);
+    expect(timing['pictures'], 1);
+    for (final k in ['hashMs', 'parseMs', 'recodeMs', 'recodeMaxMs', 'judgeMs', 'writeMs', 'loadMs']) {
+      expect(timing[k], isA<int>(), reason: k);
+    }
+
+    final counted = <(int, int)>[];
+    final got = await c.read(packInboxProvider.notifier).installBytes(
+      packBytes(version: 2),
+      space: 'local',
+      sourceName: 'My phone',
+      onPicture: (done, of) => counted.add((done, of)),
+    );
+    expect(got, isNotNull);
+    expect(counted, [(0, 1), (1, 1)]);
   });
 
   test(
