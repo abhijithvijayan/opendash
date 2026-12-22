@@ -208,7 +208,11 @@ class ThemeList extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(heading, key: const ValueKey('theme-list-top')),
-        wrap(themes.where((t) => t.family == null && !installedPack(t))),
+        // One grid for every theme the rider has, wherever it came from:
+        // packs from the phone sat apart under "Installed" and read as a
+        // second list of the same thing (owner, 2026-12-22). A pack's card
+        // carries its own options to update or remove it.
+        wrap([...themes.where((t) => t.family == null && !installedPack(t)), ...installed]),
         for (final members in families.values) ...[
           const SizedBox(height: 24),
           Text(
@@ -223,21 +227,6 @@ class ThemeList extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           wrap(members),
-        ],
-        if (installed.isNotEmpty) ...[
-          const SizedBox(height: 24),
-          Text(
-            'Installed',
-            key: const ValueKey('theme-group-installed'),
-            style: DashText.value(22, color: DashColors.bone),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            'More options to update or remove a theme',
-            style: DashText.caption(20, color: DashColors.ash),
-          ),
-          const SizedBox(height: 12),
-          wrap(installed),
         ],
         if (aside.isNotEmpty) ...[
           const SizedBox(height: 24),

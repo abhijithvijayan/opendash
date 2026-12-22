@@ -59,4 +59,10 @@ void main() {
       expect(faultCatalog.length, greaterThan(100));
     });
   });
+
+  // A Gen 1 rider, 2026-12-10: "Low AC voltage error" with the socket off.
+  test('the charger with its socket switched off is a note in plain words, not an error', () {
+    expect(severityForSignal(noMainsSignal), FaultSeverity.info);
+    expect(faultTitle(noMainsSignal), 'No mains power at the charger');
+  });
 }

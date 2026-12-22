@@ -289,7 +289,11 @@ class PackTheme extends DashSkin {
     if (pack.hasDashboardTrunk) return face;
     final rect = PackCore.trunkKeyRect;
     final palette = kit.palette;
-    final fallback = Positioned.fromRect(
+    // Gone on the move, as Classic's is: it stands alone in the gutter, in
+    // no row a missing key would leave half empty, and a dimmed key with its
+    // plate over the picture read as left behind (owner, 2026-12-22). A key
+    // the pack placed itself stays, dimmed.
+    final key = Positioned.fromRect(
       rect: rect,
       child: WallpaperGlass(
         tint: palette.ink,
@@ -306,6 +310,9 @@ class PackTheme extends DashSkin {
           ),
         ),
       ),
+    );
+    final fallback = kit.moving(
+      (context, moving) => moving ? const SizedBox.shrink() : key,
     );
     return Stack(
       clipBehavior: Clip.none,

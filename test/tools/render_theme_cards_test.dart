@@ -123,7 +123,7 @@ void main() {
       }
 
       await shot('top');
-      Scrollable.ensureVisible(tester.element(find.byKey(const ValueKey('theme-group-installed'))), alignment: 0.1);
+      Scrollable.ensureVisible(tester.element(find.byKey(const ValueKey('theme-list-top'))), alignment: 0.1);
       await shot('installed');
       expect(tester.takeException(), isNull);
     });

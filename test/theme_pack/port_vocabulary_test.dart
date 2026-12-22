@@ -157,6 +157,34 @@ void main() {
     test('is bounded', () => refused(full()..['dash']['elements'][8]['spacing'] = 40, 'spacing'));
   });
 
+  group('a figure\'s room', () {
+    // A face whose 4 is its widest digit and whose 1 is its narrowest.
+    Size face(String t, {required family, required size, required weight, required tabular, spacing = 0, height}) =>
+        Size([for (final c in t.split('')) c == '4' ? 100.0 : c == '1' ? 20.0 : 60.0].fold(0.0, (a, b) => a + b), 10);
+
+    test('is its digits as the widest the face has, and nothing else of it', () {
+      String room(String t) => widestDigits(t, face, family: 'Archivo', size: 20, weight: 600, tabular: false);
+      expect(room('199'), '444');
+      expect(room('-9.5'), '-4.4');
+      expect(room('88:88 PM'), '44:44 PM');
+      expect(room('KM/H'), 'KM/H');
+    });
+
+    test('is what the check fits to the rect: a speed of 199 that fits where three of the widest digit do not is refused', () {
+      final j = full();
+      // 199 takes 140 on this face, its room 300.
+      bound(j, 'hero.text')['rect'] = [480, 300, 200, 180];
+      final measured = <String>[];
+      final refusals = checkPack(parsed(j), measure: (t, {required family, required size, required weight, required tabular, spacing = 0, height}) {
+        measured.add(t);
+        return face(t, family: family, size: size, weight: weight, tabular: tabular);
+      });
+      expect(measured, contains('444'));
+      expect(measured, isNot(contains('199')));
+      expect(refusals.where((r) => r.rule == PackRule.textFit).map((r) => r.where).join(), contains('hero.text'));
+    });
+  });
+
   group('line height', () {
     test('is measured by the check: a figure set tight fits where a loose one does not', () {
       final j = full();

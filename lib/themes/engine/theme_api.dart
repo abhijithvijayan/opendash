@@ -15,7 +15,8 @@ import '../../theme_pack/core_data.dart' show CoreRegion, CoreRing;
 export '../../models/vehicle_data.dart' show DriveMode;
 export '../../theme/dash_theme.dart' show DashTheme, DashPalette;
 export 'readouts.dart';
-export 'wallpaper_glass.dart' show FittedGlass, WallpaperGlass;
+export 'wallpaper_glass.dart' show FigureRoom, FittedGlass, WallpaperGlass;
+export '../../theme_pack/pack_check.dart' show painterMeasure, widestDigits;
 export '../../theme_pack/pack_format.dart'
     show
         Pack,
