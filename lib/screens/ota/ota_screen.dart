@@ -271,6 +271,15 @@ class _UpToDate extends ConsumerWidget {
   }
 }
 
+List<Widget> _notes(OtaRelease release) => [
+      if (release.notes.trim().isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Text("What's new", style: DashText.caption(DashType.floor)),
+        const SizedBox(height: 6),
+        Text(release.notes.trim(), key: const ValueKey('ota-notes'), style: DashText.caption(DashType.floor, color: DashColors.bone)),
+      ],
+    ];
+
 class _ReleaseHeader extends StatelessWidget {
   const _ReleaseHeader(this.release);
   final OtaRelease release;
@@ -301,12 +310,7 @@ class _Available extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ReleaseHeader(release),
-        if (release.notes.trim().isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text("What's new", style: DashText.caption(DashType.floor)),
-          const SizedBox(height: 6),
-          Text(release.notes.trim(), key: const ValueKey('ota-notes'), style: DashText.caption(DashType.floor, color: DashColors.bone)),
-        ],
+        ..._notes(release),
         if (ota.auto) ...[
           const SizedBox(height: 8),
           Text('It downloads by itself on Wi-Fi or over-the-air updates.', key: const ValueKey('ota-auto-download'), style: DashText.caption(DashType.floor)),
@@ -410,6 +414,9 @@ class _Ready extends ConsumerWidget {
           'OpenDash closes for a few seconds while Android installs it, then comes back by itself. Your settings are kept.',
           style: DashText.caption(DashType.floor),
         ),
+        // Downloaded by itself, it was never shown with its notes before:
+        // they are read here before Install (owner, 2026-12-22).
+        ..._notes(release),
         if (refusal != null) ...[
           const SizedBox(height: 8),
           Text(OtaNotifier.refusalText(refusal), key: const ValueKey('ota-install-held'), style: DashText.caption(DashType.floor, color: DashColors.warning)),
