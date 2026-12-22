@@ -219,9 +219,14 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
       ref.read(appsSheetActionsProvider).themes(widget.surface);
       return;
     }
+    final actions = ref.read(appsSheetActionsProvider);
+    if (a.howTo) {
+      uiTap('apps-tile', {'id': a.entry!.id, 'how_to': true});
+      actions.howTo(widget.surface, a.entry!);
+      return;
+    }
     uiTap('apps-tile', {'id': a.entry?.id ?? (a.warned != null ? 'flagged' : 'other')});
     final entry = a.entry;
-    final actions = ref.read(appsSheetActionsProvider);
     if (a.warned case final w?) {
       actions.warnedOpen(widget.surface, w);
     } else if (entry == null) {
@@ -266,7 +271,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
   /// A long press on a tile: Remove, through Android's own dialog, for an
   /// app the rider installed; a word on why not for the rest.
   void _askRemove(SheetApp a) {
-    if (AppsSheet.own(a)) return;
+    if (AppsSheet.own(a) || a.howTo) return;
     HapticFeedback.mediumImpact();
     uiTap('apps-tile-hold', {'removable': _removable(a)});
     logModalShow('app_remove', reason: _removable(a) ? 'removable' : 'protected');
@@ -375,6 +380,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
       outside: outside,
       launchable: launchable,
       stock: !stockGone,
+      howTo: (a) => a.offersHowTo(build: BuildInfo.number ?? 0, beta: beta),
     ),
     ];
     final updates = catalog.where((a) => statuses[a.id] == AppStatus.updateAvailable).length;
@@ -1176,7 +1182,7 @@ class _Tile extends ConsumerWidget {
     // little less than the full icon and its name: the icon gives way,
     // the name (20 px, the floor) does not.
     return LayoutBuilder(builder: (context, box) {
-    final size = (box.maxHeight - _labelRoom).clamp(48.0, AppsSheet.icon);
+    final size = (box.maxHeight - _labelRoom - (app.howTo ? _captionRoom : 0)).clamp(48.0, AppsSheet.icon);
     // The way back: the gauge the island's Dashboard key shows, not a
     // letter (OpenDash is not in Android's own list of app icons).
     final dashboard = identical(app, AppsSheet.dashboardTile);
@@ -1249,6 +1255,16 @@ class _Tile extends ConsumerWidget {
             child: Text(app.label,
                 maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: DashText.value(20, color: theme.bone)),
           ),
+          if (app.howTo)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text('How to install',
+                  key: ValueKey('apps-tile-how-to-${app.id}'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: DashText.caption(DashType.floor, color: theme.ash)),
+            ),
         ],
       ),
     );
@@ -1257,6 +1273,9 @@ class _Tile extends ConsumerWidget {
 
   /// The gap and one line of the 20 px name under the icon.
   static const _labelRoom = 8.0 + 28.0;
+
+  /// The how-to tile's second line, at the text floor.
+  static const _captionRoom = 28.0;
 }
 
 class _Button extends ConsumerWidget {

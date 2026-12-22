@@ -18,6 +18,7 @@ class AppIcon extends StatelessWidget {
     'brave',
     'browser',
     'maps',
+    'map',
     'newpipe',
     'weather',
     'localsend',
@@ -134,6 +135,21 @@ class _AppIconPainter extends CustomPainter {
           ..close();
         canvas.drawPath(pin, stroke);
         canvas.drawCircle(Offset(w * 0.5, h * 0.38), w * 0.1, stroke);
+      case 'map':
+        // A folded paper map, three panels: no pin, so it is nobody's mark.
+        final fold = Path()
+          ..moveTo(w * 0.12, h * 0.26)
+          ..lineTo(w * 0.37, h * 0.16)
+          ..lineTo(w * 0.63, h * 0.26)
+          ..lineTo(w * 0.88, h * 0.16)
+          ..lineTo(w * 0.88, h * 0.74)
+          ..lineTo(w * 0.63, h * 0.84)
+          ..lineTo(w * 0.37, h * 0.74)
+          ..lineTo(w * 0.12, h * 0.84)
+          ..close();
+        canvas.drawPath(fold, stroke);
+        canvas.drawLine(Offset(w * 0.37, h * 0.16), Offset(w * 0.37, h * 0.74), stroke);
+        canvas.drawLine(Offset(w * 0.63, h * 0.26), Offset(w * 0.63, h * 0.84), stroke);
       case 'newpipe':
         // A screen with a play triangle.
         canvas.drawRRect(

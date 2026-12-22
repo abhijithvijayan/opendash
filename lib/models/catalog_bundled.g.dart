@@ -2,7 +2,7 @@
 
 const kBundledCatalogJson = r'''{
   "schema": 1,
-  "issued": 23,
+  "issued": 24,
   "apps": [
     {
       "id": "android-auto",
@@ -97,7 +97,9 @@ const kBundledCatalogJson = r'''{
       "package": "com.google.android.apps.maps",
       "description": "Maps and directions by Google, installed by the rider",
       "signer": "f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83",
-      "usableWhileRiding": true
+      "usableWhileRiding": true,
+      "icon": "map",
+      "howTo": "https://t.me/opendash_official/18/52"
     },
     {
       "id": "waze",

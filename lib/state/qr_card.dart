@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants.dart';
+import '../models/app_catalog.dart';
 import '../models/scooter_model.dart';
 import '../models/vehicle_data.dart';
 import '../providers/mock_provider.dart';
@@ -90,6 +91,23 @@ class QrCardNotifier extends Notifier<QrCard?> {
         caption: _companionCaption,
         url: page,
         shown: shownAddress(page),
+      ),
+      from: from,
+    );
+  }
+
+  /// How to get [app], an outside app, onto the scooter
+  /// ([CatalogApp.howTo]): a guide the rider follows on the phone.
+  void howTo(CatalogApp app, {required String from}) {
+    final u = Uri.parse(app.howTo);
+    show(
+      QrCard(
+        id: 'how-to-${app.id}',
+        title: '${app.name}: how to install it',
+        caption:
+            'Scan with your phone for the riders\' step-by-step guide in the OpenDash community. ${app.name} is its maker\'s own app: OpenDash does not include it.',
+        url: app.howTo,
+        shown: '${u.host}${u.path}',
       ),
       from: from,
     );
