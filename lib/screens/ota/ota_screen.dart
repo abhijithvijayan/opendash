@@ -159,7 +159,7 @@ class _OpenDashCard extends ConsumerWidget {
           const SizedBox(height: 4),
           Center(
             child: TextButtonLink(
-              'The phone app can send updates too: get it',
+              'Get the OpenDash Companion phone app',
               key: const ValueKey('ota-companion'),
               onTap: () => ref.read(qrCardProvider.notifier).companionApp(from: 'updates'),
             ),
