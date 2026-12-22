@@ -186,7 +186,7 @@ class UpdateNudgeCard extends ConsumerWidget {
             const SizedBox(height: 10),
             Text(
               found != null
-                  ? '${updateSizeLead(found.size)}$updateOnMobileNote'
+                  ? '${updateSizeLead(found.size)}$updateCardNote'
                   : hint != null
                   ? hintBody
                   : forLink
