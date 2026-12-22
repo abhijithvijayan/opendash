@@ -184,6 +184,29 @@ class _GlassMark extends SingleChildRenderObjectWidget {
 
 class _RenderGlassMark extends RenderProxyBox {}
 
+/// A figure in the least width its count of digits takes ([minWidth], from
+/// the face's widest digit), so what stands round it (a plate, a unit) steps
+/// only when a digit is added, never between an 11 and a 48 (owner,
+/// 2026-12-22). [drawnText] reads the whole room as drawn.
+class FigureRoom extends SingleChildRenderObjectWidget {
+  const FigureRoom({super.key, required this.minWidth, super.child});
+  final double minWidth;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFigureRoom(BoxConstraints(minWidth: minWidth));
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderFigureRoom).additionalConstraints = BoxConstraints(
+        minWidth: minWidth,
+      );
+}
+
+class _RenderFigureRoom extends RenderConstrainedBox {
+  _RenderFigureRoom(BoxConstraints c) : super(additionalConstraints: c);
+}
+
 /// Where a screen's ground and the glass over it meet: the ground publishes
 /// its blurred copy here, made once per picture, and every [WallpaperGlass]
 /// under the scope draws its piece of it. The ground covers the scope's box.
@@ -503,7 +526,7 @@ class _RenderGlassPiece extends RenderProxyBox {
 /// Where text is drawn under [root], in [ref]'s coordinates: the glyphs'
 /// own boxes, not the boxes laid out for them, so a short reading in a slot
 /// sized for the longest gives a short rect. [within] keeps only text that
-/// lies in it; with [skipGlass], text on a [WallpaperGlass] of its own is
+/// lies in it; a figure in a [FigureRoom] gives the room's width; with [skipGlass], text on a [WallpaperGlass] of its own is
 /// left out (it needs no second plate). Text faded out is left out.
 List<Rect> drawnText(
   RenderObject root,
@@ -518,6 +541,24 @@ List<Rect> drawnText(
     // Faded out, it is not read: no plate waits under it.
     if (o is RenderOpacity && o.opacity == 0) return;
     if (o is RenderAnimatedOpacity && o.opacity.value == 0) return;
+    if (o is _RenderFigureRoom && o.attached && o.hasSize) {
+      final from = out.length;
+      o.visitChildren(visit);
+      final room = MatrixUtils.transformRect(
+        o.getTransformTo(ref),
+        Offset.zero & o.size,
+      );
+      for (var i = from; i < out.length; i++) {
+        final t = out[i];
+        out[i] = Rect.fromLTRB(
+          math.min(t.left, room.left),
+          t.top,
+          math.max(t.right, room.right),
+          t.bottom,
+        );
+      }
+      return;
+    }
     if (o is RenderParagraph && o.attached && o.hasSize) {
       final text = o.text.toPlainText();
       if (text.trim().isNotEmpty && (inColor == null || _inks(o.text, inColor))) {

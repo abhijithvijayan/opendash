@@ -592,6 +592,42 @@ class _Interpreter {
     color: color,
   );
 
+  static final _digit = RegExp('[0-9]');
+  static final _rooms = <(String, double, int, bool, double, String), double>{};
+
+  /// The least width a figure is drawn in: its digits as the face's widest
+  /// (`widestDigits`, as the check fits it), so it is one width for each
+  /// count of digits. Null for text with no digit in it.
+  static double? _room(
+    String text,
+    String family,
+    double size,
+    int weight,
+    bool tabular,
+    double spacing,
+  ) => !text.contains(_digit)
+      ? null
+      : _rooms[(family, size, weight, tabular, spacing, text.replaceAll(_digit, '0'))] ??=
+            painterMeasure(
+              widestDigits(
+                text,
+                painterMeasure,
+                family: family,
+                size: size,
+                weight: weight,
+                tabular: tabular,
+                spacing: spacing,
+              ),
+              family: family,
+              size: size,
+              weight: weight,
+              tabular: tabular,
+              spacing: spacing,
+            ).width;
+
+  static Widget _roomed(double? room, Widget text) =>
+      room == null ? text : FigureRoom(minWidth: room, child: text);
+
   /// A soft light in [c] round text or a glyph, [w] wide.
   static List<Shadow> _glow(Color c, double w) => [
     Shadow(color: c.withValues(alpha: 0.72), blurRadius: w),
@@ -629,6 +665,7 @@ class _Interpreter {
     List<Widget> after = const [],
     String valign = 'center',
     Key? key,
+    double? room,
   }) {
     if (after.isNotEmpty) {
       return Align(
@@ -641,7 +678,17 @@ class _Interpreter {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Text(text, key: key, maxLines: 1, softWrap: false, style: style),
+              _roomed(
+                room,
+                Text(
+                  text,
+                  key: key,
+                  maxLines: 1,
+                  softWrap: false,
+                  textAlign: _textAlign(align),
+                  style: style,
+                ),
+              ),
               ...after,
             ],
           ),
@@ -664,13 +711,16 @@ class _Interpreter {
           : FittedBox(
               fit: BoxFit.scaleDown,
               alignment: _align(align, valign),
-              child: Text(
-                text,
-                key: key,
-                maxLines: stacked,
-                softWrap: false,
-                textAlign: _textAlign(align),
-                style: style,
+              child: _roomed(
+                room,
+                Text(
+                  text,
+                  key: key,
+                  maxLines: stacked,
+                  softWrap: false,
+                  textAlign: _textAlign(align),
+                  style: style,
+                ),
               ),
             ),
     );
@@ -690,6 +740,7 @@ class _Interpreter {
     bool unknown = false,
     String? own,
     Color? now,
+    String align = 'left',
   }) {
     return [
       for (final x in all)
@@ -740,11 +791,21 @@ class _Interpreter {
             return reading(
               x.bind!,
               s,
-              (r) => Text(
+              (r) => _roomed(
+                _room(
+                  '$lead${r.text.toUpperCase()}',
+                  family,
+                  x.size,
+                  x.weight,
+                  tabular,
+                  x.spacing,
+                ),
+                Text(
                 '$lead${r.text.toUpperCase()}',
                 key: key,
                 maxLines: 1,
                 softWrap: false,
+                textAlign: _textAlign(align),
                 style: style(
                   l.reading(
                     r,
@@ -752,6 +813,7 @@ class _Interpreter {
                     stateColoured:
                         binding.stateColoured || binding.roles.isNotEmpty,
                   ),
+                ),
                 ),
               ),
             );
@@ -813,6 +875,7 @@ class _Interpreter {
           unknown: r.unknown,
           own: e.color,
           now: color,
+          align: e.align,
         );
         final text =
             '${e.upperCase ? r.text.toUpperCase() : r.text}${joined != null && (!r.unknown || joined.keep) ? tail : ''}';
@@ -836,6 +899,9 @@ class _Interpreter {
           after: after,
           valign: e.valign,
           key: _named(e),
+          room: binding.widest == null
+              ? null
+              : _room(text, e.family, e.size, e.weight, e.tabular, e.spacing),
         );
       }),
     );
@@ -1219,7 +1285,12 @@ class _Interpreter {
 
   /// How wide a figure's text reads now, with what flows after it.
   static double _natural(PackElement x, TripView t) {
-    double suffix(List<PackSuffix> all, String family, bool unknown) {
+    double suffix(
+      List<PackSuffix> all,
+      String family,
+      bool unknown, [
+      bool tabular = false,
+    ]) {
       var w = 0.0;
       for (final s in all) {
         if (unknown && !s.keep) continue;
@@ -1227,15 +1298,20 @@ class _Interpreter {
             '${s.space ? ' ' : ''}${s.text ?? (s.bind!.startsWith('trip.') ? tripReading(t, s.bind!.substring(5)).text.toUpperCase() : s.widest.trim())}';
         w +=
             s.gap +
-            _width(
-              text,
-              _style(
-                family,
-                s.size,
-                s.weight,
-                const Color(0xFF000000),
-                spacing: s.spacing,
-                tabular: true,
+            math.max(
+              s.bind == null
+                  ? 0
+                  : _room(text, family, s.size, s.weight, tabular, s.spacing) ?? 0,
+              _width(
+                text,
+                _style(
+                  family,
+                  s.size,
+                  s.weight,
+                  const Color(0xFF000000),
+                  spacing: s.spacing,
+                  tabular: true,
+                ),
               ),
             );
       }
@@ -1245,21 +1321,25 @@ class _Interpreter {
     return switch (x) {
       PackReadout() when x.bind.startsWith('trip.') => () {
         final r = tripReading(t, x.bind.substring(5));
+        final text = x.upperCase ? r.text.toUpperCase() : r.text;
         return math.min(
               x.rect.width,
-              _width(
-                x.upperCase ? r.text.toUpperCase() : r.text,
-                _style(
-                  x.family,
-                  x.size,
-                  x.weight,
-                  const Color(0xFF000000),
-                  spacing: x.spacing,
-                  tabular: x.tabular,
+              math.max(
+                _room(text, x.family, x.size, x.weight, x.tabular, x.spacing) ?? 0,
+                _width(
+                  text,
+                  _style(
+                    x.family,
+                    x.size,
+                    x.weight,
+                    const Color(0xFF000000),
+                    spacing: x.spacing,
+                    tabular: x.tabular,
+                  ),
                 ),
               ),
             ) +
-            suffix(x.suffix, x.family, r.unknown);
+            suffix(x.suffix, x.family, r.unknown, x.tabular);
       }(),
       PackLabel() =>
         _width(
