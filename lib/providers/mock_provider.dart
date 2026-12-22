@@ -1375,6 +1375,11 @@ class VehicleNotifier extends Notifier<VehicleData> {
   /// (`BOOL_*_TOGGLE_STAT`, true = handed to the vehicle).
   void Function(RidingFeature feature, bool ok)? featureAckHandler;
 
+  /// Set by RidingSettings: every `REGEN_SETTINGS_UPDATE` the vehicle
+  /// sends, as sent, before it is mapped. While a pick waits, the next one
+  /// is its answer (stock `SettingsInfoManager.updateRegenSettings`).
+  void Function(int echo)? regenEchoHandler;
+
   /// The profile's "calls on the dashboard" value and its consent, as the
   /// vehicle replays them at unlock (null = not in this batch). Set by the
   /// Bluetooth settings notifier.
