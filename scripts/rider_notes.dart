@@ -12,7 +12,10 @@ void main(List<String> args) {
     stderr.writeln('usage: dart run scripts/rider_notes.dart <version>');
     exit(64);
   }
-  final notes = releaseNotes[args.single];
+  // A version without its own entry (a fix release) carries the newest one
+  // before it, as the app does (`notesFor`): 0.6.1 tells a 0.5 rider what
+  // 0.6 is.
+  final notes = notesFor(args.single);
   stdout.writeln('## OpenDash ${args.single}\n');
   stdout.writeln('<details>\n<summary>Shown on the scooter</summary>\n');
   stdout.writeln('<!-- app -->');

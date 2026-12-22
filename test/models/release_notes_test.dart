@@ -14,7 +14,10 @@ void main() {
   });
 
   test('the notes for a version are the newest written for it or before it', () {
-    expect(notesFor(appVersion)?.version, appVersion);
+    // A fix release (0.6.1) has none of its own and keeps the newest before it.
+    final current = notesFor(appVersion)!.version;
+    expect(compareVersions(current, appVersion), lessThanOrEqualTo(0));
+    expect(releaseNotes.keys.where((v) => compareVersions(v, current) > 0 && compareVersions(v, appVersion) <= 0), isEmpty);
     expect(notesFor('0.0.1'), isNull);
     expect(notesFor('99.0.0')?.version, releaseNotes.keys.reduce((a, b) => compareVersions(a, b) > 0 ? a : b));
   });
