@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/painting.dart' show Size;
@@ -74,6 +75,18 @@ String withdrawalId(String storedId) => PackRegistry.isGalleryThemeId(storedId)
     : storedId;
 
 Future<String> _shaOf(Uint8List bytes) => Isolate.run(() => sha256Hex(bytes));
+
+Future<({Pack? pack, List<PackRefusal> refusals})> _parse(
+  Uint8List bytes,
+  bool gallery,
+) => Isolate.run(() => parsePack(bytes, fromGallery: gallery));
+
+Future<(({Pack? pack, List<PackRefusal> refusals}), String)> _parseAndHash(
+  Uint8List bytes,
+  bool gallery,
+) => Isolate.run(
+  () => (parsePack(bytes, fromGallery: gallery), sha256Hex(bytes)),
+);
 
 const _pendingMax = 16 * 1024;
 const _pictureMax = 8 * 1024 * 1024;
@@ -652,6 +665,7 @@ class PackInbox extends Notifier<void> {
       File('${dir.path}/theme-packs/$sha.odtheme'),
       PackCore.maxBytes,
     );
+    final hashing = Stopwatch()..start();
     if (bytes == null || await _shaOf(bytes) != sha) {
       return _refuse(
         'A theme',
@@ -680,6 +694,7 @@ class PackInbox extends Notifier<void> {
       gallery: gallery,
       mayStage: mayStage,
       onRefused: onRefused,
+      hashed: (sha: sha, ms: hashing.elapsedMilliseconds),
     );
   }
 
@@ -694,6 +709,9 @@ class PackInbox extends Notifier<void> {
   /// answer, its id the one to try) and takes the place only when a rider
   /// has tried it and pressed Keep. [mayStage] off refuses such an update:
   /// only one can be tried at a time.
+  ///
+  /// [hashed]: [bytes]' SHA-256, already found by the caller, and how long
+  /// that took. [onPicture]: how many of its pictures are made, of how many.
   Future<({String id, String name, bool staged})?> installBytes(
     Uint8List bytes, {
     required String space,
@@ -702,15 +720,30 @@ class PackInbox extends Notifier<void> {
     bool mayStage = true,
     bool silent = false,
     void Function(String reason)? onRefused,
+    ({String sha, int ms})? hashed,
+    void Function(int done, int of)? onPicture,
   }) async {
     final store = ref.read(packStoreProvider);
     if (store == null) {
       onRefused?.call('OpenDash could not store this theme.');
       return null;
     }
-    final (parsed, sha) = await Isolate.run(
-      () => (parsePack(bytes, fromGallery: gallery), sha256Hex(bytes)),
-    );
+    // How long each step took, logged once it is in: a photo pack sat on
+    // Checking for long on the scooter and nothing said where (2026-12-22).
+    final watch = Stopwatch()..start();
+    final timing = <String, Object>{
+      if (hashed != null && hashed.ms > 0) 'hashMs': hashed.ms,
+    };
+    int lap() {
+      final ms = watch.elapsedMilliseconds;
+      watch.reset();
+      return ms;
+    }
+
+    final (parsed, sha) = hashed == null
+        ? await _parseAndHash(bytes, gallery)
+        : (await _parse(bytes, gallery), hashed.sha);
+    timing['parseMs'] = lap();
     if (!ref.mounted) return null;
     final pack = parsed.pack;
     if (pack == null) {
@@ -793,15 +826,35 @@ class PackInbox extends Notifier<void> {
     final codec = ref.read(pictureCodecProvider);
     final pictures = <String, PackPicture>{};
     final pngs = <String, Uint8List>{};
-    for (final MapEntry(:key, :value) in pack.assets.entries) {
-      final room = pictureRoom(pack, key);
-      final coded = await codec.recode(
-        value.data,
-        size: room.size,
-        fit: room.fit,
-      );
-      if (!ref.mounted) return null;
-      if (coded == null) {
+    // A few at a time: each one's PNG is made on a thread of its own while
+    // the engine decodes the next. Not all at once, for the memory.
+    final assets = pack.assets.entries.toList();
+    final coded = List<CodedPicture?>.filled(assets.length, null);
+    var next = 0, done = 0, slowest = 0;
+    var unreadable = false;
+    if (assets.isNotEmpty) onPicture?.call(0, assets.length);
+    Future<void> worker() async {
+      while (!unreadable && next < assets.length && ref.mounted) {
+        final i = next++;
+        final MapEntry(:key, :value) = assets[i];
+        final room = pictureRoom(pack, key);
+        final one = Stopwatch()..start();
+        coded[i] = await codec.recode(value.data, size: room.size, fit: room.fit);
+        slowest = math.max(slowest, one.elapsedMilliseconds);
+        if (!ref.mounted) return;
+        onPicture?.call(++done, assets.length);
+        if (coded[i] == null) unreadable = true;
+      }
+    }
+
+    await Future.wait([for (var w = 0; w < math.min(3, assets.length); w++) worker()]);
+    if (!ref.mounted) return null;
+    timing['pictures'] = assets.length;
+    timing['recodeMs'] = lap();
+    timing['recodeMaxMs'] = slowest;
+    for (final (i, MapEntry(:key)) in assets.indexed) {
+      final c = coded[i];
+      if (c == null) {
         return _refuse(
           pack.name,
           'the picture "$key" could not be read.',
@@ -810,10 +863,11 @@ class PackInbox extends Notifier<void> {
           onRefused: onRefused,
         );
       }
-      pictures[key] = coded.rgba;
-      pngs[key] = coded.png;
+      pictures[key] = c.rgba;
+      pngs[key] = c.png;
     }
     final judged = await judgePicturesOffThread(pack, pictures);
+    timing['judgeMs'] = lap();
     if (!ref.mounted) return null;
     if (judged.refusal case final r?) {
       return _refuse(
@@ -851,7 +905,9 @@ class PackInbox extends Notifier<void> {
       if (failed != null) {
         return _refuse(pack.name, failed, id: id, onRefused: onRefused);
       }
+      timing['writeMs'] = lap();
       final theme = await PackRegistry.loadStagedOffThread(store);
+      timing['loadMs'] = lap();
       if (!ref.mounted) return null;
       if (theme == null) {
         store.discard();
@@ -862,6 +918,7 @@ class PackInbox extends Notifier<void> {
           onRefused: onRefused,
         );
       }
+      logEvent('theme', 'install_timing', {'id': logThemeId(id), ...timing});
       logEvent('theme', 'pack_staged', {
         'id': logThemeId(id),
         'version': pack.version,
@@ -887,8 +944,10 @@ class PackInbox extends Notifier<void> {
     if (failed != null) {
       return _refuse(pack.name, failed, id: id, onRefused: onRefused);
     }
+    timing['writeMs'] = lap();
     final entry = store.index().firstWhere((p) => p.storedId == id);
     final theme = await PackRegistry.loadOffThread(store, entry);
+    timing['loadMs'] = lap();
     if (!ref.mounted) return null;
     if (theme == null) {
       // Never an entry with nothing behind it.
@@ -901,6 +960,7 @@ class PackInbox extends Notifier<void> {
       );
     }
     PackRegistry.add(theme);
+    logEvent('theme', 'install_timing', {'id': logThemeId(id), ...timing});
     logEvent('theme', 'pack_installed', {
       'id': logThemeId(id),
       'version': pack.version,

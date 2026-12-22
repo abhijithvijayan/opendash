@@ -449,7 +449,9 @@ class _GalleryCard extends ConsumerWidget {
     final checking = getting && ref.watch(galleryCheckingProvider.select((c) => c.contains(e.id)));
     final action = getting
         ? checking
-              ? 'Checking…'
+              ? part != null
+                    ? 'Checking… ${(part * 100).floor()}%'
+                    : 'Checking…'
               : part != null
               ? 'Getting… ${(part * 100).floor()}%'
               : 'Getting…'
@@ -505,7 +507,7 @@ class _GalleryCard extends ConsumerWidget {
                       alignment: Alignment.centerLeft,
                       child: FractionallySizedBox(
                         key: ValueKey('gallery-progress-${e.id}'),
-                        widthFactor: checking ? 1.0 : (part ?? 0).clamp(0.0, 1.0),
+                        widthFactor: checking && part == null ? 1.0 : (part ?? 0).clamp(0.0, 1.0),
                         child: Container(height: 6, color: DashColors.bone),
                       ),
                     ),
