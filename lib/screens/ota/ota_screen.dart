@@ -8,7 +8,7 @@ import '../../providers/mock_provider.dart';
 import '../../state/firmware_state.dart';
 import '../../state/helper_status.dart';
 import '../../state/ota_state.dart';
-import '../../state/update_offer.dart' show updateMegabytes, updateOnMobileNote, updateSizeLead;
+import '../../state/update_offer.dart' show updateCardNote, updateMegabytes;
 import '../../state/qr_card.dart';
 import '../../state/usage_ping.dart';
 import '../../state/view_keep.dart';
@@ -131,35 +131,17 @@ class _OpenDashCard extends ConsumerWidget {
               },
             ),
           ),
-          const SizedBox(height: 16),
-          Text('Check for OpenDash updates', style: DashText.caption(DashType.floor)),
-          const SizedBox(height: 8),
-          ChipRow<bool>(
+          const SizedBox(height: 12),
+          ToggleRow(
             key: const ValueKey('ota-auto'),
-            options: const [true, false],
+            label: 'Check by itself',
+            caption: ota.auto ? 'Looks for new versions and downloads them on Wi-Fi.' : 'Only when you tap Check now.',
             value: ota.auto,
-            label: (auto) => auto ? 'Automatically' : 'Only when I ask',
-            onSelected: (auto) {
+            onChanged: (auto) {
               uiTap('ota-auto', {'auto': auto});
               n.setAuto(auto);
             },
           ),
-          const SizedBox(height: 6),
-          GestureDetector(
-            key: const ValueKey('ota-companion'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => ref.read(qrCardProvider.notifier).companionApp(from: 'updates'),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                ota.auto
-                    ? 'The OpenDash Companion phone app also sends new versions here by itself. Tap here to get the app.'
-                    : 'With "Only when I ask", the OpenDash Companion phone app sends a new version only when you tell it to. Tap here to get the app.',
-                style: DashText.caption(DashType.floor),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
           ToggleRow(
             key: const ValueKey('ota-beta'),
             label: 'Beta updates',
@@ -170,9 +152,17 @@ class _OpenDashCard extends ConsumerWidget {
           ToggleRow(
             key: const ValueKey('usage-ping'),
             label: 'Count this install',
-            caption: 'Once a week: OpenDash version, scooter model, software and head unit hardware. No ID, nothing about you',
+            caption: 'Once a week: versions and scooter model. No ID, nothing about you.',
             value: ref.watch(usagePingProvider),
             onChanged: ref.read(usagePingProvider.notifier).set,
+          ),
+          const SizedBox(height: 4),
+          Center(
+            child: TextButtonLink(
+              'The phone app can send updates too: get it',
+              key: const ValueKey('ota-companion'),
+              onTap: () => ref.read(qrCardProvider.notifier).companionApp(from: 'updates'),
+            ),
           ),
         ],
       ),
@@ -281,7 +271,7 @@ class _ReleaseHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('OpenDash ${release.version}', style: DashText.title(22)),
-        Text(['build ${release.build}', if (facts.isNotEmpty) facts].join(' · '), style: DashText.caption(DashType.floor)),
+        if (facts.isNotEmpty) Text(facts, style: DashText.caption(DashType.floor)),
       ],
     );
   }
@@ -306,21 +296,12 @@ class _Available extends ConsumerWidget {
           const SizedBox(height: 6),
           Text(release.notes.trim(), key: const ValueKey('ota-notes'), style: DashText.caption(DashType.floor, color: DashColors.bone)),
         ],
-        if (release.url.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(release.url, style: DashText.caption(DashType.floor)),
-        ],
         if (ota.auto) ...[
           const SizedBox(height: 8),
-          Text('It downloads by itself the next time the scooter is parked on Wi-Fi.', key: const ValueKey('ota-auto-download'), style: DashText.caption(DashType.floor)),
-        ],
-        if (!ref.watch(vehicleProvider.select((v) => v.wifiConnected))) ...[
+          Text('It downloads by itself on Wi-Fi.', key: const ValueKey('ota-auto-download'), style: DashText.caption(DashType.floor)),
+        ] else if (!ref.watch(vehicleProvider.select((v) => v.wifiConnected))) ...[
           const SizedBox(height: 8),
-          Text(
-            '${updateSizeLead(release.size)}$updateOnMobileNote',
-            key: const ValueKey('ota-mobile-note'),
-            style: DashText.caption(DashType.floor, color: DashColors.bone),
-          ),
+          Text(updateCardNote, key: const ValueKey('ota-mobile-note'), style: DashText.caption(DashType.floor)),
         ],
         const SizedBox(height: 16),
         _BigButton(
@@ -370,10 +351,6 @@ class _Downloading extends ConsumerWidget {
           key: const ValueKey('ota-progress-line'),
           style: DashText.value(18),
         ),
-        if (!ota.background && !ref.watch(vehicleProvider.select((v) => v.wifiConnected))) ...[
-          const SizedBox(height: 4),
-          Text('Over mobile data this can take a while. It keeps going while you ride.', key: const ValueKey('ota-mobile-progress'), style: DashText.caption(DashType.floor)),
-        ],
         if (ota.background) ...[
           const SizedBox(height: 4),
           Text('Started by itself on Wi-Fi. It stops if Wi-Fi goes.', key: const ValueKey('ota-background'), style: DashText.caption(DashType.floor)),

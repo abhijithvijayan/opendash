@@ -101,7 +101,6 @@ void main() {
     await settle(tester);
     expect(container.read(otaScreenOpenProvider), isTrue);
     expect(find.text('OpenDash 0.2.0'), findsOneWidget);
-    expect(find.textContaining('build 120'), findsOneWidget);
     expect(find.textContaining('23 MB'), findsOneWidget);
     expect(k('ota-notes'), findsOneWidget);
     expect(container.read(bellProvider), isTrue, reason: 'seen, but not installed');
@@ -222,8 +221,8 @@ void main() {
     await tap(tester, 'ota-skip');
     expect(find.text('OpenDash is up to date'), findsOneWidget);
     expect(container.read(bellProvider), isFalse);
-    await tester.ensureVisible(find.text('Only when I ask'));
-    await tester.tap(find.text('Only when I ask'));
+    await tester.ensureVisible(k('ota-auto'));
+    await tester.tap(find.descendant(of: k('ota-auto'), matching: find.byType(DashSwitch)));
     await settle(tester);
     expect(container.read(otaProvider).auto, isFalse);
     await tester.pump(const Duration(seconds: 5));

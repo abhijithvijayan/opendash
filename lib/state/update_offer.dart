@@ -227,11 +227,8 @@ int updateMegabytes(num bytes) => (bytes / (1024 * 1024)).round();
 /// "45 MB. " or nothing when the release does not say its size.
 String updateSizeLead(int bytes) => bytes > 0 ? '${updateMegabytes(bytes)} MB. ' : '';
 
-/// What a download away from Wi-Fi costs, said before it starts.
-const updateOnMobileNote = 'Over mobile data it can take 15 minutes or more, and keeps going while you ride. Wi-Fi is much quicker.';
-
-/// The same on the home card, in fewer words.
-const updateCardNote = 'It can take 15 minutes or more. Wi-Fi is quicker.';
+/// Said where a download away from Wi-Fi is offered.
+const updateCardNote = 'It is quicker on Wi-Fi.';
 
 /// [staleCheckDays] at a calm stop in Park on our own home screen. Decided
 /// again at every change of screen, so the days are counted at each stop.

@@ -115,7 +115,7 @@ class LinkCard extends ConsumerWidget {
           Text('Over-the-air updates', style: DashText.title(24)),
           const SizedBox(height: 6),
           Text(
-            'A second route to OpenDash updates where the usual one is blocked. It runs as a VPN that carries only updates. The scooter’s own SIM does not carry updates: they still need Wi-Fi or a hotspot.',
+            'Finds OpenDash updates over the scooter’s SIM. A VPN that carries only OpenDash’s own traffic.',
             style: DashText.caption(DashType.floor),
           ),
           const SizedBox(height: 16),
@@ -130,9 +130,11 @@ class LinkCard extends ConsumerWidget {
               n.setEnabled(on);
             },
           ),
-          const SizedBox(height: 8),
-          Text(line(s, engine: engine), key: const ValueKey('link-line'), style: DashText.caption(DashType.floor)),
-          if (now != null) ...[
+          // What it is doing now says more than the standing line.
+          if (now == null) ...[
+            const SizedBox(height: 8),
+            Text(line(s, engine: engine), key: const ValueKey('link-line'), style: DashText.caption(DashType.floor)),
+          ] else ...[
             const SizedBox(height: 8),
             Row(
               children: [
