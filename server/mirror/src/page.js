@@ -40,9 +40,9 @@ export const APPS = [
 /// The dashboard itself, as the README pictures it (public/shots, drawn by
 /// tool/screenshots from the app's own code).
 export const SHOTS = [
+  ['riding', "OpenDash on the scooter's screen, riding in Hyper mode: speed, power, battery and range", 'Speed, power, battery and range'],
   ['light-theme', 'Classic theme in its light style, riding in Normal mode', 'Light by day, dark by night'],
   ['performance', 'Sport mode with the motor page: rpm, power, torque and temperatures', 'The motor, live'],
-  ['charging', 'Charging screen with charging power, range in each mode and time to full', 'Charging: power, energy, time to full'],
   ['diagnostics', 'Battery diagnostics with every cell voltage and the pack temperature', 'Battery diagnostics, down to each cell'],
 ];
 
@@ -105,8 +105,7 @@ footer{margin-top:4.5rem;color:var(--ash);font-size:.9rem}
 footer p{margin-bottom:.4rem}
 textarea{width:100%;min-height:11rem;background:var(--lift);color:var(--bone);border:1px solid var(--slate);border-radius:8px;padding:.9rem;font:inherit;font-size:.95rem}
 button{font:inherit;font-weight:600;background:var(--sky);color:var(--on-sky);border:0;border-radius:999px;padding:.7rem 1.2rem;cursor:pointer}
-.dash{margin:2.5rem 0 0}
-.dash img,.shots img{display:block;width:100%;height:auto;aspect-ratio:5/3;background:var(--lift);border-radius:10px;border:1px solid var(--slate)}
+.shots img{display:block;width:100%;height:auto;aspect-ratio:5/3;background:var(--lift);border-radius:10px;border:1px solid var(--slate)}
 .shots{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem 1.25rem;margin:0}
 .shots figure{margin:0}
 .shots figcaption{color:var(--ash);font-size:.9rem;margin-top:.5rem}
@@ -155,13 +154,12 @@ export function homePage({ apps, origin, links, githubUp }) {
   return shell(
     'OpenDash: get the apps',
     `<header><h1>OpenDash</h1><p class="lede">A dashboard for Ola S1 scooters. Start with the Companion on your phone: it puts OpenDash on the scooter and keeps it up to date.</p></header>
-<figure class="dash"><img src="/shots/riding.webp" width="1280" height="768" alt="OpenDash on the scooter's screen, riding in Hyper mode: speed, power, battery and range"></figure>
 ${hero}
-<h2>What it looks like</h2>
-<div class="shots">${SHOTS.map(([file, alt, caption]) => `<figure><img src="/shots/${file}.webp" width="800" height="480" loading="lazy" alt="${esc(alt)}"><figcaption>${esc(caption)}</figcaption></figure>`).join('')}</div>
 <h2>Join the community</h2>
 <p>Other riders, help with installing, and news of each release.</p>
 <ul class="plain join">${follow}</ul>
+<h2>What it looks like</h2>
+<div class="shots">${SHOTS.map(([file, alt, caption]) => `<figure><img src="/shots/${file}.webp" width="800" height="480" loading="lazy" alt="${esc(alt)}"><figcaption>${esc(caption)}</figcaption></figure>`).join('')}</div>
 <h2>All three apps</h2>
 ${rows}
 <h2>Check what you downloaded</h2>
