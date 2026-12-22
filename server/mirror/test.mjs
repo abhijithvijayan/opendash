@@ -521,6 +521,9 @@ test('/report: GitHub\'s new issue while there is one, the same details for the 
   assert.equal(r.status, 302);
   assert.equal(r.headers.get('Location'), `https://github.com/abhijithvijayan/opendash/issues/new?body=${encodeURIComponent(details)}`);
   assert.equal((await get('/report')).headers.get('Location'), 'https://github.com/abhijithvijayan/opendash/issues/new');
+  // The phone app's own reports go to its own repository; an app it does not know, to OpenDash's.
+  assert.equal((await get('/report?app=companion&body=x')).headers.get('Location'), 'https://github.com/abhijithvijayan/opendash-companion/issues/new?body=x');
+  assert.equal((await get('/report?app=__proto__')).headers.get('Location'), 'https://github.com/abhijithvijayan/opendash/issues/new');
   assert.equal(calls.length, 0);
 
   const off = await get(`/report?body=${encodeURIComponent(details)}`, {}, { UPSTREAM: 'off' });

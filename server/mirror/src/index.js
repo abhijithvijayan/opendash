@@ -412,14 +412,20 @@ async function get(request, env, ctx, url, slug) {
 }
 
 const REPORT_MAX = 4000;
-const ISSUES = 'https://github.com/abhijithvijayan/opendash/issues/new';
+// Where a report about each app is filed: ?app=companion from the phone app.
+const ISSUES = {
+  opendash: 'https://github.com/abhijithvijayan/opendash/issues/new',
+  companion: 'https://github.com/abhijithvijayan/opendash-companion/issues/new',
+};
 
 // /report: GitHub's new-issue form while there is one, with what the
 // dashboard filled in; without it, the same details to take to the community.
 async function report(env, ctx, url) {
   const body = (url.searchParams.get('body') ?? '').slice(0, REPORT_MAX);
   if (live(env)) {
-    const to = body ? `${ISSUES}?body=${encodeURIComponent(body)}` : ISSUES;
+    const app = url.searchParams.get('app') ?? '';
+    const issues = Object.hasOwn(ISSUES, app) ? ISSUES[app] : ISSUES.opendash;
+    const to = body ? `${issues}?body=${encodeURIComponent(body)}` : issues;
     return new Response(null, { status: 302, headers: { Location: to, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
   }
   return new Response(reportPage({ body, links: await followLinks(env, ctx) }), { headers: { ...HTML, 'Cache-Control': 'no-store' } });
