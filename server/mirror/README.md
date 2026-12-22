@@ -23,8 +23,14 @@ can reorder or replace that list without an app update).
   pack 3 MB, preview 512 KB) a 502. The apps take the index only if its
   Ed25519 signature verifies, and each file only if it hashes to what the
   index says.
-- Only `abhijithvijayan/opendash` and `abhijithvijayan/opendash-companion`.
-  Nothing is logged or stored about who asks.
+- Only `abhijithvijayan/opendash`, `abhijithvijayan/opendash-companion` and
+  `abhijithvijayan/opendash-link-releases`, plus the GitHub repositories the
+  signed catalogue names in an app's `releaseUrl` (read from the catalogue
+  this Worker carries, never from the caller), so the dashboard can list and
+  fetch a catalogue app when GitHub refuses it without a token (60 an hour
+  per address, shared behind a carrier's NAT). For those: `per_page` up to
+  100, nothing kept in the store, a file over 300 MB refused. Any other
+  repository is a 404. Nothing is logged or stored about who asks.
 
 A moved source cannot make the apps install something else: an APK installs
 only if it is signed with the release key.

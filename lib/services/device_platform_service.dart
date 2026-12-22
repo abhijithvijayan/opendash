@@ -272,12 +272,16 @@ class DevicePlatformService implements PlatformService {
     String filename, {
     String version = '',
     String asset = '',
+    String? base,
+    String? cert,
   }) async {
     return _fetching<String>('downloadFile', {
       'url': url,
       'filename': filename,
       'version': version,
       'asset': asset,
+      'base': ?base,
+      'cert': ?cert,
     });
   }
 
@@ -313,11 +317,15 @@ class DevicePlatformService implements PlatformService {
     String url, {
     String asset = '',
     int count = 15,
+    String? base,
+    String? cert,
   }) async {
     final list = await _fetching<List<Object?>>('appReleases', {
       'url': url,
       'asset': asset,
       'count': count,
+      'base': ?base,
+      'cert': ?cert,
     });
     return list == null
         ? null

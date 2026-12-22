@@ -18,6 +18,7 @@ import '../services/recovery_service.dart';
 import 'apps_sheet_state.dart';
 import 'catalog_state.dart';
 import 'dash_island.dart';
+import 'ota_state.dart' show OtaNotifier;
 import 'outside_apps.dart';
 import 'passcode_gate.dart';
 import 'presence_hold.dart';
@@ -29,6 +30,7 @@ import 'dash_snapshot.dart';
 import 'screen_state.dart';
 import 'settings_state.dart';
 import 'toast_state.dart';
+import 'usage_ping.dart' show updSourceIn;
 import '../services/platform_service.dart';
 import '../services/prefs_service.dart';
 
@@ -194,6 +196,25 @@ String downloadFailureText(String reason, {required bool mobileData}) => switch 
       'verify' => "The file didn't check out, so it wasn't installed.",
       _ => 'Download failed. Try again.',
     };
+
+final _githubReleases = RegExp(r'^https://github\.com/[^/]+/[^/]+/releases/?$');
+
+/// Where a catalogue app's release list and file are asked for, in order:
+/// null for the project's own host, and for a project on GitHub each update
+/// source that is a mirror, in the order OpenDash's own updates use
+/// (`OtaNotifier.sourceOrder`: pinned addresses first on bare mobile data,
+/// [bareMobile]). GitHub answers a client without a token 60 times an hour
+/// per address, and riders behind a carrier share addresses ("GitHub is
+/// busy", 2026-12-22); a mirror also still has a project GitHub took down.
+/// Codeberg and Mozilla's archive have no mirror.
+List<UpdateSource?> appReleaseSources(String releaseUrl, List<UpdateSource> sources, {bool bareMobile = false}) {
+  if (!_githubReleases.hasMatch(releaseUrl)) return const [null];
+  final out = <UpdateSource?>[
+    for (final s in OtaNotifier.sourceOrder(sources, null, preferPinned: bareMobile)) s.url == kGitHubApi ? null : s,
+  ];
+  if (!out.contains(null)) out.insert(0, null);
+  return out;
+}
 
 /// How far each app's download has got, 0 to 1, while it runs and GitHub
 /// gave its size; absent otherwise (the card then says only Downloading).
@@ -664,28 +685,126 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
         app.offered([seen.release]) == seen.release) {
       return (release: seen.release, answered: true, failure: null);
     }
+    // Every source in turn until one has the project's releases. Any failure
+    // moves on: a rate limit (403/429), a refusal (401/403), the project
+    // gone (an empty list for a 404, 451 for a takedown), a server error, a
+    // timeout, a name or TLS failure. The rider hears the first source's
+    // reason, and only when none answered.
+    final sources = await _sourcesFor(app);
+    final platform = ref.read(platformServiceProvider);
     List<Release>? listed;
-    var failure = 'other';
+    UpdateSource? via;
+    String? failure;
+    var outOfTime = false;
+    final budget = Timer(releaseAnswerWithin + mirrorAnswerWithin, () => outOfTime = true);
     try {
-      listed = await ref
-          .read(platformServiceProvider)
-          .appReleases(app.releaseUrl, asset: asset, count: app.releasesToSearch)
-          .timeout(releaseAnswerWithin, onTimeout: () {
-        failure = 'timeout';
-        return null;
-      });
-    } on FetchFailure catch (e) {
-      failure = e.reason;
+      for (final (i, source) in sources.indexed) {
+        if (outOfTime || !ref.mounted) break;
+        var reason = 'other';
+        List<Release>? got;
+        try {
+          got = await platform
+              .appReleases(app.releaseUrl, asset: asset, count: app.releasesToSearch, base: source?.url, cert: source?.certSha256)
+              .timeout(i == 0 ? releaseAnswerWithin : mirrorAnswerWithin, onTimeout: () {
+            reason = 'timeout';
+            return null;
+          });
+        } on FetchFailure catch (e) {
+          reason = e.reason;
+        }
+        final empty = got != null && got.isEmpty && sources.length > 1;
+        if (sources.length > 1) {
+          logEvent('apps', 'release_source', {
+            'id': app.id,
+            'source': _sourceLabel(source),
+            'ok': got != null && !empty,
+            if (got == null) 'reason': reason,
+            if (empty) 'reason': 'empty',
+          });
+        }
+        if (got != null && !empty) {
+          listed = got;
+          via = source;
+          break;
+        }
+        if (got != null) {
+          listed ??= got;
+        } else {
+          failure ??= reason;
+        }
+      }
+    } finally {
+      budget.cancel();
     }
-    if (listed == null) return (release: null, answered: false, failure: failure);
+    if (listed == null) return (release: null, answered: false, failure: failure ?? 'other');
     final r = app.offered(listed);
     final passed = r == null ? listed.length : listed.indexOf(r);
     if (passed > 0) logEvent('apps', 'release_pick', {'id': app.id, 'picked': r?.version, 'passed_over': passed});
-    if (r != null) _looked[app.id] = (release: r, asset: asset, at: now);
+    if (r != null) {
+      _looked[app.id] = (release: r, asset: asset, at: now);
+      _foundAt[app.id] = (version: r.version, via: via);
+    }
     return (release: r, answered: true, failure: r == null ? 'not_found' : null);
   }
 
+  /// After GitHub's own time ([releaseAnswerWithin]), each mirror's.
+  static const mirrorAnswerWithin = Duration(seconds: 15);
+
+  /// [appReleaseSources] for [app] on the network the head unit has now.
+  Future<List<UpdateSource?>> _sourcesFor(CatalogApp app) async {
+    final list = ref.read(updateSourcesProvider).list;
+    if (!_githubReleases.hasMatch(app.releaseUrl)) return const [null];
+    final bare = list.any((s) => s.certSha256 != null) &&
+        await OtaNotifier.onBareMobile(ref.read(platformServiceProvider), ref.read(vehicleProvider).wifiConnected);
+    return appReleaseSources(app.releaseUrl, list, bareMobile: bare);
+  }
+
+  /// A source by its place in the build's list, never its address.
+  String _sourceLabel(UpdateSource? s) => s == null ? 'gh' : updSourceIn(s.url, ref.read(builtInUpdateSourcesProvider));
+
+  /// [app]'s file for [version]: from the source its release was found at,
+  /// then from each other one ([_sourcesFor]) when that fails for any
+  /// reason but a full disk. A mirror's file goes through the same checks
+  /// (package, signer, version) as GitHub's, so it cannot change what is
+  /// installed. Throws [FetchFailure] with the first source's reason when
+  /// none gave it.
+  Future<String?> _download(CatalogApp app, String filename, String version, String asset, bool Function() cancelled) async {
+    final platform = ref.read(platformServiceProvider);
+    final seen = _foundAt[app.id];
+    final first = seen?.version == version ? seen!.via : null;
+    final sources = await _sourcesFor(app);
+    final order = [first, ...sources.where((s) => s != first)];
+    String? failure;
+    for (final source in order) {
+      if (cancelled() || !ref.mounted) return null;
+      var reason = 'other';
+      String? path;
+      try {
+        path = await platform.downloadFile(app.releaseUrl, filename, version: version, asset: asset, base: source?.url, cert: source?.certSha256);
+      } on FetchFailure catch (e) {
+        reason = e.reason;
+      }
+      if (order.length > 1) {
+        logEvent('apps', 'download_source', {
+          'id': app.id,
+          'source': _sourceLabel(source),
+          'ok': path != null,
+          if (path == null) 'reason': reason,
+        });
+      }
+      if (path != null) return path;
+      failure ??= reason;
+      if (reason == 'no_space') break;
+    }
+    if (cancelled()) return null;
+    throw FetchFailure(failure ?? 'other');
+  }
+
   final _looked = <String, ({Release release, String asset, int at})>{};
+
+  /// Where each app's release was last found (null: its own host), for its
+  /// download to go there first.
+  final _foundAt = <String, ({String version, UpdateSource? via})>{};
   static const lookupKeptFor = Duration(minutes: 5);
 
   /// The release an install of [app] would fetch, for the install dialog
@@ -865,12 +984,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
           seen?.version == version ? seen?.size : null,
           () => tracedPlatformCall(
             'downloadFile',
-            () => platform.downloadFile(
-              app.releaseUrl,
-              '${app.id}-update.apk',
-              version: version,
-              asset: asset,
-            ),
+            () => _download(app, '${app.id}-update.apk', version, asset, cancelled),
             args: app.releaseUrl,
           ),
         );
@@ -1166,12 +1280,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
           latest.size,
           () => tracedPlatformCall(
             'downloadFile',
-            () => platform.downloadFile(
-              app.releaseUrl,
-              '${app.id}.apk',
-              version: latest.version,
-              asset: asset,
-            ),
+            () => _download(app, '${app.id}.apk', latest.version, asset, cancelled),
             args: app.releaseUrl,
           ),
         );

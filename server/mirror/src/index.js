@@ -22,6 +22,57 @@ export const REPOS = new Set([
 const API_TTL = 600;
 const ASSET_TTL = 86400;
 
+// The apps of the signed catalogue are listed and fetched here too: GitHub
+// lets a client without a token ask 60 times an hour per address, and riders
+// on a carrier share addresses, so an install was refused as "GitHub is
+// busy" (2026-12-22). Only a repository the catalogue names in an app's
+// `releaseUrl`, read from the catalogue this Worker carries, never from the
+// caller: this is no open GitHub proxy. Their files are capped.
+//
+// A catalogue app can be taken down as OpenDash's own could, so its release
+// list is kept in the store under `app/<repo>/` as ours are, and of its files
+// only those a rider has fetched from here (marked `want/`), of its newest
+// such release: the timer copies them in and drops the older release's, so
+// the store holds one release's few APKs per app, not their history.
+export const APP_ASSET_MAX = 300 * 1024 * 1024;
+const APP_LIST_MAX = 100;
+const GITHUB_RELEASES = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/releases\/?$/;
+
+// Every GitHub repository an app of [doc] names in a `releaseUrl`, at any
+// depth under `apps`, as `owner/repo` in lower case.
+export function catalogRepos(doc) {
+  const out = new Set();
+  const walk = (v, depth) => {
+    if (depth > 6 || v === null || typeof v !== 'object') return;
+    for (const [k, x] of Object.entries(v)) {
+      if (k === 'releaseUrl' && typeof x === 'string') {
+        const m = x.match(GITHUB_RELEASES);
+        if (m && m[1] !== '.' && m[1] !== '..' && m[2] !== '.' && m[2] !== '..') out.add(`${m[1]}/${m[2]}`.toLowerCase());
+      } else {
+        walk(x, depth + 1);
+      }
+    }
+  };
+  walk(doc?.apps, 0);
+  return out;
+}
+
+async function appRepos(env, ctx) {
+  try {
+    const res = await catalog(env, ctx, 'catalog.json');
+    return res.status === 200 ? catalogRepos(await res.json()) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+// Whether [repo] is served here: 'own' (OpenDash's, kept in the store),
+// 'app' (a catalogue app's), or null.
+async function served(env, ctx, repo) {
+  if (REPOS.has(repo)) return 'own';
+  return (await appRepos(env, ctx)).has(repo.toLowerCase()) ? 'app' : null;
+}
+
 import { APPS, DEFAULT_LINKS, homePage, reportPage } from './page.js';
 
 const notFound = () => new Response('not found', { status: 404 });
@@ -79,11 +130,11 @@ async function upstreamJson(url, env, ctx, key) {
         headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${API_TTL}` },
       });
       ctx.waitUntil(cache.put(at, res.clone()));
-      if (up.status === 200) keep(env, ctx, key, text, 'application/json');
+      if (up.status === 200 && key) keep(env, ctx, key, text, 'application/json');
     }
   }
   if (res?.status === 200) return { status: 200, text: await res.text() };
-  const stored = await kept(env, key);
+  const stored = key ? await kept(env, key) : null;
   if (stored) return { status: 200, text: await stored.text(), stored: true };
   return { status: res ? res.status : 502 };
 }
@@ -101,20 +152,29 @@ const LIST = 10;
 const apiKey = (repo, path) => `api/${repo}/${path === 'releases' ? 'releases' : 'latest'}`;
 const assetKey = (repo, tag, name) => `asset/${repo}/${tag}/${name}`;
 
-async function api(request, env, ctx, repo, path, url) {
+const appKey = (repo) => `app/${repo.toLowerCase()}`;
+const appListKey = (repo, path, n) => `${appKey(repo)}/${path === 'releases' ? `releases-${n <= LIST ? LIST : APP_LIST_MAX}` : 'latest'}`;
+const appPart = (tag, name) => `${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
+const appFileKey = (repo, tag, name) => `${appKey(repo)}/file/${appPart(tag, name)}`;
+const appWantKey = (repo, tag, name) => `${appKey(repo)}/want/${appPart(tag, name)}`;
+
+async function api(request, env, ctx, repo, path, url, kind) {
   let from;
   let n = LIST;
   if (path === 'releases/latest') {
     from = `https://api.github.com/repos/${repo}/releases/latest`;
   } else if (path === 'releases') {
+    // An app's newest APK can be far down its list (Brave's nightlies), so
+    // an app may ask for up to 100, in two sizes of answer to cache.
+    const max = kind === 'own' ? LIST : APP_LIST_MAX;
     n = Number(url.searchParams.get('per_page') ?? '30');
-    if (!Number.isInteger(n) || n < 1 || n > LIST) return new Response('per_page 1-10', { status: 400 });
+    if (!Number.isInteger(n) || n < 1 || n > max) return new Response(`per_page 1-${max}`, { status: 400 });
     // Always the whole list, cut to what was asked: one answer to keep.
-    from = `https://api.github.com/repos/${repo}/releases?per_page=${LIST}`;
+    from = `https://api.github.com/repos/${repo}/releases?per_page=${n <= LIST ? LIST : APP_LIST_MAX}`;
   } else {
     return notFound();
   }
-  const up = await upstreamJson(from, env, ctx, apiKey(repo, path));
+  const up = await upstreamJson(from, env, ctx, kind === 'own' ? apiKey(repo, path) : appListKey(repo, path, n));
   if (up.status === 404) return notFound();
   if (up.status !== 200) return new Response('upstream unavailable', { status: 502 });
   let parsed = JSON.parse(up.text);
@@ -131,7 +191,22 @@ async function api(request, env, ctx, repo, path, url) {
 const assetType = (name) => (name.endsWith('.apk') ? 'application/vnd.android.package-archive' : 'application/json');
 const assetUrl = (repo, tag, name) => `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`;
 
-async function asset(env, repo, tag, name) {
+// [body] cut off with an error past [max] bytes: an upstream that gave no
+// length, or a wrong one, is held to the cap all the same.
+function capped(body, max) {
+  let n = 0;
+  return body.pipeThrough(
+    new TransformStream({
+      transform(chunk, c) {
+        n += chunk.byteLength;
+        if (n > max) c.error(new Error('too large'));
+        else c.enqueue(chunk);
+      },
+    }),
+  );
+}
+
+async function asset(env, repo, tag, name, kind = 'own', ctx = null) {
   if (!name.endsWith('.apk') && !name.endsWith('.json')) return notFound();
   const headers = new Headers({ 'Content-Type': assetType(name), 'Cache-Control': `public, max-age=${ASSET_TTL}` });
   let status = 502;
@@ -143,12 +218,19 @@ async function asset(env, repo, tag, name) {
     });
     if (up.status === 200) {
       const len = up.headers.get('Content-Length');
+      if (kind === 'app') {
+        if (len && !(Number(len) <= APP_ASSET_MAX)) return new Response('upstream file too large', { status: 502 });
+        if (len) headers.set('Content-Length', len);
+        // A mark, no bytes and nothing of who asked: the timer keeps the file.
+        if (env.STORE && ctx && name.endsWith('.apk')) ctx.waitUntil(env.STORE.put(appWantKey(repo, tag, name), '').catch(() => {}));
+        return new Response(up.body ? capped(up.body, APP_ASSET_MAX) : null, { headers });
+      }
       if (len) headers.set('Content-Length', len);
       return new Response(up.body, { headers });
     }
     if (up.status === 404) status = 404;
   }
-  const stored = await kept(env, assetKey(repo, tag, name));
+  const stored = await kept(env, kind === 'app' ? appFileKey(repo, tag, name) : assetKey(repo, tag, name));
   if (stored) {
     headers.set('Content-Length', String(stored.size));
     return new Response(stored.body, { headers });
@@ -288,6 +370,7 @@ export async function warm(env, ctx) {
     }
   }
   for (const name of CATALOG_FILES) await catalog(env, ctx, name);
+  count += await warmApps(env, ctx);
   const index = await themes(env, ctx, 'index.json');
   await themes(env, ctx, 'index.json.sig');
   if (index.status === 200) {
@@ -307,6 +390,76 @@ export async function warm(env, ctx) {
     }
   }
   return { kept: count };
+}
+
+// For each catalogue app: the files riders fetched of its newest release
+// they fetched, copied into the store (a few per run), and once that
+// release is whole there, the older releases' files and marks dropped.
+const WARM_APP_FILES = 4;
+
+async function listAll(env, prefix) {
+  const out = [];
+  let cursor;
+  do {
+    const page = await env.STORE.list({ prefix, cursor });
+    out.push(...page.objects);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return out;
+}
+
+export async function warmApps(env, ctx) {
+  if (!env.STORE?.list || !live(env)) return 0;
+  let left = WARM_APP_FILES;
+  let count = 0;
+  for (const repo of await appRepos(env, ctx)) {
+    try {
+      const want = `${appKey(repo)}/want/`;
+      const marks = (await listAll(env, want)).map((o) => {
+        const [tag, name] = o.key.slice(want.length).split('/').map(decodeURIComponent);
+        return { tag, name, at: new Date(o.uploaded ?? 0).getTime() };
+      });
+      if (!marks.length) continue;
+      let order = [];
+      for (const n of [LIST, APP_LIST_MAX]) {
+        const listed = await kept(env, appListKey(repo, 'releases', n));
+        if (!listed) continue;
+        try {
+          order = JSON.parse(await listed.text()).filter((r) => !r.draft).map((r) => r.tag_name);
+          break;
+        } catch {}
+      }
+      const rank = (t) => (order.includes(t) ? order.indexOf(t) : Infinity);
+      const tag = marks.slice().sort((a, b) => rank(a.tag) - rank(b.tag) || b.at - a.at)[0].tag;
+      let whole = true;
+      for (const m of marks.filter((x) => x.tag === tag)) {
+        const key = appFileKey(repo, m.tag, m.name);
+        if (await env.STORE.head(key)) continue;
+        if (left === 0) {
+          whole = false;
+          continue;
+        }
+        left--;
+        const up = await upstream(assetUrl(repo, m.tag, m.name), { headers: { 'User-Agent': 'opendash-releases' }, redirect: 'follow' });
+        const len = Number(up.headers.get('Content-Length'));
+        if (up.status !== 200 || !(len > 0 && len <= APP_ASSET_MAX)) {
+          whole = false;
+          continue;
+        }
+        await env.STORE.put(key, up.body, { httpMetadata: { contentType: assetType(m.name) } });
+        count++;
+      }
+      if (!whole) continue;
+      const files = `${appKey(repo)}/file/`;
+      const stale = [...(await listAll(env, files)).map((o) => [o.key, o.key.slice(files.length)]), ...marks.map((m) => [appWantKey(repo, m.tag, m.name), appPart(m.tag, m.name)])]
+        .filter(([, part]) => decodeURIComponent(part.split('/')[0]) !== tag)
+        .map(([key]) => key);
+      if (stale.length) await env.STORE.delete(stale);
+    } catch {
+      // One app's trouble does not stop the others.
+    }
+  }
+  return count;
 }
 
 // --- The page riders are sent to (page.js): the three apps, each from
@@ -444,11 +597,17 @@ export default {
     const g = url.pathname.match(/^\/get\/([a-z]+)$/);
     if (g) return get(request, env, ctx, url, g[1]);
     let m = url.pathname.match(/^\/gh\/repos\/([^/]+\/[^/]+)\/(releases(?:\/latest)?)$/);
-    if (m) return REPOS.has(m[1]) ? api(request, env, ctx, m[1], m[2], url) : notFound();
+    if (m) {
+      const kind = await served(env, ctx, m[1]);
+      return kind ? api(request, env, ctx, m[1], m[2], url, kind) : notFound();
+    }
     m = url.pathname.match(/^\/gh\/newest\/([^/]+\/[^/]+)$/);
     if (m) return REPOS.has(m[1]) ? newest(env, ctx, m[1], url.searchParams.get('beta') === '1') : notFound();
     m = url.pathname.match(/^\/gh\/asset\/([^/]+\/[^/]+)\/([^/]+)\/([^/]+)$/);
-    if (m) return REPOS.has(m[1]) ? asset(env, m[1], decodeURIComponent(m[2]), decodeURIComponent(m[3])) : notFound();
+    if (m) {
+      const kind = await served(env, ctx, m[1]);
+      return kind ? asset(env, m[1], decodeURIComponent(m[2]), decodeURIComponent(m[3]), kind, ctx) : notFound();
+    }
     m = url.pathname.match(/^\/catalog\/v1\/([^/]+)$/);
     if (m) return catalog(env, ctx, m[1]);
     m = url.pathname.match(/^\/themes\/v1\/(.+)$/);
