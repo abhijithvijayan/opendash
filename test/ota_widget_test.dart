@@ -140,6 +140,7 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await settle(tester);
     expect(find.text('Downloaded by itself and checked. Ready to install.'), findsOneWidget);
+    expect(k('ota-notes'), findsOneWidget, reason: 'the notes are read before Install');
   });
 
   testWidgets('download, ready, and the passcode before Android', (tester) async {

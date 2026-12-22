@@ -197,11 +197,24 @@ void main() {
     expect(card, findsOneWidget);
     expect(find.text('OpenDash 0.2.0 is ready to install'), findsOneWidget);
     expect(find.textContaining('It is downloaded and checked.'), findsOneWidget);
+    expect(k('update-notes'), findsOneWidget, reason: 'downloaded by itself, its notes were never shown');
     await tester.tap(k('update-later'));
     await tester.pump();
     expect(card, findsNothing);
     expect(AnalyticsLogger.instance.recent('selfupdate', 'update_card').single['data'], {'build': 120, 'answer': 'later'});
     expect(AnalyticsLogger.instance.recent('selfupdate', 'phone_card'), isEmpty);
+  });
+
+  testWidgets("What's new opens Updates, where the notes are read before Install", (tester) async {
+    final c = await start(tester);
+    unawaited(c.read(otaProvider.notifier).check());
+    await tester.pump();
+    unawaited(c.read(otaProvider.notifier).startDownload());
+    await tester.pump(const Duration(seconds: 6));
+    await tester.tap(k('update-notes'));
+    await tester.pump();
+    expect(c.read(otaScreenOpenProvider), isTrue);
+    expect(c.read(otaProvider).status, OtaStatus.ready, reason: 'reading the notes installs nothing');
   });
 
   testWidgets('the phone says a send has finished: looked at now, not at the next 30 s look', (tester) async {

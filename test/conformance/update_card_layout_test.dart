@@ -18,13 +18,13 @@ import 'support.dart';
 /// days), over every theme on its night and day palette, on both panels:
 /// nothing under the text floor, keys at the touch floor, nothing cut
 /// short, words readable on the card.
-const updateRegions = ['update-title', 'update-later', 'update-install'];
+const updateRegions = ['update-title', 'update-notes', 'update-later', 'update-install'];
 const nudgeRegions = ['update-nudge-title', 'update-nudge-body', 'update-nudge-later', 'update-nudge-wifi'];
-const updateTaps = {'update-later', 'update-install', 'update-nudge-later', 'update-nudge-wifi', 'update-nudge-download'};
+const updateTaps = {'update-notes', 'update-later', 'update-install', 'update-nudge-later', 'update-nudge-wifi', 'update-nudge-download'};
 
 void main() {
   setUpAll(loadDashFonts);
-  final longest = OtaRelease(version: '10.10.10-beta.10', build: 1010100, sha256: 'c0ffee', apkUrl: '');
+  final longest = OtaRelease(version: '10.10.10-beta.10', build: 1010100, sha256: 'c0ffee', apkUrl: '', notes: 'Notes.');
 
   for (final theme in themeRegistry) {
     for (final palette in [theme.defaultNight, theme.defaultDay!]) {

@@ -106,7 +106,11 @@ class UpdateCard extends ConsumerWidget {
             const SizedBox(height: 20),
             CardActions(
               log: {'build': release.build, 'from': fromPhone ? 'phone' : 'dash'},
-              links: [(id: 'update-later', label: 'Not now', onTap: () => offer.later(release.build))],
+              links: [
+                if (release.notes.trim().isNotEmpty)
+                  (id: 'update-notes', label: "What's new", onTap: () => ref.read(otaScreenOpenProvider.notifier).open()),
+                (id: 'update-later', label: 'Not now', onTap: () => offer.later(release.build)),
+              ],
               primary: (id: 'update-install', label: 'Install now', onTap: () => offer.install(release.build)),
             ),
           ],
