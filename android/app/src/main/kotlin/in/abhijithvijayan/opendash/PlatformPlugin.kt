@@ -281,6 +281,7 @@ class PlatformPlugin private constructor(
                 else downloadDirect(call.argument<String>("url")!!, SelfUpdate.partFile(id), result, call.argument<String>("cert"))
             }
             "partInstalledVersion" -> result.success(PartInstall.installedVersion(activity.applicationContext, call.arguments as String))
+            "partInstalledName" -> result.success(PartInstall.installedName(activity.applicationContext, call.arguments as String))
             "partInstall" -> PartInstall.install(
                 activity.applicationContext,
                 File(call.argument<String>("path")!!),
@@ -941,11 +942,24 @@ class PlatformPlugin private constructor(
         (if (cert.isNullOrEmpty()) Net.download else PinnedSource.client(Net.download, cert)).newCall(request(url).build()).execute().use { response ->
             if (response.code != 200) return@use mapOf<String, Any?>("status" to response.code)
             val source = response.body!!.source()
-            if (source.request(max + 1)) return@use mapOf<String, Any?>("status" to 0, "error" to "too-large")
-            mapOf<String, Any?>("status" to 200, "body" to source.readByteArray())
+            // Counted as it arrives, under the address ("downloadProgress"):
+            // a theme of a few megabytes took minutes on mobile data with
+            // nothing to show for it but "Getting…" (the owner, 2026-12-22).
+            val read = java.util.concurrent.atomic.AtomicLong(0)
+            progress[url] = read
+            val body = okio.Buffer()
+            while (true) {
+                val n = source.read(body, 64 * 1024)
+                if (n == -1L) break
+                read.addAndGet(n)
+                if (body.size > max) return@use mapOf<String, Any?>("status" to 0, "error" to "too-large")
+            }
+            mapOf<String, Any?>("status" to 200, "body" to body.readByteArray())
         }
     } catch (e: Exception) {
         mapOf<String, Any?>("status" to 0, "error" to e.javaClass.simpleName)
+    } finally {
+        progress.remove(url)
     }
 
     /// `https://github.com/<owner>/<repo>/releases` → the first non-debug

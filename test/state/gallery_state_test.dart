@@ -434,4 +434,30 @@ void main() {
     TrustedClock.wall = () => DateTime(2026, 12, 23, 10);
     expect(GalleryOffer.due(), isTrue);
   });
+
+  // Owner, 2026-12-22: a card for a theme that has just come says NEW.
+  test('a theme that joins the gallery is NEW for a week; the first index a scooter reads marks none', () async {
+    TrustedClock.wall = () => DateTime(2026, 12, 8, 10);
+    await serve(url, issued: 1, packs: {'dusk@1': pack()});
+    await boot();
+    expect(c.read(galleryNewProvider), isEmpty, reason: 'everything is new to a new scooter');
+    await serve(url, issued: 2, packs: {'dusk@1': pack(), 'dawn@1': pack(id: 'dawn')});
+    await c.read(galleryProvider.notifier).refresh();
+    expect(c.read(galleryNewProvider), {'dawn'});
+    TrustedClock.wall = () => DateTime(2026, 12, 16, 10);
+    c.invalidate(galleryNewProvider);
+    expect(c.read(galleryNewProvider), isEmpty);
+  });
+
+  test('how far a theme being fetched has come is kept by its id, and cleared when it ends', () async {
+    await serve(url, issued: 1, packs: {'dusk@1': pack()});
+    await boot();
+    final p = c.read(galleryProgressProvider.notifier);
+    p.set('dusk', 0.42);
+    expect(c.read(galleryProgressProvider), {'dusk': 0.42});
+    p.set('dusk', 7);
+    expect(c.read(galleryProgressProvider)['dusk'], 1.0);
+    await c.read(galleryProvider.notifier).get(c.read(galleryProvider.notifier).offered.single);
+    expect(c.read(galleryProgressProvider), isEmpty);
+  });
 }

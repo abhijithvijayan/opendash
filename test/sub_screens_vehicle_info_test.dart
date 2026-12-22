@@ -270,12 +270,12 @@ void main() {
       expect(status.style!.color, DashColors.eco);
       v().setBatteryHealth(false);
       await settle(tester);
-      expect(tester.widget<Text>(k('soh-status')).data, 'Degraded');
-      expect(tester.widget<Text>(k('soh-status')).style!.color, DashColors.warning);
+      expect(tester.widget<Text>(k('soh-status')).data, 'Reading changed');
+      expect(tester.widget<Text>(k('soh-status')).style!.color, DashColors.bone);
       await tester.ensureVisible(k('soh-row'));
       await tester.tap(k('soh-row'));
       await settle(tester);
-      expect(find.descendant(of: k('soh-value'), matching: find.text('Degraded'), matchRoot: true), findsOneWidget);
+      expect(find.descendant(of: k('soh-value'), matching: find.text('Reading changed'), matchRoot: true), findsOneWidget);
       expect(k('soh-description'), findsOneWidget);
       expect(find.descendant(of: k('soh-popup'), matching: find.textContaining(RegExp(r'^\d+%$'))), findsNothing);
     });

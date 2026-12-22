@@ -157,6 +157,10 @@ abstract final class PrefsKeys {
   /// the last card was answered (ms since 1970, by `TrustedClock`): at most
   /// one card in `GalleryOffer.every`.
   static const galleryBatch = 'gallery.batch';
+
+  /// When each gallery theme was first seen here (`id@ms`, comma-joined):
+  /// its card says NEW for a week.
+  static const galleryNewAt = 'gallery.newAt';
   static const galleryCardAt = 'gallery.cardAt';
 
   /// The highest `issued` of a gallery index OpenDash has verified: an older

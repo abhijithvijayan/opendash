@@ -56,6 +56,16 @@ object PartInstall {
             -1
         }
 
+    /// The installed part's version as its own build names it ("0.1.8",
+    /// "0.1.8+full"), or "" when it is not there or not ours.
+    fun installedName(context: Context, pkg: String): String =
+        if (!isPart(context, pkg) || !signedLikeUs(context, pkg)) ""
+        else try {
+            context.packageManager.getPackageInfo(pkg, 0).versionName.orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+
     /// Main thread. [done] is called once, on the main thread.
     fun install(context: Context, apk: File, pkg: String, done: (String) -> Unit) {
         if (!isPart(context, pkg)) {

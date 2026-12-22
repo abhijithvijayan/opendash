@@ -1,4 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/services/mock_platform_service.dart';
+import 'package:opendash/services/platform_provider.dart';
 import 'package:opendash/screens/ota/link_card.dart';
 import 'package:opendash/state/link_state.dart';
 
@@ -21,5 +24,19 @@ void main() {
   test('off is off whether or not the engine app is there', () {
     const off = LinkState(enabled: false, up: false, hasConfig: true);
     expect(LinkCard.line(off, engine: false), LinkCard.line(off, engine: true));
+  });
+
+  // Owner, 2026-12-22: which OpenDash Link was installed could only be
+  // read in Android's app list.
+  test('the installed OpenDash Link is named by its own version; nothing when it is not there', () async {
+    final p = MockPlatformService()
+      ..linkEngine = true
+      ..linkName = '0.1.8+full';
+    final c = ProviderContainer(overrides: [platformServiceProvider.overrideWithValue(p)]);
+    addTearDown(c.dispose);
+    expect(await c.read(linkEngineNameProvider.future), '0.1.8+full');
+    p.linkEngine = false;
+    c.invalidate(linkEngineNameProvider);
+    expect(await c.read(linkEngineNameProvider.future), '');
   });
 }

@@ -324,7 +324,7 @@ void main() {
       final v = next.read(vehicleProvider);
       expect(v.batteryHealthKnown, isTrue);
       expect(v.batteryHealthGood, isFalse);
-      expect(healthSummary(false, v.batteryHealthReportedMs), 'Degraded · reported 26 Nov');
+      expect(healthSummary(false, v.batteryHealthReportedMs), 'Reading changed · reported 26 Nov');
 
       live(next).onEvent({'BOOL_PACK_SOH_STAT': false});
       final later = next.read(vehicleProvider);
@@ -342,7 +342,7 @@ void main() {
       c.dispose();
       final v = scooter().read(vehicleProvider);
       expect(v.batteryHealthKnown, isTrue);
-      expect(healthSummary(v.batteryHealthGood, v.batteryHealthReportedMs), 'Degraded');
+      expect(healthSummary(v.batteryHealthGood, v.batteryHealthReportedMs), 'Reading changed');
     });
 
     test('a report from another year says which', () {
@@ -364,10 +364,10 @@ void main() {
       TrustedClock.wall = () => DateTime(2026, 11, 26, 18, 30);
       await pump(tester, const VehicleInfoSection());
       await send(tester, {'BOOL_PACK_SOH_STAT': true});
-      expect(tester.widget<Text>(k('soh-status')).data, 'Degraded · reported 26 Nov');
+      expect(tester.widget<Text>(k('soh-status')).data, 'Reading changed · reported 26 Nov');
       container.read(sohPopupOpenProvider.notifier).open();
       await tester.pump();
-      expect(tester.widget<Text>(k('soh-value')).data, 'Degraded');
+      expect(tester.widget<Text>(k('soh-value')).data, 'Reading changed');
       expect(tester.widget<Text>(k('soh-description')).data, contains('26 Nov'));
       expect(find.descendant(of: k('soh-popup'), matching: find.textContaining(RegExp(r'^\d+ ?%'))), findsNothing);
     });

@@ -85,10 +85,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  testWidgets('an installed pack is in the grid, under the rider\'s own themes, saying where it came from', (tester) async {
+  // One grid: "Installed" was a second list of the same thing (owner, 2026-12-22).
+  testWidgets('an installed pack is in the one grid with the rider\'s other themes, saying where it came from', (tester) async {
     await open(tester);
     await show(tester, 'theme-family-$id');
-    expect(k('theme-group-installed'), findsOneWidget);
+    expect(k('theme-group-installed'), findsNothing);
+    expect(find.descendant(of: k('theme-list'), matching: k('theme-family-$id')), findsOneWidget);
     expect(find.descendant(of: k('theme-family-$id'), matching: find.text('Yours · Dark only')), findsOneWidget);
   });
 
