@@ -16,6 +16,7 @@ import 'catalog_state.dart';
 import 'link_state.dart';
 import 'ota_state.dart';
 import 'passcode_gate.dart';
+import 'prompt_surface.dart' show ownScreenVisibleProvider;
 import 'screen_state.dart';
 import 'toast_state.dart';
 import 'usage_ping.dart';
@@ -260,6 +261,11 @@ class PartUpdateNotifier extends Notifier<PartUpdateData> {
         state = state.copyWith(status: PartUpdateStatus.idle, release: () => null, error: '');
       }
     });
+    // Back in front: the rider may have removed the part, or put one
+    // there, in Android's own settings meanwhile.
+    ref.listen(ownScreenVisibleProvider, (was, shown) {
+      if (shown && was == false) unawaited(refreshInstalled());
+    });
     Future.microtask(refreshInstalled);
     return const PartUpdateData();
   }
@@ -283,13 +289,19 @@ class PartUpdateNotifier extends Notifier<PartUpdateData> {
     }
     if (!ref.mounted) return installed;
     if (installed != state.installed) {
-      _log('installed', {'build': installed});
+      // Removed by hand in Android's settings: until 2026-12-22 nothing
+      // here noticed, so Updates went on as if it were installed and
+      // offered nothing until the link was switched off and on (the
+      // owner's log). Looked for at once, so the offer and the bell come.
+      final gone = installed < 0 && state.installed >= 0;
+      _log('installed', {'build': installed, if (gone) 'gone': true});
       final release = state.release;
       // What was waiting is on the scooter now.
       final done = release != null && installed >= release.build;
       state = state.copyWith(installed: installed, status: done ? PartUpdateStatus.idle : null);
       if (done) _drop();
       if (id == 'link') ref.invalidate(linkEngineInstalledProvider);
+      if (gone && _enabled) unawaited(check(auto: true, because: 'gone'));
     }
     return installed;
   }

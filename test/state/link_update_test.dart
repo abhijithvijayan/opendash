@@ -135,6 +135,23 @@ void main() {
       }, before: (p) => p.linkBuild = 5);
     });
 
+    // The owner, 2026-12-22: removed in Android's settings, and nothing
+    // was offered until the link was switched off and on.
+    test('an engine removed by hand is noticed and offered again by itself', () {
+      run(wifi: true, (async, c, p, n, v) {
+        expect(s(c).installed, 5);
+        p.linkEngine = false;
+        n.refreshInstalled();
+        async.flushMicrotasks();
+        async.elapse(const Duration(seconds: 3));
+        expect(s(c).installed, -1);
+        expect(log('installed').last, {'build': -1, 'gone': true});
+        expect(s(c).fresh, isTrue);
+        expect(s(c).status, isNot(LinkUpdateStatus.idle));
+        expect(s(c).bell, isTrue);
+      }, before: (p) => p.linkBuild = 5);
+    });
+
     test('a scooter without the engine is offered the first one', () {
       run((async, c, p, n, v) {
         expect(s(c).installed, -1);

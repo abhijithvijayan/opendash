@@ -86,6 +86,11 @@ class LinkCard extends ConsumerWidget {
     final engine = ref.watch(linkEngineInstalledProvider).asData?.value;
     final update = ref.watch(linkUpdateProvider);
     final un = ref.read(linkUpdateProvider.notifier);
+    // The card reads whether the engine is there each time it opens: when
+    // it is not, the updater is told, so it has an Install to offer.
+    ref.listen(linkEngineInstalledProvider, (_, there) {
+      if (there.asData?.value == false) un.refreshInstalled();
+    });
     final consent = ref.watch(linkConsentProvider).asData?.value;
     final about = s.enabled ? engineLine(update, consent: consent) : null;
     final name = ref.watch(linkEngineNameProvider).asData?.value ?? '';
