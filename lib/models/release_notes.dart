@@ -56,6 +56,18 @@ enum ShowMe {
 
   /// Settings → Display, where the shortcut key is chosen.
   shortcutKey,
+
+  /// Apps on its Store list: what can be added, and what has an update.
+  store,
+
+  /// The companion phone app's code to scan.
+  companion,
+
+  /// Settings → Updates, at OpenDash's own.
+  updates,
+
+  /// Settings with the cursor in its search box.
+  search,
 }
 
 /// What a line is, shown as a tag of its own colour before it.
@@ -111,33 +123,37 @@ const upgradeGuide = ReleaseNotes('0.6.0-guide', guide: true, [
       detail: 'Tap it for hazard and quick keys, pull it down for all your apps, push it up to tuck it away, hold it to move it. '
           'It shows you how the first time.',
       kind: NoteKind.improved),
+  // The Store had no way in from the guide (owner, 2026-12-22).
   ReleaseNote('g-apps', 'Apps and the Store',
-      detail: 'One Apps key at every stop, over every app. The Store puts updates first, with Update all. '
-          'Low on memory, Apps names what to close.',
-      kind: NoteKind.improved, showMe: ShowMe.apps),
+      detail: 'One Apps key at every stop. Recent shows what is open, each with a Close. '
+          'The Store has navigation, music and more, and app updates first.',
+      kind: NoteKind.improved, showMe: ShowMe.store),
   ReleaseNote('g-themes', 'Themes from the gallery',
       detail: 'The theme you use came along. Get new ones in Themes, and try each for 30 seconds before you keep it. '
           'The phone app makes one from your photos.',
       kind: NoteKind.added, showMe: ShowMe.themeList),
   ReleaseNote('g-dash', "Your dashboard's own tour",
-      detail: 'Where the swipes, the trip and the pages are on your theme. '
-          'On every theme, pull down from the top for Wi-Fi, Bluetooth, brightness and Lock.',
+      detail: 'Where the swipes, the trip and the pages are on your theme.',
       kind: NoteKind.added, showMe: ShowMe.themeGuide),
-  ReleaseNote('g-lock', 'Locking',
-      detail: 'Lock works only in Park. On most themes the shortcut key is Lock: tap it, then tap again. '
-          'If the handlebar stays free, the lock screen says so.',
-      kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
-  ReleaseNote('g-updates', "OpenDash's updates, and Ola's",
-      detail: 'OpenDash downloads its own on Wi-Fi and waits in one card until you install. '
-          "Ola's firmware updates are kept off, where your scooter allows it, so OpenDash stays.",
-      kind: NoteKind.improved, showMe: ShowMe.firmware),
+  ReleaseNote('g-quick', 'Quick controls and Lock',
+      detail: 'Pull down from the top for Wi-Fi, Bluetooth, brightness and Lock. '
+          'Lock works only in Park, and asks for a second tap.',
+      kind: NoteKind.improved, showMe: ShowMe.quickControls),
+  ReleaseNote('g-updates', 'Updates that come to you',
+      detail: 'OpenDash downloads its updates by itself and waits in one card until you install. '
+          "Ola's firmware updates are kept off, where your scooter allows it.",
+      kind: NoteKind.improved, showMe: ShowMe.updates),
+  ReleaseNote('g-phone', 'The phone app',
+      detail: 'OpenDash Companion installs and updates OpenDash, makes a theme from your photos, '
+          'and shares logs when something is wrong.',
+      kind: NoteKind.added, showMe: ShowMe.companion),
   ReleaseNote('g-safety', 'Safety you can see',
       detail: 'Tyre pressure warnings. Shift to Park when the motor is on over an app that is not for riding. '
           'And the dash says why the scooter refused something.',
       kind: NoteKind.added),
   ReleaseNote('g-settings', 'Settings you can search',
-      detail: 'Grouped by what you do, in plain words. Each rider with their own passcode keeps their own settings.',
-      kind: NoteKind.improved, showMe: ShowMe.settings),
+      detail: 'Type a word to find a setting. Each rider with their own passcode keeps their own settings.',
+      kind: NoteKind.improved, showMe: ShowMe.search),
   ReleaseNote('g-diagnostics', 'Diagnostics at a glance',
       detail: 'All good, or what needs a look. Each battery cell against the average, a test for each handlebar switch, '
           'and a report for a workshop.',
@@ -145,6 +161,10 @@ const upgradeGuide = ReleaseNotes('0.6.0-guide', guide: true, [
   ReleaseNote('g-helper', 'OpenDash Helper',
       detail: "Dashboard and Back over every app, Android's own screens too. The stock dashboard stays in Apps, under System.",
       kind: NoteKind.added, showMe: ShowMe.helper),
+  // Last, and only where the scooter has it: the pages before keep their place.
+  ReleaseNote('g-ride-mode', 'Your own ride mode',
+      detail: 'Set its power, top speed, throttle and regen in Settings, Riding, within what your scooter allows.',
+      kind: NoteKind.added, showMe: ShowMe.customRide, needs: NoteNeed.customRide),
 ]);
 
 /// The first release [upgradeGuide] covers.

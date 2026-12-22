@@ -86,7 +86,15 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
   late final _search = TextEditingController(text: _kept?.readState(context, identifier: 'apps-search') as String?);
   final _searchFocus = FocusNode();
   late final _pages = PageController(initialPage: _page);
-  late AppsGroup _group = _kept?.readState(context, identifier: 'apps-group') as AppsGroup? ?? _startGroup();
+  // The guide's Show me asks for the Store, over whatever was open last.
+  late AppsGroup _group = _storeAsked() ? AppsGroup.store : _kept?.readState(context, identifier: 'apps-group') as AppsGroup? ?? _startGroup();
+
+  bool _storeAsked() {
+    final launcher = ref.read(appLauncherOpenProvider.notifier);
+    final asked = launcher.storeFirst;
+    launcher.storeFirst = false;
+    return asked;
+  }
   late int _page = _kept?.readState(context, identifier: 'apps-page') as int? ?? 0;
 
   CatalogApp? _confirmApp;

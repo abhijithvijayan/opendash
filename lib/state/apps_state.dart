@@ -45,10 +45,12 @@ class AppLauncherOpen extends Notifier<bool> {
 
   /// [focus]: the tile it opens on, for an app the dashboard offered that
   /// is not installed.
-  void open({String? focus}) {
+  /// [store]: on its Store list, as the guide's Show me asks.
+  void open({String? focus, bool store = false}) {
     final v = ref.read(vehicleProvider);
     if (ref.read(ridingLockoutProvider) || v.locked) return;
     closeAllOverlays(ref, self: appLauncherOpenProvider);
+    storeFirst = store;
     ref.read(appsFocusProvider.notifier).set(focus);
     ref.read(appsSectionProvider.notifier).set(appCatalog.where((x) => x.id == focus).firstOrNull?.section ?? AppSection.ride);
     if (!state) {
@@ -57,6 +59,9 @@ class AppLauncherOpen extends Notifier<bool> {
     }
     state = true;
   }
+
+  /// The next opening starts on the Store; taken by the sheet as it opens.
+  bool storeFirst = false;
 
   /// When the sheet over the dash was asked for: its first frame is timed
   /// from here (`apps.sheet_open`).

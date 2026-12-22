@@ -12,7 +12,9 @@ import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/gallery_state.dart';
 import 'package:opendash/state/crash_recovery.dart';
 import 'package:opendash/state/island_guide.dart';
+import 'package:opendash/state/control_panel.dart';
 import 'package:opendash/state/ota_state.dart';
+import 'package:opendash/state/qr_card.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/whats_new.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -46,7 +48,7 @@ void main() {
 
     test('every page has a title for a 7-inch screen and two lines under it', () {
       expect(upgradeGuide.guide, isTrue);
-      expect(upgradeGuide.items.length, inInclusiveRange(6, 10));
+      expect(upgradeGuide.items.length, inInclusiveRange(6, 12));
       for (final n in upgradeGuide.items) {
         expect(n.text.length, lessThanOrEqualTo(34), reason: n.id);
         expect(n.detail, isNotNull, reason: n.id);
@@ -116,7 +118,7 @@ void main() {
     final c = await boot(tester, seen: '0.4.0');
     c.read(whatsNewListProvider.notifier).open(via: 'list');
     await tester.pump(const Duration(milliseconds: 600));
-    final apps = upgradeGuide.items.indexWhere((n) => n.showMe == ShowMe.apps);
+    final apps = upgradeGuide.items.indexWhere((n) => n.showMe == ShowMe.store);
     for (var i = 0; i < apps; i++) {
       await tester.tap(k('whats-new-guide-next'));
       await tester.pump();
@@ -124,6 +126,8 @@ void main() {
     await tester.tap(k('whats-new-show-$apps'));
     await tester.pump(const Duration(milliseconds: 600));
     expect(c.read(appLauncherOpenProvider), isTrue);
+    // On the Store itself: the guide used to open Apps on All (owner, 2026-12-22).
+    expect(find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('apps-store-')), findsWidgets);
     c.read(appLauncherOpenProvider.notifier).close();
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('Back to the guide'), findsOneWidget);
@@ -133,27 +137,34 @@ void main() {
     expect(find.descendant(of: k('whats-new-show-$apps'), matching: find.text('Seen')), findsOneWidget);
   });
 
-  testWidgets('Settings and the shortcut key: each Show me opens its page', (tester) async {
+  testWidgets('Settings search: its Show me opens Settings with the cursor in the search box', (tester) async {
     final c = await boot(tester, seen: '0.5.0');
-    for (final (show, section) in [(ShowMe.shortcutKey, SettingsSection.display), (ShowMe.settings, null)]) {
-      c.read(whatsNewListProvider.notifier).open(via: 'list');
-      await tester.pump(const Duration(milliseconds: 600));
-      final i = upgradeGuide.items.indexWhere((n) => n.showMe == show);
-      c.read(guidePageProvider.notifier).set(i);
-      await tester.pump();
-      await tester.tap(k('whats-new-show-$i'));
-      await tester.pump(const Duration(milliseconds: 600));
-      expect(c.read(settingsScreenOpenProvider), isTrue, reason: '$show');
-      if (section != null) expect(c.read(settingsSectionProvider), section);
-      if (show == ShowMe.shortcutKey) {
-        await tester.pump(const Duration(milliseconds: 600));
-        final chooser = tester.getRect(k('shortcut-key-choice'));
-        expect(chooser.top, greaterThanOrEqualTo(0), reason: 'scrolled to the chooser');
-        expect(chooser.bottom, lessThanOrEqualTo(768), reason: 'scrolled to the chooser');
-      }
-      c.read(settingsScreenOpenProvider.notifier).close();
-      await tester.pump(const Duration(seconds: 1));
-    }
+    c.read(whatsNewListProvider.notifier).open(via: 'list');
+    await tester.pump(const Duration(milliseconds: 600));
+    final i = upgradeGuide.items.indexWhere((n) => n.showMe == ShowMe.search);
+    c.read(guidePageProvider.notifier).set(i);
+    await tester.pump();
+    await tester.tap(k('whats-new-show-$i'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(c.read(settingsScreenOpenProvider), isTrue);
+    final field = tester.widget<EditableText>(find.descendant(of: k('settings-search-field'), matching: find.byType(EditableText)));
+    expect(field.focusNode.hasFocus, isTrue);
+    c.read(settingsScreenOpenProvider.notifier).close();
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  // Lock has its page with the quick controls since 0.6.0, where it is.
+  testWidgets('quick controls and Lock: its Show me opens the quick controls', (tester) async {
+    final c = await boot(tester, seen: '0.5.0');
+    c.read(whatsNewListProvider.notifier).open(via: 'list');
+    await tester.pump(const Duration(milliseconds: 600));
+    final i = upgradeGuide.items.indexWhere((n) => n.showMe == ShowMe.quickControls);
+    c.read(guidePageProvider.notifier).set(i);
+    await tester.pump();
+    await tester.tap(k('whats-new-show-$i'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(c.read(controlPanelOpenProvider), isTrue);
   });
 
   // On a fresh 0.6 the only theme may be Classic: Themes still offers the
@@ -170,9 +181,9 @@ void main() {
     expect(c.read(themeLibraryOpenProvider), isTrue);
   });
 
-  testWidgets('Diagnostics and Ola\'s updates: each Show me opens on what its page says', (tester) async {
+  testWidgets('Diagnostics, updates and the phone app: each Show me opens on what its page says', (tester) async {
     final c = await boot(tester, seen: '0.5.0');
-    for (final (show, key) in [(ShowMe.diagnostics, 'diag-overview'), (ShowMe.firmware, 'fw-block-line')]) {
+    for (final (show, key) in [(ShowMe.diagnostics, 'diag-overview'), (ShowMe.updates, 'opendash-card')]) {
       c.read(whatsNewListProvider.notifier).open(via: 'list');
       await tester.pump(const Duration(milliseconds: 600));
       final i = upgradeGuide.items.indexWhere((n) => n.showMe == show);
@@ -186,6 +197,14 @@ void main() {
       c.read(otaScreenOpenProvider.notifier).close();
       await tester.pump(const Duration(seconds: 1));
     }
+    c.read(whatsNewListProvider.notifier).open(via: 'list');
+    await tester.pump(const Duration(milliseconds: 600));
+    final phone = upgradeGuide.items.indexWhere((n) => n.showMe == ShowMe.companion);
+    c.read(guidePageProvider.notifier).set(phone);
+    await tester.pump();
+    await tester.tap(k('whats-new-show-$phone'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(c.read(qrCardProvider)?.id, 'companion');
   });
 
   // The guide has a page for the gallery; its card right after asked again
