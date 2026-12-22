@@ -9,6 +9,12 @@ workers_dev = true
 # same Cloudflare account; the releases, catalogue and themes answer here too.
 routes = [{ pattern = "apps.opendash.abhijithvijayan.in", custom_domain = true }]
 
+# The page's pictures of the dashboard (public/shots/*.webp, made from the
+# README's screenshots). A path that is a file there is served as it is;
+# every other path is the Worker's.
+[assets]
+directory = "./public"
+
 # The mirror's own copy (src/index.js): what it answers with when GitHub
 # gives nothing. Filled by the timer below, or by hand with publish.mjs.
 [[r2_buckets]]

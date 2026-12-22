@@ -3,6 +3,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import worker, { warm } from './src/index.js';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { qrMatrix, qrSvg } from './src/qr.js';
 import { CERTS } from './src/page.js';
 
@@ -455,6 +456,11 @@ test('the page: each app from here and from GitHub, its checksum, the signing ce
     assert.ok(html.includes('https://t.me/somewhere_new'));
     assert.ok(!html.includes('javascript:'));
     assert.ok(html.includes('<svg'), 'a code for the page');
+    // The dashboard itself, pictured: every file the page names is one it ships.
+    const shots = [...html.matchAll(/src="\/shots\/([a-z-]+\.webp)"/g)].map((m) => m[1]);
+    assert.equal(shots.length, 5);
+    for (const f of shots) assert.ok(existsSync(new URL(`./public/shots/${f}`, import.meta.url)), f);
+    assert.ok(!/<img(?![^>]*alt="[^"]+")/.test(html), 'every picture says what it shows');
     assert.ok(html.includes('not made by or affiliated with Ola Electric'));
   }
 });
