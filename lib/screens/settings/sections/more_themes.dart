@@ -6,11 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../services/analytics_logger.dart' show uiTap;
 import '../../../services/build_info.dart';
 import '../../../providers/mock_provider.dart' show vehicleProvider;
+import '../../../state/catalog_state.dart' show companionPageProvider, shownAddress;
 import '../../../state/bundled_themes.dart';
 import '../../../state/gallery_state.dart';
 import '../../../state/link_state.dart' show linkCarryingProvider;
 import '../../../state/qr_card.dart';
-import '../../../constants.dart' show companionRepoUrl;
 import '../../../state/pack_inbox.dart' show packStoreProvider;
 import '../../../state/theme_state.dart' show themeProvider;
 import '../../../theme/dash_theme.dart';
@@ -195,7 +195,7 @@ class _MoreColumn extends StatelessWidget {
 class PhotoThemeCard extends ConsumerWidget {
   const PhotoThemeCard({super.key});
 
-  static const qr = QrCard(
+  static QrCard qr(String page) => QrCard(
     id: 'photo-theme',
     title: 'Your own photo as a theme',
     caption:
@@ -203,14 +203,14 @@ class PhotoThemeCard extends ConsumerWidget {
         '2. Connect it to the scooter.\n'
         '3. In its Themes, tap Create a wallpaper theme, pick a photo and send it.\n'
         'Try it here for 30 seconds, then Keep.',
-    url: 'https://$companionRepoUrl/releases/latest',
-    shown: companionRepoUrl,
+    url: page,
+    shown: shownAddress(page),
   );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     const w = ThemeList.wideCard;
-    void open() => ref.read(qrCardProvider.notifier).show(qr, from: 'themes');
+    void open() => ref.read(qrCardProvider.notifier).show(qr(ref.read(companionPageProvider)), from: 'themes');
     return SizedBox(
       key: const ValueKey('photo-theme-card'),
       width: w,
