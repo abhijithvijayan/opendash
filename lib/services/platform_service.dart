@@ -377,6 +377,10 @@ abstract class PlatformService {
   /// none signed like OpenDash.
   Future<int> partInstalledVersion(String package);
 
+  /// The installed part's version as its build names it ("0.1.8",
+  /// "0.1.8+full"); '' when it is not installed.
+  Future<String> partInstalledName(String package);
+
   /// Hands a downloaded, checked part to Android's installer and its
   /// confirmation screen. `installed`, `cancelled`, `failed`, `waiting`
   /// (Android never answered) or `busy`.

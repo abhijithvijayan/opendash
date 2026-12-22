@@ -1,7 +1,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../constants.dart' show linkEnginePackage;
 import '../../services/analytics_logger.dart';
+import '../../services/platform_provider.dart';
 import '../../state/link_state.dart';
 import '../../state/link_update.dart';
 import '../../theme/colors.dart';
@@ -14,6 +16,15 @@ import '../settings/widgets.dart';
 /// cannot reach them, through the separate OpenDash Link engine app. On by
 /// default; the rider can turn it off here. Scoped to OpenDash's update
 /// traffic — not a general VPN.
+/// The version of OpenDash Link on this scooter, as the app names itself;
+/// '' when it is not installed. Read again when its build changes. A rider
+/// had to open Android's app list to learn which one was there (owner,
+/// 2026-12-22).
+final linkEngineNameProvider = FutureProvider.autoDispose<String>((ref) {
+  ref.watch(linkUpdateProvider.select((u) => u.installed));
+  return ref.read(platformServiceProvider).partInstalledName(linkEnginePackage);
+});
+
 class LinkCard extends ConsumerWidget {
   const LinkCard({super.key});
 
@@ -75,6 +86,7 @@ class LinkCard extends ConsumerWidget {
     final un = ref.read(linkUpdateProvider.notifier);
     final consent = ref.watch(linkConsentProvider).asData?.value;
     final about = s.enabled ? engineLine(update, consent: consent) : null;
+    final name = ref.watch(linkEngineNameProvider).asData?.value ?? '';
     return Container(
       key: const ValueKey('link-card'),
       width: double.infinity,
@@ -106,6 +118,15 @@ class LinkCard extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           Text(line(s, engine: engine), key: const ValueKey('link-line'), style: DashText.caption(DashType.floor)),
+          if (name.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              // The private build names itself "+full": it carries every app.
+              'Installed: OpenDash Link $name${name.contains('+full') ? ' (private build)' : ''}',
+              key: const ValueKey('link-version'),
+              style: DashText.caption(DashType.floor),
+            ),
+          ],
           if (about != null) ...[
             const SizedBox(height: 8),
             Text(about.text, key: const ValueKey('link-engine-line'), style: DashText.caption(DashType.floor, color: DashColors.bone)),

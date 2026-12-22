@@ -431,8 +431,12 @@ class _GalleryCard extends ConsumerWidget {
     final update = had != null && had < e.version;
     // Said on the card, not only after a tap on Get.
     final tooNew = e.minOpenDash > (BuildInfo.number ?? 0);
+    final part = getting ? ref.watch(galleryProgressProvider.select((p) => p[e.id])) : null;
+    final isNew = have == null && ref.watch(galleryNewProvider).contains(e.id);
     final action = getting
-        ? 'Getting…'
+        ? part != null && part > 0
+              ? 'Getting… ${(part * 100).floor()}%'
+              : 'Getting…'
         : update
             ? 'Update'
             : have == null
@@ -456,6 +460,34 @@ class _GalleryCard extends ConsumerWidget {
             child: Stack(
               children: [
                 Positioned.fill(child: _Preview(e)),
+                if (isNew)
+                  Positioned(
+                    left: 8,
+                    top: 8,
+                    child: Container(
+                      key: ValueKey('gallery-new-${e.id}'),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: DashColors.bone,
+                        borderRadius: BorderRadius.circular(DashRadius.chip),
+                      ),
+                      child: Text('NEW', style: DashText.title(18, color: DashColors.ink).copyWith(letterSpacing: 1)),
+                    ),
+                  ),
+                if (getting)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        key: ValueKey('gallery-progress-${e.id}'),
+                        widthFactor: (part ?? 0).clamp(0.0, 1.0),
+                        child: Container(height: 6, color: DashColors.bone),
+                      ),
+                    ),
+                  ),
                 if (e.beta)
                   Positioned(
                     right: 8,

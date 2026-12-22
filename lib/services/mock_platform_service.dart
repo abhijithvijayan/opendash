@@ -1181,6 +1181,11 @@ class MockPlatformService implements PlatformService {
   Future<int> partInstalledVersion(String package) async =>
       package == linkEnginePackage ? (linkEngine ? linkBuild : -1) : (partBuilds[package] ?? -1);
 
+  String linkName = '0.1.8';
+
+  @override
+  Future<String> partInstalledName(String package) async => package == linkEnginePackage && linkEngine ? linkName : '';
+
   @override
   Future<String> partInstall(String filePath, String package) async {
     if (package != linkEnginePackage) {

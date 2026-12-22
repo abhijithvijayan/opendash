@@ -644,9 +644,23 @@ class GalleryNotifier extends Notifier<GalleryView> {
     }
     if (!ref.mounted || state.getting.contains(e.id)) return;
     state = state.copyWith(getting: {...state.getting, e.id});
+    // How much of it has come, for the card: a few megabytes took minutes
+    // on mobile data behind a bare "Getting…" (the owner, 2026-12-22).
+    final progress = ref.read(galleryProgressProvider.notifier);
+    final platform = ref.read(platformServiceProvider);
+    String? fetching;
+    final tick = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      final url = fetching;
+      if (url == null || e.bytes <= 0) return;
+      try {
+        progress.set(e.id, platform.downloadProgress(url) / e.bytes);
+      } catch (_) {}
+    });
     try {
       Uint8List? bytes;
       for (final host in _hostsFor(e.url)) {
+        fetching = host.url;
+        progress.set(e.id, 0);
         final r = await _bytes(host, e.bytes);
         if (!ref.mounted) return;
         if (r != null && r.length == e.bytes && sha256Hex(r) == e.sha256) {
@@ -683,10 +697,55 @@ class GalleryNotifier extends Notifier<GalleryView> {
         ref.read(themeTrialProvider.notifier).start(got.id, source: 'gallery');
       }
     } finally {
+      tick.cancel();
       if (ref.mounted) {
+        progress.clear(e.id);
         state = state.copyWith(getting: {...state.getting}..remove(e.id));
       }
     }
+  }
+}
+
+/// The gallery themes first seen here within [GalleryNew.shownFor]: their
+/// cards say NEW (owner, 2026-12-22). Nothing by a clock that cannot be
+/// trusted.
+final galleryNewProvider = Provider<Set<String>>((ref) {
+  if (!TrustedClock.trusted) return const {};
+  final now = TrustedClock.now().millisecondsSinceEpoch;
+  return {
+    for (final e in GalleryNew.read().entries)
+      if (now >= e.value && now - e.value < GalleryNew.shownFor.inMilliseconds) e.key,
+  };
+});
+
+abstract final class GalleryNew {
+  static const shownFor = Duration(days: 7);
+
+  static Map<String, int> read() {
+    final out = <String, int>{};
+    for (final s in PrefsService.getString(PrefsKeys.galleryNewAt, '').split(',')) {
+      final i = s.lastIndexOf('@');
+      final at = i > 0 ? int.tryParse(s.substring(i + 1)) : null;
+      if (at != null) out[s.substring(0, i)] = at;
+    }
+    return out;
+  }
+}
+
+/// How far each theme being fetched has come, 0 to 1, by its id.
+final galleryProgressProvider = NotifierProvider<GalleryProgress, Map<String, double>>(GalleryProgress.new);
+
+class GalleryProgress extends Notifier<Map<String, double>> {
+  @override
+  Map<String, double> build() => const {};
+
+  void set(String id, double part) {
+    final p = part.isFinite ? part.clamp(0.0, 1.0) : 0.0;
+    if (state[id] != p) state = {...state, id: p};
+  }
+
+  void clear(String id) {
+    if (state.containsKey(id)) state = {...state}..remove(id);
   }
 }
 
@@ -761,6 +820,19 @@ class GalleryOffer extends Notifier<List<String>> {
     ];
     final fresh = [for (final e in news) e.id];
     if (fresh.isEmpty) return;
+    // Not the first index a scooter ever reads: every theme would be NEW.
+    if (seen.isNotEmpty && TrustedClock.trusted) {
+      final now = TrustedClock.now().millisecondsSinceEpoch;
+      PrefsService.setString(
+        PrefsKeys.galleryNewAt,
+        [
+          for (final e in GalleryNew.read().entries)
+            if (!fresh.contains(e.key) && now - e.value < GalleryNew.shownFor.inMilliseconds) '${e.key}@${e.value}',
+          for (final id in fresh) '$id@$now',
+        ].join(','),
+      );
+      ref.invalidate(galleryNewProvider);
+    }
     PrefsService.setString(
       PrefsKeys.gallerySeen,
       {...seen, for (final e in news) key(e)}.join(','),

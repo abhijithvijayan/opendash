@@ -405,6 +405,9 @@ class DevicePlatformService implements PlatformService {
       await _invoke<int>('partInstalledVersion', package) ?? -1;
 
   @override
+  Future<String> partInstalledName(String package) async => await _invoke<String>('partInstalledName', package) ?? '';
+
+  @override
   Future<String> partInstall(String filePath, String package) async =>
       await _invoke<String>('partInstall', {'path': filePath, 'package': package}) ?? 'failed';
 

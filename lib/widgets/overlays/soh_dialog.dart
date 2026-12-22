@@ -10,9 +10,14 @@ import '../../screens/settings/widgets.dart';
 import '../../theme/tokens.dart';
 import '../../theme/modal.dart';
 
-/// The scooter only says whether the pack is healthy, so that is all we
-/// show. Null: it has never said (it says it only when it changes).
-String healthLabel(bool? good) => good == null ? 'Not reported by the scooter' : (good ? 'Good' : 'Degraded');
+/// What the scooter says is less than a verdict: its service remembers the
+/// pack's health figure and raises this flag when the figure is not the one
+/// it last kept (`VPServerConnection.onPackSoH`, 4.6.14), never by how
+/// much. Stock shows it only with a text Ola pushes from the cloud. So a
+/// raised flag is "the reading changed", which every pack does as it ages:
+/// called "Degraded" in yellow, it read as a failing battery (a rider,
+/// 2026-12-11). Null: it has never said.
+String healthLabel(bool? good) => good == null ? 'Not reported by the scooter' : (good ? 'Good' : 'Reading changed');
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -35,12 +40,14 @@ String healthSummary(bool? good, int reportedMs) {
 String healthDetail(bool? good, int reportedMs) {
   if (good == null) return 'The scooter sends this only when it changes. Nothing has arrived yet.';
   final on = healthReportedOn(reportedMs);
-  final what = good ? 'The scooter reported the battery as healthy' : 'The scooter reported the battery as degraded';
-  return on.isEmpty ? '$what.' : '$what on $on.';
+  if (good) return on.isEmpty ? 'The scooter reported the battery as healthy.' : 'The scooter reported the battery as healthy on $on.';
+  const what = "The battery's health reading changed";
+  const note = 'It does not say by how much. Small steps are normal with age.';
+  return on.isEmpty ? '$what. $note' : '$what on $on. $note';
 }
 
 Color healthColor(bool? good) =>
-    good == null ? DashColors.ash : (good ? DashColors.eco : DashColors.warning);
+    good == null ? DashColors.ash : (good ? DashColors.eco : DashColors.bone);
 
 const sohTips = [
   'Keep battery between 20-80% for daily use',
@@ -84,7 +91,7 @@ class SohDialog extends ConsumerWidget {
                     Text(
                       healthDetail(good, reportedMs),
                       key: const ValueKey('soh-description'),
-                      style: DashText.caption(DashType.floor, color: good == false ? DashColors.warning : DashColors.ash),
+                      style: DashText.caption(DashType.floor, color: DashColors.ash),
                     ),
                     const SizedBox(height: 20),
                     Text('Best practices', style: DashText.caption(DashType.floor)),
