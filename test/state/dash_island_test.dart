@@ -592,9 +592,25 @@ void main() {
         async.flushMicrotasks();
         expect(c.read(dashIslandProvider), isNull);
         expect(b.hides.last, 'locked');
+        async.elapse(AppManagerNotifier.lockSettle);
         expect(_logged('apps', 'lock_return').single, {'id': auto.id});
         expect(platform.broughtToFront, 1);
         expect(c.read(promptSurfaceVisibleProvider), isFalse);
+      });
+    });
+
+    // The vehicle state read LOCK for 20-200 ms, head unit powered, three
+    // times in a minute over NewPipe (owner's log, 2026-12-22).
+    test('a lock that comes straight back leaves the app in front', () {
+      island((async, c, b, platform, v) {
+        open(async, c, auto);
+        b.confirm();
+        v.setLocked(true);
+        async.elapse(const Duration(milliseconds: 200));
+        v.setLocked(false);
+        async.elapse(AppManagerNotifier.lockSettle * 3);
+        expect(_logged('apps', 'lock_return'), isEmpty);
+        expect(platform.broughtToFront, 0);
       });
     });
 
@@ -2649,6 +2665,7 @@ void main() {
         async.flushMicrotasks();
         expect(c.read(dashIslandProvider), isNull);
         expect(b.hides.last, 'locked');
+        async.elapse(AppManagerNotifier.lockSettle);
         expect(_logged('apps', 'lock_return').single, {'id': 'maps'});
         expect(platform.broughtToFront, 1);
         expect(c.read(promptSurfaceVisibleProvider), isFalse);

@@ -265,6 +265,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     ref.onDispose(() {
       _recheck?.cancel();
       _frontTimer?.cancel();
+      _lockHold?.cancel();
     });
     ref.listen(ridingLockoutProvider, (_, moving) => _returnIfMoving(moving));
     ref.listen(ownScreenVisibleProvider, (_, shown) => _watchFront(!shown));
@@ -278,7 +279,18 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     ref.listen(vehicleProvider.select((v) => v.locked), (_, locked) {
       _returnedFromLockedProjection = false;
       _lockReturnFront = null;
-      if (locked) _lockReturn();
+      _lockHold?.cancel();
+      _lockHold = null;
+      // The vehicle state can read LOCK for 20-200 ms with the head unit
+      // still powered and come straight back: three times in a minute over
+      // NewPipe and a music app, each taking the rider to the dashboard
+      // (owner's log, 2026-12-22). Only a lock that holds takes the screen.
+      if (locked) {
+        _lockHold = Timer(lockSettle, () {
+          _lockHold = null;
+          if (ref.read(vehicleProvider).locked) _lockReturn();
+        });
+      }
     });
     ref.listen(vehicleProvider.select(_awaitingAnswer), (_, _) => _answerReturn());
     ref.listen(promptSurfaceVisibleProvider, (_, _) => _answerReturn());
@@ -1676,6 +1688,11 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   /// screen is covered.
   static const frontEvery = Duration(seconds: 1);
   Timer? _frontTimer;
+
+  /// How long the vehicle has to stay locked before an app in front is
+  /// taken off the screen for the lock screen.
+  static const lockSettle = Duration(milliseconds: 800);
+  Timer? _lockHold;
   String? _frontSeen;
   bool _returnedFromLockedProjection = false;
 
@@ -1759,6 +1776,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     // A phone on the same Wi-Fi can start Android Auto after the lock
     // transition, when there was no outside app for _lockReturn to see.
     if (ref.read(vehicleProvider).locked) {
+      if (_lockHold != null) return;
       if (front == openHeadunitPackage && !_returnedFromLockedProjection) {
         _returnedFromLockedProjection = true;
         logEvent('apps', 'lock_return', {'id': 'android-auto'});
