@@ -95,6 +95,8 @@ p{margin:0 0 1rem;max-width:38rem}
 .sum{font:400 .82rem/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace;color:var(--ash);overflow-wrap:anywhere;margin:.6rem 0 0}
 details{margin-top:.7rem}
 summary{cursor:pointer;color:var(--ash);font-size:.9rem;width:fit-content}
+ul.join{gap:.75rem 1.25rem;align-items:center}
+ul.join li:first-child a{display:inline-block;border:1px solid var(--sky);border-radius:999px;padding:.6rem 1.1rem;text-decoration:none;font-weight:600}
 dl{margin:0}
 dt{font-weight:600;margin-top:1.1rem}
 dd{margin:.15rem 0 0}
@@ -157,14 +159,14 @@ export function homePage({ apps, origin, links, githubUp }) {
 ${hero}
 <h2>What it looks like</h2>
 <div class="shots">${SHOTS.map(([file, alt, caption]) => `<figure><img src="/shots/${file}.webp" width="800" height="480" loading="lazy" alt="${esc(alt)}"><figcaption>${esc(caption)}</figcaption></figure>`).join('')}</div>
+<h2>Join the community</h2>
+<p>Other riders, help with installing, and news of each release.</p>
+<ul class="plain join">${follow}</ul>
 <h2>All three apps</h2>
 ${rows}
 <h2>Check what you downloaded</h2>
 <p>Every release is signed with one of two keys, and the apps install only what is signed with them. To check a file yourself, compare its SHA-256 with the one listed above, or its signing certificate with these.</p>
 <dl><dt>OpenDash and OpenDash Link</dt><dd class="sum">${esc(spaced(CERTS.opendash))}</dd><dt>OpenDash Companion</dt><dd class="sum">${esc(spaced(CERTS.companion))}</dd></dl>
-<h2>Community</h2>
-<p>News, help and other riders.</p>
-<ul class="plain">${follow}</ul>
 <h2>Something not working?</h2>
 <p><a href="${esc(origin)}/report">Report a problem</a>. From the scooter, Settings → About has a code that fills in your versions for you.</p>
 <footer>${githubUp ? `<p>The source is at <a href="https://github.com/abhijithvijayan/opendash">github.com/abhijithvijayan/opendash</a>.</p>` : ''}<p>OpenDash is an independent project. It is not made by or affiliated with Ola Electric.</p></footer>`,
