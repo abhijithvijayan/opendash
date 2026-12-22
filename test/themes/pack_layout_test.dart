@@ -355,6 +355,52 @@ void main() {
       },
     );
 
+    testWidgets(
+      'core\'s own Trunk key goes on the move, as Classic\'s does, and is back at the stop; a key the pack placed stays, dimmed',
+      (tester) async {
+        final d = await Dash.boot(tester, profiles.first, theme: strip);
+        final trunk = find.byKey(const ValueKey('dash-trunk'));
+        expect(trunk, findsOneWidget);
+        d.vehicle
+          ..setVehicleState(VehicleState.ready)
+          ..setSpeed(40);
+        await d.settle();
+        expect(trunk, findsNothing);
+        d.vehicle.setSpeed(0);
+        await tester.pump(const Duration(seconds: 3));
+        await d.settle();
+        expect(d.rect('dash-trunk'), PackCore.trunkKeyRect);
+
+        await tester.pumpWidget(const SizedBox());
+        final json =
+            jsonDecode(File('test/theme_pack/fixtures/strip.odtheme').readAsStringSync())
+                as Map<String, dynamic>;
+        ((json['dash'] as Map)['elements'] as List).add({
+          'kind': 'control',
+          'name': 'trunkKey',
+          'rect': [16, 488, 96, 80],
+        });
+        final placed = parsePack(utf8.encode(jsonEncode(json))).pack!;
+        expect(placed.hasDashboardTrunk, isTrue);
+        final own = await Dash.boot(
+          tester,
+          profiles.first,
+          theme: PackRegistry.fromPack(
+            'pack:local/${placed.id}',
+            placed,
+            {for (final a in placed.assets.keys) a: '/no-such-file/$a.png'},
+            const {},
+          )!,
+        );
+        expect(trunk, findsOneWidget);
+        own.vehicle
+          ..setVehicleState(VehicleState.ready)
+          ..setSpeed(40);
+        await own.settle();
+        expect(trunk, findsOneWidget);
+      },
+    );
+
     testWidgets('its lock face lies in the band under the centred keys', (
       tester,
     ) async {
