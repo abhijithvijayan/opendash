@@ -579,6 +579,11 @@ test('the page: each app from here and from GitHub, its checksum, the signing ce
     // A rider on a phone installed the dashboard (2026-12-22): the scooter's
     // files are said to be the scooter's, and kept behind a fold.
     assert.ok(html.includes('not an app for your phone'));
+    // A link to the page shows a preview in chat apps: by absolute address,
+    // and every file named ships with the page.
+    for (const tag of ['og:title', 'og:description', 'og:image', 'og:url', 'twitter:card']) assert.ok(html.includes(`"${tag}"`), tag);
+    assert.ok(html.includes(`content="${ORIGIN}/og.jpg"`));
+    for (const f of ['og.jpg', 'icon.svg', 'apple-touch-icon.png']) assert.ok(existsSync(new URL(`./public/${f}`, import.meta.url)), f);
     const fold = html.indexOf('<details class="scooter">');
     assert.ok(fold > html.indexOf('On the scooter, not on a phone'));
     assert.ok(html.indexOf('/opendash/v') > fold, "the dashboard's file is inside the fold");

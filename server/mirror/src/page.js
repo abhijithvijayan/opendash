@@ -119,8 +119,38 @@ button{font:inherit;font-weight:600;background:var(--sky);color:var(--on-sky);bo
 @media (max-width:34rem){.first{grid-template-columns:1fr}.code{display:none}.shots{grid-template-columns:1fr}}
 `;
 
-function shell(title, body, script = '') {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><meta name="referrer" content="no-referrer"><title>${esc(title)}</title><style>${CSS}</style></head><body><main>${body}</main>${script}</body></html>`;
+/// What a link to the page shows in a chat app or a search result: its
+/// title, a line, and a picture (public/og.jpg, 1200x630, under WhatsApp's
+/// 300 KB), all by absolute address.
+export const DESCRIPTION =
+  'A new dashboard for Ola S1 scooters: themes, apps over everything and Diagnostics down to each cell. Get the Companion app to install it. Free and open source.';
+
+function previewTags({ origin, path = '/', title, description }) {
+  if (!origin) return '';
+  const url = `${origin}${path}`;
+  const image = `${origin}/og.jpg`;
+  return [
+    `<meta name="description" content="${esc(description)}">`,
+    `<link rel="canonical" href="${esc(url)}">`,
+    '<meta property="og:type" content="website">',
+    '<meta property="og:site_name" content="OpenDash">',
+    `<meta property="og:title" content="${esc(title)}">`,
+    `<meta property="og:description" content="${esc(description)}">`,
+    `<meta property="og:url" content="${esc(url)}">`,
+    `<meta property="og:image" content="${esc(image)}">`,
+    '<meta property="og:image:type" content="image/jpeg">',
+    '<meta property="og:image:width" content="1200">',
+    '<meta property="og:image:height" content="630">',
+    '<meta property="og:image:alt" content="OpenDash on an Ola S1 head unit: the Classic theme riding, and a photo theme">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    `<meta name="twitter:title" content="${esc(title)}">`,
+    `<meta name="twitter:description" content="${esc(description)}">`,
+    `<meta name="twitter:image" content="${esc(image)}">`,
+  ].join('');
+}
+
+function shell(title, body, script = '', preview = null) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><meta name="theme-color" content="#05070A"><meta name="referrer" content="no-referrer"><title>${esc(title)}</title>${preview ? previewTags({ title, ...preview }) : ''}<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><style>${CSS}</style></head><body><main>${body}</main>${script}</body></html>`;
 }
 
 function fileLinks(app, release, origin, githubUp) {
@@ -181,6 +211,8 @@ ${scooterRows}
 <h2>Something not working?</h2>
 <p><a href="${esc(origin)}/report">Report a problem</a>. From the scooter, Settings → About has a code that fills in your versions for you.</p>
 <footer>${githubUp ? `<p>The source is at <a href="https://github.com/abhijithvijayan/opendash">github.com/abhijithvijayan/opendash</a>.</p>` : ''}<p>OpenDash is an independent project. It is not made by or affiliated with Ola Electric.</p></footer>`,
+    '',
+    { origin, description: DESCRIPTION },
   );
 }
 
