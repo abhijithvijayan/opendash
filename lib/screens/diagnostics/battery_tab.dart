@@ -12,6 +12,7 @@ import '../../state/charge_energy_state.dart';
 import '../../state/format_settings.dart';
 import '../../state/riding_settings.dart';
 import '../../theme/colors.dart';
+import '../../themes/engine/core_kit.dart' show shownSocProvider, shownSocTenthProvider, socFigure;
 import '../../theme/typography.dart';
 import '../../theme/tokens.dart';
 import '../../state/cell_verdict.dart';
@@ -143,7 +144,10 @@ class BatteryTab extends ConsumerWidget {
     // the rider's, and below 80 % its time to 80 % is the one stock shows.
     final fast = ref.watch(vehicleProvider.select((v) => v.hyperCharging));
     final below80 = ref.watch(vehicleProvider.select((v) => v.batterySoc < 80));
-    final (soc, socKnown) = ref.watch(vehicleProvider.select((v) => (v.batterySoc, v.socKnown)));
+    // The figure every other screen shows: with tenths on this tile said
+    // "12%" under a status bar at "11.3%" (a rider, 2026-12).
+    final soc = ref.watch(shownSocProvider);
+    final socTenth = ref.watch(shownSocTenthProvider);
     final verdict = cellVerdict(d, busReadable: busReadable, warning: health.cellWarning, snapshots: health.snapshots);
     final to80 = charging && below80 ? etaLabel(fast ? d.etaFastTo80Min : d.etaSlowTo80Min) : '—';
     final toFull = charging ? etaLabel(fast ? d.etaFastToFullMin : d.etaSlowToFullMin) : '—';
@@ -161,7 +165,7 @@ class BatteryTab extends ConsumerWidget {
             DiagStatTile(
               key: const ValueKey('diag-charge'),
               label: 'Charge',
-              value: socKnown ? '$soc%' : '—',
+              value: soc == null ? '—' : '${socFigure(soc, socTenth)}%',
               color: DashColors.bone,
               note: trueRangeOn
                   ? Wrap(

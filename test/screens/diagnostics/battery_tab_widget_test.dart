@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/battery_diagnostics.dart';
 import 'package:opendash/providers/battery_diagnostics_provider.dart';
 import 'package:opendash/providers/mock_provider.dart';
+import 'package:opendash/state/format_settings.dart';
 import 'package:opendash/screens/diagnostics/battery_tab.dart';
 import 'package:opendash/screens/diagnostics/diagnostics_screen.dart';
 import 'package:opendash/services/diagnostics_methods.dart';
@@ -87,6 +88,20 @@ void main() {
       await pumpTab(tester, pack(cycles: 9));
       expect(k('diag-cycles'), findsNothing, reason: '1,379 km a cycle');
     });
+  });
+
+  // A rider, 2026-12: "12%" here under a status bar at "11.3%".
+  testWidgets('Charge shows the tenth when the rider asked for tenths, as every other battery figure', (tester) async {
+    await pumpTab(tester, pack());
+    container.read(vehicleProvider.notifier)
+      ..setBattery(12)
+      ..setConnected(true);
+    await tester.pump();
+    expect(has(k('diag-charge'), '12%'), isTrue);
+    container.read(chargingPercentDecimalProvider.notifier).set(true);
+    await tester.pump();
+    expect(has(k('diag-charge'), '11.3%'), isTrue);
+    expect(has(k('diag-charge'), '12%'), isFalse);
   });
 
   group('charge rate row', () {
