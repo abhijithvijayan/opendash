@@ -324,6 +324,18 @@ class RecoveryService {
         '\${IFS}vcan0\${IFS}&\${IFS}sleep\${IFS}0.4;\${IFS}cansend\${IFS}vcan0\${IFS}$t#0319020900000000;\${IFS}wait';
   }
 
+  /// What a read that decoded to nothing said instead: `silent` (the tools
+  /// ran and no module answered) or `said` with the shell's own words, cut
+  /// short (a tool or a bus that is not there). Never a frame.
+  static Map<String, Object?> silentRead(bool ok, String message) {
+    final text = message.trim().replaceAll(RegExp(r'\s+'), ' ');
+    return {
+      'ok': ok,
+      'reply': text.isEmpty ? 'silent' : 'said',
+      if (text.isNotEmpty) 'said': text.length > 80 ? text.substring(0, 80) : text,
+    };
+  }
+
   /// Reads the stored/active trouble codes from [ecu] and resolves them to
   /// named faults via [catalog]. Read-only diagnostic: the only thing sent is
   /// the ReadDTCInformation request. Retries once if the first attempt gets no
@@ -334,9 +346,11 @@ class RecoveryService {
     RecoveryClient? client;
     try {
       client = _clientFactory(host, port);
-      var payload = parseIsotpHex((await _execute(client, dtcReadCommand(ecu), timeout)).message);
+      var reply = await _execute(client, dtcReadCommand(ecu), timeout);
+      var payload = parseIsotpHex(reply.message);
       if (payload.isEmpty) {
-        payload = parseIsotpHex((await _execute(client, dtcReadCommand(ecu), timeout)).message);
+        reply = await _execute(client, dtcReadCommand(ecu), timeout);
+        payload = parseIsotpHex(reply.message);
       }
       final result = ecuFaultResult(ecu, payload, catalog);
       logEvent('recovery', 'read_faults', {
@@ -345,6 +359,10 @@ class RecoveryService {
         'count': result.dtcs.length,
         'active': result.dtcs.where((d) => d.active).length,
         'took_ms': (AnalyticsLogger.instance.monoMicros - start) ~/ 1000,
+        // Why nothing came, where nothing did: a Gen 3 answered none of 21
+        // reads, powered on, and the log could not say whether the bus
+        // name, the tools or the module's address was at fault (issue #17).
+        if (!result.responded) ...silentRead(reply.ok, reply.message),
       });
       return result;
     } catch (e) {
