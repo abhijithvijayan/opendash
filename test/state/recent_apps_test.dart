@@ -60,14 +60,15 @@ void main() {
     expect(_logged('apps', 'recent').single, {'n': 2});
   });
 
-  test('apps for the ride that have been in front are listed beside Recent, and Close all leaves them', () async {
+  // Owner, 2026-12-22: Close all is the rider closing things on purpose.
+  test('apps for the ride that have been in front are listed beside Recent, and Close all closes them too', () async {
     final n = c.read(recentAppsProvider.notifier);
     expect(n.kept, isEmpty);
     await n.refresh();
     expect(n.kept.map((a) => a.package), [pkg('android-auto')]);
     await n.closeAll();
-    expect(platform.closed, isNot(contains(pkg('android-auto'))));
-    expect(n.kept.map((a) => a.package), [pkg('android-auto')]);
+    expect(platform.closed, containsAll([pkg('android-auto'), 'org.videolan.vlc', pkg('weather')]));
+    expect(n.kept, isEmpty);
   });
 
   test('the rider\'s own Close on an app for the ride closes it, and it is off the row until opened again', () async {
@@ -128,8 +129,8 @@ void main() {
   test('Close all logs only a count', () async {
     await c.read(recentAppsProvider.notifier).refresh();
     await c.read(recentAppsProvider.notifier).closeAll();
-    expect(platform.closed, ['org.videolan.vlc', pkg('weather')]);
-    expect(_logged('apps', 'clear').single, {'count': 2});
+    expect(platform.closed, ['org.videolan.vlc', pkg('weather'), pkg('android-auto')]);
+    expect(_logged('apps', 'clear').single, {'count': 3});
     expect(c.read(recentAppsProvider), isEmpty);
   });
 

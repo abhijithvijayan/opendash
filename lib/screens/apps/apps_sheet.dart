@@ -611,8 +611,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
               ],
             ),
           ),
-          if (recent.isNotEmpty) const SizedBox(width: 12),
-          if (recent.isNotEmpty)
+          const SizedBox(width: 12),
           _Button(
             key: const ValueKey('apps-recent-close-all'),
             label: 'Close all',

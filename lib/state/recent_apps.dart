@@ -165,10 +165,12 @@ class RecentAppsNotifier extends Notifier<List<RecentApp>?> {
     if (n > 0) ref.read(freeMemoryProvider.notifier).refresh();
   }
 
+  /// Every app in the row, the ones for the ride too: the rider asked for
+  /// all of them (owner, 2026-12-22). What is never closed stays so.
   Future<void> closeAll() async {
     var n = 0;
-    for (final a in [...?state]) {
-      n += await _close(a.package);
+    for (final a in [...?state, ...kept]) {
+      n += await _close(a.package, asked: true);
     }
     if (!ref.mounted) return;
     if (n > 0) _saveClosed();
