@@ -54,10 +54,13 @@ pointed at another host without an app release.
 - `/report?body=…[&app=companion]`: GitHub's new issue while there is one;
   with `UPSTREAM = "off"`, the same details for the rider to take to the
   community.
-- `/shots/*.webp` (`public/shots`): the page's pictures of the dashboard,
-  made from the README's screenshots. Replace them with
-  `cwebp -q 80 -resize 800 480 screenshots/<name>.png -o server/mirror/public/shots/<name>.webp`
-  and deploy.
+- `/shots/*.webp` (`public/shots`): the page's pictures of the dashboard.
+  `riding`, `apps` and `diagnostics` are the README's screenshots; `horizons`,
+  `cockpit` and `pulse` are the gallery's themes as its check draws them
+  (`opendash-themes/build/render/<id>/1280x768-<palette>-riding.png`).
+  Replace one with
+  `cwebp -q 80 -resize 800 480 <png> -o server/mirror/public/shots/<name>.webp`,
+  raise `PAGE_REV` in `src/index.js` and deploy.
 
 The page's code is drawn by `src/qr.js`: the Worker has no dependencies.
 

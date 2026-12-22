@@ -232,7 +232,6 @@ class _HeadUnitApps {
     ('com.duckduckgo.mobile.android', 'Browser', false, 0xFF5B5FC7, 'globe'),
     ('org.breezyweather', 'Weather', false, 0xFFD08A2E, 'sun'),
     ('me.zhanghai.android.files', 'File Manager', false, 0xFF4E7F9E, 'folder'),
-    ('com.hxmst.otablocker', 'OTA Shield', false, 0xFF3F7D4A, 'shield'),
     ('org.localsend.localsend_app', 'Send Files', false, 0xFF2F8C9A, 'arrow'),
     ('com.olaelectric.hmiclient', 'Stock dashboard', false, 0xFF55595F, 'gauge'),
     ('com.example.music', 'Spotify', true, 0xFF7A4FB5, 'bars'),

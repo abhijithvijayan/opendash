@@ -315,7 +315,7 @@ export async function warm(env, ctx) {
 const PAGE_TTL = 600;
 // Raised when the page's own markup changes, so a deploy shows at once
 // and not when the kept copy runs out.
-const PAGE_REV = 3;
+const PAGE_REV = 4;
 const HTML = {
   'Content-Type': 'text/html; charset=utf-8',
   'Cache-Control': `public, max-age=${PAGE_TTL}`,

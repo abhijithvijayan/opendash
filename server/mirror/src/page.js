@@ -37,13 +37,16 @@ export const APPS = [
   },
 ];
 
-/// The dashboard itself, as the README pictures it (public/shots, drawn by
-/// tool/screenshots from the app's own code).
+/// The dashboard itself (public/shots): the README's pictures, drawn by
+/// tool/screenshots from the app's own code, and three of the gallery's
+/// themes as its check draws them (opendash-themes build/render).
 export const SHOTS = [
-  ['riding', "OpenDash on the scooter's screen, riding in Hyper mode: speed, power, battery and range", 'Speed, power, battery and range'],
-  ['light-theme', 'Classic theme in its light style, riding in Normal mode', 'Light by day, dark by night'],
-  ['performance', 'Sport mode with the motor page: rpm, power, torque and temperatures', 'The motor, live'],
-  ['diagnostics', 'Battery diagnostics with every cell voltage and the pack temperature', 'Battery diagnostics, down to each cell'],
+  ['riding', 'Classic, the theme OpenDash starts with, riding in Hyper mode: speed, power, battery and range', 'Classic, the theme it starts with'],
+  ['horizons', 'Horizons, a theme from the gallery: the readings over a photograph of a coast', 'Horizons, from the theme gallery'],
+  ['cockpit', 'Cockpit, a theme from the gallery: speed between two blue power and speed ladders', 'Cockpit'],
+  ['pulse', 'Pulse, a theme from the gallery: a thin dial with battery, range, trip and motor temperature around it', 'Pulse'],
+  ['apps', 'Apps screen: recent apps, Android Auto, maps, music and a store', 'Apps, CarPlay and Android Auto'],
+  ['diagnostics', 'Diagnostics overview: battery cells, motor and controller temperature, faults, switches and connections', 'Diagnostics at a glance, down to each cell'],
 ];
 
 export const DEFAULT_LINKS = {

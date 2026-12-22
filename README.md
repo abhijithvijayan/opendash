@@ -93,8 +93,8 @@ Rendered from the app's own code at the scooter's 1280×768 screen size, with th
 |:---:|:---:|
 | <img src="screenshots/light-theme.png" width="420" alt="Classic theme, Light palette, riding in Normal mode" /><br />Light by day, dark by night | <img src="screenshots/cruise.png" width="420" alt="Cruise control engaged at 48 km/h" /><br />Cruise, reverse and hill hold on the dial |
 | <img src="screenshots/performance.png" width="420" alt="Sport mode with the motor page: rpm, power, torque and temperatures" /><br />Performance page | <img src="screenshots/charging.png" width="420" alt="Charging screen with charging power, range per mode and time to full" /><br />Charging: power, energy, time to full |
-| <img src="screenshots/diagnostics.png" width="420" alt="Battery diagnostics with every cell voltage and pack temperature" /><br />Battery diagnostics, every cell | <img src="screenshots/control-panel.png" width="420" alt="Quick controls panel: hazard, Wi-Fi, hotspot, Bluetooth, brightness" /><br />Quick controls |
-| <img src="screenshots/apps.png" width="420" alt="Apps screen with Android Auto, CarPlay and maps apps to install" /><br />Apps, CarPlay and Android Auto | <img src="screenshots/lock.png" width="420" alt="Lock screen with passcode keypad" /><br />Lock screen and passcode |
+| <img src="screenshots/diagnostics.png" width="420" alt="Diagnostics overview: battery cells, motor and controller temperature, faults, switches and connections" /><br />Diagnostics at a glance, down to each cell | <img src="screenshots/control-panel.png" width="420" alt="Quick controls panel: hazard, Wi-Fi, hotspot, Bluetooth, brightness" /><br />Quick controls |
+| <img src="screenshots/apps.png" width="420" alt="Apps screen: recent apps, Android Auto, maps, music and a store" /><br />Apps, CarPlay and Android Auto | <img src="screenshots/lock.png" width="420" alt="Lock screen with passcode keypad" /><br />Lock screen and passcode |
 
 ## Themes
 
@@ -384,7 +384,9 @@ The screenshots in this README are drawn by the app itself, from its demo data, 
 
 ```bash
 flutter test tool/screenshots/render_test.dart --dart-define=OPENDASH_NO_DEV_PANEL=true
-cp build/screenshots/*.png screenshots/ && cp build/screenshots/themes/classic-*.png screenshots/themes/
+cp build/screenshots/{riding,light-theme,cruise,performance,control-panel,diagnostics,charging,lock}.png screenshots/
+cp build/screenshots/apps-sheet-full.png screenshots/apps.png
+cp build/screenshots/themes/classic-*.png screenshots/themes/
 ```
 
 A new Classic palette gets its shot in `build/screenshots/themes/` without a change to the tool; add it to [Themes](#themes). Gallery themes are pictured in the gallery, from its own check. For every screen on both panel sizes, as a check before a release, use `tool/display_review/render_test.dart`.
