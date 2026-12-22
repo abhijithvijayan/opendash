@@ -43,15 +43,14 @@ class CommunityAsk extends Notifier<int> {
 /// decided by a clock that cannot be trusted, and the notes of a new build
 /// go first.
 final communityAskWantedProvider = Provider<String?>((ref) {
-  final url = ref.watch(followLinksProvider)[kCommunityLink];
   final at = ref.watch(communityAskProvider);
-  if (url == null || at == CommunityAsk.done || !TrustedClock.trusted) return null;
+  if (at == CommunityAsk.done || !TrustedClock.trusted) return null;
   final first = PrefsService.getInt(PrefsKeys.updateFirstTrusted, 0);
   if (first <= 0) return null;
   final due = at > 0 ? at : first + CommunityAsk.firstAfter.inMilliseconds;
   if (TrustedClock.now().millisecondsSinceEpoch < due) return null;
-  if (ref.watch(whatsNewPendingProvider) != null) return null;
-  return ref.watch(homeCalmProvider) ? url : null;
+  if (!ref.watch(homeCalmProvider) || ref.watch(whatsNewPendingProvider) != null) return null;
+  return ref.watch(followLinksProvider)[kCommunityLink];
 });
 
 /// [communityAskWantedProvider] on its turn (`promptTurnProvider`).
