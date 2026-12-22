@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../models/vehicle_data.dart' show VehicleState;
 import '../../providers/mock_provider.dart';
 import '../../services/diagnostics_methods.dart';
 import '../../services/fault_catalog.dart';
@@ -53,6 +54,9 @@ class FaultsTab extends ConsumerWidget {
     final faults = ref.watch(activeFaultsProvider);
     final dtc = ref.watch(dtcReadProvider);
     final riding = ref.watch(ridingLockoutProvider);
+    // READY or moving: every module is awake, so one that does not answer
+    // is not asleep.
+    final awake = ref.watch(vehicleProvider.select((v) => v.vehicleState == VehicleState.ready || v.vehicleState == VehicleState.riding));
     final canRead = ref.watch(scooterCapabilitiesProvider.select((c) => c.diagnostics(DiagMethod.execute)));
     final stored = dtc.all.length;
     return SingleChildScrollView(
@@ -135,7 +139,7 @@ class FaultsTab extends ConsumerWidget {
             children: [
               for (final (i, ecu) in DtcEcu.values.indexed) ...[
                 if (i > 0) const SizedBox(width: gap),
-                Expanded(child: _EcuCard(key: ValueKey('diag-ecu-${ecu.name}'), ecu: ecu, result: dtc.results[ecu], ran: dtc.ran)),
+                Expanded(child: _EcuCard(key: ValueKey('diag-ecu-${ecu.name}'), ecu: ecu, result: dtc.results[ecu], ran: dtc.ran, awake: awake)),
               ],
             ],
           ),
@@ -188,7 +192,14 @@ class FaultsTab extends ConsumerWidget {
                     child: Row(
                       children: [
                         SizedBox(width: 84, child: Text(r.code.isEmpty ? '—' : r.code, style: DashText.value(20))),
-                        Expanded(child: Text(r.title, style: DashText.caption(DashType.floor, color: DashColors.bone))),
+                        Expanded(
+                          child: Text(
+                            FaultHistoryNotifier.lineFor(r),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DashText.caption(DashType.floor, color: DashColors.bone),
+                          ),
+                        ),
                         Text(_faultDate(r.raisedAt), style: DashText.caption(DashType.floor)),
                         const SizedBox(width: 20),
                         r.cleared ? _Badge('Cleared', DashColors.eco) : _Badge('Active', DashColors.critical),
@@ -216,10 +227,13 @@ String _faultDate(int ms) {
 }
 
 class _EcuCard extends StatelessWidget {
-  const _EcuCard({super.key, required this.ecu, required this.result, required this.ran});
+  const _EcuCard({super.key, required this.ecu, required this.result, required this.ran, required this.awake});
   final DtcEcu ecu;
   final EcuFaultResult? result;
   final bool ran;
+
+  /// The scooter was powered on when this was shown.
+  final bool awake;
 
   @override
   Widget build(BuildContext context) {
@@ -248,7 +262,15 @@ class _EcuCard extends StatelessWidget {
           Text(word, style: DashText.value(24, color: color)),
           if (r != null && !r.responded) ...[
             const SizedBox(height: 4),
-            Text('Asleep or off: power the scooter on and check again.', style: DashText.caption(DashType.floor)),
+            // A Gen 3 answered nothing while READY and was told to power
+            // on (issue #17).
+            Text(
+              awake
+                  ? 'It did not answer with the scooter on. Reading modules may not work on this scooter yet.'
+                  : 'Asleep or off: power the scooter on and check again.',
+              key: ValueKey('diag-ecu-silent-${ecu.name}'),
+              style: DashText.caption(DashType.floor),
+            ),
           ],
           for (final d in r?.dtcs ?? const <Dtc>[]) ...[
             const SizedBox(height: 10),

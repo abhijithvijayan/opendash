@@ -95,6 +95,20 @@ void main() {
     expect(res.responded, isFalse);
     expect(res.dtcs, isEmpty);
     expect(fake.executed.length, 2, reason: 'one retry on an empty reply');
+    expect(AnalyticsLogger.instance.recent('recovery', 'read_faults').single['data'], containsPair('reply', 'silent'));
+  });
+
+  // Issue #17: a Gen 3 answered none of 21 reads and the log could not say why.
+  test('a read that got words instead of a frame logs them, cut short; never a frame', () async {
+    final fake = _FakeClient(responseMessage: 'sh: isotprecv: not found\n' + 'x' * 200);
+    final svc = RecoveryService(clientFactory: (_, _) => fake);
+    final res = await svc.readFaults(DtcEcu.vcu, parseDtcCatalog(const <String, dynamic>{}));
+    expect(res.responded, isFalse);
+    final data = AnalyticsLogger.instance.recent('recovery', 'read_faults').single['data']! as Map<Object?, Object?>;
+    expect(data['reply'], 'said');
+    expect(data['said'], startsWith('sh: isotprecv: not found'));
+    expect((data['said']! as String).length, 80);
+    expect(RecoveryService.silentRead(true, '  \n'), {'ok': true, 'reply': 'silent'});
   });
 
   test('rebootHeadUnit logs its intent first, then sends exactly reboot', () async {

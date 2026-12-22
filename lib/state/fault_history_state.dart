@@ -73,6 +73,18 @@ class FaultHistoryNotifier extends Notifier<List<FaultRecord>> {
     return vehicleCommands[ordinal]?.title ?? 'Fault';
   }
 
+  /// A history row's words: what the code means now, with what to do
+  /// about it, so two codes with one title do not read alike and a record
+  /// kept from an older build is not left with that build's wording (a
+  /// rider asked what "C75 Scooter issue" and "C74 Scooter issue" were,
+  /// issue #17). A code this build does not know keeps the title stored.
+  static String lineFor(FaultRecord r) {
+    final ordinal = r.code.startsWith('C') ? int.tryParse(r.code.substring(1)) : null;
+    final known = vehicleCommands[ordinal];
+    if (known == null) return r.title;
+    return known.body.isEmpty ? known.title : '${known.title} · ${known.body}';
+  }
+
   void _onFault(bool active, String code) {
     final now = TrustedClock.now().millisecondsSinceEpoch;
     final open = state.isNotEmpty && !state.first.cleared ? state.first : null;

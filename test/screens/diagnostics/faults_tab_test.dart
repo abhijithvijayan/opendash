@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/main.dart';
+import 'package:opendash/models/vehicle_data.dart';
+import 'package:opendash/state/fault_history_state.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/screens/diagnostics/diagnostics_screen.dart';
 import 'package:opendash/services/uds_dtc.dart';
@@ -72,6 +74,23 @@ void main() {
     expect(text('diag-ecu-mcu', 'P0A2F'), findsOneWidget);
     expect(text('diag-ecu-mcu', 'Stored'), findsOneWidget);
     expect(text('diag-ecu-vcu', 'No answer'), findsOneWidget);
+  });
+
+  // Issue #17: a Gen 3 in READY was told to power on.
+  testWidgets('a module that did not answer: asleep when parked, not readable yet when the scooter is on', (tester) async {
+    await openFaults(tester, read: _checked);
+    expect(find.descendant(of: k('diag-ecu-silent-vcu'), matching: find.textContaining('power the scooter on')), findsNothing);
+    expect(tester.widget<Text>(k('diag-ecu-silent-vcu')).data, 'Asleep or off: power the scooter on and check again.');
+    container.read(vehicleProvider.notifier).setVehicleState(VehicleState.ready);
+    await settle(tester);
+    expect(tester.widget<Text>(k('diag-ecu-silent-vcu')).data, contains('did not answer with the scooter on'));
+  });
+
+  test('a history row says what its code means now, with what to do; an unknown code keeps its stored title', () {
+    expect(FaultHistoryNotifier.lineFor(const FaultRecord(code: 'C75', title: 'Scooter issue', raisedAt: 1)), 'Scooter fault · Restart to clear it');
+    expect(FaultHistoryNotifier.lineFor(const FaultRecord(code: 'C74', title: 'Scooter issue', raisedAt: 1)), isNot(FaultHistoryNotifier.lineFor(const FaultRecord(code: 'C75', title: 'Scooter issue', raisedAt: 1))));
+    expect(FaultHistoryNotifier.lineFor(const FaultRecord(code: 'C9999', title: 'Kept', raisedAt: 1)), 'Kept');
+    expect(FaultHistoryNotifier.lineFor(const FaultRecord(code: '', title: 'Fault', raisedAt: 1)), 'Fault');
   });
 
   testWidgets('riding, the check waits for a stop', (tester) async {
