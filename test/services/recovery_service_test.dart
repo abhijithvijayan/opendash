@@ -100,7 +100,7 @@ void main() {
 
   // Issue #17: a Gen 3 answered none of 21 reads and the log could not say why.
   test('a read that got words instead of a frame logs them, cut short; never a frame', () async {
-    final fake = _FakeClient(responseMessage: 'sh: isotprecv: not found\n' + 'x' * 200);
+    final fake = _FakeClient(responseMessage: 'sh: isotprecv: not found\n${'x' * 200}');
     final svc = RecoveryService(clientFactory: (_, _) => fake);
     final res = await svc.readFaults(DtcEcu.vcu, parseDtcCatalog(const <String, dynamic>{}));
     expect(res.responded, isFalse);

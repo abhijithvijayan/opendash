@@ -397,6 +397,11 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
     final v = ref.read(vehicleProvider);
     final alarm = v.alarmSoundIndex, sensitivity = v.safetySensitivity;
     return settings.copyWith(
+      // The mode too: the listener above hears only a change, so a mode
+      // the scooter had already replayed was never taken, and Settings
+      // showed what was saved here (Default on a new install) over a
+      // scooter set to Off (a Gen 2 rider, 2026-12).
+      regenMode: v.regenModeKnown ? v.regenMode : null,
       hillHoldAcknowledged: v.hillHoldConsent,
       alarmSound: alarm == null ? null : AlarmSound.values[alarm],
       detectionSensitivity: sensitivity == null ? null : DetectionSensitivity.values[sensitivity],
@@ -532,10 +537,11 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
   /// False when the scooter lacks the feature and nothing was switched on.
   /// Stock `checkValidVehicleInclination`: until hill hold has been on
   /// once, the scooter must stand level (within 2 degrees) to switch it on.
+  /// A tilt never heard does not refuse, as with the other level checks.
   bool _levelForHillHold() {
     if (_hillHoldOnOnce || state.isOn(RidingFeature.hillHold)) return true;
     final tilt = ref.read(vehicleProvider).inclinationDegrees;
-    if (tilt != null && tilt.abs() <= 2) return true;
+    if (tilt == null || tilt.abs() <= 2) return true;
     logEvent('settings', 'hill_hold_not_level', {'tilt': tilt});
     ref.read(toastProvider.notifier).show('Park on level ground to turn on hill hold', type: ToastType.warning);
     return false;
@@ -546,7 +552,11 @@ class RidingSettingsNotifier extends Notifier<RidingSettings> {
   /// No toast on success: the switch shows it. Only a refusal is said.
   bool _apply(RidingFeature f, bool on, {bool send = true}) {
     if (on && !_available(f.name)) return false;
-    if (f == RidingFeature.hillHold && on && !_hillHoldOnOnce) {
+    // "On once" also when it is switched off from on: a rider who had it
+    // on under the stock dashboard (the scooter replays the switch as on)
+    // turned it off here and was then refused it on the side stand, 9
+    // degrees over, as if it had never been on (a Gen 2 rider, 2026-12).
+    if (f == RidingFeature.hillHold && (on || state.isOn(f)) && !_hillHoldOnOnce) {
       _hillHoldOnOnce = true;
       PrefsService.setBool(PrefsKeys.hillHoldOnOnce, true);
     }

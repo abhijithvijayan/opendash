@@ -1049,7 +1049,7 @@ class VehicleNotifier extends Notifier<VehicleData> {
       state = state.copyWith(regenActive: on, regenNotification: on);
   void setRegenNotification(bool on) =>
       state = state.copyWith(regenNotification: on);
-  void setRegenMode(RegenMode mode) => state = state.copyWith(regenMode: mode);
+  void setRegenMode(RegenMode mode) => state = state.copyWith(regenMode: mode, regenModeKnown: true);
 
   /// AidlVehicleNotifier sends REGEN_SETTINGS_UPDATE and HVSM echoes the
   /// mode back; the mock is its own echo, since the setting only moves on one.

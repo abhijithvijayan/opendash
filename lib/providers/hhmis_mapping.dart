@@ -599,7 +599,7 @@ VehicleData _applyOne(
     case 'REGEN_SETTINGS_UPDATE':
       final i = _int(raw);
       final mode = i == null ? null : RegenMode.fromWire(i);
-      return mode == null ? v : v.copyWith(regenMode: mode);
+      return mode == null ? v : v.copyWith(regenMode: mode, regenModeKnown: true);
     // Stock `VehicleInfoManager.fallDetectionAlert`: 1 (ACTIVE) raises the
     // fall screen and nothing in the Java side takes it down except the end
     // of ALARM. Ours also closes on any other value (0 SNA, 2 INACTIVE,

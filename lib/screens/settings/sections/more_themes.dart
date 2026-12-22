@@ -61,6 +61,17 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
           },
         ),
         const SizedBox(width: 16),
+        // Spins for a look the rider asked for; the look made on opening
+        // says so in words only.
+        if (view.looking && _round > 0) ...[
+          SizedBox(
+            key: const ValueKey('more-themes-syncing'),
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.5, color: DashColors.ash),
+          ),
+          const SizedBox(width: 12),
+        ],
         Expanded(
           child: Text(
             view.looking
@@ -527,8 +538,25 @@ class _PreviewState extends ConsumerState<_Preview> {
         future: _png,
         builder: (context, snap) {
           final png = snap.data;
+          // Still coming, or not to be had: said apart, so a card whose
+          // picture is on its way does not look like one without (riders
+          // took slow previews for missing ones, 2026-12).
+          if (snap.connectionState != ConnectionState.done) {
+            return Center(
+              key: ValueKey('gallery-preview-loading-${widget.e.id}'),
+              child: SizedBox(width: 28, height: 28, child: CircularProgressIndicator(strokeWidth: 2.5, color: DashColors.ash)),
+            );
+          }
           if (png == null) {
-            return Center(child: Text(widget.e.name, style: DashText.caption(20, color: DashColors.ash)));
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(widget.e.name, style: DashText.caption(22, color: DashColors.bone)),
+                  Text('Preview not loaded. Refresh to try again.', style: DashText.caption(20, color: DashColors.ash)),
+                ],
+              ),
+            );
           }
           return Image.memory(png, fit: BoxFit.cover, cacheWidth: 400, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink());
         },
