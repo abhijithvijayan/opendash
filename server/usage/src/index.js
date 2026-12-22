@@ -42,10 +42,45 @@ const RATING_VOTER = /^[0-9a-f]{64}$/;
 // SHA-256 at 22 bits took 40-90 s; 18 bits is a few seconds there and about
 // 0.3 s on a desktop. Votes from apps that still do 22 bits pass.
 export const RATING_BITS = 18;
-// The themes that may be rated: the one list. Both apps read it from
-// GET /v1/ratings (`themes`) and offer a rating only for these. Add a
-// gallery theme here when it is published.
+// The themes that may be rated: these, and every theme the published gallery
+// lists (ratingThemes). Both apps read the list from GET /v1/ratings
+// (`themes`) and offer a rating only for those. It was this list alone,
+// kept by hand, and the five themes 0.6 added to the gallery could not be
+// rated (owner, 2026-12-22). These stay so a theme taken out of the gallery
+// keeps its ratings.
 export const RATING_THEMES = new Set(['classic', 'apex', 'pulse', 'ember', 'cockpit', 'blades', 'ribbon', 'terrain', 'wild-mood']);
+export const GALLERY_INDEX = 'https://abhijithvijayan.github.io/opendash-themes/themes/v1/index.json';
+const GALLERY_TTL_MS = 10 * 60 * 1000;
+const THEME_ID = /^[a-z][a-z0-9-]{0,23}$/;
+const MAX_GALLERY_THEMES = 64;
+let gallery = { at: 0, ids: null };
+
+/// RATING_THEMES and the gallery's themes, the gallery read at most once in
+/// GALLERY_TTL_MS per isolate. A gallery that does not answer, or answers
+/// with something else, leaves the last good list (or RATING_THEMES alone).
+export async function ratingThemes(now = Date.now()) {
+  if (now - gallery.at > GALLERY_TTL_MS) {
+    gallery.at = now;
+    try {
+      const res = await fetch(GALLERY_INDEX, { cf: { cacheTtl: 600 } });
+      if (res.ok) {
+        const body = await res.json();
+        if (Array.isArray(body?.packs)) {
+          gallery.ids = body.packs
+            .map((p) => p?.id)
+            .filter((id) => typeof id === 'string' && THEME_ID.test(id))
+            .slice(0, MAX_GALLERY_THEMES);
+        }
+      }
+    } catch {}
+  }
+  return new Set([...RATING_THEMES, ...(gallery.ids ?? [])]);
+}
+
+/// For tests: forget what the gallery said.
+export function forgetGallery() {
+  gallery = { at: 0, ids: null };
+}
 
 // The head unit's eMMC (OpenDash 0.5 on), to see whether scooters of one age
 // wear out alike: the chip's model, the year it was made, its worse life
@@ -257,7 +292,7 @@ async function ratingVote(request, env) {
 
   const { theme, stars, voter } = vote ?? {};
   if (
-    !RATING_THEMES.has(theme) ||
+    !(await ratingThemes()).has(theme) ||
     !Number.isInteger(stars) || stars < 1 || stars > 5 ||
     typeof voter !== 'string' || !RATING_VOTER.test(voter)
   ) {
@@ -285,7 +320,7 @@ async function myRatings(request, env) {
   }
   const match = /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get('authorization') ?? '');
   if (!match) return new Response(null, { status: 401 });
-  const pairs = await Promise.all([...RATING_THEMES].map(async (theme) => [theme, await ratingHash(theme, match[1])]));
+  const pairs = await Promise.all([...(await ratingThemes())].map(async (theme) => [theme, await ratingHash(theme, match[1])]));
   const rows = await env.DB.prepare(
     `SELECT theme, stars FROM theme_ratings WHERE voter_hash IN (${pairs.map(() => '?').join(', ')})`,
   ).bind(...pairs.map(([, hash]) => hash)).all();
@@ -322,7 +357,7 @@ async function pairRatings(request, env) {
   if (voter === previous) return new Response(null, { status: 204 });
 
   const changes = [];
-  for (const theme of RATING_THEMES) {
+  for (const theme of await ratingThemes()) {
     const [target, old] = await Promise.all([
       ratingHash(theme, voter),
       ratingHash(theme, previous),
@@ -355,8 +390,9 @@ async function ratings(request, env) {
   // Without `themes`, every theme that may be rated; `themes` in the answer
   // is always the whole list, so the apps need none of their own.
   const requested = new URL(request.url).searchParams.get('themes');
-  const allowed = [...RATING_THEMES];
-  const themes = requested == null ? allowed : [...new Set(requested.split(',').filter((id) => RATING_THEMES.has(id)))];
+  const ratable = await ratingThemes();
+  const allowed = [...ratable];
+  const themes = requested == null ? allowed : [...new Set(requested.split(',').filter((id) => ratable.has(id)))];
   if (themes.length === 0) return Response.json({ ratings: {}, themes: allowed }, { headers: { 'cache-control': 'no-store' } });
   const rows = await env.DB.prepare(
     `SELECT theme, ROUND(AVG(stars), 2) AS average, COUNT(*) AS count
