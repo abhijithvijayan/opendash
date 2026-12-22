@@ -318,7 +318,7 @@ class _List extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          "What's new in ${notes.version}",
+                          whatsNewTitle(notes),
                           key: const ValueKey('whats-new-heading'),
                           style: DashText.value(30, color: p.bone),
                         ),

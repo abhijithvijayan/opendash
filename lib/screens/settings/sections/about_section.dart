@@ -100,7 +100,7 @@ class _AboutSectionState extends ConsumerState<AboutSection> {
           const SizedBox(height: 22),
           if (notesFor(whatsNewVersion) case final notes?) ...[
             PrimaryButton(
-              "What's new in ${notes.version}",
+              whatsNewTitle(notes),
               key: const ValueKey('about-whats-new'),
               onTap: () => ref.read(whatsNewListProvider.notifier).open(via: 'about'),
             ),
