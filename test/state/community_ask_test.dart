@@ -4,11 +4,19 @@ import 'package:opendash/models/release_notes.dart';
 import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/services/trusted_clock.dart';
+import 'package:opendash/models/catalog_format.dart';
 import 'package:opendash/state/catalog_state.dart';
+import 'package:opendash/state/notices_state.dart';
 import 'package:opendash/state/community_ask.dart';
 import 'package:opendash/state/prompt_turn.dart';
 import 'package:opendash/state/whats_new.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _Notices extends NoticesNotifier {
+  @override
+  NoticesState build() => const NoticesState();
+  void answer(String id) => state = NoticesState(seen: {...state.seen, id});
+}
 
 class _NoNotes extends WhatsNew {
   @override
@@ -27,6 +35,11 @@ void main() {
         followLinksProvider.overrideWithValue({'telegram': url}),
         homeCalmProvider.overrideWith((ref) => calm),
         whatsNewPendingProvider.overrideWith(_NoNotes.new),
+        noticesProvider.overrideWith(_Notices.new),
+        catalogNoticesProvider.overrideWithValue(const [
+          CatalogNotice(id: 'community-telegram', kind: 'info', title: 'Join', body: '', order: 0, qr: NoticeQr(url: url, caption: '')),
+          CatalogNotice(id: 'other', kind: 'info', title: 'Other', body: '', order: 1),
+        ]),
       ]);
 
   setUp(() async {
@@ -97,5 +110,27 @@ void main() {
     ]);
     at(installed.add(const Duration(days: 30)));
     expect(c.read(communityAskWantedProvider), isNull);
+  });
+
+  // The catalogue's community notice and this card asked two days apart on
+  // an upgrade from 0.5.0 (emulator, 2026-12-22).
+  test("answering the catalogue's community notice counts as Not now", () {
+    at(installed.add(const Duration(days: 1)));
+    c.read(communityAskProvider);
+    (c.read(noticesProvider.notifier) as _Notices).answer('other');
+    expect(AnalyticsLogger.instance.recent('community', 'ask'), isEmpty, reason: 'another notice is no answer');
+    (c.read(noticesProvider.notifier) as _Notices).answer('community-telegram');
+    expect(AnalyticsLogger.instance.recent('community', 'ask').single['data'], {'answer': 'notice'});
+    at(installed.add(const Duration(days: 3)));
+    expect(c.read(communityAskWantedProvider), isNull, reason: 'not two days after the install, three after the notice');
+    at(installed.add(const Duration(days: 4, minutes: 1)));
+    expect(c.read(communityAskWantedProvider), url);
+  });
+
+  test('a rider who said joined is not asked again by way of the notice', () {
+    at(installed.add(const Duration(days: 3)));
+    c.read(communityAskProvider.notifier).joined();
+    (c.read(noticesProvider.notifier) as _Notices).answer('community-telegram');
+    expect(c.read(communityAskProvider), CommunityAsk.done);
   });
 }

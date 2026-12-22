@@ -5,6 +5,7 @@ import '../services/analytics_logger.dart';
 import '../services/prefs_service.dart';
 import '../services/trusted_clock.dart';
 import 'catalog_state.dart';
+import 'notices_state.dart';
 import 'prompt_turn.dart';
 import 'whats_new.dart';
 
@@ -21,7 +22,27 @@ class CommunityAsk extends Notifier<int> {
   static const done = -1;
 
   @override
-  int build() => PrefsService.getInt(PrefsKeys.communityAskAt, 0);
+  int build() {
+    // The catalogue's own community notice asks the same: answered, on the
+    // dash or the phone, it counts as Not now here, so the two never come
+    // two days apart (owner, 2026-12-22). Known by its address, not its id.
+    ref.listen(noticesProvider.select((n) => n.seen), (prev, seen) {
+      final url = ref.read(followLinksProvider)[kCommunityLink];
+      if (url == null) return;
+      final fresh = seen.difference(prev ?? const {});
+      if (ref.read(catalogNoticesProvider).any((n) => fresh.contains(n.id) && (n.qr?.url == url || n.action?.url == url))) {
+        _noticeAnswered();
+      }
+    });
+    return PrefsService.getInt(PrefsKeys.communityAskAt, 0);
+  }
+
+  void _noticeAnswered() {
+    if (state == done || !TrustedClock.trusted) return;
+    final at = TrustedClock.now().add(again).millisecondsSinceEpoch;
+    if (state > at) return;
+    _answer('notice', at);
+  }
 
   void joined() => _answer('joined', done);
 
