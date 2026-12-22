@@ -216,7 +216,14 @@ class PlatformPlugin private constructor(
             "downloadFile" -> {
                 val url = call.argument<String>("url")!!
                 val filename = call.argument<String>("filename")!!
-                downloadFile(url, filename, call.argument<String>("version").orEmpty(), call.argument<String>("asset").orEmpty(), result)
+                downloadFile(
+                    url,
+                    filename,
+                    call.argument<String>("version").orEmpty(),
+                    call.argument<String>("asset").orEmpty(),
+                    Via.of(call.argument<String>("base"), call.argument<String>("cert")),
+                    result,
+                )
             }
             "selfUpdateCheck" -> {
                 val repo = call.argument<String>("repo")!!
@@ -481,6 +488,7 @@ class PlatformPlugin private constructor(
                 call.argument<String>("url")!!,
                 call.argument<String>("asset").orEmpty(),
                 call.argument<Int>("count") ?: 15,
+                Via.of(call.argument<String>("base"), call.argument<String>("cert")),
                 result,
             )
             "externalFilesDir" -> result.success(externalFilesDir())
@@ -859,18 +867,19 @@ class PlatformPlugin private constructor(
         }.start()
     }
 
-    private fun downloadFile(url: String, filename: String, version: String, asset: String, result: MethodChannel.Result) {
+    private fun downloadFile(url: String, filename: String, version: String, asset: String, via: Via?, result: MethodChannel.Result) {
         Thread {
             var failure: String? = null
             val written = java.util.concurrent.atomic.AtomicLong(0)
             progress[filename] = written
             val path = try {
-                val apkUrl = resolveApkUrl(url, version, asset)
+                val (apkUrl, cert) = resolveApkUrl(url, version, asset, via)
                 val dir = File(activity.cacheDir, "apks")
                 dir.mkdirs()
                 val outFile = File(dir, filename)
                 outFile.delete()
-                val download = Net.download.newCall(request(apkUrl).build())
+                val client = if (cert.isNullOrEmpty()) Net.download else PinnedSource.client(Net.download, cert)
+                val download = client.newCall(request(apkUrl).build())
                 downloads[filename] = download
                 try {
                     download.execute().use { response ->
@@ -973,30 +982,41 @@ class PlatformPlugin private constructor(
     /// download that follows asks GitHub's API nothing more. Unauthenticated
     /// requests are limited to 60 an hour, and a round of
     /// installs spent them (HTTP 403 on the next download).
-    private val found = java.util.concurrent.ConcurrentHashMap<Triple<String, String, String>, String>()
+    /// With the certificate its host is pinned to, when it came from a
+    /// pinned mirror ([Via]).
+    /// Kept per source ([Found.via]): a download Dart sends to a mirror after
+    /// GitHub's file failed must not be handed GitHub's address again.
+    private val found = java.util.concurrent.ConcurrentHashMap<Found, Pair<String, String?>>()
 
-    private fun resolveApkUrl(url: String, version: String, asset: String): String {
+    private data class Found(val url: String, val version: String, val asset: String, val via: String?)
+
+    /// The address of the APK to download and the certificate to trust its
+    /// host by (null: the usual CAs). [via]: the mirror Dart chose, for a
+    /// GitHub project whose API refused; the mirror's release answer points
+    /// its files at itself.
+    private fun resolveApkUrl(url: String, version: String, asset: String, via: Via?): Pair<String, String?> {
         MozillaArchive.product(url)?.let { product ->
-            found[Triple(url, version, asset)]?.let { return it }
+            found[Found(url, version, asset, null)]?.let { return it }
             val v = version.ifEmpty {
                 MozillaArchive.versions(githubJson(MozillaArchive.listingUrl(product)) ?: "", product).firstOrNull()
                     ?: throw NoDownloadException("no releases")
             }
             val name = MozillaArchive.asset(product, v, asset) ?: throw NoDownloadException("no APK in release $v")
-            return MozillaArchive.url(product, v, name)
+            return MozillaArchive.url(product, v, name) to null
         }
-        val api = releasesApi(url) ?: return url
+        if (version.isNotEmpty()) found[Found(url, version, asset, via?.base)]?.let { return it }
+        val api = releasesApi(url, via) ?: return url to null
+        val cert = via?.cert
         if (version.isNotEmpty()) {
-            found[Triple(url, version, asset)]?.let { return it }
-            val release = taggedRelease(api, version) ?: throw NoDownloadException("no release $version")
-            return apkAsset(release, asset) ?: throw NoDownloadException("no APK in release $version")
+            val release = taggedRelease(api, version, cert) ?: throw NoDownloadException("no release $version")
+            return (apkAsset(release, asset) ?: throw NoDownloadException("no APK in release $version")) to cert
         }
-        githubJson("$api/latest")?.let { latest -> apkAsset(JSONObject(latest), asset)?.let { return it } }
-        val all = JSONArray(githubJson(page(api, 10)) ?: throw NoDownloadException("no releases"))
+        githubJson("$api/latest", cert)?.let { latest -> apkAsset(JSONObject(latest), asset)?.let { return it to cert } }
+        val all = JSONArray(githubJson(page(api, 10), cert) ?: throw NoDownloadException("no releases"))
         for (i in 0 until all.length()) {
             val r = all.getJSONObject(i)
             if (r.optBoolean("draft")) continue
-            apkAsset(r, asset)?.let { return it }
+            apkAsset(r, asset)?.let { return it to cert }
         }
         throw NoDownloadException("no APK in any recent release")
     }
@@ -1004,11 +1024,11 @@ class PlatformPlugin private constructor(
     /// Upstream tag styles differ: `v0.2.22` (DiPlay), `v.4.0.0-beta2`
     /// (Headunit Revived). Try the usual spellings, then look through the
     /// release list for a tag that is the version behind a `v` / `v.` prefix.
-    private fun taggedRelease(api: String, version: String): JSONObject? {
+    private fun taggedRelease(api: String, version: String, cert: String?): JSONObject? {
         for (tag in listOf("v$version", "v.$version", version)) {
-            githubJson("$api/tags/$tag")?.let { return JSONObject(it) }
+            githubJson("$api/tags/$tag", cert)?.let { return JSONObject(it) }
         }
-        val all = JSONArray(githubJson(page(api, 100)) ?: return null)
+        val all = JSONArray(githubJson(page(api, 100), cert) ?: return null)
         for (i in 0 until all.length()) {
             val r = all.getJSONObject(i)
             if (!r.optBoolean("draft") && r.optString("tag_name").trimStart('v', 'V', '.') == version) return r
@@ -1020,11 +1040,14 @@ class PlatformPlugin private constructor(
     /// Codeberg (Forgejo), whose release JSON has the same fields
     /// (`tag_name`, `draft`, `prerelease`, `assets[].name`,
     /// `assets[].browser_download_url`) and the same `/latest` and
-    /// `/tags/<tag>`. Null for anything else.
-    private fun releasesApi(url: String): String? {
+    /// `/tags/<tag>`. Null for anything else. With [via], a GitHub project's
+    /// releases at that mirror (which speaks GitHub's API), and null for
+    /// anything that is not on GitHub.
+    private fun releasesApi(url: String, via: Via? = null): String? {
         Regex("^https://github\\.com/([^/]+)/([^/]+)/releases/?$").find(url)?.let { m ->
-            return "https://api.github.com/repos/${m.groupValues[1]}/${m.groupValues[2]}/releases"
+            return "${via?.base ?: "https://api.github.com"}/repos/${m.groupValues[1]}/${m.groupValues[2]}/releases"
         }
+        if (via != null) return null
         Regex("^https://codeberg\\.org/([^/]+)/([^/]+)/releases/?$").find(url)?.let { m ->
             return "https://codeberg.org/api/v1/repos/${m.groupValues[1]}/${m.groupValues[2]}/releases"
         }
@@ -1043,9 +1066,11 @@ class PlatformPlugin private constructor(
         return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
-    /// The body for HTTP 200, null for 404, an error otherwise.
-    private fun githubJson(url: String): String? {
-        val call = Net.quick.newCall(request(url).header("Accept", "application/vnd.github+json").build())
+    /// The body for HTTP 200, null for 404, an error otherwise. [cert]: the
+    /// host is a mirror pinned to that certificate.
+    private fun githubJson(url: String, cert: String? = null): String? {
+        val client = if (cert.isNullOrEmpty()) Net.quick else PinnedSource.client(Net.quick, cert)
+        val call = client.newCall(request(url).header("Accept", "application/vnd.github+json").build())
         call.execute().use { response ->
             return when (response.code) {
                 HttpURLConnection.HTTP_OK -> response.body!!.string()
@@ -1212,21 +1237,23 @@ class PlatformPlugin private constructor(
     /// them is offered (the stable channel, a title, an APK) is decided in
     /// Dart (`CatalogApp.offered`). Null when GitHub cannot be reached. Never
     /// downloads anything.
-    private fun appReleases(url: String, asset: String, count: Int, result: MethodChannel.Result) {
+    /// [via]: ask that mirror instead of the project's own host, which Dart
+    /// does when GitHub's API refused; only a GitHub project goes there.
+    private fun appReleases(url: String, asset: String, count: Int, via: Via?, result: MethodChannel.Result) {
         Thread {
             var failure: String? = null
             val listed: List<Map<String, Any?>>? = try {
-                val api = releasesApi(url)
-                val product = MozillaArchive.product(url)
+                val api = releasesApi(url, via)
+                val product = if (via == null) MozillaArchive.product(url) else null
                 if (product != null) {
                     archiveReleases(url, product, asset, count)
                 } else if (api == null) {
                     emptyList()
                 } else {
-                    val all = JSONArray(githubJson(page(api, count)) ?: "[]")
+                    val all = JSONArray(githubJson(page(api, count), via?.cert) ?: "[]")
                     (0 until all.length()).map { all.getJSONObject(it) }.filter { !it.optBoolean("draft") }.map { r ->
                         val version = r.optString("tag_name").trimStart('v', 'V', '.')
-                        apkAsset(r, asset)?.let { found[Triple(url, version, asset)] = it }
+                        apkAsset(r, asset)?.let { found[Found(url, version, asset, via?.base)] = it to via?.cert }
                         mapOf(
                             "version" to version,
                             "title" to r.optString("name"),
@@ -1238,7 +1265,7 @@ class PlatformPlugin private constructor(
                 }
             } catch (e: Exception) {
                 failure = FetchFailure.reason(e, online())
-                Analytics.log("platform", "latest_release", mapOf("ok" to false, "reason" to failure, "error" to LogText.error(e)))
+                Analytics.log("platform", "latest_release", mapOf("ok" to false, "reason" to failure, "mirror" to (via != null), "error" to LogText.error(e)))
                 null
             }
             activity.runOnUiThread { if (listed == null) result.error(failure ?: "other", null, null) else result.success(listed) }
@@ -1252,7 +1279,7 @@ class PlatformPlugin private constructor(
         val versions = MozillaArchive.versions(githubJson(MozillaArchive.listingUrl(product)) ?: "", product).take(count)
         return versions.mapIndexed { i, version ->
             val name = MozillaArchive.asset(product, version, asset)
-            name?.let { found[Triple(url, version, asset)] = MozillaArchive.url(product, version, it) }
+            name?.let { found[Found(url, version, asset, null)] = MozillaArchive.url(product, version, it) to null }
             mapOf(
                 "version" to version,
                 "title" to version,

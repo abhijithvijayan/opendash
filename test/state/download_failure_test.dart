@@ -76,7 +76,8 @@ void main() {
         setUp_();
         platform.downloadFailure = reason;
         install(async);
-        expect(platform.downloads, 1);
+        // Tried again from the mirror, except for a full disk.
+        expect(platform.downloads, reason == 'no_space' ? 1 : 2);
         expect(platform.installs, 0);
         expect(c.read(appManagerProvider)[app.id], AppStatus.notInstalled);
         expect(tile(), downloadFailureText(reason, mobileData: false));

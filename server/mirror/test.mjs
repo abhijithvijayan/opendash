@@ -74,14 +74,121 @@ test('GitHub refusing becomes 502 so apps try the next source; 404 stays 404', a
   assert.equal((await get('/gh/repos/abhijithvijayan/opendash/releases/latest')).status, 404);
 });
 
-test('only the two repositories and only apk/json assets', async () => {
+test('only our repositories, the catalogue\'s apps and only apk/json assets', async () => {
   assert.equal((await get('/gh/repos/someone/else/releases/latest')).status, 404);
   assert.equal((await get('/gh/asset/someone/else/v1/x.apk')).status, 404);
   assert.equal((await get('/gh/asset/abhijithvijayan/opendash/v0.6.0/run.sh')).status, 404);
   assert.equal((await get('/gh/repos/abhijithvijayan/opendash/contents')).status, 404);
   assert.equal((await get('/nothing')).status, 404);
   assert.equal((await get('/get/other')).status, 404);
-  assert.equal(calls.length, 0);
+  // Only the catalogue was asked (which repositories it names), never GitHub.
+  assert.ok(calls.every((c) => c.url.startsWith('https://abhijithvijayan.github.io/opendash/catalog/v1/')), calls.map((c) => c.url).join());
+});
+
+const CATALOG = {
+  schema: 1,
+  apps: [
+    { id: 'square', releaseUrl: 'https://github.com/Lelonio/Square/releases' },
+    { id: 'browser', releaseUrl: 'https://github.com/brave/brave-browser/releases', beforeOpenDash: { releaseUrl: 'https://github.com/old/browser/releases' } },
+    { id: 'focus', releaseUrl: 'https://archive.mozilla.org/pub/focus/releases' },
+    { id: 'shield', releaseUrl: 'https://codeberg.org/pitzel/ota-shield/releases' },
+    { id: 'bad', releaseUrl: 'https://github.com/../x/releases' },
+  ],
+  links: { elsewhere: 'https://github.com/not/an-app/releases' },
+};
+const appsUpstream = (url) => {
+  if (url.endsWith('/catalog/v1/catalog.json')) return new Response(JSON.stringify(CATALOG), { status: 200 });
+  if (url.startsWith('https://api.github.com/')) return new Response(JSON.stringify([release('v1.2.0'), release('v1.1.0')]), { status: 200 });
+  return new Response('APK', { status: 200, headers: { 'Content-Length': '3' } });
+};
+
+test('catalogRepos: GitHub release pages under apps only, in lower case', async () => {
+  const { catalogRepos } = await import('./src/index.js');
+  assert.deepEqual([...catalogRepos(CATALOG)].sort(), ['brave/brave-browser', 'lelonio/square', 'old/browser']);
+  assert.equal(catalogRepos(null).size, 0);
+  assert.equal(catalogRepos({ apps: 'x' }).size, 0);
+});
+
+test('a catalogue app\'s releases come through here with files pointing back here, the list kept apart from ours', async () => {
+  upstream = appsUpstream;
+  const puts = [];
+  const env = { GITHUB_TOKEN: 't', STORE: { put: async (k) => void puts.push(k), get: async () => null } };
+  const r = await get('/gh/repos/Lelonio/Square/releases?per_page=15&limit=15', {}, env);
+  assert.equal(r.status, 200);
+  const gh = calls.find((c) => c.url.startsWith('https://api.github.com/'));
+  assert.equal(gh.url, 'https://api.github.com/repos/Lelonio/Square/releases?per_page=100');
+  assert.equal(gh.init.headers.Authorization, 'Bearer t');
+  const body = await r.json();
+  assert.equal(body[0].assets[1].browser_download_url, `${ORIGIN}/gh/asset/Lelonio/Square/v1.2.0/opendash-v1.2.0.apk`);
+  assert.ok(!puts.some((k) => k.startsWith('api/')), 'kept apart from our own');
+  assert.ok(puts.includes('app/lelonio/square/releases-100'), puts.join());
+  assert.equal((await get('/gh/repos/lelonio/square/releases?per_page=5', {}, env)).status, 200, 'GitHub names are not case sensitive');
+  assert.equal((await get('/gh/repos/Lelonio/Square/releases?per_page=101', {}, env)).status, 400);
+  const a = await get('/gh/asset/Lelonio/Square/v1.2.0/square.apk', {}, env);
+  assert.equal(a.status, 200);
+  assert.equal(await a.text(), 'APK');
+  assert.equal(calls.at(-1).url, 'https://github.com/Lelonio/Square/releases/download/v1.2.0/square.apk');
+  assert.ok(puts.includes('app/lelonio/square/want/v1.2.0/square.apk'), 'a fetched APK is marked for the timer to keep');
+});
+
+test('a catalogue app taken down: its list and the files the timer kept still come from the store', async () => {
+  const env = { STORE: bucket() };
+  upstream = appsUpstream;
+  await get('/gh/repos/Lelonio/Square/releases?per_page=10', {}, env);
+  await get('/gh/asset/Lelonio/Square/v1.2.0/square.apk', {}, env);
+  await get('/gh/asset/Lelonio/Square/v1.1.0/square.apk', {}, env);
+  await get('/gh/asset/Lelonio/Square/v1.2.0/square-x86.apk', {}, env);
+  // An older release's file kept by an earlier run, to be dropped.
+  await env.STORE.put('app/lelonio/square/file/v1.0.0/square.apk', 'OLD');
+  const kept = await warm(env, ctx);
+  assert.ok(kept.kept >= 2);
+  assert.deepEqual(
+    [...env.STORE.m.keys()].filter((k) => k.startsWith('app/lelonio/square/')).sort(),
+    [
+      'app/lelonio/square/file/v1.2.0/square-x86.apk',
+      'app/lelonio/square/file/v1.2.0/square.apk',
+      'app/lelonio/square/releases-10',
+      'app/lelonio/square/want/v1.2.0/square-x86.apk',
+      'app/lelonio/square/want/v1.2.0/square.apk',
+    ],
+    'only the newest release a rider fetched is kept',
+  );
+  store.clear();
+  calls = [];
+  upstream = (url) => (url.endsWith('/catalog/v1/catalog.json') ? new Response(JSON.stringify(CATALOG), { status: 200 }) : new Response('blocked', { status: 451 }));
+  const list = await get('/gh/repos/Lelonio/Square/releases?per_page=5', {}, env);
+  assert.equal(list.status, 200);
+  assert.equal((await list.json())[0].tag_name, 'v1.2.0');
+  const a = await get('/gh/asset/Lelonio/Square/v1.2.0/square.apk', {}, env);
+  assert.equal(a.status, 200);
+  assert.equal(await a.text(), 'APK');
+  assert.equal((await get('/gh/asset/Lelonio/Square/v1.1.0/square.apk', {}, env)).status, 502, 'an older release is not kept');
+});
+
+test('a repository the catalogue does not name as an app is 404, and GitHub is not asked', async () => {
+  upstream = appsUpstream;
+  for (const path of [
+    '/gh/repos/not/an-app/releases?per_page=5',
+    '/gh/repos/someone/else/releases/latest',
+    '/gh/asset/not/an-app/v1/x.apk',
+    '/gh/repos/pitzel/ota-shield/releases?per_page=5',
+    '/gh/newest/Lelonio/Square',
+  ]) {
+    assert.equal((await get(path)).status, 404, path);
+  }
+  assert.ok(!calls.some((c) => c.url.includes('github.com/') && !c.url.includes('github.io')), 'GitHub was asked');
+  assert.equal((await get('/gh/asset/Lelonio/Square/v1.2.0/run.sh')).status, 404);
+});
+
+test('an app\'s file over the cap is refused; with no catalogue nothing of an app is served', async () => {
+  upstream = (url) =>
+    url.endsWith('/catalog/v1/catalog.json')
+      ? new Response(JSON.stringify(CATALOG), { status: 200 })
+      : new Response('x', { status: 200, headers: { 'Content-Length': String(400 * 1024 * 1024) } });
+  assert.equal((await get('/gh/asset/brave/brave-browser/v1/brave.apk')).status, 502);
+  store.clear();
+  upstream = () => new Response('gone', { status: 503 });
+  assert.equal((await get('/gh/repos/Lelonio/Square/releases?per_page=5')).status, 404);
 });
 
 test('an asset streams from the release download, cached at the edge', async () => {
@@ -279,6 +386,12 @@ function bucket() {
     async head(key) {
       const b = m.get(key);
       return b ? { size: b.byteLength } : null;
+    },
+    async list({ prefix }) {
+      return { objects: [...m.keys()].filter((k) => k.startsWith(prefix)).map((key) => ({ key, uploaded: new Date() })), truncated: false };
+    },
+    async delete(keys) {
+      for (const k of [keys].flat()) m.delete(k);
     },
   };
 }

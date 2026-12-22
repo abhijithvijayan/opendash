@@ -299,22 +299,30 @@ abstract class PlatformService {
   /// [version] picks the release; without one it is the newest.
   /// [asset] is a pattern for the one APK to take where a release carries
   /// several. Throws [FetchFailure] where Android says why it failed.
+  /// [base] (with [cert] when pinned) is the mirror the release was found
+  /// at ([appReleases]), asked again if Android no longer has its answer.
   Future<String?> downloadFile(
     String url,
     String filename, {
     String version = '',
     String asset = '',
+    String? base,
+    String? cert,
   });
 
   /// The newest [count] releases of a project, newest first, with the APK
   /// in each that [downloadFile] would fetch for [asset]; null when GitHub
   /// cannot be reached, or [FetchFailure] thrown where Android says why.
   /// Which one is offered is the catalog's to say (`CatalogApp.offered`).
-  /// Downloads nothing.
+  /// Downloads nothing. [base] asks a mirror that speaks GitHub's API
+  /// instead of the project's own host (a GitHub project only), trusted by
+  /// [cert] alone when given; its files are then fetched from it.
   Future<List<Release>?> appReleases(
     String url, {
     String asset = '',
     int count = 15,
+    String? base,
+    String? cert,
   });
 
   /// Bytes free where [downloadFile] writes; null where it cannot be read.

@@ -1127,9 +1127,10 @@ void main() {
           }
           c2.read(vehicleProvider.notifier).setLocked(false);
           c2.read(appManagerProvider.notifier).install(autoApp);
-          async.elapse(AppManagerNotifier.releaseAnswerWithin - const Duration(seconds: 1));
-          expect(c2.read(appManagerProvider)[autoApp.id], AppStatus.downloading, reason: 'still asking');
-          async.elapse(const Duration(seconds: 2));
+          async.elapse(AppManagerNotifier.releaseAnswerWithin + const Duration(seconds: 1));
+          expect(c2.read(appManagerProvider)[autoApp.id], AppStatus.downloading, reason: 'the mirror is asked after GitHub');
+          expect(platform.releasesVia, [null, kMirrorBase]);
+          async.elapse(AppManagerNotifier.mirrorAnswerWithin);
           expect(c2.read(appManagerProvider)[autoApp.id], AppStatus.notInstalled);
           expect(c2.read(toastProvider)!.message, contains('Android Auto: '));
           expect((AnalyticsLogger.instance.recent('apps', 'install_refused').last['data']! as Map)['reason'], 'timeout');
@@ -1349,16 +1350,127 @@ void main() {
       });
     });
   });
+
+  group('a catalogue app when GitHub refuses (2026-12-22)', () {
+    final square = appCatalog.firstWhere((a) => a.id == 'weather');
+    List<Map<Object?, Object?>> events(String evt) =>
+        [for (final e in AnalyticsLogger.instance.recent('apps', evt)) e['data']! as Map<Object?, Object?>];
+
+    test('the order: GitHub, then each mirror as OpenDash\'s own updates ask them', () {
+      const ip = UpdateSource('https://203.0.113.5/gh', certSha256: 'ab');
+      final list = [const UpdateSource(kGitHubApi), const UpdateSource(kMirrorBase), ip];
+      final url = square.releaseUrl;
+      expect(appReleaseSources(url, list), [null, const UpdateSource(kMirrorBase), ip]);
+      expect(appReleaseSources(url, list, bareMobile: true), [ip, null, const UpdateSource(kMirrorBase)],
+          reason: 'on bare mobile data the pinned address leads, as for OpenDash\'s own updates');
+      expect(appReleaseSources(url, [const UpdateSource(kMirrorBase)]), [null, const UpdateSource(kMirrorBase)],
+          reason: 'GitHub itself is asked first even where the catalogue lists only mirrors');
+      expect(appReleaseSources('https://codeberg.org/pitzel/ota-shield/releases', list), [null]);
+      expect(appReleaseSources('https://archive.mozilla.org/pub/focus/releases', list), [null]);
+    });
+
+    test('rate limited: the mirror lists it, the file comes from there, the rider hears nothing of GitHub', () {
+      fakeAsync((async) {
+        AnalyticsLogger.instance.resetForTest();
+        setUp_();
+        mockPlatform.releasesFailure = 'rate_limited';
+        mockPlatform.answeringMirrors.add(kMirrorBase);
+        c.read(appManagerProvider.notifier).install(square);
+        async.elapse(const Duration(seconds: 5));
+        expect(mockPlatform.releasesVia, [null, kMirrorBase]);
+        expect(mockPlatform.downloadedVia, [kMirrorBase]);
+        expect(mockPlatform.installs, 1);
+        expect(c.read(appFailuresProvider)[square.id], isNull);
+        expect(events('release_source'), [
+          {'id': 'weather', 'source': 'gh', 'ok': false, 'reason': 'rate_limited'},
+          {'id': 'weather', 'source': 'mirror1', 'ok': true},
+        ]);
+        expect(events('download_source').single, {'id': 'weather', 'source': 'mirror1', 'ok': true});
+      });
+    });
+
+    test('GitHub gone (an empty list for its 404) is no answer while a mirror still has the project', () {
+      fakeAsync((async) {
+        AnalyticsLogger.instance.resetForTest();
+        setUp_();
+        var asked = 0;
+        mockPlatform.releaseLists[square.releaseUrl] = const [];
+        mockPlatform.onReleases = () {
+          if (asked++ == 1) mockPlatform.releaseLists.remove(square.releaseUrl);
+        };
+        c.read(appManagerProvider.notifier).install(square);
+        async.elapse(const Duration(seconds: 5));
+        expect(mockPlatform.releasesVia, [null, kMirrorBase]);
+        expect(events('release_source').first, {'id': 'weather', 'source': 'gh', 'ok': false, 'reason': 'empty'});
+        expect(mockPlatform.installs, 1);
+      });
+    });
+
+    test('every source refusing: only then is the rider told, with GitHub\'s reason', () {
+      fakeAsync((async) {
+        AnalyticsLogger.instance.resetForTest();
+        setUp_();
+        mockPlatform.releasesFailure = 'rate_limited';
+        c.read(appManagerProvider.notifier).install(square);
+        async.elapse(const Duration(seconds: 5));
+        expect(mockPlatform.releasesVia, [null, kMirrorBase]);
+        expect(mockPlatform.downloads, 0);
+        expect(c.read(appFailuresProvider)[square.id], 'GitHub is busy right now. Try again in an hour.');
+      });
+    });
+
+    test('GitHub listed it but its file failed: the file comes from the mirror', () {
+      fakeAsync((async) {
+        AnalyticsLogger.instance.resetForTest();
+        setUp_();
+        mockPlatform.downloadFailure = 'http_403';
+        mockPlatform.answeringMirrors.add(kMirrorBase);
+        c.read(appManagerProvider.notifier).install(square);
+        async.elapse(const Duration(seconds: 5));
+        expect(mockPlatform.downloadedVia, [null, kMirrorBase]);
+        expect(mockPlatform.installs, 1);
+        expect(events('download_source'), [
+          {'id': 'weather', 'source': 'gh', 'ok': false, 'reason': 'http_403'},
+          {'id': 'weather', 'source': 'mirror1', 'ok': true},
+        ]);
+      });
+    });
+
+    test('a full disk is not tried again elsewhere', () {
+      fakeAsync((async) {
+        setUp_();
+        mockPlatform.downloadFailure = 'no_space';
+        c.read(appManagerProvider.notifier).install(square);
+        async.elapse(const Duration(seconds: 5));
+        expect(mockPlatform.downloadedVia, [null]);
+      });
+    });
+
+    test('a project not on GitHub has no mirror', () {
+      fakeAsync((async) {
+        AnalyticsLogger.instance.resetForTest();
+        setUp_();
+        mockPlatform.releasesFailure = 'rate_limited';
+        c.read(appManagerProvider.notifier).install(appCatalog.firstWhere((a) => !a.releaseUrl.startsWith('https://github.com/') && a.downloadable));
+        async.elapse(const Duration(seconds: 5));
+        expect(mockPlatform.releasesVia, [null]);
+        expect(events('release_source'), isEmpty);
+      });
+    });
+  });
 }
 
 class _FailDownloadPlatform extends MockPlatformService {
   @override
-  Future<String?> downloadFile(String url, String filename, {String version = '', String asset = ''}) async => null;
+  Future<String?> downloadFile(String url, String filename, {String version = '', String asset = '', String? base, String? cert}) async => null;
 }
 
 class _SilentGitHubPlatform extends MockPlatformService {
   @override
-  Future<List<Release>?> appReleases(String url, {String asset = '', int count = 15}) => Completer<List<Release>?>().future;
+  Future<List<Release>?> appReleases(String url, {String asset = '', int count = 15, String? base, String? cert}) {
+    releasesVia.add(base);
+    return Completer<List<Release>?>().future;
+  }
 }
 
 class _FailInstallPlatform extends MockPlatformService {

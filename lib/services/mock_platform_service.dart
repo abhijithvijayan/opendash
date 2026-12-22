@@ -404,13 +404,16 @@ class MockPlatformService implements PlatformService {
     String filename, {
     String version = '',
     String asset = '',
+    String? base,
+    String? cert,
   }) async {
     downloads++;
     downloadedVersions.add(version);
     downloadedAssets.add(asset);
+    downloadedVia.add(base);
     await Future<void>.delayed(const Duration(milliseconds: 800));
     if (cancelledDownloads.remove(filename)) return null;
-    if (downloadFailure case final reason?) throw FetchFailure(reason);
+    if (downloadFailure case final reason? when base == null || !answeringMirrors.contains(base)) throw FetchFailure(reason);
     return '/mock/cache/apks/$filename';
   }
 
@@ -419,6 +422,15 @@ class MockPlatformService implements PlatformService {
 
   /// Why release lookups fail, as Android would say; null, they work.
   String? releasesFailure;
+
+  /// Mirrors (by base) that answer release lookups even while
+  /// [releasesFailure] or [releasesUnreachable] holds for the rest.
+  final answeringMirrors = <String>{};
+
+  /// The mirror each release lookup and download went to, in order (null:
+  /// the project's own host).
+  final releasesVia = <String?>[];
+  final downloadedVia = <String?>[];
 
   /// Bytes free for downloads.
   int? freeBytes = 8000000000;
@@ -460,11 +472,15 @@ class MockPlatformService implements PlatformService {
     String url, {
     String asset = '',
     int count = 15,
+    String? base,
+    String? cert,
   }) async {
     onReleases?.call();
     releasesAsked.add(url);
-    if (releasesUnreachable) return null;
-    if (releasesFailure case final reason?) throw FetchFailure(reason);
+    releasesVia.add(base);
+    final answering = base != null && answeringMirrors.contains(base);
+    if (releasesUnreachable && !answering) return null;
+    if (releasesFailure case final reason? when !answering) throw FetchFailure(reason);
     final list = releaseLists[url];
     if (list != null) return list.take(count).toList();
     final set = latest[url];
