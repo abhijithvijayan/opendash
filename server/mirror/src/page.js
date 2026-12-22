@@ -20,19 +20,20 @@ export const APPS = [
     name: 'OpenDash Companion',
     what: 'The phone app. It installs OpenDash on the scooter, keeps it updated, and sends themes and your own photos.',
     cert: 'companion',
+    phone: true,
   },
   {
     slug: 'opendash',
     repo: 'abhijithvijayan/opendash',
     name: 'OpenDash',
-    what: 'The dashboard itself. The Companion installs it for you; download it only to install it yourself over adb.',
+    what: "The dashboard itself, for the scooter's own screen. The Companion installs it for you; download it only to install it on the scooter yourself over adb.",
     cert: 'opendash',
   },
   {
     slug: 'link',
     repo: 'abhijithvijayan/opendash-link-releases',
     name: 'OpenDash Link',
-    what: 'A part of OpenDash for over-the-air updates. OpenDash and the Companion install it when it is wanted.',
+    what: "A part of OpenDash for over-the-air updates, on the scooter's screen. OpenDash and the Companion install it when it is wanted.",
     cert: 'opendash',
   },
 ];
@@ -104,6 +105,9 @@ dl{margin:0}
 dt{font-weight:600;margin-top:1.1rem}
 dd{margin:.15rem 0 0}
 .none{color:var(--ash)}
+h3.where{font-size:1.1rem;font-weight:600;margin:2rem 0 .5rem}
+.warn{border-left:3px solid var(--sky);padding:.2rem 0 .2rem .9rem}
+details.scooter{margin-top:1rem}
 footer{margin-top:4.5rem;color:var(--ash);font-size:.9rem}
 footer p{margin-bottom:.4rem}
 textarea{width:100%;min-height:11rem;background:var(--lift);color:var(--bone);border:1px solid var(--slate);border-radius:8px;padding:.9rem;font:inherit;font-size:.95rem}
@@ -121,7 +125,7 @@ function shell(title, body, script = '') {
 
 function fileLinks(app, release, origin, githubUp) {
   if (!release) return '';
-  const items = [`<li><a href="${esc(release.direct)}">Download ${esc(release.version)}${release.size ? ` (${megabytes(release.size)})` : ''}</a></li>`];
+  const items = [`<li><a href="${esc(release.direct)}">Download ${app.phone ? '' : 'for the scooter '}${esc(release.version)}${release.size ? ` (${megabytes(release.size)})` : ''}</a></li>`];
   if (githubUp) items.push(`<li><a href="https://github.com/${esc(app.repo)}/releases/tag/${esc(encodeURIComponent(release.tag))}">On GitHub</a></li>`);
   return `<ul>${items.join('')}</ul>${release.sha256 ? `<p class="sum">SHA-256 ${esc(spaced(release.sha256))}</p>` : ''}`;
 }
@@ -140,14 +144,14 @@ export function homePage({ apps, origin, links, githubUp }) {
 </div><figure class="code">${qrSvg(here, { label: 'A code that opens this page' })}<figcaption>On a computer? Scan to open this page on your phone.</figcaption></figure></section>`
     : `<section class="first"><div><p class="readout">—<small>The Companion's newest release could not be read just now. Try again in a few minutes, or ask in the community below.</small></p></div></section>`;
 
-  const rows = apps
-    .map((a) => {
+  const row = (a) => {
       const shown = a.stable ?? a.beta;
       const beta = a.stable && a.beta ? `<details><summary>Beta ${esc(a.beta.version)}${a.beta.date ? `, ${esc(a.beta.date)}` : ''}</summary>${fileLinks(a, a.beta, origin, githubUp)}</details>` : '';
       return `<section class="app" id="${esc(a.slug)}"><h3>${esc(a.name)} <span>${shown ? `${esc(shown.version)}${shown.date ? `, ${esc(shown.date)}` : ''}` : 'not available just now'}</span></h3>
 <p>${esc(a.what)}</p>${shown ? fileLinks(a, shown, origin, githubUp) : ''}${beta}</section>`;
-    })
-    .join('');
+  };
+  const phoneRows = apps.filter((a) => APPS.find((x) => x.slug === a.slug)?.phone).map(row).join('');
+  const scooterRows = apps.filter((a) => !APPS.find((x) => x.slug === a.slug)?.phone).map(row).join('');
 
   const follow = Object.entries(LINK_NAMES)
     .filter(([name]) => links[name])
@@ -156,7 +160,7 @@ export function homePage({ apps, origin, links, githubUp }) {
 
   return shell(
     'OpenDash: get the apps',
-    `<header><h1>OpenDash</h1><p class="lede">A dashboard for Ola S1 scooters. Start with the Companion on your phone: it puts OpenDash on the scooter and keeps it up to date.</p></header>
+    `<header><h1>OpenDash</h1><p class="lede">A dashboard for the screen of Ola S1 scooters, not an app for your phone. On your phone you need only the Companion: it puts OpenDash on the scooter and keeps it up to date.</p></header>
 ${hero}
 <h2>Join the community</h2>
 <p>Other riders, help with installing, and news of each release.</p>
@@ -164,7 +168,13 @@ ${hero}
 <h2>What it looks like</h2>
 <div class="shots">${SHOTS.map(([file, alt, caption]) => `<figure><img src="/shots/${file}.webp" width="800" height="480" loading="lazy" alt="${esc(alt)}"><figcaption>${esc(caption)}</figcaption></figure>`).join('')}</div>
 <h2>All three apps</h2>
-${rows}
+<h3 class="where">On your phone</h3>
+${phoneRows}
+<h3 class="where">On the scooter, not on a phone</h3>
+<p class="warn">OpenDash and OpenDash Link run only on the scooter's own screen. On a phone they do nothing useful, and OpenDash asks to become the phone's home screen. Riders never need to download these: the Companion installs them on the scooter.</p>
+<details class="scooter"><summary>Files for installing on the scooter by hand (adb)</summary>
+${scooterRows}
+</details>
 <h2>Check what you downloaded</h2>
 <p>Every release is signed with one of two keys, and the apps install only what is signed with them. To check a file yourself, compare its SHA-256 with the one listed above, or its signing certificate with these.</p>
 <dl><dt>OpenDash and OpenDash Link</dt><dd class="sum">${esc(spaced(CERTS.opendash))}</dd><dt>OpenDash Companion</dt><dd class="sum">${esc(spaced(CERTS.companion))}</dd></dl>
