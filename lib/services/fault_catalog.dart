@@ -28,10 +28,17 @@ class ActiveFault {
   FaultSeverity get severity => def.severity;
 }
 
+/// The charger saying its wall socket gives it nothing: what it says the
+/// whole time it is plugged into the scooter with the socket switched off.
+/// Shown as "Low AC voltage error" among the faults it read as a failure
+/// (a Gen 1 rider, 2026-12-10); it is a note.
+const noMainsSignal = 'Low_AC_voltage_error';
+
 /// Severity from the signal name. Permanent faults and thermal runaway are
 /// critical; explicit Warning/Info keep their level; everything else that
 /// names a fault/error/short/open/overcurrent is an error.
 FaultSeverity severityForSignal(String signal) {
+  if (signal == noMainsSignal) return FaultSeverity.info;
   final s = signal.toLowerCase();
   if (s.contains('permanent') || s.contains('runaway') || s.contains('lockout')) return FaultSeverity.critical;
   if (s.contains('warning') || s.contains('warn')) return FaultSeverity.warning;
@@ -42,6 +49,7 @@ FaultSeverity severityForSignal(String signal) {
 /// A readable title from a raw DBC signal name: drop the BMS/vehicle prefix,
 /// swap underscores for spaces, collapse repeats, and tidy the casing.
 String faultTitle(String signal) {
+  if (signal == noMainsSignal) return 'No mains power at the charger';
   var s = signal;
   for (final p in ['BMS00_', 'BMS0_', 'BMS_', 'Battery_pack_', 'Vehicle_']) {
     if (s.startsWith(p)) {
