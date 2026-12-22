@@ -8,7 +8,7 @@ import '../providers/stock_profile.dart';
 import '../services/analytics_logger.dart';
 import '../services/build_info.dart';
 import '../services/platform_provider.dart';
-import 'catalog_state.dart' show companionPageProvider, shownAddress;
+import 'catalog_state.dart' show companionPageProvider, issuesPageProvider, shownAddress;
 import 'riding_lockout.dart';
 import 'scooter_capabilities.dart';
 import 'usage_ping.dart';
@@ -53,26 +53,32 @@ class QrCardNotifier extends Notifier<QrCard?> {
 
   String _reportIssueUrlNow() {
     final device = ref.read(platformServiceProvider).deviceInfo();
-    return reportIssueUrlFor(
-      ref.read(vehicleProvider),
-      ref.read(scooterCapabilitiesProvider).software,
-      android: device['release'] ?? '',
-      screen: hardwareFacts(device)['screen'] ?? '',
+    return reportAt(
+      reportIssueUrlFor(
+        ref.read(vehicleProvider),
+        ref.read(scooterCapabilitiesProvider).software,
+        android: device['release'] ?? '',
+        screen: hardwareFacts(device)['screen'] ?? '',
+      ),
+      ref.read(issuesPageProvider),
     );
   }
 
   /// A new issue, with the scooter as it is now filled in.
-  void reportIssue({required String from}) => show(
-        QrCard(
-          id: 'report-issue',
-          title: 'Report an issue',
-          caption:
-              'Scan with your phone to open a new issue on GitHub. The OpenDash and MoveOS versions and the scooter model are filled in; nothing that identifies you or your scooter is.',
-          url: _reportIssueUrlNow(),
-          shown: issuesUrl,
-        ),
-        from: from,
-      );
+  void reportIssue({required String from}) {
+    final page = ref.read(issuesPageProvider);
+    show(
+      QrCard(
+        id: 'report-issue',
+        title: 'Report an issue',
+        caption:
+            'Scan with your phone to report it${page == null ? ' as a new issue on GitHub' : ''}. The OpenDash and MoveOS versions and the scooter model are filled in; nothing that identifies you or your scooter is.',
+        url: _reportIssueUrlNow(),
+        shown: page == null ? issuesUrl : shownAddress(page),
+      ),
+      from: from,
+    );
+  }
 
   /// The companion phone app's download page.
   void companionApp({required String from}) {
@@ -109,6 +115,14 @@ String reportIssueUrl({String model = '', String generation = '', String moveOs 
 
 /// "Gen 1" from a recorded build's name (`gen1-moveos4-hhmis-4.6.14`), or
 /// empty for a build nobody has recorded.
+/// [githubReport] ([reportIssueUrl]) taken to [page] when the catalogue
+/// names one: the same details, as its `?body=`.
+String reportAt(String githubReport, String? page) {
+  if (page == null) return githubReport;
+  final body = Uri.parse(githubReport).queryParameters['body'] ?? '';
+  return '$page${page.contains('?') ? '&' : '?'}body=${Uri.encodeComponent(body)}';
+}
+
 String generationOf(String recordedName) {
   final m = RegExp(r'^gen(\d+)-').firstMatch(recordedName);
   return m == null ? '' : 'Gen ${m[1]}';

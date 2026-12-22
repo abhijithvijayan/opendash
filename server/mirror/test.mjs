@@ -105,6 +105,12 @@ test('only GET', async () => {
   assert.equal(r.status, 405);
 });
 
+test('HEAD is answered as GET is', async () => {
+  const r = await worker.fetch(new Request(ORIGIN + '/gh/repos/abhijithvijayan/opendash/releases/latest', { method: 'HEAD' }), {}, ctx);
+  assert.equal(r.status, 200);
+});
+
+
 test('an IP front door gets links through itself; anything else is ignored', async () => {
   const path = '/gh/repos/abhijithvijayan/opendash/releases/latest';
   let body = await (await get(path, { 'X-Mirror-Origin': 'https://203.0.113.5' })).json();

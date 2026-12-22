@@ -427,7 +427,8 @@ async function report(env, ctx, url) {
 
 export default {
   async fetch(request, env, ctx) {
-    if (request.method !== 'GET') return new Response('GET only', { status: 405 });
+    // HEAD too: a browser or a download manager asks a file's size first.
+    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('GET only', { status: 405 });
     const url = new URL(request.url);
     if (url.pathname === '/' || url.pathname === '/companion') return home(request, env, ctx, url);
     if (url.pathname === '/report') return report(env, ctx, url);
