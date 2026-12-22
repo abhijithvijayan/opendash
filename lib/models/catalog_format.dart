@@ -415,6 +415,11 @@ const kFollowLinkNames = ['telegram', 'youtube', 'instagram'];
 const kCommunityLink = 'telegram';
 
 /// [raw]'s known names whose value is an address [httpsAddress] accepts.
+/// The names in `links` that are not places to follow but pages of the
+/// project's own that the file may move: where the companion app is had, the
+/// project's page, and where a report goes.
+const kPageLinkNames = ['companion', 'project', 'issues'];
+
 /// `links[name]` when it is an https address, else null.
 String? _page(Object? links, String name) =>
     links is Map && links[name] is String && httpsAddress(links[name] as String) ? links[name] as String : null;

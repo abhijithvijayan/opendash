@@ -233,12 +233,12 @@ void main() {
     expect(flaggedFor(doc.flagged, 'in.abhijithvijayan.opendash.helper', null), isNull);
   });
 
-  test('links: only the names a build shows, each an https address', () {
+  test('links: only the names a build shows or follows, each an https address', () {
     final raw = (jsonDecode(json) as Map)['links'];
     if (raw == null) return;
     expect(raw, isA<Map>());
     for (final MapEntry(:key, :value) in (raw as Map).entries) {
-      expect(kFollowLinkNames, contains(key), reason: 'a build shows only $kFollowLinkNames');
+      expect([...kFollowLinkNames, ...kPageLinkNames], contains(key), reason: 'a build knows only $kFollowLinkNames and $kPageLinkNames');
       expect(value is String && httpsAddress(value), isTrue, reason: '$key: an https address');
     }
   });
