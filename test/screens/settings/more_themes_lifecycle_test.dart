@@ -57,8 +57,13 @@ class _HeldGallery extends GalleryNotifier {
   @override
   StoredPack? installed(GalleryEntry e) => null;
 
+  int gets = 0;
+
   @override
-  Future<void> get(GalleryEntry e) => finished.future;
+  Future<void> get(GalleryEntry e) {
+    gets++;
+    return finished.future;
+  }
 
   int refreshes = 0;
 
@@ -112,6 +117,29 @@ void main() {
     finished.complete();
     await tester.pump();
     await tester.pump();
+  });
+
+  testWidgets('a tap on the picture gets the theme, as Get does', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final gallery = _HeldGallery(Completer<void>());
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          galleryConfigProvider.overrideWithValue((url: 'https://example.test', key: 'test')),
+          galleryReachableProvider.overrideWithValue(true),
+          galleryProvider.overrideWith(() => gallery),
+          galleryDotProvider.overrideWith(_NoGalleryDot.new),
+        ],
+        child: const Directionality(
+          textDirection: TextDirection.ltr,
+          child: SettingsLook(style: SettingsStyle(), child: SingleChildScrollView(child: MoreThemes())),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('gallery-thumb-dusk')));
+    await tester.pump();
+    expect(gallery.gets, 1);
   });
 
   testWidgets('a theme for a newer OpenDash says so on its card, with no Get', (tester) async {
