@@ -84,6 +84,15 @@ void main() {
     expect(outsideProblems(doc!), isEmpty);
   });
 
+  test('Google Maps: the community guide while it is not installed, under a map that is not Google\'s', () {
+    final maps = entries.map(CatalogApp.fromJson).singleWhere((a) => a.id == 'google-maps');
+    expect(maps.outside, isTrue);
+    expect(maps.howTo, 'https://t.me/opendash_official/18/52');
+    expect(maps.icon, 'map');
+    expect(maps.offersHowTo(build: 1 << 30, beta: false), isTrue);
+    expect(maps.shownWith(AppStatus.notInstalled, build: 1 << 30, beta: false), isFalse, reason: 'no install tile');
+  });
+
   test('Waze is rideable but is not offered by the store', () {
     final waze = entries.map(CatalogApp.fromJson).singleWhere((a) => a.id == 'waze');
     expect(waze.package, 'com.waze');
@@ -131,6 +140,13 @@ void main() {
       for (final field in ['asset', 'abiAssets', 'releaseTitle', 'previews', 'skipVersions', 'maxVersion', 'license', 'comingSoon']) {
         expect(check({...app, field: field == 'abiAssets' ? {'arm64-v8a': 'x'} : 'x'}), isNotEmpty, reason: field);
       }
+    });
+
+    test('a howTo that is not https, or on an app OpenDash installs', () {
+      expect(check({...app, 'howTo': 'https://t.me/x/1'}), isEmpty);
+      expect(check({...app, 'howTo': 'http://t.me/x/1'}), isNotEmpty);
+      expect(check({...app, 'howTo': 1}), isNotEmpty);
+      expect(check({...app, 'releaseUrl': 'https://github.com/a/b/releases', 'license': 'MIT', 'howTo': 'https://t.me/x/1'}), isNotEmpty);
     });
 
     test('a build before outside apps drops the entry, not the list', () {
@@ -396,8 +412,13 @@ List<String> outsideProblems(CatalogDoc doc) {
   const installOnly = ['asset', 'abiAssets', 'releaseTitle', 'previews', 'skipVersions', 'maxVersion', 'license', 'comingSoon'];
   final problems = <String>[];
   for (final e in doc.apps) {
-    if (e.containsKey('releaseUrl')) continue;
     final id = 'app ${e['id']}';
+    final howTo = e['howTo'];
+    if (howTo != null) {
+      if (e.containsKey('releaseUrl')) problems.add('$id: howTo is for an outside app; OpenDash installs this one');
+      if (howTo is! String || !howTo.startsWith('https://')) problems.add('$id: howTo is an https address');
+    }
+    if (e.containsKey('releaseUrl')) continue;
     final signer = e['signer'];
     if (signer is! String || !RegExp(r'^[0-9a-f]{64}$').hasMatch(signer)) problems.add('$id: an outside app needs its signer');
     for (final field in installOnly) {

@@ -13,6 +13,7 @@ import 'apps_state.dart';
 import 'outside_apps.dart';
 import 'settings_state.dart';
 import 'prompt_surface.dart';
+import 'qr_card.dart';
 import 'remove_apps.dart';
 import 'riding_lockout.dart';
 
@@ -63,7 +64,7 @@ const systemAppIds = {CatalogApp.androidSettingsId, CatalogApp.stockDashboardId}
 /// One tile of the sheet's grid: a catalogue app on the head unit, any
 /// other launchable app, or one the catalogue warns about.
 class SheetApp {
-  const SheetApp({required this.id, required this.label, required this.group, this.package, this.entry, this.installed, this.warned});
+  const SheetApp({required this.id, required this.label, required this.group, this.package, this.entry, this.installed, this.warned, this.howTo = false});
 
   /// The catalogue id, else the package.
   final String id;
@@ -74,6 +75,10 @@ class SheetApp {
   final InstalledApp? installed;
   final WarnedApp? warned;
 
+  /// Not on the head unit: the tile shows how to get it
+  /// ([CatalogApp.howTo]) instead of opening it.
+  final bool howTo;
+
   bool get flagged => warned != null || (entry?.revoked ?? false);
 }
 
@@ -81,12 +86,16 @@ class SheetApp {
 /// dashboard when [stock]), [outside]'s other and warned apps. [launchable]
 /// says which are audio apps. A catalogue entry the catalogue also flags
 /// (OTA Shield, retired 2026-12-15) has the warned tile only, with its reason.
+/// An outside app that is not [present] and that [howTo] allows has a tile
+/// that shows how to get it, unless some other copy is on the head unit
+/// (that one has its own tile, and two of one name would confuse).
 List<SheetApp> sheetApps({
   required Iterable<CatalogApp> catalog,
   required bool Function(CatalogApp app) present,
   required OutsideApps outside,
   required Iterable<InstalledApp> launchable,
   required bool stock,
+  bool Function(CatalogApp app)? howTo,
 }) {
   final byPackage = {for (final a in launchable) a.package: a};
   final warned = {for (final w in outside.warned) w.app.package};
@@ -100,7 +109,9 @@ List<SheetApp> sheetApps({
           entry: a,
           installed: byPackage[a.package],
           group: groupOf(byPackage[a.package] ?? InstalledApp(package: a.package, label: a.name), a),
-        ),
+        )
+      else if (howTo != null && howTo(a) && !byPackage.containsKey(a.package) && !warned.contains(a.package))
+        SheetApp(id: a.id, label: a.name, entry: a, howTo: true, group: groupOf(InstalledApp(package: a.package, label: a.name), a)),
     for (final o in outside.other) SheetApp(id: o.package, label: o.label, package: o.package, installed: o, group: groupOf(o, null)),
     for (final w in outside.warned)
       SheetApp(id: w.app.package, label: w.app.label, package: w.app.package, installed: w.app, warned: w, group: groupOf(w.app, null)),
@@ -155,7 +166,7 @@ class AppsSearchFocus extends Notifier<bool> {
 enum SheetOrigin { dash, island, nav }
 
 /// What over another app needs the whole dashboard (spec §8.3).
-enum SheetHandOver { access, warnedOpen, download, install, update, rollback, remove, removeSelected, removeApp, themes, info }
+enum SheetHandOver { access, warnedOpen, download, install, update, rollback, remove, removeSelected, removeApp, themes, info, howTo }
 
 final overlaySheetProvider = NotifierProvider<OverlaySheet, SheetOrigin?>(OverlaySheet.new);
 
@@ -396,6 +407,9 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
         _openThemes(ref);
       case SheetHandOver.info:
         if (id != null) _appInfo(ref, id);
+      case SheetHandOver.howTo:
+        final app = appCatalog.where((a) => a.id == id).firstOrNull;
+        if (app != null) ref.read(qrCardProvider.notifier).howTo(app, from: 'apps');
       case SheetHandOver.removeSelected:
         unawaited(ref.read(removeAppsProvider.notifier).removeSelected());
       case SheetHandOver.removeApp:
@@ -482,6 +496,18 @@ class AppsSheetActions {
       unawaited(_overlay.toDash(then: SheetHandOver.themes));
     } else {
       _openThemes(ref);
+    }
+  }
+
+  /// An outside app's how-to tile: its guide as a QR code, on the
+  /// dashboard (the card is the dashboard's), over the sheet. Not on the
+  /// move: a code is for a stop.
+  void howTo(AppSurface surface, CatalogApp app) {
+    if (ref.read(ridingLockoutProvider)) return;
+    if (surface == AppSurface.overlay) {
+      unawaited(_overlay.toDash(then: SheetHandOver.howTo, id: app.id));
+    } else {
+      ref.read(qrCardProvider.notifier).howTo(app, from: 'apps');
     }
   }
 

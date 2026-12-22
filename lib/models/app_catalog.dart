@@ -74,6 +74,7 @@ class CatalogApp {
     this.skipVersions = const [],
     this.maxVersion = '',
     this.group = '',
+    this.howTo = '',
   }) : usableWhileRiding = usableWhileRiding || projection;
 
   /// An entry of the catalogue file (`catalog/catalog.json`). A field left out
@@ -126,6 +127,10 @@ class CatalogApp {
         skipVersions: List<String>.unmodifiable(j['skipVersions'] as List? ?? const <String>[]),
         maxVersion: j['maxVersion'] as String? ?? '',
         group: j['group'] as String? ?? '',
+        howTo: switch (j['howTo'] as String?) {
+          final String url when Uri.tryParse(url)?.scheme == 'https' && Uri.parse(url).host.isNotEmpty => url,
+          _ => '',
+        },
       );
 
   Map<String, Object?> toJson() => {
@@ -159,6 +164,7 @@ class CatalogApp {
         'skipVersions': skipVersions,
         'maxVersion': maxVersion,
         'group': group,
+        if (howTo.isNotEmpty) 'howTo': howTo,
       };
 
   /// The one to pick where two tiles do the same thing (Brave over
@@ -219,6 +225,17 @@ class CatalogApp {
   /// not call itself one, or one that may stay up while riding. Empty: by
   /// [usableWhileRiding] and Android's category.
   final String group;
+
+  /// For an [outside] app: a page for the rider's phone on how to get it
+  /// onto the scooter (a community guide). While it is not on the head unit
+  /// its tile is on Apps and shows this as a QR code ([offersHowTo]). Read
+  /// only as an https address; anything else reads as none.
+  final String howTo;
+
+  /// Whether Apps shows the how-to tile, for a rider who does not have it:
+  /// an [outside] app with a [howTo], as [visibleOn] allows.
+  bool offersHowTo({required int build, required bool beta}) =>
+      outside && howTo.isNotEmpty && !comingSoon && visibleOn(toJson(), beta: beta, build: build);
 
   /// Whether [version] is one riders are held off ([versionHeld]).
   bool holds(String version) => versionHeld({'skipVersions': skipVersions, 'maxVersion': maxVersion}, version);

@@ -299,6 +299,44 @@ void main() {
       expect(a.channel, 'stable');
     });
 
+    group('howTo', () {
+      final outside = <String, Object?>{
+        'id': 'own-maps',
+        'name': 'Maps',
+        'package': 'org.example.maps',
+        'description': 'd',
+        'signer': 'ab' * 32,
+        'usableWhileRiding': true,
+      };
+
+      test('an https guide is kept, through the file and back', () {
+        final a = CatalogApp.fromJson({...outside, 'howTo': 'https://t.me/opendash_official/18/52'});
+        expect(a.howTo, 'https://t.me/opendash_official/18/52');
+        expect(CatalogApp.fromJson(a.toJson()).howTo, a.howTo);
+        expect(a.offersHowTo(build: 1, beta: false), isTrue);
+      });
+
+      test('anything but an https address reads as none', () {
+        for (final url in ['http://t.me/x/1', 'tg://resolve?domain=x', 'javascript:alert(1)', 'https://', '']) {
+          final a = CatalogApp.fromJson({...outside, 'howTo': url});
+          expect(a.howTo, isEmpty, reason: url);
+          expect(a.offersHowTo(build: 1, beta: false), isFalse, reason: url);
+          expect(a.toJson().containsKey('howTo'), isFalse, reason: url);
+        }
+        expect(() => CatalogApp.fromJson({...outside, 'howTo': 1}), throwsA(anything));
+      });
+
+      test('only for an outside app, and as visible as the entry is', () {
+        const url = 'https://t.me/x/1';
+        final installable = CatalogApp.fromJson({...app('maps').toJson(), 'howTo': url});
+        expect(installable.offersHowTo(build: 1, beta: true), isFalse, reason: 'it has an install of its own');
+        expect(CatalogApp.fromJson({...outside, 'howTo': url, 'hidden': true}).offersHowTo(build: 1, beta: true), isFalse);
+        expect(CatalogApp.fromJson({...outside, 'howTo': url, 'revoked': true}).offersHowTo(build: 1, beta: true), isFalse);
+        expect(CatalogApp.fromJson({...outside, 'howTo': url, 'channel': 'beta'}).offersHowTo(build: 1, beta: false), isFalse);
+        expect(CatalogApp.fromJson({...outside, 'howTo': url, 'minOpenDash': 9}).offersHowTo(build: 1, beta: true), isFalse);
+      });
+    });
+
     testWidgets('unknown id gets the letter tile', (tester) async {
       final zed = CatalogApp.fromJson({
         'id': 'zzz',

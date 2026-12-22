@@ -20,6 +20,8 @@ import 'package:opendash/state/apps_sheet_state.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/passcode_gate.dart';
 import 'package:opendash/state/catalog_state.dart';
+import 'package:opendash/state/outside_apps.dart';
+import 'package:opendash/state/qr_card.dart';
 
 import '../../conformance/support.dart' show loadDashFonts;
 import '../../helpers/test_icons.dart';
@@ -56,6 +58,7 @@ Future<(ProviderContainer, MockPlatformService)> pumpSheet(
   bool warned = true,
   bool asOverlayRoot = false,
   bool canBack = true,
+  String? catalog,
 }) async {
   AnalyticsLogger.instance.resetForTest();
   t.view.physicalSize = const Size(1280, 768);
@@ -71,7 +74,7 @@ Future<(ProviderContainer, MockPlatformService)> pumpSheet(
   }
   if (warned) platform.addLaunchable(const InstalledApp(package: 'com.mod.hmi', label: 'Mod Home', signers: [_key]));
   await t.pumpWidget(ProviderScope(
-    overrides: _overrides(platform),
+    overrides: _overrides(platform, catalog: catalog),
     // As the app's root builds it over another app: outside the Navigator.
     child: asOverlayRoot
         ? MaterialApp(home: const SizedBox(), builder: (_, _) => const OverlayAppsSheet())
@@ -85,12 +88,35 @@ Future<(ProviderContainer, MockPlatformService)> pumpSheet(
   return (c, platform);
 }
 
-List<Override> _overrides(MockPlatformService platform) => [
+List<Override> _overrides(MockPlatformService platform, {String? catalog}) => [
       platformServiceProvider.overrideWithValue(platform),
       appIconDecoderProvider.overrideWithValue(testIconDecoder),
       catalogPublicKeyProvider.overrideWithValue(''),
-      bundledCatalogProvider.overrideWithValue(_flaggedJson),
+      bundledCatalogProvider.overrideWithValue(catalog ?? _flaggedJson),
     ];
+
+const _googleSigner = 'f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83';
+
+/// The bundled catalogue with an outside app that has a community guide.
+final _withGuideJson = () {
+  final doc = jsonDecode(CatalogStore.bundledJson) as Map<String, Object?>;
+  return jsonEncode({
+    ...doc,
+    'apps': [
+      ...(doc['apps']! as List),
+      {
+        'id': 'google-maps',
+        'name': 'Google Maps',
+        'package': 'com.google.android.apps.maps',
+        'description': 'd',
+        'signer': _googleSigner,
+        'usableWhileRiding': true,
+        'icon': 'map',
+        'howTo': 'https://t.me/opendash_official/18/52',
+      },
+    ],
+  });
+}();
 
 /// A fresh sheet over the same app's state, as the next opening is.
 Future<void> reopenSheet(WidgetTester t, MockPlatformService platform) async {
@@ -538,5 +564,73 @@ void main() {
     await t.pump();
     expect(platform.recentReads, 1);
     await t.pump(overlayShownWait);
+  });
+
+  group('an outside app with a guide', () {
+    testWidgets('not installed: a How to install tile in Ride that shows the guide as a QR code', (t) async {
+      final (c, _) = await pumpSheet(t, others: 3, warned: false, catalog: _withGuideJson);
+      await t.tap(k('apps-group-ride'));
+      await t.pump();
+      expect(k('apps-tile-google-maps'), findsOneWidget);
+      expect(k('apps-tile-how-to-google-maps'), findsOneWidget);
+      expect(find.text('How to install'), findsOneWidget);
+      await t.tap(k('apps-tile-google-maps'));
+      await t.pump();
+      final card = c.read(qrCardProvider)!;
+      expect(card.url, 'https://t.me/opendash_official/18/52');
+      expect(card.shown, 't.me/opendash_official/18/52');
+      expect(card.title, 'Google Maps: how to install it');
+      expect(AnalyticsLogger.instance.recent('ui', 'tap').map((e) => e['data']), containsAll([
+        {'target': 'apps-tile', 'id': 'google-maps', 'how_to': true},
+        {'target': 'qr-card', 'card': 'how-to-google-maps', 'from': 'apps'},
+      ]));
+    });
+
+    testWidgets('a long press on it asks nothing', (t) async {
+      await pumpSheet(t, others: 3, warned: false, catalog: _withGuideJson);
+      await t.tap(k('apps-group-ride'));
+      await t.pump();
+      await t.longPress(k('apps-tile-google-maps'));
+      await t.pump();
+      expect(AnalyticsLogger.instance.recent('modal', 'show').where((e) => (e['data'] as Map)['name'] == 'app_remove'), isEmpty);
+    });
+
+    testWidgets('over another app: the dashboard comes forward with the card', (t) async {
+      final (c, platform) = await pumpSheet(t, surface: AppSurface.overlay, others: 3, warned: false, catalog: _withGuideJson);
+      await t.tap(k('apps-group-ride'));
+      await t.pump();
+      await t.tap(k('apps-tile-google-maps'));
+      await t.pump();
+      await t.pump();
+      expect(AnalyticsLogger.instance.recent('apps', 'sheet_handover').last['data'], {'then': 'howTo'});
+      expect(c.read(qrCardProvider)?.id, 'how-to-google-maps');
+      expect(platform.callOrder, contains('bringToFront'));
+    });
+
+    testWidgets('installed, signed by Google: the usual tile, no guide', (t) async {
+      final (c, platform) = await pumpSheet(t, others: 3, warned: false, catalog: _withGuideJson);
+      platform
+        ..addLaunchable(const InstalledApp(package: 'com.google.android.apps.maps', label: 'Maps'))
+        ..installedInfos['com.google.android.apps.maps'] =
+            ApkInfo(package: 'com.google.android.apps.maps', versionCode: 1, versionName: '11.99.0501', signer: _googleSigner, signers: [_googleSigner]);
+      await c.read(outsideAppsProvider.notifier).refresh();
+      c.read(appManagerProvider.notifier).refresh();
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 500));
+      expect(c.read(appManagerProvider)['google-maps'], AppStatus.installed);
+      await t.tap(k('apps-group-ride'));
+      await t.pump();
+      expect(k('apps-tile-google-maps'), findsOneWidget);
+      expect(k('apps-tile-how-to-google-maps'), findsNothing);
+    });
+
+    testWidgets('another copy under the name: its own tile, no guide beside it', (t) async {
+      final (c, platform) = await pumpSheet(t, others: 3, warned: false, catalog: _withGuideJson);
+      platform.addLaunchable(InstalledApp(package: 'com.google.android.apps.maps', label: 'Maps', signers: ['ef' * 32]));
+      await c.read(outsideAppsProvider.notifier).refresh();
+      await t.pump();
+      expect(k('apps-tile-how-to-google-maps'), findsNothing);
+      expect(k('apps-tile-google-maps'), findsNothing);
+    });
   });
 }

@@ -186,4 +186,46 @@ void main() {
       await check(d, overApp: true);
     });
   }
+
+  // An outside app with a guide (Google Maps): its tile carries a second
+  // line, at the floor, inside the tile.
+  for (final palette in [skin.defaultNight, ?skin.defaultDay]) {
+    for (final profile in profiles) {
+      testWidgets('the how-to tile at ${profile.name}, ${skin.name} ${palette.id}', (tester) async {
+        final doc = jsonDecode(CatalogStore.bundledJson) as Map<String, Object?>;
+        final json = jsonEncode({
+          ...doc,
+          'apps': [
+            ...(doc['apps']! as List),
+            {
+              'id': 'google-maps',
+              'name': 'Google Maps',
+              'package': 'com.google.android.apps.maps',
+              'description': 'd',
+              'signer': 'f0fd6c5b410f25cb25c3b53346c8972fae30f8ee7411df910480ad6b2d60db83',
+              'usableWhileRiding': true,
+              'icon': 'map',
+              'howTo': 'https://t.me/opendash_official/18/52',
+            },
+          ],
+        });
+        final d = await Dash.boot(tester, profile, theme: skin, overrides: [
+          catalogPublicKeyProvider.overrideWithValue(''),
+          bundledCatalogProvider.overrideWithValue(json),
+        ]);
+        d.container.read(themeProvider.notifier).show(palette.palette);
+        d.container.read(appLauncherOpenProvider.notifier).open();
+        await d.settle();
+        await tester.tap(find.byKey(const ValueKey('apps-group-ride')));
+        await d.settle();
+        expect(tester.takeException(), isNull);
+        expect(d.textUnder(DashType.floor), isEmpty);
+        final tile = d.rect('apps-tile-google-maps')!;
+        final caption = d.rect('apps-tile-how-to-google-maps')!;
+        expect(tile.width, greaterThanOrEqualTo(AppsSheet.icon));
+        expect(tile.contains(caption.topLeft) && tile.contains(caption.bottomRight - const Offset(0.5, 0.5)), isTrue, reason: '$caption in $tile');
+        expect(d.offCanvas(['apps-tile-google-maps', 'apps-tile-how-to-google-maps']), isEmpty);
+      });
+    }
+  }
 }
