@@ -463,6 +463,13 @@ test('the page: each app from here and from GitHub, its checksum, the signing ce
     assert.ok(!/<img(?![^>]*alt="[^"]+")/.test(html), 'every picture says what it shows');
     assert.ok(html.indexOf('Join the community') < html.indexOf('What it looks like') && html.indexOf('What it looks like') < html.indexOf('All three apps'));
     assert.ok(html.includes('not made by or affiliated with Ola Electric'));
+    // A rider on a phone installed the dashboard (2026-12-22): the scooter's
+    // files are said to be the scooter's, and kept behind a fold.
+    assert.ok(html.includes('not an app for your phone'));
+    const fold = html.indexOf('<details class="scooter">');
+    assert.ok(fold > html.indexOf('On the scooter, not on a phone'));
+    assert.ok(html.indexOf('/opendash/v') > fold, "the dashboard's file is inside the fold");
+    assert.ok(html.indexOf('opendash-companion-0.5.5.apk') < fold, "the Companion's is not");
   }
 });
 
