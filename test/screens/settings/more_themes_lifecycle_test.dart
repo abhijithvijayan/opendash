@@ -240,6 +240,13 @@ void main() {
     expect(find.byKey(const ValueKey('more-themes-syncing')), findsNothing);
     gallery.look(true);
     await tester.pump();
+    expect(find.text('Asking the gallery…'), findsOneWidget);
+    expect(find.byKey(const ValueKey('more-themes-syncing')), findsNothing, reason: 'not the rider\'s look');
+    gallery.look(false);
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('more-themes-refresh')));
+    gallery.look(true);
+    await tester.pump();
     expect(find.byKey(const ValueKey('more-themes-syncing')), findsOneWidget);
     gallery.look(false);
     gallery.previewComing!.complete(null);

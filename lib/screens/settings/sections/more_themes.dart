@@ -61,7 +61,9 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
           },
         ),
         const SizedBox(width: 16),
-        if (view.looking) ...[
+        // Spins for a look the rider asked for; the look made on opening
+        // says so in words only.
+        if (view.looking && _round > 0) ...[
           SizedBox(
             key: const ValueKey('more-themes-syncing'),
             width: 24,
