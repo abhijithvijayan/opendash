@@ -298,6 +298,35 @@ void main() {
       });
     });
 
+    // A Gen 2 rider, 2026-12: hill hold on from the stock dashboard,
+    // switched off here, then refused on the side stand.
+    test('one the scooter already had on may be switched off and on again on any slope', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.container.listen(toastProvider, (_, _) {});
+        h.hhmis({'INT_VEHICLE_INCLINATION_DEGREE': -9, 'BOOL_HILL_HOLD_PERSIST_TOGGLE_STAT': true, 'INT_PERSISTED_USER_HILLHOLD_CONDITIONACCEPTED': 1});
+        async.flushMicrotasks();
+        expect(h.settings.isOn(RidingFeature.hillHold), isTrue);
+        h.riding.setFeature(RidingFeature.hillHold, false);
+        h.riding.setFeature(RidingFeature.hillHold, true);
+        async.flushMicrotasks();
+        expect(h.container.read(toastProvider)?.message, isNot('Park on level ground to turn on hill hold'));
+        expect(h.calls, [_int('HILL_HOLD_TOGGLE', 0), _int('HILL_HOLD_TOGGLE', 1)]);
+        h.dispose();
+      });
+    });
+
+    test('a scooter that never says its tilt is not refused for it', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.hhmis({'INT_PERSISTED_USER_HILLHOLD_CONDITIONACCEPTED': 1});
+        h.riding.setFeature(RidingFeature.hillHold, true);
+        async.flushMicrotasks();
+        expect(h.calls, [_int('HILL_HOLD_TOGGLE', 1)]);
+        h.dispose();
+      });
+    });
+
     test('the first switch-on needs level ground, as stock; after that, any slope', () {
       fakeAsync((async) {
         final h = _Harness();

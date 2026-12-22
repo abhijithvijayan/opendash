@@ -695,6 +695,7 @@ class VehicleData {
     this.hillHoldActive = false,
     this.regenActive = false,
     this.regenMode = RegenMode.standard,
+    this.regenModeKnown = false,
     this.brakeWorn = false,
     this.absLamp = false,
     this.tyrePressureLow,
@@ -942,6 +943,10 @@ class VehicleData {
   final bool hillHoldActive;
   final bool regenActive;
   final RegenMode regenMode;
+
+  /// The scooter has said its regen mode since the service was bound:
+  /// until then [regenMode] is only this class's default.
+  final bool regenModeKnown;
   final bool brakeWorn;
 
   /// Gen 3's ABS lamp (`BOOL_ABS_STATUS`, the VCU's digital output the
@@ -1865,6 +1870,7 @@ class VehicleData {
     bool? hillHoldActive,
     bool? regenActive,
     RegenMode? regenMode,
+    bool? regenModeKnown,
     bool? brakeWorn,
     bool? absLamp,
     bool? Function()? tyrePressureLow,
@@ -2073,6 +2079,7 @@ class VehicleData {
       hillHoldActive: hillHoldActive ?? this.hillHoldActive,
       regenActive: regenActive ?? this.regenActive,
       regenMode: regenMode ?? this.regenMode,
+      regenModeKnown: regenModeKnown ?? this.regenModeKnown,
       brakeWorn: brakeWorn ?? this.brakeWorn,
       absLamp: absLamp ?? this.absLamp,
       tyrePressureLow: tyrePressureLow != null ? tyrePressureLow() : this.tyrePressureLow,
@@ -2295,7 +2302,7 @@ class VehicleData {
     lockState,
     trunkOpen, trunkStateKnown, time, vehicleState, limpMode, cruiseMode,
     apbActive, faultActive, faultCode, hillHoldActive, regenActive,
-    regenMode, brakeWorn, absLamp, tyrePressureLow, tpmsOn, bbwStrength, bbwGains, tamperDetected, fallDetected, takeMeHomeLights,
+    regenMode, regenModeKnown, brakeWorn, absLamp, tyrePressureLow, tpmsOn, bbwStrength, bbwGains, tamperDetected, fallDetected, takeMeHomeLights,
     takeMeHomeLightsRemaining, autoTurnOff, positionLight,
     accidentDetected,
     thermalWarning,

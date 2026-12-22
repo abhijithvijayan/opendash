@@ -48,4 +48,15 @@ void main() {
     expect(c.read(ridingSettingsProvider).regenMode, RegenMode.highway);
     expect(vehicle.sent, isEmpty);
   });
+
+  // A Gen 2 rider, 2026-12: regen Off on the scooter, "Default" in Settings.
+  test('a mode the scooter said before Settings was first read is the one shown; an unsaid one is not', () {
+    final c = ProviderContainer(overrides: [vehicleProvider.overrideWith(_RecordingVehicle.new)]);
+    addTearDown(c.dispose);
+    final vehicle = c.read(vehicleProvider.notifier) as _RecordingVehicle;
+    expect(c.read(vehicleProvider).regenModeKnown, isFalse);
+    vehicle.setRegenMode(RegenMode.off);
+    expect(c.read(ridingSettingsProvider).regenMode, RegenMode.off);
+    expect(vehicle.sent, isEmpty);
+  });
 }
