@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
@@ -63,6 +64,14 @@ class _HeldGallery extends GalleryNotifier {
 
   @override
   Future<void> refresh() async => refreshes++;
+
+  /// A preview still on its way, when a test sets one.
+  Completer<Uint8List?>? previewComing;
+
+  @override
+  Future<Uint8List?> preview(GalleryEntry e) => previewComing?.future ?? super.preview(e);
+
+  void look(bool on) => state = state.copyWith(looking: on);
 }
 
 class _NoGalleryDot extends GalleryDot {
@@ -206,5 +215,38 @@ void main() {
     await tester.pump();
     expect(gallery.refreshes, 1);
     expect(find.byKey(const ValueKey('gallery-card-dusk')), findsOneWidget);
+  });
+
+  // Riders took slow previews for missing ones (2026-12).
+  testWidgets('a preview on its way and a gallery being asked each show a spinner, which goes when they end', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final gallery = _HeldGallery(Completer<void>())..previewComing = Completer<Uint8List?>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          galleryConfigProvider.overrideWithValue((url: 'https://example.test', key: 'test')),
+          galleryReachableProvider.overrideWithValue(true),
+          galleryProvider.overrideWith(() => gallery),
+          galleryDotProvider.overrideWith(_NoGalleryDot.new),
+        ],
+        child: const Directionality(
+          textDirection: TextDirection.ltr,
+          child: SettingsLook(style: SettingsStyle(), child: SingleChildScrollView(child: MoreThemes())),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('gallery-preview-loading-dusk')), findsOneWidget);
+    expect(find.byKey(const ValueKey('more-themes-syncing')), findsNothing);
+    gallery.look(true);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('more-themes-syncing')), findsOneWidget);
+    gallery.look(false);
+    gallery.previewComing!.complete(null);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('more-themes-syncing')), findsNothing);
+    expect(find.byKey(const ValueKey('gallery-preview-loading-dusk')), findsNothing);
+    expect(find.textContaining('Preview not loaded'), findsOneWidget);
   });
 }
