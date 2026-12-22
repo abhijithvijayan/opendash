@@ -103,4 +103,13 @@ void main() {
     expect(lines.join(' '), isNot(contains('again')));
     expect(lines.join(' ').toLowerCase(), isNot(contains('beta')));
   });
+
+  // 0.6.1 has no notes of its own and showed "What's new in 0.6.0" under
+  // v0.6.1 in About (owner, 2026-12-22).
+  test("a stable's notes are titled by its minor version; betas and patches with their own keep theirs", () {
+    expect(whatsNewTitle(const ReleaseNotes('0.6.0', [])), "What's new in 0.6");
+    expect(whatsNewTitle(notesFor('0.6.1')!), "What's new in 0.6");
+    expect(whatsNewTitle(const ReleaseNotes('0.6.2', [])), "What's new in 0.6.2");
+    expect(whatsNewTitle(const ReleaseNotes('0.7.0-beta.1', [])), "What's new in 0.7.0-beta.1");
+  });
 }

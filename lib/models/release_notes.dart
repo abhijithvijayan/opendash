@@ -242,6 +242,16 @@ const releaseNotes = <String, ReleaseNotes>{
 };
 
 /// The newest notes written for [version] or a version before it.
+/// The heading of [notes]: a stable release's notes as "What's new in 0.6".
+/// A fix release with no notes of its own shows the stable's, and 0.6.1 said
+/// "What's new in 0.6.0" under its own version (owner, 2026-12-22); the
+/// minor version is true of every release that shows them. Others, betas
+/// and patches that wrote their own, keep their whole version.
+String whatsNewTitle(ReleaseNotes notes) {
+  final m = RegExp(r'^(\d+)\.(\d+)\.0$').firstMatch(notes.version);
+  return "What's new in ${m == null ? notes.version : '${m.group(1)}.${m.group(2)}'}";
+}
+
 ReleaseNotes? notesFor(String version) {
   ReleaseNotes? best;
   for (final n in releaseNotes.values) {

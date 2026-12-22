@@ -458,7 +458,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 600));
     final row = find.byKey(const ValueKey('about-whats-new'));
-    expect(find.descendant(of: row, matching: find.text("What's new in $whatsNewVersion")), findsOneWidget);
+    expect(find.descendant(of: row, matching: find.text(whatsNewTitle(notesFor(whatsNewVersion)!))), findsOneWidget);
     await tester.ensureVisible(row);
     await tester.pump();
     await tester.tap(row);
