@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/services/trusted_clock.dart';
@@ -21,6 +22,13 @@ import 'package:opendash/theme/dash_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../support/accepted_terms.dart';
 import '../helpers/apex.dart';
+
+/// The mock with HHMIS as its declared source, so its data can go stale.
+class _Backed extends VehicleNotifier {
+  @override
+  VehicleData build() => super.build().copyWith(hhmisBacked: true, hhmisConnected: true);
+  void stale(bool on) => state = state.copyWith(hhmisStale: on);
+}
 
 Future<ProviderContainer> boot(WidgetTester tester, {List<Map<String, Object?>>? themes}) async {
   tester.view.physicalSize = const Size(1280, 768);
@@ -146,6 +154,62 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
     }
     expect(said, contains('Theme trial ended: Classic is back'), reason: 'said at the next stop');
+  });
+
+  // The owner's log, 2026-12-22: four trials of six ended within 25 ms of
+  // starting, standing still, because the scooter's data read as stale for
+  // a few milliseconds after an install had held the dashboard.
+  test('a speed that is only unvouched for a moment does not end a trial; one that stays so does', () {
+    fakeAsync((async) {
+      final v = _Backed();
+      final c = ProviderContainer(overrides: [vehicleProvider.overrideWith(() => v)]);
+      addTearDown(c.dispose);
+      c.listen(themeTrialProvider, (_, _) {});
+      c.listen(toastProvider, (_, _) {});
+      v
+        ..setLocked(false)
+        ..setVehicleState(VehicleState.parked);
+      async.elapse(const Duration(seconds: 3));
+      expect(c.read(vehicleProvider).provenStopped, isTrue);
+      expect(c.read(themeTrialProvider.notifier).start('apex', source: 'test'), isTrue);
+
+      v.stale(true);
+      async.elapse(const Duration(milliseconds: 10));
+      expect(c.read(vehicleProvider).provenStopped, isFalse);
+      expect(c.read(themeTrialProvider)?.to, 'apex', reason: 'not ended on the instant');
+      v.stale(false);
+      async.elapse(ThemeTrialNotifier.unsureFor + const Duration(seconds: 1));
+      expect(c.read(themeTrialProvider)?.to, 'apex', reason: 'it came back in time');
+      expect(AnalyticsLogger.instance.recent('theme', 'reverted'), isEmpty);
+
+      v.stale(true);
+      async.elapse(ThemeTrialNotifier.unsureFor - const Duration(milliseconds: 100));
+      expect(c.read(themeTrialProvider)?.to, 'apex');
+      async.elapse(const Duration(milliseconds: 200));
+      expect(c.read(themeTrialProvider), isNull, reason: 'unknown for that long is taken as moving');
+      expect(lastReverted()['reason'], 'moving');
+    });
+  });
+
+  test('a speed above zero ends a trial at once, vouched for or not', () {
+    fakeAsync((async) {
+      final v = _Backed();
+      final c = ProviderContainer(overrides: [vehicleProvider.overrideWith(() => v)]);
+      addTearDown(c.dispose);
+      c.listen(themeTrialProvider, (_, _) {});
+      c.listen(toastProvider, (_, _) {});
+      v
+        ..setLocked(false)
+        ..setVehicleState(VehicleState.parked);
+      async.elapse(const Duration(seconds: 3));
+      c.read(themeTrialProvider.notifier).start('apex', source: 'test');
+      v
+        ..setSideStand(false)
+        ..setSpeed(4);
+      async.flushMicrotasks();
+      expect(c.read(themeTrialProvider), isNull);
+      expect(lastReverted()['reason'], 'moving');
+    });
   });
 
   testWidgets('locking goes back at once', (tester) async {

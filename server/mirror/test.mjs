@@ -458,9 +458,10 @@ test('the page: each app from here and from GitHub, its checksum, the signing ce
     assert.ok(html.includes('<svg'), 'a code for the page');
     // The dashboard itself, pictured: every file the page names is one it ships.
     const shots = [...html.matchAll(/src="\/shots\/([a-z-]+\.webp)"/g)].map((m) => m[1]);
-    assert.equal(shots.length, 5);
+    assert.equal(shots.length, 6);
     for (const f of shots) assert.ok(existsSync(new URL(`./public/shots/${f}`, import.meta.url)), f);
     assert.ok(!/<img(?![^>]*alt="[^"]+")/.test(html), 'every picture says what it shows');
+    assert.ok(html.indexOf('Join the community') < html.indexOf('What it looks like') && html.indexOf('What it looks like') < html.indexOf('All three apps'));
     assert.ok(html.includes('not made by or affiliated with Ola Electric'));
   }
 });

@@ -313,6 +313,9 @@ export async function warm(env, ctx) {
 // GitHub or from here, on an address the project owns.
 
 const PAGE_TTL = 600;
+// Raised when the page's own markup changes, so a deploy shows at once
+// and not when the kept copy runs out.
+const PAGE_REV = 4;
 const HTML = {
   'Content-Type': 'text/html; charset=utf-8',
   'Cache-Control': `public, max-age=${PAGE_TTL}`,
@@ -390,7 +393,7 @@ async function followLinks(env, ctx) {
 
 async function home(request, env, ctx, url) {
   const origin = originFor(request, url);
-  const at = new Request(`${url.origin}/__page?origin=${encodeURIComponent(origin)}&up=${live(env) ? 1 : 0}`);
+  const at = new Request(`${url.origin}/__page?rev=${PAGE_REV}&origin=${encodeURIComponent(origin)}&up=${live(env) ? 1 : 0}`);
   const hit = await caches.default.match(at);
   if (hit) return hit;
   const [links, ...found] = await Promise.all([followLinks(env, ctx), ...APPS.map((a) => newestOf(env, ctx, a.repo, origin))]);

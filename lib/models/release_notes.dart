@@ -183,7 +183,11 @@ const releaseNotes = <String, ReleaseNotes>{
     ReleaseNote('v060-lock', 'Lock works only in Park, and needs a second tap.',
         kind: NoteKind.improved, showMe: ShowMe.shortcutKey),
   ]),
-  '0.6.0-beta.42': ReleaseNotes('0.6.0-beta.42', [
+  '0.6.0-beta.43': ReleaseNotes('0.6.0-beta.43', [
+    ReleaseNote('theme-install', 'Getting a theme no longer freezes the screen or ends its preview at once.',
+        kind: NoteKind.fixed),
+    ReleaseNote('themes-order', 'More themes shows the best rated first; your own rating is first under Customise.',
+        kind: NoteKind.improved),
     ReleaseNote('update-found', 'An update asks before a mobile download; Not now waits three days, a skip can be undone.',
         kind: NoteKind.added),
     ReleaseNote('link-status', 'Updates says whether the link is connected, and why not, with a Try now.',
@@ -192,10 +196,6 @@ const releaseNotes = <String, ReleaseNotes>{
         kind: NoteKind.fixed),
     ReleaseNote('apps-close', 'Every app in Recent has a Close; Close all closes navigation and music too.',
         kind: NoteKind.improved),
-    ReleaseNote('themes-progress', 'Themes show their download progress and a NEW mark, in one grid of your themes.',
-        kind: NoteKind.improved),
-    ReleaseNote('battery-reading', 'Battery health says its reading changed; it no longer calls the battery degraded.',
-        kind: NoteKind.fixed),
     ReleaseNote('firmware-write', "The block on Ola's firmware updates: it did not take before. Check it in Updates.",
         kind: NoteKind.fixed, showMe: ShowMe.firmware),
   ]),

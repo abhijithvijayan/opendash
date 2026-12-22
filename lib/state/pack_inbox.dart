@@ -836,7 +836,7 @@ class PackInbox extends Notifier<void> {
         : sourceName;
     final build = BuildInfo.number ?? 0;
     if (inUse) {
-      final failed = store.stage(
+      final failed = await store.stageOffThread(
         id,
         bytes,
         pngs,
@@ -847,10 +847,12 @@ class PackInbox extends Notifier<void> {
         build: build,
         gallery: gallery,
       );
+      if (!ref.mounted) return null;
       if (failed != null) {
         return _refuse(pack.name, failed, id: id, onRefused: onRefused);
       }
-      final theme = PackRegistry.loadStaged(store);
+      final theme = await PackRegistry.loadStagedOffThread(store);
+      if (!ref.mounted) return null;
       if (theme == null) {
         store.discard();
         return _refuse(
@@ -870,7 +872,7 @@ class PackInbox extends Notifier<void> {
     }
     // It replaces one set aside: what this rider kept of that one goes with it.
     if (old != null) _dropOwn(id);
-    final failed = store.write(
+    final failed = await store.writeOffThread(
       id,
       bytes,
       pngs,
@@ -881,11 +883,13 @@ class PackInbox extends Notifier<void> {
       build: build,
       gallery: gallery,
     );
+    if (!ref.mounted) return null;
     if (failed != null) {
       return _refuse(pack.name, failed, id: id, onRefused: onRefused);
     }
     final entry = store.index().firstWhere((p) => p.storedId == id);
-    final theme = PackRegistry.load(store, entry);
+    final theme = await PackRegistry.loadOffThread(store, entry);
+    if (!ref.mounted) return null;
     if (theme == null) {
       // Never an entry with nothing behind it.
       store.remove(id);
