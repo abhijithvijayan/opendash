@@ -82,7 +82,8 @@ class RecoveryService {
   /// The commands that switch on OpenDash's own Android accesses, by
   /// `Access` name (and `vpn`, for the link engine). Like everything this
   /// service sends, a fixed list: each one changes a setting for OpenDash's
-  /// own packages only (OpenDash, its helper, its link engine).
+  /// own packages only (OpenDash, its helper, its link engine). The one
+  /// switch of another app's this service changes is [setOverlayShown].
   static final accessGrants = {
     'overlay': 'appops set $_package SYSTEM_ALERT_WINDOW allow',
     'install': 'appops set $_package REQUEST_INSTALL_PACKAGES allow',
@@ -143,6 +144,40 @@ class RecoveryService {
   Future<bool> forceStopApp(String pkg) async {
     if (!isPackageName(pkg) || alwaysProtected(pkg) || executeAbsent) return false;
     return _run(['am force-stop $pkg'], name: 'force_stop_app');
+  }
+
+  /// Read-only: the packages whose "Display over other apps" is switched
+  /// on, one a line. Null when the service did not answer.
+  static const overlayAllowedCommand = 'appops query-op SYSTEM_ALERT_WINDOW allow';
+
+  Future<List<String>?> readOverlayAllowed() async {
+    if (executeAbsent) return null;
+    RecoveryClient? client;
+    try {
+      client = _clientFactory(host, port);
+      final r = await _execute(client, overlayAllowedCommand, timeout);
+      if (!r.ok) return null;
+      return [
+        for (final l in r.message.split('\n'))
+          if (isPackageName(l.trim())) l.trim(),
+      ];
+    } catch (e) {
+      logEvent('recovery', 'action', {'name': 'overlay_read', 'success': false, 'error': e.runtimeType.toString()});
+      return null;
+    } finally {
+      await client?.shutdown();
+    }
+  }
+
+  /// Hides (`ignore`) or gives back (`allow`) the windows an app floats
+  /// over other apps, for the ride (`ride_overlays.dart`, which decides
+  /// whose). Android's window manager follows the switch at once: the
+  /// windows are hidden, the app is not stopped and is told nothing. Only
+  /// a plain package name, never one of [alwaysProtected]; the name is not
+  /// logged.
+  Future<bool> setOverlayShown(String pkg, {required bool shown}) async {
+    if (!isPackageName(pkg) || alwaysProtected(pkg) || executeAbsent) return false;
+    return _run(['appops set $pkg SYSTEM_ALERT_WINDOW ${shown ? 'allow' : 'ignore'}'], name: shown ? 'overlay_restore' : 'overlay_hide');
   }
 
   /// Switches on one of OpenDash's Android accesses, so the rider need not

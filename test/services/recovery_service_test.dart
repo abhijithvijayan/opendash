@@ -268,4 +268,42 @@ void main() {
       });
     }
   });
+
+  group('floating windows for the ride', () {
+    test('who is allowed is read with one command, and only package names are taken from the answer', () async {
+      final fake = _FakeClient(responseMessage: 'org.schabi.newpipe\n in.abhijithvijayan.opendash \nNo operations.\n\n');
+      final svc = RecoveryService(clientFactory: (_, _) => fake);
+      expect(await svc.readOverlayAllowed(), ['org.schabi.newpipe', 'in.abhijithvijayan.opendash']);
+      expect(fake.executed, ['appops query-op SYSTEM_ALERT_WINDOW allow']);
+      expect(AnalyticsLogger.instance.recent('recovery', 'action'), isEmpty);
+    });
+
+    test('no answer is null, not an empty list', () async {
+      final svc = RecoveryService(clientFactory: (_, _) => _FakeClient(throwOnExecute: true));
+      expect(await svc.readOverlayAllowed(), isNull);
+    });
+
+    test('hidden with ignore and given back with allow, the name not logged', () async {
+      final fake = _FakeClient();
+      final svc = RecoveryService(clientFactory: (_, _) => fake);
+      expect(await svc.setOverlayShown('org.schabi.newpipe', shown: false), isTrue);
+      expect(await svc.setOverlayShown('org.schabi.newpipe', shown: true), isTrue);
+      expect(fake.executed, [
+        'appops set org.schabi.newpipe SYSTEM_ALERT_WINDOW ignore',
+        'appops set org.schabi.newpipe SYSTEM_ALERT_WINDOW allow',
+      ]);
+      expect(AnalyticsLogger.instance.recent('recovery', 'action').map((e) => (e['data']! as Map)['name']), ['overlay_hide', 'overlay_restore']);
+      expect(AnalyticsLogger.instance.recent('recovery', 'action').toString(), isNot(contains('newpipe')));
+    });
+
+    for (final pkg in ['in.abhijithvijayan.opendash', 'in.abhijithvijayan.opendash.helper', 'com.android.systemui', 'com.olaelectric.hmiclient', 'a; reboot', '']) {
+      test('never sent for "$pkg"', () async {
+        final fake = _FakeClient();
+        final svc = RecoveryService(clientFactory: (_, _) => fake);
+        expect(await svc.setOverlayShown(pkg, shown: false), isFalse);
+        expect(await svc.setOverlayShown(pkg, shown: true), isFalse);
+        expect(fake.calls, 0);
+      });
+    }
+  });
 }
