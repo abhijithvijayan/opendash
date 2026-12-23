@@ -10,6 +10,7 @@ import 'package:opendash/screens/diagnostics/diagnostics_screen.dart';
 import 'package:opendash/state/apps_state.dart';
 import 'package:opendash/state/crash_recovery.dart';
 import 'package:opendash/state/settings_state.dart';
+import 'package:opendash/state/themes_tab.dart';
 import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/theme/dash_theme.dart';
 import 'package:opendash/state/widget_panel_state.dart';
@@ -72,6 +73,9 @@ void main() {
     await pumpApp(tester);
     await openSettings(tester, SettingsSection.display);
     container.read(themeLibraryOpenProvider.notifier).open();
+    // Customise open: the page is long enough to scroll, and stays open
+    // through the remount.
+    container.read(themeCustomiseOpenProvider.notifier).open();
     await settle(tester);
     expect(container.read(settingsScreenOpenProvider), isTrue);
     expect(container.read(themeLibraryOpenProvider), isTrue);
@@ -88,6 +92,7 @@ void main() {
     expect(container.read(settingsScreenOpenProvider), isTrue);
     expect(container.read(settingsSectionProvider), SettingsSection.display);
     expect(container.read(themeLibraryOpenProvider), isTrue);
+    expect(container.read(themeCustomiseOpenProvider), isTrue);
   });
 
   testWidgets('Settings → Riding keeps its place through a theme change; closing and switching still reset', (tester) async {

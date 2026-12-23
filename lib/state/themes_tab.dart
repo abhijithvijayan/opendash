@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/prefs_service.dart';
 import '../services/trusted_clock.dart';
 import 'gallery_state.dart';
+import 'active_theme.dart' show storedThemeIdProvider;
 import 'theme_states.dart' show installedThemesProvider;
 import 'settings_state.dart';
 
@@ -67,3 +68,21 @@ final galleryBadgeProvider = Provider<int>((ref) {
   };
   return galleryBadgeCount(offered: offered, isNew: isNew, newAt: GalleryNew.read(), seenAt: ref.watch(galleryTabSeenProvider));
 });
+
+/// Whether the kept theme's Customise panel is open under its card: closed
+/// on each visit and when another theme is kept.
+final themeCustomiseOpenProvider = NotifierProvider<ThemeCustomiseOpen, bool>(ThemeCustomiseOpen.new);
+
+class ThemeCustomiseOpen extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.listen(themeLibraryOpenProvider, (_, open) {
+      if (open) state = false;
+    });
+    ref.listen(storedThemeIdProvider, (_, _) => state = false);
+    return false;
+  }
+
+  void toggle() => state = !state;
+  void open() => state = true;
+}

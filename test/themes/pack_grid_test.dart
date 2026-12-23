@@ -16,6 +16,7 @@ import 'package:opendash/state/pack_inbox.dart';
 import 'package:opendash/state/pack_registry.dart';
 import 'package:opendash/state/pack_store.dart';
 import 'package:opendash/state/settings_state.dart';
+import 'package:opendash/state/themes_tab.dart';
 import 'package:opendash/state/theme_choice.dart';
 import 'package:opendash/themes/engine/theme_api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -77,6 +78,8 @@ void main() {
     await tester.pump();
     c.read(settingsSectionProvider.notifier).set(SettingsSection.display);
     c.read(themeLibraryOpenProvider.notifier).open();
+    // The kept theme's styles and pictures are in its Customise panel.
+    c.read(themeCustomiseOpenProvider.notifier).open();
     await tester.pump(const Duration(milliseconds: 600));
   }
 
@@ -194,18 +197,21 @@ void main() {
     expect(PackStore(files).index(), isEmpty);
   });
 
-  testWidgets('with no pack and no gallery, the themes, then more themes, then the kept theme\'s styles', (tester) async {
+  testWidgets('with no pack and no gallery: the kept theme\'s styles under its card, then the themes; more themes on Get themes', (tester) async {
     PackStore(files).remove(id);
     PackRegistry.clear();
     await open(tester, gallery: false);
     await show(tester, 'styles-day');
-    final list = tester.getRect(k('theme-list'));
-    final more = tester.getRect(k('more-themes'));
+    final card = tester.getRect(k('current-theme-card'));
     final customise = tester.getRect(k('theme-customise'));
     final styles = tester.getRect(k('styles-day'));
-    expect(more.top, greaterThanOrEqualTo(list.bottom));
-    expect(customise.top, greaterThanOrEqualTo(more.bottom));
+    final list = tester.getRect(k('theme-list'));
+    expect(customise.top, greaterThanOrEqualTo(card.bottom));
     expect(styles.top, greaterThan(customise.top));
+    expect(list.top, greaterThanOrEqualTo(customise.bottom));
+    c.read(themesTabProvider.notifier).select(ThemesTab.get);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(k('more-themes'), findsOneWidget);
   });
 
   testWidgets('a kept pack with two backgrounds lets the rider pick one', (tester) async {

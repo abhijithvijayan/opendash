@@ -209,8 +209,8 @@ void main() {
       );
       openThemeListForTest(c);
       await tester.pump(const Duration(milliseconds: 600));
-      // Opened from elsewhere (the Apps tile, an offer), the page starts at its intro, whole.
-      expect(tester.getRect(k('theme-library-intro')).top, greaterThanOrEqualTo(DashSpace.overlayTop));
+      // Opened from elsewhere (the Apps tile, an offer), the page starts at its tabs, whole.
+      expect(tester.getRect(k('themes-tab-yours')).top, greaterThanOrEqualTo(DashSpace.overlayTop));
 
       expect(
         c.read(themeTrialProvider.notifier).start('pulse', source: 'gallery'),
