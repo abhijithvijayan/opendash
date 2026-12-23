@@ -16,7 +16,7 @@ import 'support.dart';
 /// The rate-this-theme card over every theme on its night and day palette,
 /// on both panels: nothing under the text floor, the stars and keys at the
 /// touch floor, nothing cut short.
-const rateRegions = ['theme-rate-title', 'theme-rate-body', 'theme-rate-stars', 'theme-rate-never', 'theme-rate-later'];
+const rateRegions = ['theme-rate-title', 'theme-rate-body', 'theme-rate-stars', 'theme-rate-picked', 'theme-rate-never', 'theme-rate-later'];
 const rateTaps = {'theme-rate-never', 'theme-rate-later', 'theme-rate-star-1', 'theme-rate-star-5'};
 
 void main() {
@@ -53,6 +53,19 @@ void main() {
             final r = d.rect(id)!;
             expect(r.width, greaterThanOrEqualTo(DashTouch.min - 1), reason: '$id width');
             expect(r.height, greaterThanOrEqualTo(DashTouch.control - 1), reason: '$id height');
+            expect(find.byKey(ValueKey(id)).hitTestable(), findsOneWidget, reason: id);
+          }
+          // A star picked: Rate comes in, everything still fits.
+          await tester.tap(find.byKey(const ValueKey('theme-rate-star-4')));
+          await d.settle();
+          final picked = [...rateRegions, 'theme-rate-send'];
+          for (final id in picked) {
+            expect(d.rect(id), isNotNull, reason: id);
+          }
+          expect(d.overlaps(picked), isEmpty);
+          expect(d.offCanvas([...picked, 'theme-rate-card']), isEmpty);
+          for (final id in const ['theme-rate-send', 'theme-rate-later', 'theme-rate-never']) {
+            expect(d.rect(id)!.height, greaterThanOrEqualTo(DashTouch.control - 1), reason: id);
             expect(find.byKey(ValueKey(id)).hitTestable(), findsOneWidget, reason: id);
           }
           final p = d.container.read(uiThemeProvider);

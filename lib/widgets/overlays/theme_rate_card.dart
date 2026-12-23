@@ -14,10 +14,10 @@ import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 
 /// Asks the rider to rate the theme they keep (`themeRateAskShownProvider`):
-/// one tap on a star is the vote, as in Customise, and closes the card at
+/// a tap on a star picks the rating, Rate sends it and closes the card at
 /// once; the vote goes out behind it ([ThemeRateAsk.rate]). Not now asks about this
 /// theme again in [ThemeRateAsk.again]; Don't ask again ends it for this theme.
-class ThemeRateCard extends ConsumerWidget {
+class ThemeRateCard extends ConsumerStatefulWidget {
   const ThemeRateCard({super.key});
 
   static String title(String name) => 'Enjoying $name?';
@@ -25,9 +25,23 @@ class ThemeRateCard extends ConsumerWidget {
       'You can change your rating any time in Settings → Display → Themes.';
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ThemeRateCard> createState() => _ThemeRateCardState();
+}
+
+class _ThemeRateCardState extends ConsumerState<ThemeRateCard> {
+  /// The stars picked, not yet sent: a tap on a star only picks, so a
+  /// stray tap is no vote; Rate sends (owner, 2026-12-23).
+  int _picked = 0;
+  String? _for;
+
+  @override
+  Widget build(BuildContext context) {
     final id = ref.watch(themeRateAskShownProvider);
     if (id == null) return const SizedBox.shrink();
+    if (_for != id) {
+      _for = id;
+      _picked = 0;
+    }
     final p = ref.watch(uiThemeProvider);
     final name = ref.watch(activeSkinProvider).name;
     final ask = ref.read(themeRateAskProvider.notifier);
@@ -58,21 +72,36 @@ class ThemeRateCard extends ConsumerWidget {
                     onTap: () {
                       HapticFeedback.selectionClick();
                       uiTap('theme-rate-star', {'stars': star});
-                      unawaited(ask.rate(id, star));
+                      setState(() => _picked = star);
                     },
                     child: SizedBox(
                       width: DashTouch.min,
                       height: DashTouch.control,
-                      child: Icon(Icons.star_outline_rounded, size: 44, color: p.bone),
+                      child: Icon(star <= _picked ? Icons.star_rounded : Icons.star_outline_rounded, size: 44, color: p.bone),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 12),
-            CardActions(
-              links: [(id: 'theme-rate-never', label: "Don't ask again", onTap: () => ask.never(id))],
-              primary: (id: 'theme-rate-later', label: 'Not now', onTap: () => ask.later(id)),
+            Text(
+              _picked == 0 ? 'Tap a star to pick your rating.' : '$_picked of 5. Tap Rate to send it.',
+              key: const ValueKey('theme-rate-picked'),
+              style: DashText.caption(DashType.floor, color: p.ash),
             ),
+            const SizedBox(height: 12),
+            if (_picked == 0)
+              CardActions(
+                links: [(id: 'theme-rate-never', label: "Don't ask again", onTap: () => ask.never(id))],
+                primary: (id: 'theme-rate-later', label: 'Not now', onTap: () => ask.later(id)),
+              )
+            else
+              CardActions(
+                links: [
+                  (id: 'theme-rate-never', label: "Don't ask again", onTap: () => ask.never(id)),
+                  (id: 'theme-rate-later', label: 'Not now', onTap: () => ask.later(id)),
+                ],
+                // Closes the card at once; the vote goes out behind it.
+                primary: (id: 'theme-rate-send', label: 'Rate', onTap: () => unawaited(ask.rate(id, _picked))),
+              ),
           ],
         ),
       ),
