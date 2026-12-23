@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/models/release_notes.dart';
@@ -9,6 +11,7 @@ import 'package:opendash/state/gallery_state.dart' show galleryPackSpace;
 import 'package:opendash/state/prompt_turn.dart';
 import 'package:opendash/state/theme_rate_ask.dart';
 import 'package:opendash/state/theme_ratings.dart';
+import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/state/whats_new.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,9 +21,18 @@ class _NoNotes extends WhatsNew {
 }
 
 class _Ratings extends ThemeRatingsNotifier {
+  static Completer<String?>? sending;
+
   @override
   ThemeRatingsState build() => const ThemeRatingsState(rated: {'paper', 'apex'});
   void vote(String id, int stars) => state = state.copyWith(votes: {...state.votes, id: stars});
+
+  @override
+  Future<String?> rate(String themeId, int stars) async {
+    final error = await (sending = Completer<String?>()).future;
+    if (error == null) vote(ratingIdOf(themeId), stars);
+    return error;
+  }
 }
 
 class _Stored extends StoredThemeId {
@@ -100,6 +112,37 @@ void main() {
     await stopOn(17);
     expect(c.read(themeRateAskWantedProvider), 'paper');
     expect(AnalyticsLogger.instance.recent('theme_rating', 'ask').single['data'], {'answer': 'later'});
+  });
+
+  // A vote takes seconds (proof of work, network): the card must not wait
+  // on it (owner, 2026-12-23).
+  test('a star closes the card at once; the vote goes out behind it, then a toast', () async {
+    for (var d = 0; d < 3; d++) {
+      await stopOn(d);
+    }
+    final sent = c.read(themeRateAskProvider.notifier).rate('paper', 5);
+    c.invalidate(themeRateAskWantedProvider);
+    expect(c.read(themeRateAskWantedProvider), isNull, reason: 'closed before the vote is through');
+    expect(c.read(toastProvider), isNull);
+    _Ratings.sending!.complete(null);
+    await sent;
+    expect(c.read(toastProvider)?.message, startsWith('Thanks for rating'));
+    await stopOn(20);
+    expect(c.read(themeRateAskWantedProvider), isNull, reason: 'rated');
+  });
+
+  test("a vote that didn't go through says so, and the card asks again two days on", () async {
+    for (var d = 0; d < 3; d++) {
+      await stopOn(d);
+    }
+    final sent = c.read(themeRateAskProvider.notifier).rate('paper', 4);
+    _Ratings.sending!.complete('Could not send the rating.');
+    await sent;
+    expect(c.read(toastProvider)?.message, startsWith("Your rating didn't go through"));
+    await stopOn(3);
+    expect(c.read(themeRateAskWantedProvider), isNull);
+    await stopOn(5);
+    expect(c.read(themeRateAskWantedProvider), 'paper');
   });
 
   test("Don't ask again ends it, kept across a restart", () async {

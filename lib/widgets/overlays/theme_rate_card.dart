@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,16 +8,16 @@ import 'card_actions.dart';
 import '../../services/analytics_logger.dart';
 import '../../state/active_theme.dart';
 import '../../state/theme_rate_ask.dart';
-import '../../state/theme_ratings.dart';
 import '../../state/theme_state.dart';
 import '../../theme/modal.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 
 /// Asks the rider to rate the theme they keep (`themeRateAskShownProvider`):
-/// one tap on a star is the vote, as in Customise. Not now asks about this
+/// one tap on a star is the vote, as in Customise, and closes the card at
+/// once; the vote goes out behind it ([ThemeRateAsk.rate]). Not now asks about this
 /// theme again in [ThemeRateAsk.again]; Don't ask again ends it for good.
-class ThemeRateCard extends ConsumerStatefulWidget {
+class ThemeRateCard extends ConsumerWidget {
   const ThemeRateCard({super.key});
 
   static String title(String name) => 'Enjoying $name?';
@@ -23,37 +25,12 @@ class ThemeRateCard extends ConsumerStatefulWidget {
       'You can change your rating any time in Settings → Display → Themes.';
 
   @override
-  ConsumerState<ThemeRateCard> createState() => _ThemeRateCardState();
-}
-
-class _ThemeRateCardState extends ConsumerState<ThemeRateCard> {
-  int _sending = 0;
-  String? _error;
-
-  Future<void> _rate(String id, int stars) async {
-    HapticFeedback.selectionClick();
-    uiTap('theme-rate-star', {'stars': stars});
-    setState(() {
-      _sending = stars;
-      _error = null;
-    });
-    final error = await ref.read(themeRatingsProvider.notifier).rate(id, stars);
-    if (!mounted) return;
-    if (error == null) ref.read(themeRateAskProvider.notifier).rated();
-    setState(() {
-      _sending = 0;
-      _error = error;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final id = ref.watch(themeRateAskShownProvider);
     if (id == null) return const SizedBox.shrink();
     final p = ref.watch(uiThemeProvider);
     final name = ref.watch(activeSkinProvider).name;
     final ask = ref.read(themeRateAskProvider.notifier);
-    final busy = _sending > 0;
     return Positioned(
       left: 200,
       right: 200,
@@ -72,26 +49,21 @@ class _ThemeRateCardState extends ConsumerState<ThemeRateCard> {
             const SizedBox(height: 16),
             Row(
               key: const ValueKey('theme-rate-stars'),
+              mainAxisSize: MainAxisSize.min,
               children: [
                 for (var star = 1; star <= 5; star++)
                   GestureDetector(
                     key: ValueKey('theme-rate-star-$star'),
                     behavior: HitTestBehavior.opaque,
-                    onTap: busy ? null : () => _rate(id, star),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      uiTap('theme-rate-star', {'stars': star});
+                      unawaited(ask.rate(id, star));
+                    },
                     child: SizedBox(
                       width: DashTouch.min,
                       height: DashTouch.control,
-                      child: Icon(star <= _sending ? Icons.star_rounded : Icons.star_outline_rounded, size: 44, color: busy ? p.ash : p.bone),
-                    ),
-                  ),
-                const SizedBox(width: 16),
-                if (busy || _error != null)
-                  Expanded(
-                    child: Text(
-                      busy ? 'Sending…' : _error!,
-                      key: const ValueKey('theme-rate-status'),
-                      maxLines: 2,
-                      style: DashText.caption(DashType.floor, color: p.ash),
+                      child: Icon(Icons.star_outline_rounded, size: 44, color: p.bone),
                     ),
                   ),
               ],

@@ -11,6 +11,7 @@ import 'active_theme.dart';
 import 'prompt_turn.dart';
 import 'theme_ratings.dart';
 import 'theme_trial.dart';
+import 'toast_state.dart';
 import 'whats_new.dart';
 
 /// What the rate-this-theme card remembers (`PrefsKeys.themeRateAsk`).
@@ -118,11 +119,22 @@ class ThemeRateAsk extends Notifier<ThemeRateAskData> {
 
   void never() => _answer('never', state.copyWith(never: true));
 
-  /// The rider gave stars on the card: the vote itself ends it for the
-  /// theme; this keeps the next theme's ask [between] away.
-  void rated() {
+  /// The rider gave [stars] on the card. The card closes at once: the vote
+  /// takes a few seconds (its proof of work and the network), and the rider
+  /// should not wait on it (owner, 2026-12-23). How it went is a toast. A
+  /// vote that did not go through asks again after [between], not [again].
+  Future<void> rate(String id, int stars) async {
     if (!TrustedClock.trusted) return;
-    _answer('rated', state.copyWith(lastAt: TrustedClock.now().millisecondsSinceEpoch));
+    final at = TrustedClock.now().millisecondsSinceEpoch;
+    _answer('rated', state.copyWith(lastAt: at));
+    final error = await ref.read(themeRatingsProvider.notifier).rate(id, stars);
+    if (!ref.mounted) return;
+    final toast = ref.read(toastProvider.notifier);
+    if (error == null) {
+      toast.show('Thanks for rating. Change it any time in Settings → Display → Themes.', type: ToastType.success);
+      return;
+    }
+    toast.show("Your rating didn't go through. Rate it any time in Settings → Display → Themes.", type: ToastType.warning);
   }
 
   void _answer(String answer, ThemeRateAskData data) {
