@@ -11,6 +11,9 @@ enum ShowMe {
   /// The Themes page, whatever is installed: it also offers the gallery.
   themeList,
 
+  /// The Themes page at the theme on the dash: its rating and Customise.
+  themePage,
+
   /// The gesture and control guide for the rider's current theme.
   themeGuide,
 
@@ -187,6 +190,22 @@ const releaseNotes = <String, ReleaseNotes>{
   // Also the release's text on the update screen of the build before it
   // (`scripts/rider_notes.dart`): it says what 0.6 is to a 0.5 rider, not
   // what changed since the last beta.
+  // What changed since 0.6.2, for a rider already on 0.6. One coming from
+  // 0.4 or 0.5 gets [upgradeGuide] instead (`upgradeGuideFor`).
+  '0.6.3': ReleaseNotes('0.6.3', [
+    ReleaseNote('v063-themes', 'Themes opens on the theme on your dash: rate it and customise it in one place.',
+        kind: NoteKind.improved, showMe: ShowMe.themePage),
+    ReleaseNote('v063-new', 'Get themes says how many gallery themes are new since you last looked.',
+        kind: NoteKind.improved),
+    ReleaseNote('v063-rate', 'Themes you added from the gallery can be rated now.',
+        kind: NoteKind.fixed),
+    ReleaseNote('v063-ask', 'After a few days with a theme, a card asks how you like it. You can say Not now.',
+        kind: NoteKind.added),
+    ReleaseNote('v063-asks', 'Fewer prompts: at most one optional ask a day.',
+        kind: NoteKind.improved),
+    ReleaseNote('v063-makers', 'Build your own theme: a guide for designers and developers, at the end of Get themes.',
+        kind: NoteKind.added),
+  ]),
   '0.6.0': ReleaseNotes('0.6.0', [
     ReleaseNote('v060-themes', 'A theme gallery: get new themes, or make one from your photos in the phone app.',
         kind: NoteKind.added, showMe: ShowMe.themeList),
