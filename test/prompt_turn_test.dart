@@ -102,6 +102,7 @@ void main() {
       DashPrompt.themeOffer,
       DashPrompt.galleryOffer,
       DashPrompt.community,
+      DashPrompt.themeRating,
       DashPrompt.themeMoved,
       DashPrompt.hint,
     ]);
@@ -142,12 +143,13 @@ void main() {
       DashPrompt.themeOffer: ('lib/widgets/overlays/theme_offer_card.dart', 'themeOfferShownProvider'),
       DashPrompt.galleryOffer: ('lib/widgets/overlays/theme_offer_card.dart', 'galleryOfferShownProvider'),
       DashPrompt.community: ('lib/widgets/overlays/community_card.dart', 'communityAskShownProvider'),
+      DashPrompt.themeRating: ('lib/widgets/overlays/theme_rate_card.dart', 'themeRateAskShownProvider'),
       DashPrompt.themeMoved: ('lib/widgets/overlays/theme_offer_card.dart', 'themeMovedShownProvider'),
       DashPrompt.hint: ('lib/widgets/overlays/hint_chip.dart', 'hintShownProvider'),
     };
     expect(drawn.keys.toSet(), DashPrompt.values.toSet());
     final state = [
-      for (final f in ['lib/state/theme_offer.dart', 'lib/state/flagged_prompt.dart', 'lib/state/storage_wear_state.dart', 'lib/state/whats_new.dart', 'lib/state/notices_state.dart', 'lib/state/hints.dart', 'lib/state/gallery_state.dart', 'lib/state/community_ask.dart'])
+      for (final f in ['lib/state/theme_offer.dart', 'lib/state/flagged_prompt.dart', 'lib/state/storage_wear_state.dart', 'lib/state/whats_new.dart', 'lib/state/notices_state.dart', 'lib/state/hints.dart', 'lib/state/gallery_state.dart', 'lib/state/community_ask.dart', 'lib/state/theme_rate_ask.dart'])
         File(f).readAsStringSync(),
     ].join('\n');
     for (final MapEntry(key: p, value: (file, reads)) in drawn.entries) {

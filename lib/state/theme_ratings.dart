@@ -11,6 +11,7 @@ import '../services/analytics_logger.dart';
 import '../services/platform_provider.dart';
 import '../services/prefs_service.dart';
 import '../theme_pack/core_data.dart';
+import 'gallery_state.dart' show galleryPackSpace;
 
 /// The server's proof of work for a vote (`server/usage`): 18 bits, a few
 /// seconds on the head unit (22 took 40-90 s there).
@@ -114,6 +115,16 @@ class RaterIds {
         if (!gone.contains(id)) id,
     ]);
   }
+}
+
+/// The id the ratings server knows [themeId] by. A gallery theme kept on
+/// the scooter is a pack (`pack:<gallery space>/paper`) and is rated as
+/// `paper`, the id the gallery and the server use; until 0.6.3 its card and
+/// Customise looked up the pack id and offered no stars (owner, 2026-12-23).
+/// A pack from anywhere else keeps its own id, which the server never lists.
+String ratingIdOf(String themeId) {
+  final prefix = 'pack:$galleryPackSpace/';
+  return themeId.startsWith(prefix) ? themeId.substring(prefix.length) : themeId;
 }
 
 bool get themeRatingsEnabled => _ratingsEndpoint('ratings') != null;
@@ -248,7 +259,8 @@ class ThemeRatingsNotifier extends Notifier<ThemeRatingsState> {
     }
   }
 
-  Future<String?> rate(String theme, int stars) async {
+  Future<String?> rate(String themeId, int stars) async {
+    final theme = ratingIdOf(themeId);
     final endpoint = _ratingsEndpoint('rating');
     if (endpoint == null || !state.rated.contains(theme)) {
       logEvent('ratings', 'vote_refused', {'theme': theme, 'why': endpoint == null ? 'no_endpoint' : 'not_rated'});
