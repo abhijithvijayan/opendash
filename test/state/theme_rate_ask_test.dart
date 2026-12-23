@@ -36,8 +36,10 @@ class _Ratings extends ThemeRatingsNotifier {
 }
 
 class _Stored extends StoredThemeId {
+  static String id = 'pack:$galleryPackSpace/paper';
+
   @override
-  String build() => 'pack:$galleryPackSpace/paper';
+  String build() => id;
 }
 
 /// The rate-this-theme card (owner, 2026-12-23): after three days of use,
@@ -51,6 +53,7 @@ void main() {
     AnalyticsLogger.instance.resetForTest();
     TrustedClock.resetForTest();
     ThemeRateAsk.enabled = () => true;
+    _Stored.id = 'pack:$galleryPackSpace/paper';
     SharedPreferences.setMockInitialValues({});
     await PrefsService.init();
     calm = true;
@@ -145,15 +148,23 @@ void main() {
     expect(c.read(themeRateAskWantedProvider), 'paper');
   });
 
-  test("Don't ask again ends it, kept across a restart", () async {
+  test("Don't ask again ends it for that theme only, kept across a restart", () async {
     for (var d = 0; d < 3; d++) {
       await stopOn(d);
     }
-    c.read(themeRateAskProvider.notifier).never();
+    c.read(themeRateAskProvider.notifier).never('paper');
     await stopOn(40);
     expect(c.read(themeRateAskWantedProvider), isNull);
     c.invalidate(themeRateAskProvider);
-    expect(c.read(themeRateAskProvider).never, isTrue);
+    expect(c.read(themeRateAskProvider).never, {'paper'});
+
+    // Another theme the rider keeps is still asked about.
+    _Stored.id = 'apex';
+    c.invalidate(storedThemeIdProvider);
+    for (var d = 41; d < 44; d++) {
+      await stopOn(d);
+    }
+    expect(c.read(themeRateAskWantedProvider), 'apex');
   });
 
   test('nothing is counted or asked by a clock that cannot be trusted, nor in a build that cannot rate', () async {

@@ -16,10 +16,12 @@ import 'whats_new.dart';
 
 /// What the rate-this-theme card remembers (`PrefsKeys.themeRateAsk`).
 class ThemeRateAskData {
-  const ThemeRateAskData({this.never = false, this.lastAt = 0, this.days = const {}, this.snoozed = const {}});
+  const ThemeRateAskData({this.never = const {}, this.lastAt = 0, this.days = const {}, this.snoozed = const {}});
 
-  /// Don't ask again: for every theme, for good.
-  final bool never;
+  /// Don't ask again: these themes, for good. Only the theme it was asked
+  /// about; another theme the rider keeps is still asked about (owner,
+  /// 2026-12-23).
+  final Set<String> never;
 
   /// When the card was last answered, any theme: one ask in
   /// [ThemeRateAsk.between] at most.
@@ -32,11 +34,11 @@ class ThemeRateAskData {
   /// Per theme, Not now until this moment.
   final Map<String, int> snoozed;
 
-  ThemeRateAskData copyWith({bool? never, int? lastAt, Map<String, ({int count, String last})>? days, Map<String, int>? snoozed}) =>
+  ThemeRateAskData copyWith({Set<String>? never, int? lastAt, Map<String, ({int count, String last})>? days, Map<String, int>? snoozed}) =>
       ThemeRateAskData(never: never ?? this.never, lastAt: lastAt ?? this.lastAt, days: days ?? this.days, snoozed: snoozed ?? this.snoozed);
 
   String toJson() => jsonEncode({
-    'never': never,
+    'never': never.toList(),
     'lastAt': lastAt,
     'days': {for (final e in days.entries) e.key: {'count': e.value.count, 'last': e.value.last}},
     'snoozed': snoozed,
@@ -60,7 +62,7 @@ class ThemeRateAskData {
           if (e.key is String && e.value is int) snoozed[e.key as String] = e.value as int;
         }
       }
-      return ThemeRateAskData(never: j['never'] == true, lastAt: j['lastAt'] is int ? j['lastAt'] as int : 0, days: days, snoozed: snoozed);
+      return ThemeRateAskData(never: {if (j['never'] case final List n) ...n.whereType<String>()}, lastAt: j['lastAt'] is int ? j['lastAt'] as int : 0, days: days, snoozed: snoozed);
     } on FormatException {
       return const ThemeRateAskData();
     }
@@ -71,7 +73,7 @@ class ThemeRateAskData {
 /// 2026-12-23): once it has been on screen at a calm stop in Park on
 /// [usedDays] different days, if the ratings server takes a vote for it and
 /// the rider has not given one. Not now asks about that theme again after
-/// [again]; Don't ask again ends it for every theme; a vote, here or in
+/// [again]; Don't ask again ends it for that theme; a vote, here or in
 /// Customise, ends it for that theme. At most one ask in [between].
 final themeRateAskProvider = NotifierProvider<ThemeRateAsk, ThemeRateAskData>(ThemeRateAsk.new);
 
@@ -103,8 +105,8 @@ class ThemeRateAsk extends Notifier<ThemeRateAskData> {
   void _countToday() {
     if (!TrustedClock.trusted || ref.read(themeTrialProvider) != null) return;
     final now = state;
-    if (now.never) return;
     final id = ratingIdOf(ref.read(storedThemeIdProvider));
+    if (now.never.contains(id)) return;
     final today = _day(TrustedClock.now());
     final seen = now.days[id];
     if (seen?.last == today) return;
@@ -117,7 +119,10 @@ class ThemeRateAsk extends Notifier<ThemeRateAskData> {
     _answer('later', state.copyWith(lastAt: at.millisecondsSinceEpoch, snoozed: {...state.snoozed, id: at.add(again).millisecondsSinceEpoch}));
   }
 
-  void never() => _answer('never', state.copyWith(never: true));
+  void never(String id) {
+    final at = TrustedClock.trusted ? TrustedClock.now().millisecondsSinceEpoch : state.lastAt;
+    _answer('never', state.copyWith(lastAt: at, never: {...state.never, id}));
+  }
 
   /// The rider gave [stars] on the card. The card closes at once: the vote
   /// takes a few seconds (its proof of work and the network), and the rider
@@ -153,8 +158,9 @@ class ThemeRateAsk extends Notifier<ThemeRateAskData> {
 /// a new build.
 final themeRateAskWantedProvider = Provider<String?>((ref) {
   final ask = ref.watch(themeRateAskProvider);
-  if (ask.never || !TrustedClock.trusted || ref.watch(themeTrialProvider) != null) return null;
+  if (!TrustedClock.trusted || ref.watch(themeTrialProvider) != null) return null;
   final id = ratingIdOf(ref.watch(storedThemeIdProvider));
+  if (ask.never.contains(id)) return null;
   final ratings = ref.watch(themeRatingsProvider);
   if (!ThemeRateAsk.enabled() || !ratings.rated.contains(id) || ratings.votes.containsKey(id)) return null;
   if ((ask.days[id]?.count ?? 0) < ThemeRateAsk.usedDays) return null;

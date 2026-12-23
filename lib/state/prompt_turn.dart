@@ -86,7 +86,7 @@ enum DashPrompt {
 
   /// The theme the rider keeps, to rate: after three days of use, until
   /// they rate it, say Not now (that theme again in 14 days) or Don't ask
-  /// again. At most one ask in two days.
+  /// again (that theme, for good). At most one ask in two days.
   themeRating,
 
   /// Where something moved on the rider's own theme after an update.

@@ -16,7 +16,7 @@ import '../../theme/typography.dart';
 /// Asks the rider to rate the theme they keep (`themeRateAskShownProvider`):
 /// one tap on a star is the vote, as in Customise, and closes the card at
 /// once; the vote goes out behind it ([ThemeRateAsk.rate]). Not now asks about this
-/// theme again in [ThemeRateAsk.again]; Don't ask again ends it for good.
+/// theme again in [ThemeRateAsk.again]; Don't ask again ends it for this theme.
 class ThemeRateCard extends ConsumerWidget {
   const ThemeRateCard({super.key});
 
@@ -70,7 +70,7 @@ class ThemeRateCard extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             CardActions(
-              links: [(id: 'theme-rate-never', label: "Don't ask again", onTap: ask.never)],
+              links: [(id: 'theme-rate-never', label: "Don't ask again", onTap: () => ask.never(id))],
               primary: (id: 'theme-rate-later', label: 'Not now', onTap: () => ask.later(id)),
             ),
           ],
