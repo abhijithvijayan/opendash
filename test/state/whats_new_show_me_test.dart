@@ -68,6 +68,13 @@ List<String>? target(
   'v060-settings' => ['settings-search'],
   'v060-diagnostics' => ['diag-overview'],
   'v060-lock' => ['shortcut-key-choice'],
+  // 0.6.3
+  'v063-themes' => ['current-theme-card', 'current-theme-customise'],
+  'v063-new' => null,
+  'v063-rate' => null,
+  'v063-ask' => null,
+  'v063-asks' => null,
+  'v063-makers' => null,
   _ => throw StateError('no Show me audit entry for "$id"'),
 };
 
@@ -109,12 +116,14 @@ void main() {
   });
 
   // Each version's own notes, as a rider updating to it sees them.
-  const versions = ['0.4.0', '0.5.0', '0.6.0'];
+  const versions = ['0.4.0', '0.5.0', '0.6.0', '0.6.3'];
 
   String previousNotesVersion(String version) => switch (version) {
     '0.5.0' => '0.4.0',
     // A rider from 0.5 gets the guide (its own tests): a beta rider here.
     '0.6.0' => '0.6.0-beta.29',
+    // A rider on 0.6: 0.6.3's own notes. From 0.4 or 0.5 it is the guide.
+    '0.6.3' => '0.6.2',
     _ => '0',
   };
 
