@@ -58,8 +58,9 @@ List<String>? target(
   'appearance' => ['appearance'],
   'memory' => ['diag-memory'],
   'storage' => ['diag-storage'],
-  // 0.5.0 has a themes line under the same id as 0.6.0's.
-  'v060-themes' => ['theme-library-body', 'theme-family-classic'],
+  // 0.5.0 has a themes line under the same id as 0.6.0's: 0.5.0's lands on
+  // Your themes, 0.6.0's (the gallery) on Get themes. Both on Themes.
+  'v060-themes' => ['theme-library-body'],
   // 0.6.0
   'v060-apps' => ['apps-sheet'],
   'v060-firmware' => ['fw-block-line'],

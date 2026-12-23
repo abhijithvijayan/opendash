@@ -13,6 +13,7 @@ import 'pack_registry.dart';
 import 'safety_screen.dart';
 import 'theme_choice.dart';
 import 'theme_offer.dart';
+import 'gallery_state.dart' show openThemeListAtGallery;
 import 'settings_state.dart';
 import 'theme_state.dart';
 import 'theme_states.dart';
@@ -210,9 +211,13 @@ class ThemeTrialNotifier extends Notifier<ThemeTrial?> {
       ref.read(packStoreProvider)?.discard();
       stagedThemes.clear();
     }
-    if ((reason == 'go_back' || reason == 'timeout') &&
-        (s.source == 'picker' || s.source == 'gallery')) {
-      openThemeList(ref);
+    if (reason == 'go_back' || reason == 'timeout') {
+      // Back where the trial was picked: the gallery's on Get themes.
+      if (s.source == 'gallery') {
+        openThemeListAtGallery(ref);
+      } else if (s.source == 'picker') {
+        openThemeList(ref);
+      }
     }
   }
 }

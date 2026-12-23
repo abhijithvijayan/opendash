@@ -158,6 +158,9 @@ void main() {
     await tester.ensureVisible(k('theme-library-link'));
     await tester.tap(k('theme-library-link'));
     await settle(tester);
+    // The styles and accents are under the kept theme's Customise.
+    await tester.tap(k('current-theme-customise'));
+    await settle(tester);
     await tester.ensureVisible(k('theme-ember'));
     await settle(tester);
     await tester.tap(k('theme-ember'));
@@ -177,6 +180,9 @@ void main() {
     await tester.ensureVisible(k('theme-library-link'));
     await tester.tap(k('theme-library-link'));
     await settle(tester);
+    // The styles and accents are under the kept theme's Customise.
+    await tester.tap(k('current-theme-customise'));
+    await settle(tester);
     expect(k('accent-popover'), findsNothing);
     await tester.ensureVisible(k('accent-SPORT'));
     await tester.tap(k('accent-SPORT'));
@@ -195,6 +201,9 @@ void main() {
     await settle(tester);
     await tester.ensureVisible(k('theme-library-link'));
     await tester.tap(k('theme-library-link'));
+    await settle(tester);
+    // The styles and accents are under the kept theme's Customise.
+    await tester.tap(k('current-theme-customise'));
     await settle(tester);
     await tester.ensureVisible(k('accent-SPORT'));
     await settle(tester);

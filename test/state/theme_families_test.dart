@@ -12,6 +12,7 @@ import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/ota_state.dart';
 import 'package:opendash/state/scooter_capabilities.dart';
 import 'package:opendash/state/settings_state.dart';
+import 'package:opendash/state/themes_tab.dart';
 import 'package:opendash/state/theme_offer.dart';
 import 'package:opendash/state/theme_trial.dart';
 import 'package:opendash/state/whats_new.dart';
@@ -223,7 +224,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       expect(c.read(themeTrialProvider), isNull);
       expect(c.read(themeLibraryOpenProvider), isTrue);
-      expect(k('theme-list'), findsOneWidget);
+      // A gallery preview goes back to the gallery: Get themes.
+      expect(c.read(themesTabProvider), ThemesTab.get);
 
       c.read(themeTrialProvider.notifier).start('ember', source: 'picker');
       c.read(settingsScreenOpenProvider.notifier).close();

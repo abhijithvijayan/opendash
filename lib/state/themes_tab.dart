@@ -17,19 +17,38 @@ class ThemesTabNotifier extends Notifier<ThemesTab> {
   @override
   ThemesTab build() {
     // Each visit starts at the theme on the dash; one that came for the
-    // gallery (an offer's Show me, a notice) starts at Get themes.
+    // gallery (an offer's Show me, a notice, a gallery trial gone back
+    // from) starts at Get themes.
     ref.listen(themeLibraryOpenProvider, (was, open) {
-      if (open && was != true) state = ref.read(galleryFocusProvider) ? ThemesTab.get : ThemesTab.yours;
+      if (open && was != true) state = ThemesTab.yours;
+      if (!open && was == true && state == ThemesTab.get) ref.read(galleryTabSeenProvider.notifier).seen();
     });
     ref.listen(galleryFocusProvider, (_, focus) {
-      if (focus) select(ThemesTab.get);
+      if (focus) _toGallery();
     });
+    // Built after the page opened and the gallery was asked for (a fresh
+    // start): the ask is read here, and taken once the frame is done.
+    if (ref.read(galleryFocusProvider)) {
+      Future.microtask(() {
+        if (ref.mounted) _toGallery();
+      });
+      return ThemesTab.get;
+    }
     return ThemesTab.yours;
   }
 
+  /// The gallery was asked for: Get themes, which starts with it, and the
+  /// ask is taken so no later visit lands there by it.
+  void _toGallery() {
+    select(ThemesTab.get);
+    ref.read(galleryFocusProvider.notifier).done();
+  }
+
   void select(ThemesTab tab) {
+    // Leaving Get themes stamps what was on screen; arriving stamps too, so
+    // the badge goes as soon as it is opened.
+    if (tab == ThemesTab.get || state == ThemesTab.get) ref.read(galleryTabSeenProvider.notifier).seen();
     state = tab;
-    if (tab == ThemesTab.get) ref.read(galleryTabSeenProvider.notifier).seen();
   }
 }
 
@@ -57,6 +76,8 @@ int galleryBadgeCount({required Set<String> offered, required Set<String> isNew,
 
 /// [galleryBadgeCount] for the Get themes tab; 0 by a clock not trusted.
 final galleryBadgeProvider = Provider<int>((ref) {
+  // On the tab itself the cards say NEW: no count over what is on screen.
+  if (ref.watch(themesTabProvider) == ThemesTab.get || !TrustedClock.trusted) return 0;
   final isNew = ref.watch(galleryNewProvider);
   if (isNew.isEmpty) return 0;
   ref.watch(galleryProvider);

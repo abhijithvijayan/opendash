@@ -5,6 +5,7 @@ import 'package:opendash/main.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/screens/settings/sections/theme_rating.dart';
 import 'package:opendash/services/prefs_service.dart';
+import 'package:opendash/state/gallery_state.dart' show galleryFocusProvider, openThemeListAtGallery;
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/theme_ratings.dart';
 import 'package:opendash/state/themes_tab.dart';
@@ -106,4 +107,32 @@ void main() {
     expect(k('more-themes'), findsOneWidget);
     expect(tester.getRect(k('theme-makers')).top, greaterThan(tester.getRect(k('more-themes')).top));
   });
+
+  testWidgets('a gallery entry in a fresh app opens Get themes', (tester) async {
+    tester.view.physicalSize = const Size(1280, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const ProviderScope(child: OpenDashApp()));
+    await tester.pump();
+    final c = ProviderScope.containerOf(tester.element(find.byType(OpenDashApp)));
+    await tester.pump(const Duration(seconds: 3));
+    c.read(vehicleProvider.notifier).setLocked(false);
+    await tester.pump(const Duration(seconds: 6));
+    c.read(_run.notifier).run(openThemeListAtGallery);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(tester.takeException(), isNull);
+    expect(k('more-themes'), findsOneWidget);
+    expect(k('current-theme-card'), findsNothing);
+    expect(c.read(galleryFocusProvider), isFalse);
+  });
 }
+
+class _Run extends Notifier<int> {
+  @override
+  int build() => 0;
+  void run(void Function(Ref) f) => f(ref);
+}
+
+final _run = NotifierProvider<_Run, int>(_Run.new);

@@ -986,7 +986,8 @@ class GalleryFocus extends Notifier<bool> {
 
 void openThemeListAtGallery(Ref ref) {
   openThemeList(ref);
-  ref.read(galleryFocusProvider.notifier).request();
+  // Refused (riding, locked): nothing is left asked for a later visit.
+  if (ref.read(themeLibraryOpenProvider)) ref.read(galleryFocusProvider.notifier).request();
 }
 
 /// The id a staged update keeps under once kept, or null when [id] is not

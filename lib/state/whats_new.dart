@@ -14,7 +14,7 @@ import 'alert_state.dart';
 import 'apps_state.dart';
 import 'control_panel.dart';
 import 'crash_recovery.dart';
-import 'gallery_state.dart' show galleryOfferProvider;
+import 'gallery_state.dart' show galleryOfferProvider, openThemeListAtGallery;
 import 'greeting_state.dart';
 import 'helper_status.dart';
 import 'island_guide.dart';
@@ -409,6 +409,9 @@ void runShowMe(Ref ref, ShowMe? showMe, {String? theme}) {
       ref.read(diagnosticsOpenProvider.notifier).close();
       if (ref.read(themeOfferProvider) != null) {
         ref.read(themeOfferProvider.notifier).seeAll();
+      } else if (showMe == ShowMe.themeList) {
+        // Its lines are about the gallery: Get themes.
+        openThemeListAtGallery(ref);
       } else {
         openThemeList(ref);
       }

@@ -3,10 +3,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/services/trusted_clock.dart';
-import 'package:opendash/state/gallery_state.dart' show galleryFocusProvider;
+import 'package:opendash/models/release_notes.dart' show ShowMe;
+import 'package:opendash/state/gallery_state.dart' show galleryFocusProvider, openThemeListAtGallery;
+import 'package:opendash/state/theme_trial.dart';
+import 'package:opendash/state/theme_states.dart' show selectableThemesProvider;
+import 'package:opendash/state/active_theme.dart' show storedThemeIdProvider;
+import 'package:opendash/state/whats_new.dart' show runShowMe;
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/themes_tab.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Runs what app code runs with a [Ref], from a method as the app does.
+class _Ref extends Notifier<int> {
+  @override
+  int build() => 0;
+  void run(void Function(Ref) f) => f(ref);
+}
+
+final _ref = NotifierProvider<_Ref, int>(_Ref.new);
 
 /// The Themes page's two tabs and the Get themes badge (owner, 2026-12-23).
 void main() {
@@ -51,5 +65,47 @@ void main() {
     c.read(themesTabProvider.notifier).select(ThemesTab.get);
     expect(PrefsService.getInt(PrefsKeys.galleryTabSeenAt, 0), at);
     expect(c.read(galleryTabSeenProvider), at);
+  });
+
+  // The reviewer's finding (2026-12-23): in a fresh process the tab is first
+  // built after the page opened and the gallery was asked for.
+  test('cold, the gallery entry opens Get themes, and the next plain visit Your themes', () async {
+    c.read(_ref.notifier).run(openThemeListAtGallery);
+    c.listen(themesTabProvider, (_, _) {});
+    expect(c.read(themesTabProvider), ThemesTab.get);
+    await Future<void>.delayed(Duration.zero);
+    expect(c.read(galleryFocusProvider), isFalse, reason: 'taken once it chose the tab');
+    c.read(themeLibraryOpenProvider.notifier).close();
+    c.read(themeLibraryOpenProvider.notifier).open();
+    expect(c.read(themesTabProvider), ThemesTab.yours);
+  });
+
+  test('a gallery entry refused (Settings shut) leaves nothing to land on later', () {
+    c.read(settingsScreenOpenProvider.notifier).close();
+    c.read(vehicleProvider.notifier).setLocked(true);
+    c.read(_ref.notifier).run(openThemeListAtGallery);
+    expect(c.read(galleryFocusProvider), isFalse);
+  });
+
+  test("the 0.6 guide's gallery Show me and a gallery trial's Go back land on Get themes", () {
+    c.listen(themesTabProvider, (_, _) {});
+    c.read(_ref.notifier).run((ref) => runShowMe(ref, ShowMe.themeList));
+    expect(c.read(themeLibraryOpenProvider), isTrue);
+    expect(c.read(themesTabProvider), ThemesTab.get);
+
+    c.read(themesTabProvider.notifier).select(ThemesTab.yours);
+    final kept = c.read(storedThemeIdProvider);
+    final other = c.read(selectableThemesProvider).firstWhere((t) => t.id != kept).id;
+    expect(c.read(themeTrialProvider.notifier).start(other, source: 'gallery'), isTrue);
+    c.read(themeTrialProvider.notifier).revert('go_back');
+    expect(c.read(themesTabProvider), ThemesTab.get);
+  });
+
+  test('leaving Get themes stamps what was on screen, so it never counts as new', () {
+    c.listen(themesTabProvider, (_, _) {});
+    c.read(themesTabProvider.notifier).select(ThemesTab.get);
+    TrustedClock.wall = () => now.add(const Duration(minutes: 5));
+    c.read(themesTabProvider.notifier).select(ThemesTab.yours);
+    expect(c.read(galleryTabSeenProvider), now.add(const Duration(minutes: 5)).millisecondsSinceEpoch);
   });
 }
