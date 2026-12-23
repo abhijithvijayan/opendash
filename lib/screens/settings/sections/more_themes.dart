@@ -193,58 +193,59 @@ class _MoreColumn extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     key: const ValueKey('more-themes'),
     crossAxisAlignment: CrossAxisAlignment.start,
+    // The Get themes tab names it: no heading of its own.
     children: [
-      const SizedBox(height: 32),
-      const SectionHeader('Get more themes'),
       ...children,
       if (!photoInGrid) ...[const SizedBox(height: 16), const PhotoThemeCard()],
-      const SizedBox(height: 32),
-      const MakeThemeRow(),
     ],
   );
 }
 
-/// For riders who make things (owner, 2026-12-23): how to make a theme and
-/// send it to the gallery, or run a theme source of their own, as the
-/// themes repository's guide tells it. A code to scan: the scooter has no
-/// browser.
-class MakeThemeRow extends ConsumerWidget {
-  const MakeThemeRow({super.key});
+/// The end of Get themes (owner, 2026-12-23): for designers and developers,
+/// building a theme from scratch for the gallery or a theme source of their
+/// own, kept apart from a theme of one's photo. A code to scan to the
+/// themes repository's guide: the scooter has no browser.
+class ThemeMakersSection extends ConsumerWidget {
+  const ThemeMakersSection({super.key});
 
   static const guide = 'https://github.com/abhijithvijayan/opendash-themes#adding-a-theme';
 
   static const qr = QrCard(
     id: 'make-theme',
-    title: 'Make a theme',
+    title: 'Build a theme from scratch',
     caption:
-        'Scan with your phone for the guide: start from the starter theme, try it on your scooter, '
-        'and send it to the gallery for every rider. It also says how to run a theme source of your own.',
+        'For designers and developers. Scan with your phone for the guide: start from the starter theme, '
+        'try it on your scooter, and send it to the gallery, or run a theme source of your own.',
     url: guide,
     shown: 'github.com/abhijithvijayan/opendash-themes',
   );
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Row(
-    key: const ValueKey('make-theme'),
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    key: const ValueKey('theme-makers'),
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Make a theme', style: DashText.caption(22, color: DashColors.bone)),
-            const SizedBox(height: 4),
-            Text(
-              'Design your own, share it in the gallery, or run your own theme source.',
-              style: DashText.caption(20, color: DashColors.ash),
+      const SizedBox(height: 32),
+      const SectionHeader('For theme makers'),
+      Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Build a theme from scratch', style: DashText.caption(22, color: DashColors.bone)),
+                const SizedBox(height: 4),
+                Text(
+                  'For designers and developers: your own layout and colours, shared in the gallery or from your own '
+                  'theme source. For a photo, use Your own photo.',
+                  style: DashText.caption(20, color: DashColors.ash),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
-      const SizedBox(width: 16),
-      PrimaryButton(
-        'How to',
-        key: const ValueKey('make-theme-how'),
-        onTap: () => ref.read(qrCardProvider.notifier).show(qr, from: 'themes'),
+          ),
+          const SizedBox(width: 16),
+          PrimaryButton('Guide', key: const ValueKey('make-theme-how'), onTap: () => ref.read(qrCardProvider.notifier).show(qr, from: 'themes')),
+        ],
       ),
     ],
   );

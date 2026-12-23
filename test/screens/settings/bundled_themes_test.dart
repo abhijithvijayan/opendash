@@ -10,6 +10,7 @@ import 'package:flutter/services.dart' show AssetBundle, CachingAssetBundle, roo
 import 'package:opendash/services/prefs_service.dart';
 import 'package:opendash/state/qr_card.dart';
 import 'package:opendash/state/settings_state.dart';
+import 'package:opendash/state/themes_tab.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../support/accepted_terms.dart';
@@ -57,6 +58,8 @@ void main() {
     await tester.pump();
     c.read(settingsSectionProvider.notifier).set(SettingsSection.display);
     c.read(themeLibraryOpenProvider.notifier).open();
+    // What OpenDash carries is on the Get themes tab.
+    c.read(themesTabProvider.notifier).select(ThemesTab.get);
     await tester.pump(const Duration(milliseconds: 600));
     Finder k(String id) => find.byKey(ValueKey(id));
     for (var i = 0; i < 40 && k('bundled-card-apex').evaluate().isEmpty; i++) {

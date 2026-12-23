@@ -6,12 +6,20 @@ import '../../../state/theme_ratings.dart';
 import '../../../theme/colors.dart';
 import '../../../theme/tokens.dart';
 import '../../../theme/typography.dart';
-import '../widgets.dart' show SectionHeader;
+import '../../../services/analytics_logger.dart' show uiTap;
+import '../widgets.dart' show PrimaryButton;
 
 /// Whether [themeId] can be rated here at all: only a theme the server
 /// takes a vote for.
 bool ratable(ThemeRatingsState ratings, String themeId) =>
-    themeRatingsEnabled && ratings.rated.contains(ratingIdOf(themeId));
+    RatingGate.on() && ratings.rated.contains(ratingIdOf(themeId));
+
+abstract final class RatingGate {
+  /// [themeRatingsEnabled]: a build without the usage address cannot rate;
+  /// tests and screenshots stand in for a release.
+  @visibleForTesting
+  static bool Function() on = () => themeRatingsEnabled;
+}
 
 /// "★ 4.3 · 12 ratings" under a theme card; nothing for a theme no one can
 /// rate or no one has.
@@ -37,57 +45,62 @@ class RatingLine extends ConsumerWidget {
       children: [
         Icon(Icons.star_rounded, size: 20, color: DashColors.bone),
         const SizedBox(width: 4),
-        Text(
-          '${summary.average.toStringAsFixed(1)} · ${summary.count} '
-          '${summary.count == 1 ? 'rating' : 'ratings'}',
-          style: style,
+        Flexible(
+          child: Text(
+            '${summary.average.toStringAsFixed(1)} · ${summary.count} '
+            '${summary.count == 1 ? 'rating' : 'ratings'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
         ),
       ],
     );
   }
 }
 
-/// Under the kept theme: one tap on a star is the rider's vote, and a
-/// later tap changes it.
-class ThemeRatingPanel extends ConsumerStatefulWidget {
-  const ThemeRatingPanel({super.key, required this.themeId, required this.name});
+/// On the card of the theme on the dash (owner, 2026-12-23): a tap on a
+/// star picks, Rate sends the pick, so a stray tap is no vote. The rider's
+/// vote can be changed any time the same way. Nothing for a theme that
+/// cannot be rated.
+class ThemeRatingRow extends ConsumerStatefulWidget {
+  const ThemeRatingRow({super.key, required this.themeId});
   final String themeId;
-  final String name;
 
   @override
-  ConsumerState<ThemeRatingPanel> createState() => _ThemeRatingPanelState();
+  ConsumerState<ThemeRatingRow> createState() => _ThemeRatingRowState();
 }
 
-class _ThemeRatingPanelState extends ConsumerState<ThemeRatingPanel> {
-  int _sending = 0;
+class _ThemeRatingRowState extends ConsumerState<ThemeRatingRow> {
+  int _picked = 0;
+  bool _sending = false;
   String? _status;
   bool _error = false;
 
   @override
-  void didUpdateWidget(covariant ThemeRatingPanel old) {
+  void didUpdateWidget(covariant ThemeRatingRow old) {
     super.didUpdateWidget(old);
     if (old.themeId != widget.themeId) {
-      _sending = 0;
+      _picked = 0;
+      _sending = false;
       _status = null;
       _error = false;
     }
   }
 
-  Future<void> _rate(int stars) async {
-    HapticFeedback.selectionClick();
+  Future<void> _send(int stars) async {
     setState(() {
-      _sending = stars;
+      _sending = true;
       _status = null;
       _error = false;
     });
-    final error = await ref
-        .read(themeRatingsProvider.notifier)
-        .rate(widget.themeId, stars);
+    final error = await ref.read(themeRatingsProvider.notifier).rate(widget.themeId, stars);
     if (!mounted) return;
     setState(() {
-      _sending = 0;
+      _sending = false;
       _error = error != null;
       _status = error ?? 'Thanks. You can change it any time.';
+      if (error == null) _picked = 0;
     });
   }
 
@@ -97,67 +110,54 @@ class _ThemeRatingPanelState extends ConsumerState<ThemeRatingPanel> {
     if (!ratable(ratings, widget.themeId)) return const SizedBox.shrink();
     final id = ratingIdOf(widget.themeId);
     final mine = ratings.votes[id];
-    final shown = _sending > 0 ? _sending : mine ?? 0;
-    final busy = _sending > 0 || ratings.submitting;
+    final shown = _picked > 0 ? _picked : mine ?? 0;
+    final pending = _picked > 0 && _picked != mine;
     final summary = ratings.summaries[id];
+    final riders = summary == null
+        ? (ratings.loading ? 'Loading ratings…' : ratings.error != null ? 'Ratings are not reachable now' : 'No ratings yet')
+        : 'Riders: ${summary.average.toStringAsFixed(1)} from ${summary.count} ${summary.count == 1 ? 'rating' : 'ratings'}';
+    final line = _sending
+        ? 'Sending…'
+        : _status ?? (pending ? '$_picked of 5. Tap Rate to send it.' : mine != null ? 'Your rating: $mine of 5 · $riders' : 'Tap a star to rate · $riders');
     return Column(
       key: const ValueKey('theme-rating'),
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        const SizedBox(height: 24),
-        SectionHeader(mine == null ? 'Rate ${widget.name}' : 'Your rating'),
         Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             for (var star = 1; star <= 5; star++)
               GestureDetector(
                 key: ValueKey('rate-star-$star'),
                 behavior: HitTestBehavior.opaque,
-                onTap: busy ? null : () => _rate(star),
+                onTap: _sending
+                    ? null
+                    : () {
+                        HapticFeedback.selectionClick();
+                        uiTap('theme-rating-star', {'stars': star});
+                        setState(() {
+                          _picked = star;
+                          _status = null;
+                        });
+                      },
                 child: SizedBox(
-                  width: DashTouch.control,
+                  width: DashTouch.min,
                   height: DashTouch.control,
-                  child: Icon(
-                    star <= shown
-                        ? Icons.star_rounded
-                        : Icons.star_outline_rounded,
-                    size: 40,
-                    color: busy && star <= shown
-                        ? DashColors.ash
-                        : DashColors.bone,
-                  ),
+                  child: Icon(star <= shown ? Icons.star_rounded : Icons.star_outline_rounded, size: 40, color: _sending ? DashColors.ash : DashColors.bone),
                 ),
               ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Text(
-                busy
-                    ? 'Sending…'
-                    : summary == null
-                    ? (ratings.loading
-                          ? 'Loading ratings…'
-                          : ratings.error != null
-                          ? 'Ratings are not reachable now'
-                          : 'No ratings yet')
-                    : 'Riders: ${summary.average.toStringAsFixed(1)} from '
-                          '${summary.count} '
-                          '${summary.count == 1 ? 'rating' : 'ratings'}',
-                style: DashText.caption(DashType.floor, color: DashColors.ash),
-              ),
-            ),
+            if (pending && !_sending) ...[
+              const SizedBox(width: 12),
+              PrimaryButton('Rate', key: const ValueKey('current-theme-rate'), onTap: () => _send(_picked)),
+            ],
           ],
         ),
-        if (_status case final s?)
-          Text(
-            s,
-            key: const ValueKey('theme-rating-status'),
-            style: DashText.caption(
-              DashType.floor,
-              color: _error ? DashColors.warning : DashColors.bone,
-            ),
-          ),
         Text(
-          'One vote per scooter and phone. Nothing about your scooter is sent.',
-          style: DashText.caption(DashType.floor, color: DashColors.ash),
+          line,
+          key: const ValueKey('theme-rating-line'),
+          maxLines: 2,
+          style: DashText.caption(DashType.floor, color: _error ? DashColors.warning : DashColors.ash),
         ),
       ],
     );

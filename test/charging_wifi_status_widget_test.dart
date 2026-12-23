@@ -196,6 +196,9 @@ void main() {
     await settle(tester);
     await tester.tap(k('theme-library-link'));
     await settle(tester);
+    // The styles are under the kept theme's Customise.
+    await tester.tap(k('current-theme-customise'));
+    await settle(tester);
     expect(k('theme-light'), findsOneWidget);
   });
 }

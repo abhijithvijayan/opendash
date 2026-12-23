@@ -6,6 +6,7 @@ import 'package:opendash/screens/settings/licenses_screen.dart';
 import 'package:opendash/state/format_settings.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/state/settings_state.dart';
+import 'package:opendash/state/themes_tab.dart';
 import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/state/theme_trial.dart';
@@ -37,7 +38,11 @@ void main() {
     c.read(settingsScreenOpenProvider.notifier).open();
     await tester.pump();
     c.read(settingsSectionProvider.notifier).set(SettingsSection.display);
-    if (themeLibrary) c.read(themeLibraryOpenProvider.notifier).open();
+    if (themeLibrary) {
+      c.read(themeLibraryOpenProvider.notifier).open();
+      // The styles are in the kept theme's Customise panel.
+      c.read(themeCustomiseOpenProvider.notifier).open();
+    }
     await tester.pump(const Duration(milliseconds: 600));
   }
 
@@ -56,6 +61,7 @@ void main() {
   Future<void> tapCard(WidgetTester tester, String id) async {
     if (!c.read(themeLibraryOpenProvider)) {
       c.read(themeLibraryOpenProvider.notifier).open();
+      c.read(themeCustomiseOpenProvider.notifier).open();
       await tester.pump(const Duration(milliseconds: 300));
     }
     // Mid-screen, clear of the toolbar over the top of the list.
@@ -65,16 +71,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  testWidgets('the themes come first, more themes next, customising the kept theme last', (tester) async {
+  testWidgets('the theme on the dash and its Customise first, your themes next, more themes on their own tab', (tester) async {
     await open(tester);
-    final list = tester.getTopLeft(k('theme-list')).dy;
-    final more = tester.getTopLeft(k('more-themes')).dy;
+    final card = tester.getTopLeft(k('current-theme-card')).dy;
     final customise = tester.getTopLeft(k('theme-customise')).dy;
-    expect(list, lessThan(more));
-    expect(more, lessThan(customise));
+    final list = tester.getTopLeft(k('theme-list')).dy;
+    expect(card, lessThan(customise));
+    expect(customise, lessThan(list));
     expect(find.text('Customise Classic'), findsOneWidget);
-    // More themes starts within the first screen and a half, not after the styles.
-    expect(more, lessThan(768 * 1.5));
+    expect(k('more-themes'), findsNothing);
+    c.read(themesTabProvider.notifier).select(ThemesTab.get);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(k('more-themes'), findsOneWidget);
   });
 
   testWidgets('Display opens Themes, and its back arrow returns to Settings', (tester) async {
@@ -188,6 +196,8 @@ void main() {
     await tester.pump();
     c.read(settingsSectionProvider.notifier).set(SettingsSection.display);
     c.read(themeLibraryOpenProvider.notifier).open();
+    // Another theme kept: its Customise starts closed.
+    c.read(themeCustomiseOpenProvider.notifier).open();
     await tester.pump(const Duration(milliseconds: 600));
     expect(k('no-day-note'), findsNothing);
     expect(k('styles-all'), findsNothing);

@@ -15,6 +15,7 @@ import 'package:opendash/state/pack_inbox.dart';
 import 'package:opendash/state/pack_registry.dart';
 import 'package:opendash/state/pack_store.dart';
 import 'package:opendash/state/settings_state.dart';
+import 'package:opendash/state/themes_tab.dart';
 import 'package:opendash/state/theme_choice.dart';
 import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/state/theme_trial.dart';
@@ -72,6 +73,8 @@ void main() {
     await tester.pump();
     c.read(settingsSectionProvider.notifier).set(SettingsSection.display);
     c.read(themeLibraryOpenProvider.notifier).open();
+    // The kept theme's styles and pictures are in its Customise panel.
+    c.read(themeCustomiseOpenProvider.notifier).open();
     await tester.pump(const Duration(milliseconds: 600));
   }
 

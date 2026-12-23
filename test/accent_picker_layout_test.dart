@@ -36,6 +36,13 @@ void main() {
     await tester.ensureVisible(link);
     await tester.tap(link);
     await tester.pump(const Duration(milliseconds: 500));
+    // The accents are under the kept theme's Customise, once the page has
+    // slid in.
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.byKey(const ValueKey('current-theme-customise')));
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.ensureVisible(find.byKey(const ValueKey('accent-PARKED')));
     await tester.pump(const Duration(milliseconds: 500));
 
