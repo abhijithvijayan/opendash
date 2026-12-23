@@ -165,6 +165,7 @@ abstract final class PrefsKeys {
   /// When each gallery theme was first seen here (`id@ms`, comma-joined):
   /// its card says NEW for a week.
   static const galleryNewAt = 'gallery.newAt';
+  static const galleryTabSeenAt = 'gallery.tabSeenAt';
   static const galleryCardAt = 'gallery.cardAt';
 
   /// The highest `issued` of a gallery index OpenDash has verified: an older
