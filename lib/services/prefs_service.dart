@@ -307,6 +307,7 @@ abstract final class PrefsKeys {
   /// `TrustedClock`); -1 once the rider joined or said never. Absent: two
   /// days after [updateFirstTrusted].
   static const communityAskAt = 'community.askAt';
+  static const themeRateAsk = 'theme.rateAsk';
 
   /// When "Not now" was answered on a ready update's card (`UpdateLater`).
   static const updateLater = 'updateLater';

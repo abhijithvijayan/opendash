@@ -178,6 +178,7 @@ abstract final class RiderPrefs {
     PrefsKeys.themeWithdrawnPending,
     PrefsKeys.themeRaterId,
     PrefsKeys.themeRatingVotes,
+    PrefsKeys.themeRateAsk,
     PrefsKeys.chargeHistory,
     PrefsKeys.greetedAt,
     PrefsKeys.chargeLimit,

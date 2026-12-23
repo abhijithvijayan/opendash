@@ -15,6 +15,7 @@ import 'riding_lockout.dart';
 import 'storage_wear_state.dart';
 import 'terms.dart';
 import 'theme_offer.dart';
+import 'theme_rate_ask.dart';
 import 'theme_states.dart';
 import 'link_update.dart';
 import 'update_offer.dart';
@@ -82,6 +83,11 @@ enum DashPrompt {
   /// three days after Not now, until joined or Don't ask again.
   community,
 
+  /// The theme the rider keeps, to rate: after three days of use, until
+  /// they rate it, say Not now (that theme again in 14 days) or Don't ask
+  /// again. At most one ask in two days.
+  themeRating,
+
   /// Where something moved on the rider's own theme after an update.
   themeMoved,
 
@@ -125,6 +131,7 @@ final promptWantsProvider = Provider.family<bool, DashPrompt>((ref, p) => switch
       DashPrompt.themeOffer => ref.watch(themeOfferWantedProvider) != null,
       DashPrompt.galleryOffer => ref.watch(galleryOfferWantedProvider) != null,
       DashPrompt.community => ref.watch(communityAskWantedProvider) != null,
+      DashPrompt.themeRating => ref.watch(themeRateAskWantedProvider) != null,
       DashPrompt.themeMoved => ref.watch(themeMovedWantedProvider) != null,
       DashPrompt.hint => ref.watch(hintWantedProvider) != null,
     });

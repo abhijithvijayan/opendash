@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:async';
 
 import 'widgets/overlays/community_card.dart';
+import 'widgets/overlays/theme_rate_card.dart';
 import 'widgets/overlays/flagged_app_card.dart';
 
 import 'dart:convert';
@@ -1333,6 +1334,7 @@ class _Root extends ConsumerWidget {
             const ThemeOfferCard(),
             const GalleryOfferCard(),
             const CommunityCard(),
+            const ThemeRateCard(),
             const ThemeWithdrawnCard(),
             const ThemeGuideCard(),
             const WhatsNewOverlay(),
