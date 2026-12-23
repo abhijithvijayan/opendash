@@ -198,6 +198,54 @@ class _MoreColumn extends StatelessWidget {
       const SectionHeader('Get more themes'),
       ...children,
       if (!photoInGrid) ...[const SizedBox(height: 16), const PhotoThemeCard()],
+      const SizedBox(height: 32),
+      const MakeThemeRow(),
+    ],
+  );
+}
+
+/// For riders who make things (owner, 2026-12-23): how to make a theme and
+/// send it to the gallery, or run a theme source of their own, as the
+/// themes repository's guide tells it. A code to scan: the scooter has no
+/// browser.
+class MakeThemeRow extends ConsumerWidget {
+  const MakeThemeRow({super.key});
+
+  static const guide = 'https://github.com/abhijithvijayan/opendash-themes#adding-a-theme';
+
+  static const qr = QrCard(
+    id: 'make-theme',
+    title: 'Make a theme',
+    caption:
+        'Scan with your phone for the guide: start from the starter theme, try it on your scooter, '
+        'and send it to the gallery for every rider. It also says how to run a theme source of your own.',
+    url: guide,
+    shown: 'github.com/abhijithvijayan/opendash-themes',
+  );
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Row(
+    key: const ValueKey('make-theme'),
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Make a theme', style: DashText.caption(22, color: DashColors.bone)),
+            const SizedBox(height: 4),
+            Text(
+              'Design your own, share it in the gallery, or run your own theme source.',
+              style: DashText.caption(20, color: DashColors.ash),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(width: 16),
+      PrimaryButton(
+        'How to',
+        key: const ValueKey('make-theme-how'),
+        onTap: () => ref.read(qrCardProvider.notifier).show(qr, from: 'themes'),
+      ),
     ],
   );
 }

@@ -75,6 +75,15 @@ void main() {
     await tester.tap(k('photo-theme-how'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(c.read(qrCardProvider)?.id, 'photo-theme');
+
+    // Under the themes, how to make one: the themes repository's guide.
+    c.read(qrCardProvider.notifier).close();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.ensureVisible(k('make-theme-how'));
+    await tester.pump();
+    await tester.tap(k('make-theme-how'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(c.read(qrCardProvider)?.url, 'https://github.com/abhijithvijayan/opendash-themes#adding-a-theme');
   });
 }
 
