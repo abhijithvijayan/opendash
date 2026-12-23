@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/services/prefs_service.dart';
+import 'package:opendash/state/gallery_state.dart' show galleryPackSpace;
 import 'package:opendash/state/pack_inbox.dart';
 import 'package:opendash/state/theme_ratings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,6 +43,16 @@ void main() {
       },
     });
     expect(old.rated, {'apex'});
+  });
+
+  // A kept gallery theme is a pack; its card and Customise asked the server
+  // about `pack:<space>/paper` and offered no stars (owner, 2026-12-23).
+  test('a gallery theme kept as a pack is rated under its gallery id', () {
+    expect(ratingIdOf('pack:$galleryPackSpace/paper'), 'paper');
+    expect(ratingIdOf('pack:$galleryPackSpace/segment'), 'segment');
+    expect(ratingIdOf('apex'), 'apex');
+    expect(ratingIdOf('classic'), 'classic');
+    expect(ratingIdOf('pack:0123456789abcdef/paper'), 'pack:0123456789abcdef/paper', reason: "another publisher's pack is not the gallery's");
   });
 
   test('the proof of work is 18 bits, and has them', () {

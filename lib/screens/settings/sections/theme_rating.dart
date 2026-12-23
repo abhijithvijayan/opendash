@@ -11,7 +11,7 @@ import '../widgets.dart' show SectionHeader;
 /// Whether [themeId] can be rated here at all: only a theme the server
 /// takes a vote for.
 bool ratable(ThemeRatingsState ratings, String themeId) =>
-    themeRatingsEnabled && ratings.rated.contains(themeId);
+    themeRatingsEnabled && ratings.rated.contains(ratingIdOf(themeId));
 
 /// "★ 4.3 · 12 ratings" under a theme card; nothing for a theme no one can
 /// rate or no one has.
@@ -27,7 +27,7 @@ class RatingLine extends ConsumerWidget {
     // of a row stay level whether or not each is rated (owner, 2026-12-21).
     if (ratings.summaries.isEmpty) return const SizedBox.shrink();
     final style = DashText.caption(DashType.floor, color: DashColors.ash);
-    final summary = ratable(ratings, themeId) ? ratings.summaries[themeId] : null;
+    final summary = ratable(ratings, themeId) ? ratings.summaries[ratingIdOf(themeId)] : null;
     if (summary == null) {
       return Text(ratable(ratings, themeId) ? 'No ratings yet' : ' ', key: ValueKey('rating-none-$themeId'), maxLines: 1, style: style);
     }
@@ -95,10 +95,11 @@ class _ThemeRatingPanelState extends ConsumerState<ThemeRatingPanel> {
   Widget build(BuildContext context) {
     final ratings = ref.watch(themeRatingsProvider);
     if (!ratable(ratings, widget.themeId)) return const SizedBox.shrink();
-    final mine = ratings.votes[widget.themeId];
+    final id = ratingIdOf(widget.themeId);
+    final mine = ratings.votes[id];
     final shown = _sending > 0 ? _sending : mine ?? 0;
     final busy = _sending > 0 || ratings.submitting;
-    final summary = ratings.summaries[widget.themeId];
+    final summary = ratings.summaries[id];
     return Column(
       key: const ValueKey('theme-rating'),
       crossAxisAlignment: CrossAxisAlignment.start,
