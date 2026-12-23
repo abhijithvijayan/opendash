@@ -131,10 +131,10 @@ class ThemeRateAsk extends Notifier<ThemeRateAskData> {
     if (!ref.mounted) return;
     final toast = ref.read(toastProvider.notifier);
     if (error == null) {
-      toast.show('Thanks for rating. Change it any time in Settings → Display → Themes.', type: ToastType.success);
+      toast.show('Thanks for rating this theme', type: ToastType.success);
       return;
     }
-    toast.show("Your rating didn't go through. Rate it any time in Settings → Display → Themes.", type: ToastType.warning);
+    toast.show("Rating not sent. Try again in Themes", type: ToastType.warning);
   }
 
   void _answer(String answer, ThemeRateAskData data) {

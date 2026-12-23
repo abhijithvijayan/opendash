@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/scooter_model.dart';
 import '../providers/mock_provider.dart';
 import 'access_state.dart';
+import 'ask_quota.dart';
 import 'community_ask.dart';
 import 'crash_recovery.dart';
 import 'firmware_state.dart';
@@ -107,7 +108,15 @@ final uncheckedScooterProvider = Provider<UncheckedScooter?>((ref) {
 
 /// Whether [p] would be up now, by its own gates (the rider's and the
 /// scooter's state), with no other prompt in the way.
-final promptWantsProvider = Provider.family<bool, DashPrompt>((ref, p) => switch (p) {
+final promptWantsProvider = Provider.family<bool, DashPrompt>((ref, p) {
+  final wants = _wants(ref, p);
+  // One optional ask a day (`askPrompts`), whichever comes first.
+  if (!wants || !askPrompts.contains(p)) return wants;
+  ref.watch(askQuotaProvider);
+  return ref.read(askQuotaProvider.notifier).allows(p);
+});
+
+bool _wants(Ref ref, DashPrompt p) => switch (p) {
       // Holds the floor on our own screen unlocked, READY included, though it
       // is drawn parked only: nothing is put to the rider before it.
       DashPrompt.terms => ref.watch(termsPendingProvider) &&
@@ -134,7 +143,7 @@ final promptWantsProvider = Provider.family<bool, DashPrompt>((ref, p) => switch
       DashPrompt.themeRating => ref.watch(themeRateAskWantedProvider) != null,
       DashPrompt.themeMoved => ref.watch(themeMovedWantedProvider) != null,
       DashPrompt.hint => ref.watch(hintWantedProvider) != null,
-    });
+    };
 
 /// The one prompt that may be up now: the first in [DashPrompt]'s order
 /// that wants to be. When it is answered the next one comes up.

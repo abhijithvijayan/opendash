@@ -138,7 +138,7 @@ void main() {
     final sent = c.read(themeRateAskProvider.notifier).rate('paper', 4);
     _Ratings.sending!.complete('Could not send the rating.');
     await sent;
-    expect(c.read(toastProvider)?.message, startsWith("Your rating didn't go through"));
+    expect(c.read(toastProvider)?.message, startsWith('Rating not sent'));
     await stopOn(3);
     expect(c.read(themeRateAskWantedProvider), isNull);
     await stopOn(5);

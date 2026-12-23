@@ -308,6 +308,8 @@ abstract final class PrefsKeys {
   /// days after [updateFirstTrusted].
   static const communityAskAt = 'community.askAt';
   static const themeRateAsk = 'theme.rateAsk';
+  static const askDay = 'prompt.askDay';
+  static const askPrompt = 'prompt.askPrompt';
 
   /// When "Not now" was answered on a ready update's card (`UpdateLater`).
   static const updateLater = 'updateLater';
