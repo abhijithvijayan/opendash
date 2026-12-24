@@ -16,6 +16,7 @@ import 'prompt_surface.dart';
 import 'qr_card.dart';
 import 'remove_apps.dart';
 import 'riding_lockout.dart';
+import 'stock_navigation.dart';
 
 /// The Apps sheet opens over other apps in OpenDash's overlay window
 /// (`AppsOverlay.kt`). False ships it over the dash only (spec §8.2).
@@ -89,6 +90,8 @@ class SheetApp {
 /// An outside app that is not [present] and that [howTo] allows has a tile
 /// that shows how to get it, unless some other copy is on the head unit
 /// (that one has its own tile, and two of one name would confuse).
+/// [navigation]: the scooter's own navigation app, under Android's name and
+/// icon, in Ride.
 List<SheetApp> sheetApps({
   required Iterable<CatalogApp> catalog,
   required bool Function(CatalogApp app) present,
@@ -96,6 +99,7 @@ List<SheetApp> sheetApps({
   required Iterable<InstalledApp> launchable,
   required bool stock,
   bool Function(CatalogApp app)? howTo,
+  InstalledApp? navigation,
 }) {
   final byPackage = {for (final a in launchable) a.package: a};
   final warned = {for (final w in outside.warned) w.app.package};
@@ -115,6 +119,8 @@ List<SheetApp> sheetApps({
     for (final o in outside.other) SheetApp(id: o.package, label: o.label, package: o.package, installed: o, group: groupOf(o, null)),
     for (final w in outside.warned)
       SheetApp(id: w.app.package, label: w.app.label, package: w.app.package, installed: w.app, warned: w, group: groupOf(w.app, null)),
+    if (navigation != null)
+      SheetApp(id: stockNavigationId, label: navigation.label, package: navigation.package, installed: navigation, group: AppsGroup.ride),
   ];
   // Android Settings and the stock dashboard after the rider's own apps: a
   // new rider's sheet opened on those two (2026-12-06).
@@ -334,6 +340,12 @@ class OverlaySheet extends Notifier<SheetOrigin?> {
     await _fromTap(() => ref.read(appManagerProvider.notifier).launch(app));
   }
 
+  Future<void> navigation(NavScreen? screen) async {
+    await close('launch');
+    if (!ref.mounted) return;
+    await _fromTap(() => ref.read(stockNavigationProvider.notifier).open(screen));
+  }
+
   Future<void> launchOutside(InstalledApp app, {required String id}) async {
     await close('launch');
     if (!ref.mounted) return;
@@ -480,6 +492,22 @@ class AppsSheetActions {
     }
     ref.read(appLauncherOpenProvider.notifier).close();
     unawaited(ref.read(appManagerProvider.notifier).launchOutside(app, id: id));
+  }
+
+  /// The scooter's navigation app, on [screen] where the picker gave one.
+  void navigation(AppSurface surface, NavScreen? screen) {
+    if (surface == AppSurface.overlay) {
+      unawaited(_overlay.navigation(screen));
+      return;
+    }
+    ref.read(appLauncherOpenProvider.notifier).close();
+    ref.read(accessProvider.notifier).ask(
+      title: 'Before ${ref.read(stockNavigationProvider)?.name ?? 'Navigation'} opens',
+      accesses: [Access.overlay, Access.front],
+      required: {Access.overlay},
+      scope: stockNavigationId,
+      then: () => ref.read(stockNavigationProvider.notifier).open(screen),
+    );
   }
 
   void warnedOpen(AppSurface surface, WarnedApp app) {

@@ -405,6 +405,7 @@ A new Classic palette gets its shot in `build/screenshots/themes/` without a cha
 - The **Carbon GT**, **Neon Pulse**, **Emerald Stealth**, **Crimson Track** and **Glacier Light** themes were adapted from a community theme patch by [@jbadboy007](https://github.com/jbadboy007).
 - Blocking incoming connections over mobile data was written by [@abhinavm24](https://github.com/abhinavm24).
 - Keeping mobile data on while riding comes from [@iLagTooMuch](https://github.com/iLagTooMuch), who found that one 12 V dip makes Ola's software switch it off for every ride ([ola-s1-drive-lte-fix](https://github.com/iLagTooMuch/ola-s1-drive-lte-fix)).
+- Opening the scooter's navigation app with a working search comes from [@iLagTooMuch](https://github.com/iLagTooMuch), who found that the app fetches its maps token only once its navigation service is bound, as the stock dashboard does ([ola-s1-evnavwrapper](https://github.com/iLagTooMuch/ola-s1-evnavwrapper)).
 
 ## Issues
 
