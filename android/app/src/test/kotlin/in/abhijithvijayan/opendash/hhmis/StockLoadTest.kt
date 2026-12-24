@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class StockLoadTest {
     @Test
@@ -56,5 +57,39 @@ class StockLoadTest {
         assertEquals("system", f["dir_root"])
         assertFalse(f["updated"] as Boolean)
         assertEquals(64, (f["signer_sha256"] as String).length)
+    }
+
+    @Test
+    fun theBaseApkComesFirstAndSplitsFollow() {
+        assertEquals("/system/app/A/A.apk", StockLoad.dexPath("/system/app/A/A.apk", null))
+        assertEquals(
+            listOf("/data/app/a/base.apk", "/data/app/a/split_x.apk").joinToString(File.pathSeparator),
+            StockLoad.dexPath("/data/app/a/base.apk", arrayOf("/data/app/a/split_x.apk", "")),
+        )
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun noApkPathIsAnError() {
+        StockLoad.dexPath(null, emptyArray())
+    }
+
+    /// Loading another package's code through a package context makes
+    /// Android kill OpenDash whenever that package is force-stopped or
+    /// updated: a stock package's classes go through `StockLoad.classLoader`.
+    @Test
+    fun noModuleLoadsAnotherPackagesCodeThroughAPackageContext() {
+        val android = File("..").canonicalFile
+        val sources = android.walk()
+            .filter { it.isFile && (it.extension == "kt" || it.extension == "java") }
+            .filter { f -> f.path.split(File.separatorChar).let { "src" in it && "main" in it && "build" !in it } }
+            .toList()
+        assertTrue("no sources found under $android", sources.any { it.name == "StockLoad.kt" })
+        val offenders = sources.filter { f ->
+            f.readLines().any { line ->
+                val code = line.substringBefore("//")
+                "CONTEXT_INCLUDE_CODE" in code
+            }
+        }
+        assertEquals(emptyList<File>(), offenders)
     }
 }

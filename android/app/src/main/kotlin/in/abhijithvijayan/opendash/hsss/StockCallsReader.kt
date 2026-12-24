@@ -64,9 +64,7 @@ object StockCallsReader {
         StockLoad.logOrigin(context, pkg)
         val found = try {
             StockLoad.within(name = service) {
-                val loader = context
-                    .createPackageContext(pkg, Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY)
-                    .classLoader
+                val loader = StockLoad.classLoader(context, pkg)
                 tables(loader).also { all -> require(all.values.all { it.isNotEmpty() }) { "a table with nothing in it" } }
             }
         } catch (e: Throwable) {

@@ -579,6 +579,9 @@ void _start({bool themeHandoffPending = false}) {
       });
       return;
     }
+    // Logged before as well: a force-stop that takes OpenDash with it
+    // never returns to log its outcome.
+    logEvent('recovery', 'boot_force_stop', {'started': true});
     final ok = await recoveryService.forceStopStockDashboard();
     logEvent('recovery', 'boot_force_stop', {'success': ok});
   });

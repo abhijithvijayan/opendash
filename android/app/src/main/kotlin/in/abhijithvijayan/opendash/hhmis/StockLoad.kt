@@ -4,7 +4,9 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
+import dalvik.system.PathClassLoader
 import `in`.abhijithvijayan.opendash.Analytics
+import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
@@ -37,6 +39,29 @@ object StockLoad {
             throw e.cause ?: e
         }
     }
+
+    /// A class loader over another package's APK that does not tie this
+    /// process to that package. `createPackageContext` with the include-code flag
+    /// makes Android record the package as one this process depends on, and a
+    /// force-stop or an update of that package then kills this process too:
+    /// OpenDash's own `am force-stop` of the stock dashboard killed OpenDash
+    /// every ~21 s after Apps had read the stock contract (0.6.4, 2026-12-24).
+    /// The parent is the framework's loader: what the readers load (AIDL
+    /// stubs, enums) needs nothing else, and no recorded stock build declares
+    /// a `uses-library`.
+    fun classLoader(context: Context, pkg: String): ClassLoader {
+        val app = context.packageManager.getApplicationInfo(pkg, 0)
+        return PathClassLoader(
+            dexPath(app.sourceDir, app.splitSourceDirs),
+            app.nativeLibraryDir,
+            Context::class.java.classLoader,
+        )
+    }
+
+    fun dexPath(sourceDir: String?, splits: Array<String>?): String =
+        (listOfNotNull(sourceDir) + splits.orEmpty()).filter { it.isNotEmpty() }
+            .ifEmpty { throw IllegalStateException("no APK path") }
+            .joinToString(File.pathSeparator)
 
     /// Where an installed package came from, for the log: whether it is
     /// the system image's own or an update over it, the top folder of its

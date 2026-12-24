@@ -1,3 +1,4 @@
+import '../state/outside_apps.dart' show isStockPackage;
 import 'analytics_logger.dart';
 import 'prefs_service.dart';
 import 'recovery_service.dart';
@@ -5,7 +6,7 @@ import 'trusted_clock.dart';
 
 /// One kill of an OpenDash process the system log recorded.
 class SeenKill {
-  const SeenKill({required this.at, required this.who, required this.by, this.adj, this.freedMb, this.reason});
+  const SeenKill({required this.at, required this.who, required this.by, this.adj, this.freedMb, this.reason, this.stopped});
 
   /// The log's own time, in seconds since the epoch.
   final double at;
@@ -18,6 +19,11 @@ class SeenKill {
   final int? adj;
   final int? freedMb;
   final String? reason;
+
+  /// For a force-stop (`reason` `stop`), whose package was stopped: `own`
+  /// (OpenDash or one of its parts), `stock` or `other`; never the name.
+  /// Android also kills a process that loaded the stopped package's code.
+  final String? stopped;
 }
 
 /// Why OpenDash or its helper stopped while nobody was looking: the memory
@@ -40,6 +46,11 @@ class ExitSeen {
     return null;
   }
 
+  static String stoppedKind(String package) {
+    if (package == _own || package.startsWith('$_own.')) return 'own';
+    return isStockPackage(package) ? 'stock' : 'other';
+  }
+
   static List<SeenKill> parse(String text, {required double after}) {
     final out = <SeenKill>[];
     for (final raw in text.split('\n')) {
@@ -58,7 +69,15 @@ class ExitSeen {
         final k = _amKill.firstMatch(msg);
         final who = k == null ? null : _who(k.group(1)!);
         if (who == null) continue;
-        out.add(SeenKill(at: at, who: who, by: 'am_kill', adj: int.parse(k!.group(2)!), reason: k.group(3)!.split(' ').first));
+        final words = k!.group(3)!.split(' ');
+        out.add(SeenKill(
+          at: at,
+          who: who,
+          by: 'am_kill',
+          adj: int.parse(k.group(2)!),
+          reason: words.first,
+          stopped: words.first == 'stop' && words.length > 1 ? stoppedKind(words[1]) : null,
+        ));
       }
     }
     return out;
@@ -79,6 +98,7 @@ class ExitSeen {
         'adj': k.adj,
         'freed_mb': k.freedMb,
         'reason': k.reason,
+        if (k.stopped != null) 'stopped': k.stopped,
         'ago_s': now == null ? null : (now - k.at).round(),
       });
     }
