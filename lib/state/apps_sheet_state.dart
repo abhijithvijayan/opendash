@@ -10,6 +10,7 @@ import '../services/platform_service.dart';
 import 'access_state.dart';
 import 'app_surface.dart';
 import 'apps_state.dart';
+import 'official_build.dart';
 import 'outside_apps.dart';
 import 'settings_state.dart';
 import 'prompt_surface.dart';
@@ -74,6 +75,7 @@ class SheetApp {
     this.installed,
     this.warned,
     this.howTo = false,
+    this.toInstall = false,
     this.replacedBy,
   });
 
@@ -90,6 +92,10 @@ class SheetApp {
   /// ([CatalogApp.howTo]) instead of opening it.
   final bool howTo;
 
+  /// One of OpenDash's own apps ([offeredFromTile]) not on the head unit:
+  /// the tile says so and a tap offers to install it.
+  final bool toInstall;
+
   /// What took this app's place ([replacementOf]): its tile is marked
   /// Replaced and a tap asks first. Null for every other tile.
   final CatalogApp? replacedBy;
@@ -101,6 +107,14 @@ class SheetApp {
   bool get replaced => replacedBy != null && !flagged;
 }
 
+/// OpenDash's own phone projection apps (OpenAuto, OpenPlay: projection,
+/// signed with OpenDash's key) as the catalogue offers them to this build:
+/// their tiles are on Apps before they are installed, as Maps' and Waze's
+/// how-to tiles are (owner, 2026-12-24: under Store alone riders missed
+/// them).
+bool offeredFromTile(CatalogApp a, {required int build, required bool beta}) =>
+    a.projection && a.downloadable && a.signer.toLowerCase() == kReleaseCertSha256 && a.shownWith(null, build: build, beta: beta);
+
 /// Every tile, by label, the system's two last: [present] catalogue entries (and the stock
 /// dashboard when [stock]), [outside]'s other and warned apps. [launchable]
 /// says which are audio apps. A catalogue entry the catalogue also flags
@@ -108,6 +122,8 @@ class SheetApp {
 /// An outside app that is not [present] and that [howTo] allows has a tile
 /// that shows how to get it, unless some other copy is on the head unit
 /// (that one has its own tile, and two of one name would confuse).
+/// A catalogue app that is not [present] and that [toInstall] allows
+/// ([offeredFromTile]) has a tile that offers to install it.
 /// [navigation]: the scooter's own navigation app, under Android's name and
 /// icon, in Ride. A present entry the catalogue replaced carries its
 /// replacement ([SheetApp.replacedBy]).
@@ -118,6 +134,7 @@ List<SheetApp> sheetApps({
   required Iterable<InstalledApp> launchable,
   required bool stock,
   bool Function(CatalogApp app)? howTo,
+  bool Function(CatalogApp app)? toInstall,
   InstalledApp? navigation,
 }) {
   final byPackage = {for (final a in launchable) a.package: a};
@@ -134,6 +151,8 @@ List<SheetApp> sheetApps({
           group: groupOf(byPackage[a.package] ?? InstalledApp(package: a.package, label: a.name), a),
           replacedBy: replacementOf(a, catalog),
         )
+      else if (toInstall != null && toInstall(a) && !byPackage.containsKey(a.package) && !warned.contains(a.package))
+        SheetApp(id: a.id, label: a.name, entry: a, toInstall: true, group: groupOf(InstalledApp(package: a.package, label: a.name), a))
       else if (howTo != null && howTo(a) && !byPackage.containsKey(a.package) && !warned.contains(a.package))
         SheetApp(id: a.id, label: a.name, entry: a, howTo: true, group: groupOf(InstalledApp(package: a.package, label: a.name), a)),
     for (final o in outside.other) SheetApp(id: o.package, label: o.label, package: o.package, installed: o, group: groupOf(o, null)),
