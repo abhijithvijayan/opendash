@@ -162,9 +162,7 @@ object StockNavigation {
     }
 
     private fun read(ctx: Context): Pair<StockNavContract?, String?> {
-        val loader = ctx
-            .createPackageContext(STOCK_DASHBOARD, Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY)
-            .classLoader
+        val loader = StockLoad.classLoader(ctx, STOCK_DASHBOARD)
         val p = StockNavContract.PREFIX
         fun cls(name: String): Class<*>? = try {
             loader.loadClass("$p.$name")

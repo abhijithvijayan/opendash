@@ -27,6 +27,25 @@ void main() {
     expect(kills.last.at, 1797239000.3);
   });
 
+  test('a force-stop says whose package was stopped, never its name', () {
+    const stops = '''
+  1797239001.000   900   950 I am_kill : [0,4500,in.abhijithvijayan.opendash,0,stop com.olaelectric.hmiclient due to from pid 4500]
+  1797239002.000   900   950 I am_kill : [0,4501,in.abhijithvijayan.opendash,0,stop in.abhijithvijayan.opendash due to from pid 900]
+  1797239003.000   900   950 I am_kill : [0,4502,in.abhijithvijayan.opendash,0,stop org.example.app]
+  1797239004.000   900   950 I am_kill : [0,4503,in.abhijithvijayan.opendash,0,stop com.android.hmiserverapp]
+''';
+    final kills = ExitSeen.parse(stops, after: 0);
+    expect(kills.map((k) => (k.reason, k.stopped)).toList(), [
+      ('stop', 'stock'),
+      ('stop', 'own'),
+      ('stop', 'other'),
+      ('stop', 'stock'),
+    ]);
+    expect(ExitSeen.parse(log, after: 0).every((k) => k.stopped == null), isTrue);
+    expect(ExitSeen.stoppedKind('in.abhijithvijayan.opendash.link'), 'own');
+    expect(ExitSeen.stoppedKind('in.abhijithvijayan.opendashx'), 'other');
+  });
+
   test('an empty or refused read is no kills', () {
     expect(ExitSeen.parse('', after: 0), isEmpty);
   });

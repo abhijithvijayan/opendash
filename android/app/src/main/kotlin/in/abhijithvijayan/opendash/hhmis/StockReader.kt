@@ -44,9 +44,7 @@ object StockReader {
     }
 
     private fun readLists(context: Context, version: String): StockContract {
-        val loader = context
-            .createPackageContext(PACKAGE, Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY)
-            .classLoader
+        val loader = StockLoad.classLoader(context, PACKAGE)
         fun names(cls: String): List<String> = loader.loadClass(cls).enumConstants!!.map { (it as Enum<*>).name }
         fun codes(cls: String): Map<String, Int> = loader.loadClass(cls).declaredFields
             .filter { it.name.startsWith("TRANSACTION_") }
