@@ -34,7 +34,7 @@ class ReplacedAppCard extends ConsumerWidget {
   /// Why, in a line: a projection app of OpenDash's own also shows the
   /// phone's turns on the dash.
   static String why(ReplacedCard c) => c.replacement.projection
-      ? 'It is made for this scooter: lighter, and it shows your turns on the dashboard.'
+      ? 'It is made for this scooter by the developer behind OpenDash: lighter, and it shows your turns on the dashboard.'
       : 'It does the same and is lighter on the scooter.';
 
   @override

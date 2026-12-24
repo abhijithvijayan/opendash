@@ -120,7 +120,7 @@ void main() {
         expect(find.text('Headunit Revived is replaced'), findsOneWidget);
         expect(find.textContaining('made for this scooter'), findsOneWidget);
         expect(find.textContaining('Nothing is removed unless you choose'), findsOneWidget);
-        expect(find.text('Get OpenAuto'), findsOneWidget);
+        expect(find.text('Get Android Auto (OpenAuto)'), findsOneWidget);
         expect(find.text('Open Headunit Revived'), findsOneWidget);
         expect(find.text('Remove Headunit Revived'), findsOneWidget);
         for (final b in ['replaced-get', 'replaced-open', 'replaced-remove']) {
@@ -139,8 +139,8 @@ void main() {
     expect(k('apps-mark-replaced-openauto'), findsNothing);
     await t.tap(k('apps-tile-android-auto'));
     await t.pump();
-    expect(find.text('Get OpenAuto'), findsNothing);
-    expect(find.textContaining('OpenAuto is installed'), findsOneWidget);
+    expect(find.text('Get Android Auto (OpenAuto)'), findsNothing);
+    expect(find.textContaining('Android Auto (OpenAuto) is installed'), findsOneWidget);
     expect(t.getTopLeft(k('replaced-remove')).dy, lessThan(t.getTopLeft(k('replaced-open')).dy), reason: 'Remove first');
     await t.tap(k('replaced-remove'));
     await t.pump();
@@ -166,7 +166,7 @@ void main() {
     await t.pump();
     expect(c.read(replacedCardProvider)?.old.id, 'android-auto');
     expect(find.text('Remove Headunit Revived'), findsOneWidget);
-    expect(find.text('Get OpenAuto'), findsNothing);
+    expect(find.text('Get Android Auto (OpenAuto)'), findsNothing);
     expect(actions(), ['shown', 'get', 'offer_remove']);
   });
 

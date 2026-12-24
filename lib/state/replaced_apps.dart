@@ -22,7 +22,12 @@ class ReplacedCard {
 
   /// What each is called on the card: the app's own name.
   String get oldName => old.appName.isEmpty ? old.name : old.appName;
-  String get newName => replacement.appName.isEmpty ? replacement.name : replacement.appName;
+  /// The replacement as its tile reads, with its own name beside it:
+  /// "CarPlay (OpenPlay)". The own name alone was also the label of an
+  /// untrusted copy on one scooter, so the card named the wrong tile.
+  String get newName => replacement.appName.isEmpty || replacement.appName == replacement.name
+      ? replacement.name
+      : '${replacement.name} (${replacement.appName})';
 }
 
 final replacedCardProvider = NotifierProvider<ReplacedCardNotifier, ReplacedCard?>(ReplacedCardNotifier.new);
