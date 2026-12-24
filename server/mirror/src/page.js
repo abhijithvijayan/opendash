@@ -1,4 +1,4 @@
-// The page a rider lands on: where to get the three apps, from GitHub or
+// The page a rider lands on: where to get the apps, from GitHub or
 // straight from this mirror, and how to check what was downloaded. It is the
 // address the dashboard's codes and the README give, on a name the project
 // owns, so it stays where it is whatever happens to a repository.
@@ -12,7 +12,8 @@ export const CERTS = {
 };
 
 /// The apps, in the order a new rider needs them. `slug` is the name in
-/// this page's own addresses (/get/<slug>).
+/// this page's own addresses (/get/<slug>); `asset`, when a release can
+/// carry more than one APK, the one that is the app.
 export const APPS = [
   {
     slug: 'companion',
@@ -35,6 +36,30 @@ export const APPS = [
     name: 'OpenDash Link',
     what: "A part of OpenDash for over-the-air updates, on the scooter's screen. OpenDash and the Companion install it when it is wanted.",
     cert: 'opendash',
+  },
+  {
+    slug: 'openauto',
+    repo: 'abhijithvijayan/opendash-auto',
+    asset: /^opendash-auto-.+\.apk$/,
+    name: 'OpenAuto',
+    what: "Android Auto on the scooter's screen: your Android phone's maps, music and calls. It sends the scooter's battery and range to the phone's maps, and shows the next turn on the dashboard.",
+    install: 'Install it from OpenDash: Apps → Android Auto. It needs an Android phone, and replaces Headunit Revived.',
+    licence: 'AGPL-3.0',
+    upstream: ['Open Headunit', 'https://github.com/andreknieriem/open-headunit', 'andreknieriem'],
+    cert: 'opendash',
+    projection: true,
+  },
+  {
+    slug: 'openplay',
+    repo: 'abhijithvijayan/opendash-play',
+    asset: /^opendash-play-.+\.apk$/,
+    name: 'OpenPlay',
+    what: "CarPlay on the scooter's screen: your iPhone's maps, music and calls. It sends the scooter's battery, range and speed to the iPhone, and shows the next turn on the dashboard.",
+    install: 'Install it from OpenDash: Apps → CarPlay. It needs an iPhone, and replaces DiPlay.',
+    licence: 'GPL-3.0',
+    upstream: ['DiPlay', 'https://github.com/shihabal3amri/DiPlay', 'shihabal3amri'],
+    cert: 'opendash',
+    projection: true,
   },
 ];
 
@@ -115,6 +140,8 @@ button{font:inherit;font-weight:600;background:var(--sky);color:var(--on-sky);bo
 .shots img{display:block;width:100%;height:auto;aspect-ratio:5/3;background:var(--lift);border-radius:10px;border:1px solid var(--slate)}
 .shots{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem 1.25rem;margin:0}
 .shots figure{margin:0}
+.share{display:flex;flex-wrap:wrap;gap:.75rem 1.25rem;align-items:center}
+.share code{font:400 .95rem/1.4 ui-monospace,"SF Mono",Menlo,Consolas,monospace;overflow-wrap:anywhere}
 .shots figcaption{color:var(--ash);font-size:.9rem;margin-top:.5rem}
 @media (max-width:34rem){.first{grid-template-columns:1fr}.code{display:none}.shots{grid-template-columns:1fr}}
 `;
@@ -160,6 +187,13 @@ function fileLinks(app, release, origin, githubUp) {
   return `<ul>${items.join('')}</ul>${release.sha256 ? `<p class="sum">SHA-256 ${esc(spaced(release.sha256))}</p>` : ''}`;
 }
 
+// Where an app's code is and whose it builds on.
+function credit(a, githubUp) {
+  const [name, url, author] = a.upstream;
+  const source = githubUp ? `<a href="https://github.com/${esc(a.repo)}">Source</a>, ${esc(a.licence)}` : esc(a.licence);
+  return `<p class="sum">${source}. Based on ${githubUp ? `<a href="${esc(url)}">${esc(name)}</a>` : esc(name)} by ${esc(author)}.</p>`;
+}
+
 /// The page. [apps]: each of [APPS] with `stable` and `beta` (either may be
 /// null): `{version, tag, date, size, direct, sha256}`. [githubUp]: whether
 /// GitHub is still asked, and so still worth linking to.
@@ -178,10 +212,13 @@ export function homePage({ apps, origin, links, githubUp }) {
       const shown = a.stable ?? a.beta;
       const beta = a.stable && a.beta ? `<details><summary>Beta ${esc(a.beta.version)}${a.beta.date ? `, ${esc(a.beta.date)}` : ''}</summary>${fileLinks(a, a.beta, origin, githubUp)}</details>` : '';
       return `<section class="app" id="${esc(a.slug)}"><h3>${esc(a.name)} <span>${shown ? `${esc(shown.version)}${shown.date ? `, ${esc(shown.date)}` : ''}` : 'not available just now'}</span></h3>
-<p>${esc(a.what)}</p>${shown ? fileLinks(a, shown, origin, githubUp) : ''}${beta}</section>`;
+<p>${esc(a.what)}</p>${a.install ? `<p>${esc(a.install)}</p>` : ''}${shown ? fileLinks(a, shown, origin, githubUp) : ''}${beta}${a.upstream ? credit(a, githubUp) : ''}</section>`;
   };
-  const phoneRows = apps.filter((a) => APPS.find((x) => x.slug === a.slug)?.phone).map(row).join('');
-  const scooterRows = apps.filter((a) => !APPS.find((x) => x.slug === a.slug)?.phone).map(row).join('');
+  const kind = (a) => APPS.find((x) => x.slug === a.slug) ?? {};
+  const phoneRows = apps.filter((a) => kind(a).phone).map(row).join('');
+  const scooterRows = apps.filter((a) => !kind(a).phone && !kind(a).projection).map(row).join('');
+  const projectionRows = apps.filter((a) => kind(a).projection).map(row).join('');
+  const share = `${origin}/`;
 
   const follow = Object.entries(LINK_NAMES)
     .filter(([name]) => links[name])
@@ -197,7 +234,7 @@ ${hero}
 <ul class="plain join">${follow}</ul>
 <h2>What it looks like</h2>
 <div class="shots">${SHOTS.map(([file, alt, caption]) => `<figure><img src="/shots/${file}.webp" width="800" height="480" loading="lazy" alt="${esc(alt)}"><figcaption>${esc(caption)}</figcaption></figure>`).join('')}</div>
-<h2>All three apps</h2>
+<h2>All the apps</h2>
 <h3 class="where">On your phone</h3>
 ${phoneRows}
 <h3 class="where">On the scooter, not on a phone</h3>
@@ -205,13 +242,19 @@ ${phoneRows}
 <details class="scooter"><summary>Files for installing on the scooter by hand (adb)</summary>
 ${scooterRows}
 </details>
+<h3 class="where">Android Auto and CarPlay, on the scooter's screen</h3>
+<p>OpenDash's own Android Auto and CarPlay, signed with OpenDash's key. They too go on the scooter, not on your phone, and OpenDash installs them.</p>
+${projectionRows}
 <h2>Check what you downloaded</h2>
 <p>Every release is signed with one of two keys, and the apps install only what is signed with them. To check a file yourself, compare its SHA-256 with the one listed above, or its signing certificate with these.</p>
-<dl><dt>OpenDash and OpenDash Link</dt><dd class="sum">${esc(spaced(CERTS.opendash))}</dd><dt>OpenDash Companion</dt><dd class="sum">${esc(spaced(CERTS.companion))}</dd></dl>
+<dl><dt>OpenDash, OpenDash Link, OpenAuto and OpenPlay</dt><dd class="sum">${esc(spaced(CERTS.opendash))}</dd><dt>OpenDash Companion</dt><dd class="sum">${esc(spaced(CERTS.companion))}</dd></dl>
 <h2>Something not working?</h2>
 <p><a href="${esc(origin)}/report">Report a problem</a>. From the scooter, Settings → About has a code that fills in your versions for you.</p>
+<h2>Share this page</h2>
+<p>Know another rider? Send them this address.</p>
+<div class="share"><code>${esc(share)}</code><button id="share" type="button" hidden>Share</button></div>
 <footer>${githubUp ? `<p>The source is at <a href="https://github.com/abhijithvijayan/opendash">github.com/abhijithvijayan/opendash</a>.</p>` : ''}<p>OpenDash is an independent project. It is not made by or affiliated with Ola Electric.</p></footer>`,
-    '',
+    `<script>(function(){var b=document.getElementById('share'),u=${JSON.stringify(share).replace(/</g, '\\u003c')};b.hidden=false;b.addEventListener('click',function(){if(navigator.share){navigator.share({title:document.title,url:u}).catch(function(){});return}(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(function(){b.textContent='Copied'},function(){b.textContent='Copy the address above'})})})();</script>`,
     { origin, description: DESCRIPTION },
   );
 }

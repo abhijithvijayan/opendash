@@ -462,13 +462,13 @@ export async function warmApps(env, ctx) {
   return count;
 }
 
-// --- The page riders are sent to (page.js): the three apps, each from
+// --- The page riders are sent to (page.js): the apps, each from
 // GitHub or from here, on an address the project owns.
 
 const PAGE_TTL = 600;
 // Raised when the page's own markup changes, so a deploy shows at once
 // and not when the kept copy runs out.
-const PAGE_REV = 5;
+const PAGE_REV = 6;
 const HTML = {
   'Content-Type': 'text/html; charset=utf-8',
   'Cache-Control': `public, max-age=${PAGE_TTL}`,
@@ -477,10 +477,11 @@ const HTML = {
   'Referrer-Policy': 'no-referrer',
 };
 
-// One release as the page shows it; null when it has no APK.
-async function shown(env, repo, release, origin) {
+// One release as the page shows it; null when it has no APK ([apkName]: the
+// one that is the app, when a release can carry more).
+async function shown(env, repo, release, origin, apkName = /\.apk$/) {
   if (!release || release.draft) return null;
-  const apk = (release.assets ?? []).find((a) => typeof a.name === 'string' && a.name.endsWith('.apk'));
+  const apk = (release.assets ?? []).find((a) => typeof a.name === 'string' && a.name.endsWith('.apk') && apkName.test(a.name));
   const facts = (release.assets ?? []).find((a) => typeof a.name === 'string' && /-release\.json$/.test(a.name));
   if (!apk || typeof release.tag_name !== 'string') return null;
   let version = release.tag_name.replace(/^v/, '');
@@ -495,6 +496,9 @@ async function shown(env, repo, release, origin) {
       // The page says less; the download is still offered.
     }
   }
+  // A release without a facts file (OpenAuto's, OpenPlay's): GitHub's own
+  // digest of the file.
+  if (!sha256 && typeof apk.digest === 'string' && /^sha256:[0-9a-fA-F]{64}$/.test(apk.digest)) sha256 = apk.digest.slice(7).toLowerCase();
   const d = new Date(release.published_at ?? '');
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return {
@@ -508,8 +512,10 @@ async function shown(env, repo, release, origin) {
 }
 
 // The newest full release of [repo], and the newest release of any kind when
-// that is a later beta.
-export async function newestOf(env, ctx, repo, origin) {
+// that is a later beta. A catalogue app's (OpenAuto, OpenPlay) is read and
+// kept as the dashboard's own asking keeps it.
+export async function newestOf(env, ctx, repo, origin, apkName) {
+  const key = (path) => (REPOS.has(repo) ? apiKey(repo, path) : appListKey(repo, path, LIST));
   const parse = (up) => {
     try {
       return up.status === 200 ? JSON.parse(up.text) : null;
@@ -518,14 +524,14 @@ export async function newestOf(env, ctx, repo, origin) {
     }
   };
   const [latest, list] = await Promise.all([
-    upstreamJson(`https://api.github.com/repos/${repo}/releases/latest`, env, ctx, apiKey(repo, 'releases/latest')),
-    upstreamJson(`https://api.github.com/repos/${repo}/releases?per_page=${LIST}`, env, ctx, apiKey(repo, 'releases')),
+    upstreamJson(`https://api.github.com/repos/${repo}/releases/latest`, env, ctx, key('releases/latest')),
+    upstreamJson(`https://api.github.com/repos/${repo}/releases?per_page=${LIST}`, env, ctx, key('releases')),
   ]);
   const all = parse(list);
   const first = Array.isArray(all) ? all.find((r) => !r.draft) : null;
   const full = parse(latest) ?? (Array.isArray(all) ? all.find((r) => !r.draft && !r.prerelease) : null);
-  const stable = await shown(env, repo, full, origin);
-  const beta = first && first.prerelease && first.tag_name !== full?.tag_name ? await shown(env, repo, first, origin) : null;
+  const stable = await shown(env, repo, full, origin, apkName);
+  const beta = first && first.prerelease && first.tag_name !== full?.tag_name ? await shown(env, repo, first, origin, apkName) : null;
   return { stable, beta };
 }
 
@@ -549,7 +555,7 @@ async function home(request, env, ctx, url) {
   const at = new Request(`${url.origin}/__page?rev=${PAGE_REV}&origin=${encodeURIComponent(origin)}&up=${live(env) ? 1 : 0}`);
   const hit = await caches.default.match(at);
   if (hit) return hit;
-  const [links, ...found] = await Promise.all([followLinks(env, ctx), ...APPS.map((a) => newestOf(env, ctx, a.repo, origin))]);
+  const [links, ...found] = await Promise.all([followLinks(env, ctx), ...APPS.map((a) => newestOf(env, ctx, a.repo, origin, a.asset))]);
   const apps = APPS.map((a, i) => ({ ...a, ...found[i] }));
   const res = new Response(homePage({ apps, origin, links, githubUp: live(env) }), { headers: HTML });
   // Only a page that found something is kept: a bad minute is not shown for ten.
@@ -561,7 +567,7 @@ async function home(request, env, ctx, url) {
 async function get(request, env, ctx, url, slug) {
   const app = APPS.find((a) => a.slug === slug);
   if (!app) return notFound();
-  const { stable, beta } = await newestOf(env, ctx, app.repo, originFor(request, url));
+  const { stable, beta } = await newestOf(env, ctx, app.repo, originFor(request, url), app.asset);
   const pick = url.searchParams.get('beta') === '1' ? (beta ?? stable) : (stable ?? beta);
   if (!pick) return new Response('upstream unavailable', { status: 502 });
   return new Response(null, { status: 302, headers: { Location: pick.direct, 'Cache-Control': 'no-store' } });

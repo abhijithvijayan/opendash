@@ -574,7 +574,7 @@ test('the page: each app from here and from GitHub, its checksum, the signing ce
     assert.equal(shots.length, 6);
     for (const f of shots) assert.ok(existsSync(new URL(`./public/shots/${f}`, import.meta.url)), f);
     assert.ok(!/<img(?![^>]*alt="[^"]+")/.test(html), 'every picture says what it shows');
-    assert.ok(html.indexOf('Join the community') < html.indexOf('What it looks like') && html.indexOf('What it looks like') < html.indexOf('All three apps'));
+    assert.ok(html.indexOf('Join the community') < html.indexOf('What it looks like') && html.indexOf('What it looks like') < html.indexOf('All the apps'));
     assert.ok(html.includes('not made by or affiliated with Ola Electric'));
     // A rider on a phone installed the dashboard (2026-12-22): the scooter's
     // files are said to be the scooter's, and kept behind a fold.
@@ -639,6 +639,92 @@ test('/get/<app> sends the newest file itself; ?beta=1 the newest of any kind', 
   store.clear();
   upstream = () => new Response('rate limited', { status: 403 });
   assert.equal((await get('/get/opendash')).status, 502);
+});
+
+// OpenAuto's and OpenPlay's releases: no facts file, the APK beside a
+// checksum list, GitHub's digest of each file; [play] none readable.
+function projectionGithub({ play = false } = {}) {
+  const companion = pageGithub();
+  const one = (repo, prefix, tag) => ({
+    tag_name: tag,
+    prerelease: false,
+    draft: false,
+    published_at: '2026-12-24T09:00:00Z',
+    assets: [
+      { name: 'unrelated.apk', size: 1, digest: `sha256:${'00'.repeat(32)}` },
+      { name: `${prefix}-${tag.slice(1)}.apk`, size: 40 * 1048576, digest: `sha256:${'EF'.repeat(32)}` },
+      { name: 'SHA256SUMS.txt', size: 90 },
+    ],
+  });
+  return (url) => {
+    for (const [repo, prefix] of [['opendash-auto', 'opendash-auto'], ...(play ? [['opendash-play', 'opendash-play']] : [])]) {
+      if (!url.startsWith(`https://api.github.com/repos/abhijithvijayan/${repo}/`)) continue;
+      const r = one(repo, prefix, 'v1.0.0');
+      return new Response(JSON.stringify(url.endsWith('/releases/latest') ? r : [r]), { status: 200 });
+    }
+    if (/\/repos\/abhijithvijayan\/opendash-(auto|play)\//.test(url)) return new Response('{"message":"Not Found"}', { status: 404 });
+    return companion(url);
+  };
+}
+
+test('the page: OpenAuto and OpenPlay, how to install them, their file when a release is readable, their source and upstream', async () => {
+  upstream = projectionGithub();
+  const puts = [];
+  const env = { STORE: { put: async (k) => void puts.push(k), get: async () => null, head: async () => null } };
+  const html = await (await get('/', {}, env)).text();
+  const auto = html.slice(html.indexOf('id="openauto"'), html.indexOf('id="openplay"'));
+  const play = html.slice(html.indexOf('id="openplay"'), html.indexOf('Check what you downloaded'));
+  assert.ok(html.indexOf('Android Auto and CarPlay, on the scooter') > html.indexOf('<details class="scooter">'));
+  assert.ok(html.indexOf('id="openauto"') > html.lastIndexOf('</details>', html.indexOf('id="openauto"')), 'outside the adb fold');
+  assert.ok(auto.includes('Install it from OpenDash: Apps → Android Auto.'));
+  assert.ok(auto.includes('It needs an Android phone'));
+  // The app's own APK, not another of the release's, from here; GitHub's digest as its checksum.
+  assert.ok(auto.includes(`href="${ORIGIN}/gh/asset/abhijithvijayan/opendash-auto/v1.0.0/opendash-auto-1.0.0.apk"`));
+  assert.ok(!auto.includes('unrelated.apk'));
+  assert.ok(auto.includes('Download for the scooter 1.0.0 (40 MB)'));
+  assert.ok(auto.includes('SHA-256 efef efef'));
+  assert.ok(auto.includes('https://github.com/abhijithvijayan/opendash-auto/releases/tag/v1.0.0'));
+  assert.ok(auto.includes('href="https://github.com/abhijithvijayan/opendash-auto">Source</a>, AGPL-3.0'));
+  assert.ok(auto.includes('href="https://github.com/andreknieriem/open-headunit">Open Headunit</a> by andreknieriem'));
+  // Not readable (a private repository): said so, and the rest still there.
+  assert.ok(play.includes('OpenPlay <span>not available just now</span>'));
+  assert.ok(play.includes('Install it from OpenDash: Apps → CarPlay.'));
+  assert.ok(play.includes('It needs an iPhone'));
+  assert.ok(!play.includes('/gh/asset/'));
+  assert.ok(play.includes('GPL-3.0') && play.includes('>DiPlay</a> by shihabal3amri'));
+  assert.ok(html.includes('OpenDash, OpenDash Link, OpenAuto and OpenPlay</dt>'));
+  // Kept where the dashboard's own asking for a catalogue app keeps it.
+  assert.ok(puts.includes('app/abhijithvijayan/opendash-auto/latest') && puts.includes('app/abhijithvijayan/opendash-auto/releases-10'), puts.join());
+  assert.ok(!puts.some((k) => k.startsWith('api/abhijithvijayan/opendash-auto')));
+
+  store.clear();
+  upstream = projectionGithub({ play: true });
+  const both = await (await get('/')).text();
+  assert.ok(both.includes(`${ORIGIN}/gh/asset/abhijithvijayan/opendash-play/v1.0.0/opendash-play-1.0.0.apk`));
+
+  store.clear();
+  upstream = pageGithub();
+  const none = await (await get('/', {}, { UPSTREAM: 'off' })).text();
+  assert.ok(none.includes('OpenAuto <span>not available just now</span>'));
+  assert.ok(!none.includes('github.com'), 'no source link while GitHub is not asked');
+  assert.ok(none.includes('AGPL-3.0. Based on Open Headunit by andreknieriem.'));
+});
+
+test('/get/openauto and /get/openplay send the app\'s own file, or 502 while none is readable', async () => {
+  upstream = projectionGithub();
+  const r = await get('/get/openauto');
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('Location'), `${ORIGIN}/gh/asset/abhijithvijayan/opendash-auto/v1.0.0/opendash-auto-1.0.0.apk`);
+  assert.equal((await get('/get/openplay')).status, 502);
+});
+
+test('the page can be shared: the address stays on the page, the button needs a browser that runs its script', async () => {
+  upstream = pageGithub();
+  const html = await (await get('/')).text();
+  assert.ok(html.includes('Share this page'));
+  assert.ok(html.includes(`<code>${ORIGIN}/</code>`));
+  assert.ok(html.includes('<button id="share" type="button" hidden>'));
+  assert.ok(html.includes('navigator.share') && html.includes('clipboard'));
 });
 
 test('/report: GitHub\'s new issue while there is one, the same details for the community when there is not', async () => {
