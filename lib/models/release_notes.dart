@@ -203,7 +203,7 @@ const releaseNotes = <String, ReleaseNotes>{
         kind: NoteKind.improved),
     ReleaseNote('v064-replaced', 'Headunit Revived, DiPlay and Brave say Replaced; untrusted apps say Not trusted.',
         kind: NoteKind.improved),
-    ReleaseNote('v064-island-ride', 'The island stays open when you move off or stop at a light.',
+    ReleaseNote('v064-island-ride', 'The island stays open when you move off or stop, and a long press moves it.',
         kind: NoteKind.fixed),
     ReleaseNote('v064-island', 'On some Gen 3 scooters the island over apps no longer flickers every second.',
         kind: NoteKind.fixed),
