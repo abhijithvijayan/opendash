@@ -44,6 +44,15 @@ void main() {
       expect(projectionSnapshot(unknown, range: _unlearned, riding: false, night: false).containsKey(ProjectionKeys.rangeKm), isFalse);
     });
 
+    test('speed is the dash reading until the over-read is learned, true speed after, absent while untrusted', () {
+      final riding = _live.copyWith(speed: 55, vehicleState: VehicleState.riding);
+      Object? speed(VehicleData v, double overRead) =>
+          projectionSnapshot(v, range: _unlearned, riding: true, night: false, overRead: overRead)[ProjectionKeys.speedKmh];
+      expect(speed(riding, 0), 55.0, reason: 'baseline: the speedometer reading the island shows');
+      expect(speed(riding, 1.10), 50.0);
+      expect(speed(riding.copyWith(hhmisStale: true), 1.10), isNull);
+    });
+
     test('capacity is absent until the scooter\'s own figures give it, never a model number', () {
       Map<String, Object> s(VehicleData v) => projectionSnapshot(v, range: _unlearned, riding: false, night: false);
       expect(s(_live).containsKey(ProjectionKeys.capacityWh), isFalse, reason: 'no Wh/km yet');

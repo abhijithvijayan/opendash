@@ -6,12 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/battery_health.dart';
 import '../models/scooter_model.dart';
+import '../models/speed_over_read.dart';
 import '../models/vehicle_data.dart';
 import '../providers/mock_provider.dart';
 import '../services/analytics_logger.dart';
 import 'battery_health_state.dart';
 import 'projection_nav.dart';
 import 'riding_lockout.dart';
+import 'speed_over_read_state.dart';
 import 'theme_state.dart';
 
 /// The keys of `ProjectionContract.kt` (android/projection-contract), which
@@ -50,11 +52,17 @@ int? projectionCapacityWh(VehicleData v) {
 
 /// The vehicle as the phone is told it (`MSG_VEHICLE`). A key is left out
 /// while OpenDash does not know it, never sent as 0.
+///
+/// The speed is true speed: the phone dead-reckons with it (CarPlay's
+/// PASCD, Android Auto's speed sensor) beside its own GPS speed, so it
+/// is the dash reading over this scooter's learned [overRead] once there
+/// is one, and the dash reading until then. The dashboard is never told.
 Map<String, Object> projectionSnapshot(
   VehicleData v, {
   required TrueRange range,
   required bool riding,
   required bool night,
+  double overRead = 0,
 }) {
   final live = v.hhmisKnown;
   final learned = v.socKnown && range.confidencePercent >= TrueRange.replacesStockAt && range.trueRangeKm > 0;
@@ -78,7 +86,7 @@ Map<String, Object> projectionSnapshot(
     ProjectionKeys.capacityWh: ?capacity,
     if (v.rideEfficiency > 0) ProjectionKeys.whPerKm: v.rideEfficiency,
     if (live) ProjectionKeys.charging: v.isCharging,
-    if (live && v.speedTrusted) ProjectionKeys.speedKmh: v.speed.toDouble(),
+    if (live && v.speedTrusted) ProjectionKeys.speedKmh: SpeedOverRead.trueKmh(v.speed, overRead),
     ProjectionKeys.riding: riding,
     ProjectionKeys.gear: ?gear,
     ProjectionKeys.night: night,
@@ -94,6 +102,7 @@ final projectionSnapshotProvider = Provider.autoDispose<Map<String, Object>>(
     riding: ref.watch(ridingLockoutProvider),
     // The style on screen, whatever chose it: never the ambient reading.
     night: !ref.watch(uiThemeProvider.select((t) => t.isLight)),
+    overRead: ref.watch(speedOverReadProvider),
   ),
 );
 

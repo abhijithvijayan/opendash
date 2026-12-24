@@ -241,6 +241,7 @@ abstract final class RiderPrefs {
     PrefsKeys.fwChange,
     PrefsKeys.scooterPeaks,
     PrefsKeys.rpmPerKmh,
+    PrefsKeys.speedOverRead,
     PrefsKeys.uncheckedAllowed,
     PrefsKeys.uncheckedLater,
     PrefsKeys.phoneCallsConsent,

@@ -94,6 +94,7 @@ class SystemStatus(private val context: Context, private val onChange: (String, 
     private val main = Handler(Looper.getMainLooper())
     private val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private val telephony = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+    private val gpsSpeed = GpsSpeed(context, onChange)
     private val wifiNetworks = HashSet<Network>()
     private val wifiAddresses = HashMap<Network, String>()
 
@@ -293,6 +294,7 @@ class SystemStatus(private val context: Context, private val onChange: (String, 
         connectivity.unregisterNetworkCallback(networkCallback)
         connectivity.unregisterNetworkCallback(mobileCallback)
         stopWifiName()
+        gpsSpeed.stop()
         main.removeCallbacks(recheck)
         try {
             context.unregisterReceiver(btReceiver)
@@ -394,6 +396,8 @@ class SystemStatus(private val context: Context, private val onChange: (String, 
             wifiNameAccess = access
             registerWifiNameCallback()
         }
+        // The same permission and location switch.
+        gpsSpeed.refresh()
         val info: WifiInfo? = when {
             !wifi -> null
             Build.VERSION.SDK_INT >= 31 -> synchronized(wifiInfos) { wifiInfos.values.firstOrNull { it != null } }
