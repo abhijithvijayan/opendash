@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/constants.dart' show appVersion;
 import 'package:opendash/models/app_catalog.dart';
 import 'package:opendash/models/catalog_format.dart';
 import 'package:opendash/screens/apps/app_icons.dart';
+import 'package:opendash/state/notices_state.dart' show noticeApplies;
 import 'package:opendash/themes/registry.dart';
 
 /// catalog/catalog.json as it is now: what the App list workflow signs and
@@ -280,6 +282,21 @@ void main() {
 
   test('notices an older OpenDash cannot read right carry the minVersion that keeps it off', () {
     expect(noticeAuthorProblems(doc!.notices), isEmpty);
+  });
+
+  test("a notice about an unofficial copy reaches that copy's dash or the phones beside it, never an OpenDash dash", () {
+    final copies = readNotices(doc!.notices).notices.where((n) => n.id.startsWith('unofficial-')).toList();
+    bool onDash(CatalogNotice n, String version) =>
+        n.onDash && noticeApplies(n, version: version, beta: false, generation: '1', moveOs: 4, now: DateTime(2027));
+    for (final n in copies) {
+      for (final v in [appVersion, '0.6.0-beta.7', '0.6.3', '0.7.0-beta.1', '1.0.0']) {
+        expect(onDash(n, v), isFalse, reason: '${n.id} on OpenDash $v');
+      }
+      // The companion judges a `both` notice by the dash's Android build: a
+      // copy built without one is 1, every OpenDash release far above 100.
+      if (n.onPhone) expect(n.maxVersion, '0.0.1', reason: n.id);
+    }
+    expect(copies.where((n) => onDash(n, '1.0.0-beta.0')).map((n) => n.id), ['unofficial-ritdash-1-0-0-beta-0']);
   });
 
   test('the companion installed on the scooter is warned about, as the phone app it is', () {
