@@ -34,7 +34,7 @@ void main() {
   group('who gets the guide', () {
     test('a rider from 0.4, 0.5 or before any notes, on the release that carries it or later', () {
       for (final seen in ['0', '0.4.0', '0.5.0', '0.5.0-beta.8']) {
-        for (final version in [upgradeGuideFirst, '0.6.0', '0.6.1', '0.6.3']) {
+        for (final version in [upgradeGuideFirst, '0.6.0', '0.6.1', '0.6.3', '0.6.4']) {
           expect(upgradeGuideFor(seen, version), upgradeGuide, reason: '$seen → $version');
         }
       }
@@ -47,6 +47,7 @@ void main() {
       // A 0.6 rider gets 0.6.3's own notes, not the guide again.
       expect(upgradeGuideFor('0.6.0', '0.6.3'), isNull);
       expect(upgradeGuideFor('0.6.2', '0.6.3'), isNull);
+      expect(upgradeGuideFor('0.6.3', '0.6.4'), isNull);
     });
 
     test('every page has a title for a 7-inch screen and two lines under it', () {

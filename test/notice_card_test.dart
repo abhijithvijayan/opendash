@@ -18,6 +18,7 @@ import 'package:opendash/services/trusted_clock.dart';
 import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/greeting_state.dart';
 import 'package:opendash/state/notices_state.dart';
+import 'package:opendash/state/official_build.dart';
 import 'package:opendash/state/flagged_prompt.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:opendash/state/apps_state.dart';
@@ -408,6 +409,20 @@ void main() {
       expect(card, findsNothing);
     });
   
+    // An unofficial build (catalogWithheldProvider) loses the app list and
+    // the gallery, never what the catalogue tells riders: notices are how a
+    // clone's riders are reached, and a flagged app is a safety matter.
+    testWidgets('an unofficial build still gets notices and flagged-app warnings', (tester) async {
+      final unofficial = <Override>[unofficialBuildProvider.overrideWith((ref) async => true)];
+      var c = await start(tester, const [fix], extra: unofficial);
+      expect(c.read(catalogWithheldProvider), isTrue);
+      expect(card, findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      c = await start(tester, const [modNotice], platform: withMod(), flagged: const [mod], extra: unofficial);
+      expect(c.read(catalogWithheldProvider), isTrue);
+      expect(c.read(flaggedPromptPendingProvider), contains('test-mod'));
+    });
+
     testWidgets('the app\'s own removal card goes first: no second card for the same app', (tester) async {
       final c = await start(tester, const [modNotice], platform: withMod(), flagged: const [mod]);
       expect(c.read(flaggedPromptPendingProvider), contains('test-mod'));
