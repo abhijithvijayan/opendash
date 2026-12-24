@@ -57,6 +57,19 @@ class AppIcon extends StatelessWidget {
   }
 }
 
+/// Apps' Get more apps tile: three squares of a grid and a plus for the
+/// fourth, in the glyphs' stroke.
+class StoreMoreIcon extends StatelessWidget {
+  const StoreMoreIcon({super.key, required this.color, this.size = 64});
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _AppIconPainter(_getMore, color));
+}
+
+const _getMore = 'opendash:get-more';
+
 class _AppIconPainter extends CustomPainter {
   _AppIconPainter(this.appId, this.color);
   final String appId;
@@ -235,6 +248,13 @@ class _AppIconPainter extends CustomPainter {
           ..lineTo(w * 0.62, h * 0.44);
         canvas.drawPath(arrow, stroke);
         canvas.drawLine(Offset(w * 0.34, h * 0.66), Offset(w * 0.66, h * 0.36), stroke);
+      case _getMore:
+        final r = Radius.circular(w * 0.06);
+        for (final (x, y) in [(0.14, 0.14), (0.56, 0.14), (0.14, 0.56)]) {
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(w * x, h * y, w * 0.3, h * 0.3), r), stroke);
+        }
+        canvas.drawLine(Offset(w * 0.71, h * 0.58), Offset(w * 0.71, h * 0.84), stroke);
+        canvas.drawLine(Offset(w * 0.58, h * 0.71), Offset(w * 0.84, h * 0.71), stroke);
       case CatalogApp.stockDashboardId:
         final house = Path()
           ..moveTo(w * 0.12, h * 0.5)
