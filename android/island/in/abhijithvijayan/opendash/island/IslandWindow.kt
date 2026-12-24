@@ -1341,7 +1341,7 @@ class IslandWindow(
             }
             MotionEvent.ACTION_MOVE -> {
                 travelled = max(travelled, max(abs(e.rawX - downX), abs(e.rawY - downY)))
-                if (travelled > scale.pxf(IslandGesture.SLOP)) cancelHold()
+                if (travelled > scale.pxf(IslandGesture.holdTravel(bool("moving")))) cancelHold()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> cancelHold()
         }
@@ -1359,8 +1359,12 @@ class IslandWindow(
         cancelHold()
         val check = Runnable {
             holdCheck = null
-            val held = IslandGesture.holdReached(scale.design(travelled), SystemClock.uptimeMillis() - downAt) && !dragging && !stretching
+            // A pull that has begun to stretch the island but is still
+            // inside the hold's reach at [IslandGesture.HOLD_MS] was a held
+            // finger's jitter: the hold wins, the stretch springs back.
+            val held = IslandGesture.holdReached(scale.design(travelled), SystemClock.uptimeMillis() - downAt, bool("moving")) && !dragging
             if (held && movable()) {
+                springBack()
                 holdIn.cancel()
                 holdOut.cancel()
                 holdP = 1f
@@ -1439,7 +1443,6 @@ class IslandWindow(
             if (abs(dy) <= IslandGesture.SLOP || abs(dy) <= abs(dx)) return false
             spring?.cancel()
             stretching = true
-            cancelHold()
             stretchBase = destH
             // One resize at the start, to the most it can stretch to: a
             // resize per frame is a relayout and a new buffer each time.

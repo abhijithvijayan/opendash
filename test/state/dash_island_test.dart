@@ -2270,8 +2270,10 @@ void main() {
         b.emit('outside');
         expect(b.sets.last['state'], 'panel');
         expect(_logged('island', 'outside_ignored'), hasLength(2));
+        async.elapse(DashIsland.toggleGrace);
         b.emit('tap', {'id': 'row'});
         expect(b.sets.last['state'], 'compact');
+        async.elapse(DashIsland.toggleGrace);
         b.emit('tap', {'id': 'row'});
         async.elapse(DashIsland.outsideGrace - const Duration(milliseconds: 100));
         b.emit('outside');
@@ -2279,6 +2281,29 @@ void main() {
         async.elapse(const Duration(milliseconds: 100));
         b.emit('outside');
         expect(b.sets.last['state'], 'compact');
+      });
+    });
+
+    test('taps on the island just after the panel opened or closed are the same split press (OpenPlay, 2026-12-24 18:21)', () {
+      island((async, c, b, platform, v) {
+        open(async, c, auto);
+        b.emit('tap', {'id': 'row'});
+        expect(b.sets.last['state'], 'panel');
+        async.elapse(const Duration(milliseconds: 311));
+        b.emit('tap', {'id': 'row'});
+        expect(b.sets.last['state'], 'panel', reason: 'the panel stays open under the rest of the press');
+        expect(_logged('island', 'tap_ignored').last, containsPair('why', 'just_toggled'));
+        async.elapse(DashIsland.toggleGrace);
+        b.emit('tap', {'id': 'row'});
+        expect(b.sets.last['state'], 'compact', reason: 'a later tap closes it');
+        async.elapse(const Duration(milliseconds: 98));
+        b.emit('tap', {'id': 'row'});
+        expect(b.sets.last['state'], 'compact', reason: 'and a split press does not open it again');
+        async.elapse(DashIsland.toggleGrace);
+        b.emit('gesture', {'kind': 'pull_down', 'up': 1});
+        expect(b.sets.last['state'], 'panel');
+        b.emit('tap', {'id': 'hazard'});
+        expect(_logged('island', 'tap_ignored').where((e) => e['id'] == 'hazard'), isEmpty, reason: 'buttons are never held back');
       });
     });
 
@@ -2533,6 +2558,7 @@ void main() {
         expect(b.sets.last['opens'], isTrue, reason: 'the handle shows that it opens');
         b.emit('tap', {'id': 'row'});
         expect(b.sets.last['opens'], isFalse);
+        async.elapse(DashIsland.toggleGrace);
         b.emit('tap', {'id': 'row'});
         expect(b.sets.last['state'], 'compact');
         expect(b.sets.last['sub'], isNull, reason: 'opened once: not told again');
