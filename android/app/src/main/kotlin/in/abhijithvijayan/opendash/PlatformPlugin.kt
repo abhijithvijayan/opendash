@@ -1154,7 +1154,10 @@ class PlatformPlugin private constructor(
         // OpenDash's own parts are not apps to list: the helper, the link
         // engine, and any other app under OpenDash's package signed like it.
         val own = setOf(activity.packageName, HelperContract.HELPER, LinkContract.ENGINE)
-        val isOwnPart = { pkg: String -> PartInstall.isPart(activity, pkg) && PartInstall.signedLikeUs(activity, pkg) }
+        // OpenAuto and OpenPlay carry OpenDash's name and key but are apps
+        // the rider opens: listed, so their tiles show their own icons.
+        val riderApps = setOf("${activity.packageName}.auto", "${activity.packageName}.play")
+        val isOwnPart = { pkg: String -> pkg !in riderApps && PartInstall.isPart(activity, pkg) && PartInstall.signedLikeUs(activity, pkg) }
         val packages = linkedSetOf<String>()
         for (category in listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_HOME)) {
             pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(category), 0)

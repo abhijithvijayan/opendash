@@ -32,7 +32,10 @@ class FlaggedAppCard extends ConsumerStatefulWidget {
   static String title(List<WarnedApp> apps) => apps.length == 1 ? 'Remove ${apps.single.name}?' : 'Remove ${apps.length} flagged apps?';
 
   static String body(List<WarnedApp> apps) {
-    if (apps.length == 1) return '${apps.single.reason} Keep it only if you rely on it.';
+    if (apps.length == 1) {
+      final reason = apps.single.reason;
+      return reason.contains('rely on it') ? reason : '$reason Keep it only if you rely on it.';
+    }
     final labels = [for (final w in apps.take(3)) w.app.label.length > 24 ? '${w.app.label.substring(0, 23)}…' : w.app.label];
     final more = apps.length > 3 ? ' and ${apps.length - 3} more' : '';
     final named = apps.length <= 3 ? '${labels.take(labels.length - 1).join(', ')} and ${labels.last}' : '${labels.join(', ')}$more';

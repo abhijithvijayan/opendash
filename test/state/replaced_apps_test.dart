@@ -101,7 +101,7 @@ void main() {
     test('a tap asks first, and logs only the id and what was done', () {
       expect(n().ask(app('android-auto'), app('openauto')), isTrue);
       expect(c.read(replacedCardProvider)?.oldName, 'Headunit Revived');
-      expect(c.read(replacedCardProvider)?.newName, 'OpenAuto');
+      expect(c.read(replacedCardProvider)?.newName, 'Android Auto (OpenAuto)');
       n().dismiss();
       expect(c.read(replacedCardProvider), isNull);
       expect(events(), [
