@@ -60,7 +60,8 @@ class NavBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Ola Maps' own guidance, or a projection app's (dashNavProvider).
+    // Ola Maps' own guidance, a projection app's or a maps app's on the
+    // head unit (dashNavProvider).
     final nav = ref.watch(dashNavProvider);
     final active = nav.active;
     final instruction = nav.instruction;
@@ -98,11 +99,26 @@ class NavBar extends ConsumerWidget {
             ),
             child: Row(
               children: [
-                TurnIcon(
-                  kind: nav.kind ?? turnKindFor(instruction),
-                  color: theme.bone,
-                  hole: theme.inkLift,
-                ),
+                if (nav.icon case final icon?)
+                  // The app's own arrow; one drawn in a single colour takes
+                  // the bar's, so it reads in light and dark alike.
+                  Image.memory(
+                    icon,
+                    key: const ValueKey('nav-turn-image'),
+                    width: 32,
+                    height: 32,
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                    color: nav.iconMono ? theme.bone : null,
+                    colorBlendMode: nav.iconMono ? BlendMode.srcIn : null,
+                    errorBuilder: (_, _, _) => TurnIcon(kind: turnKindFor(instruction), color: theme.bone, hole: theme.inkLift),
+                  )
+                else
+                  TurnIcon(
+                    kind: nav.kind ?? turnKindFor(instruction),
+                    color: theme.bone,
+                    hole: theme.inkLift,
+                  ),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Text(

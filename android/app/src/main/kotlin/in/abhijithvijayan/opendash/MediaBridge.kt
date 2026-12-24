@@ -554,6 +554,20 @@ class MediaBridge(
     }
 }
 
-/// Exists only so Android will list other apps' media sessions for
-/// [MediaBridge]: it reads no notification.
-class ProjectionMediaListener : android.service.notification.NotificationListenerService()
+/// Exists so Android will list other apps' media sessions for
+/// [MediaBridge], and hands the turn-by-turn notifications of navigation
+/// apps to [NavNotifications] (only those Dart watches; nothing else is
+/// read).
+class ProjectionMediaListener : android.service.notification.NotificationListenerService() {
+    override fun onListenerConnected() = NavNotifications.connected(this)
+
+    override fun onListenerDisconnected() = NavNotifications.disconnected(this)
+
+    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
+        if (sbn != null) NavNotifications.posted(sbn)
+    }
+
+    override fun onNotificationRemoved(sbn: android.service.notification.StatusBarNotification?) {
+        if (sbn != null) NavNotifications.removed(sbn)
+    }
+}

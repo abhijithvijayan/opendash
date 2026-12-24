@@ -173,6 +173,7 @@ class MainActivity : FlutterActivity() {
         CompanionQuery.attach(flutterEngine.dartExecutor.binaryMessenger)
         ProjectionLink.attach(flutterEngine.dartExecutor.binaryMessenger)
         StockNavigation.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        NavNotifications.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         TouchWatch.start(applicationContext)
         AppsOverlay.attach(this, flutterEngine)
     }
@@ -183,6 +184,7 @@ class MainActivity : FlutterActivity() {
         CompanionQuery.detach(flutterEngine.dartExecutor.binaryMessenger)
         ProjectionLink.detach(flutterEngine.dartExecutor.binaryMessenger)
         StockNavigation.detach()
+        NavNotifications.detach()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
