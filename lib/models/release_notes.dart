@@ -193,16 +193,18 @@ const releaseNotes = <String, ReleaseNotes>{
   // What changed since 0.6.3, for a rider already on 0.6. One coming from
   // 0.4 or 0.5 gets [upgradeGuide] instead (`upgradeGuideFor`).
   '0.6.4': ReleaseNotes('0.6.4', [
-    ReleaseNote('v064-projection', "OpenAuto and OpenPlay: OpenDash's own Android Auto and CarPlay, in Apps.",
+    ReleaseNote('v064-projection', "OpenAuto and OpenPlay: OpenDash's own Android Auto and CarPlay. Tap in Apps to install.",
         kind: NoteKind.added),
-    ReleaseNote('v064-turns', 'Their turn-by-turn shows on the dash when you go back to it.',
+    ReleaseNote('v064-turns', 'Turns from Ola Maps, Google Maps, Waze, OpenAuto and OpenPlay show on the dash.',
         kind: NoteKind.added),
-    ReleaseNote('v064-navigation', 'Navigation in Apps opens as on the stock dash: search works, in your light or dark.',
+    ReleaseNote('v064-navigation', 'Ola Maps in Apps opens as on the stock dash, and comes back to your route.',
         kind: NoteKind.improved),
     ReleaseNote('v064-replaced', 'Headunit Revived, DiPlay and Brave say Replaced. Nothing goes unless you choose.',
         kind: NoteKind.improved),
     ReleaseNote('v064-untrusted', 'Apps OpenDash does not trust say Not trusted on their tile.',
         kind: NoteKind.improved),
+    ReleaseNote('v064-island-ride', 'The island stays open when you move off or stop at a light.',
+        kind: NoteKind.fixed),
     ReleaseNote('v064-island', 'On some Gen 3 scooters the island over apps no longer flickers every second.',
         kind: NoteKind.fixed),
   ]),
