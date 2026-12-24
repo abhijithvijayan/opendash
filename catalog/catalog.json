@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "issued": 26,
+  "issued": 27,
   "apps": [
     {
       "id": "openauto",
@@ -13,7 +13,7 @@
       "releaseUrl": "https://github.com/abhijithvijayan/opendash-auto/releases",
       "signer": "25f012a33b86ab2365b480b594998a131fa8e0edc3768c9e258440f98d4ba7ee",
       "license": "AGPL-3.0",
-      "asset": "OpenAuto-.*\\.apk",
+      "asset": "opendash-auto-.*\\.apk",
       "requiresPhone": "Needs an Android phone",
       "projection": true,
       "recommended": true,
@@ -29,7 +29,7 @@
       "releaseUrl": "https://github.com/abhijithvijayan/opendash-play/releases",
       "signer": "25f012a33b86ab2365b480b594998a131fa8e0edc3768c9e258440f98d4ba7ee",
       "license": "GPL-3.0",
-      "asset": "OpenPlay-.*\\.apk",
+      "asset": "opendash-play-.*\\.apk",
       "previews": true,
       "requiresPhone": "Needs an iPhone",
       "projection": true,

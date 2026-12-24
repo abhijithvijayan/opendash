@@ -151,7 +151,7 @@ void main() {
       expect(app.shownWith(AppStatus.notInstalled, build: kFirstCatalogBuild, beta: false), isTrue);
       expect(app.icon, apps[old]!.id, reason: 'the glyph its tile had');
       expect(apps[old]!.replacedBy, id);
-      expect(RegExp('^${app.asset}\$').hasMatch('${id == 'openauto' ? 'OpenAuto' : 'OpenPlay'}-1.2.0.apk'), isTrue);
+      expect(RegExp('^${app.asset}\$').hasMatch('${id == 'openauto' ? 'opendash-auto' : 'opendash-play'}-1.2.0.apk'), isTrue);
     }
   });
 
