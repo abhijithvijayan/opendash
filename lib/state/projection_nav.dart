@@ -6,6 +6,7 @@ import '../providers/mock_provider.dart';
 import '../services/analytics_logger.dart';
 import '../widgets/overlays/nav_bar.dart' show TurnKind;
 import 'format_settings.dart';
+import 'stock_navigation.dart' show olaMapsGuidanceProvider;
 
 /// A projection app's phone session (`ProjectionContract.SESSION_*`).
 enum ProjectionSession {
@@ -266,8 +267,8 @@ class DashNav {
   final String time;
   final String total;
 
-  /// The phone's structured turn; null for Ola Maps, whose instruction
-  /// text is all there is.
+  /// The structured turn: the phone's, or Ola Maps' icon name where it is
+  /// one known here; null when the instruction text is all there is.
   final TurnKind? kind;
 
   bool get active => source != NavSource.none;
@@ -287,6 +288,11 @@ class DashNav {
 }
 
 final dashNavProvider = Provider<DashNav>((ref) {
+  // Ola Maps' own service, while OpenDash is bound to it
+  // (`StockNavigation`): its strings as they came.
+  if (ref.watch(olaMapsGuidanceProvider) case final g?) {
+    return DashNav(source: NavSource.olaMaps, instruction: g.instruction, distance: g.distance, time: g.time, total: g.total, kind: g.kind);
+  }
   final ola = ref.watch(
     vehicleProvider.select(
       (v) => (v.navActive, v.nextTurnDirection, v.distanceToTurn, v.navTotalTime, v.navTotalDistance),
@@ -317,7 +323,11 @@ final dashNavProvider = Provider<DashNav>((ref) {
 void dismissDashNav(WidgetRef ref) {
   switch (ref.read(dashNavProvider).source) {
     case NavSource.olaMaps:
-      ref.read(vehicleProvider.notifier).dismissNav();
+      if (ref.read(olaMapsGuidanceProvider) != null) {
+        ref.read(olaMapsGuidanceProvider.notifier).dismiss();
+      } else {
+        ref.read(vehicleProvider.notifier).dismissNav();
+      }
     case NavSource.projection:
       ref.read(projectionNavProvider.notifier).dismiss();
     case NavSource.none:

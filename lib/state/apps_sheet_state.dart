@@ -108,8 +108,8 @@ class SheetApp {
 /// An outside app that is not [present] and that [howTo] allows has a tile
 /// that shows how to get it, unless some other copy is on the head unit
 /// (that one has its own tile, and two of one name would confuse).
-/// [navigation]: the scooter's own navigation app, under Android's name and
-/// icon, in Ride. A present entry the catalogue replaced carries its
+/// [navigation]: the scooter's own navigation app, as Ola Maps with
+/// OpenDash's icon for it, in Ride. A present entry the catalogue replaced carries its
 /// replacement ([SheetApp.replacedBy]).
 List<SheetApp> sheetApps({
   required Iterable<CatalogApp> catalog,

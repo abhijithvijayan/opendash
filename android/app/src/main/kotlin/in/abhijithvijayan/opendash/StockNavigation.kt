@@ -25,8 +25,18 @@ import java.util.concurrent.Executors
 /// ([StockNavContract]).
 ///
 /// A relay: Dart says when to probe, bind, theme, open and unbind
-/// (`lib/state/stock_navigation.dart`); what the app's buttons and the
-/// binding do comes back as `event` with no decision taken here.
+/// (`lib/state/stock_navigation.dart`); what the app's buttons, its route
+/// and the binding do comes back as `event` with no decision taken here.
+///
+/// The app keeps every callback it is handed for as long as its service
+/// lives, and hands each new one the last press it saw (each callback is
+/// a new subscription to a conflated broadcast channel, in the app's
+/// 4.2.73 and, by its shape, 7.1.17): handed a new callback
+/// at every bind, it called Exit at once and then every old one at each
+/// press (owner's log, 2026-12-24). So OpenDash has one callback of each
+/// kind for as long as it runs, and hands the buttons and progress ones
+/// over only to a service it has not handed them to ([registeredOn]); the
+/// state one goes at every bind, for the state the app answers it with.
 object StockNavigation {
     const val NAV_PACKAGE = "com.olaelectric.olaevnavigation"
     private const val NAV_SERVICE = "com.olaelectric.navigation.service.NavigationService"
@@ -50,7 +60,14 @@ object StockNavigation {
     private var connection: ServiceConnection? = null
     private var pendingBind: MethodChannel.Result? = null
     private var pendingOpen: MethodChannel.Result? = null
-    private var buttons: Callback? = null
+
+    /// OpenDash's callbacks for [Callbacks.contract], made once.
+    private var callbacks: Callbacks? = null
+
+    /// The service the callbacks were last handed to. Kept after an unbind
+    /// so the same service, bound again, is recognised (Android hands back
+    /// the same proxy while one is held) and not given them twice.
+    @Volatile private var registeredOn: IBinder? = null
 
     fun attach(context: Context, messenger: BinaryMessenger) {
         this.context = context.applicationContext
@@ -103,6 +120,7 @@ object StockNavigation {
                     "why" to contractWhy,
                     "screens" to (c?.destinations?.keys?.toList() ?: emptyList<String>()),
                     "buttons" to (c?.buttons?.codes?.values?.toList() ?: emptyList<String>()),
+                    "watches" to listOfNotNull(c?.state?.let { "state" }, c?.progress?.let { "progress" }),
                 )
             }
             main.post { result.success(out) }
@@ -136,6 +154,8 @@ object StockNavigation {
             "why" to why,
             "screens" to (c?.destinations?.size ?: 0),
             "buttons" to (c?.buttons?.codes?.size ?: 0),
+            "state" to (c?.state != null),
+            "progress" to (c?.progress != null),
             "took_ms" to System.currentTimeMillis() - started,
         ))
         return c
@@ -190,17 +210,20 @@ object StockNavigation {
             fragmentCodes = codes(fragment),
             btn = callback("BtnCallbacks"),
             exitBtn = callback("ExitBtnCallback"),
+            stateCb = callback("INavigationStateCallback"),
+            states = numbered("NavigationState"),
+            progressCb = callback("IProgressChangeCallback"),
         )
     }
 
     // --- Binding ----------------------------------------------------------------
 
     private fun bind(result: MethodChannel.Result) {
-        val ctx = context ?: return result.success(false)
-        val c = contract ?: return result.success(false)
-        if (remote != null) return result.success(true)
+        val ctx = context ?: return result.success(NOT_BOUND)
+        val c = contract ?: return result.success(NOT_BOUND)
+        if (remote != null) return result.success(mapOf("ok" to true, "fresh" to false))
         if (connection != null) {
-            pendingBind?.success(false)
+            pendingBind?.success(NOT_BOUND)
             pendingBind = result
             return
         }
@@ -210,22 +233,37 @@ object StockNavigation {
                 val waiting = pendingBind
                 pendingBind = null
                 worker.execute {
-                    val cb = c.buttons?.let { b ->
-                        Callback(b.descriptor) { code ->
-                            NavCalls.button(c, code)?.let { what -> main.post { event(what) } }
+                    val cbs = callbacksFor(c)
+                    val fresh = !(service === registeredOn && service.isBinderAlive)
+                    var refused = false
+                    fun watch(w: StockNavContract.Watch?, cb: Callback?) {
+                        if (w == null || cb == null) return
+                        try {
+                            call(w.call) { out -> NavCalls.watch(c, cb, out) }
+                        } catch (e: Exception) {
+                            Log.w(TAG, "watch: $e")
                         }
                     }
-                    val registered = cb == null || try {
-                        call(c.buttons!!.setCall) { w -> NavCalls.buttons(c, cb, w) }
-                        true
-                    } catch (e: Exception) {
-                        Log.w(TAG, "button callback: $e")
-                        false
+                    if (fresh) {
+                        cbs.buttons?.let { cb ->
+                            try {
+                                call(c.buttons!!.setCall) { w -> NavCalls.buttons(c, cb, w) }
+                            } catch (e: Exception) {
+                                Log.w(TAG, "button callback: $e")
+                                refused = true
+                            }
+                        }
+                        watch(c.progress, cbs.progress)
+                        if (!refused) registeredOn = service
                     }
+                    // Handed over at every bind: the app answers a new one with
+                    // the route's state at once, and Dart decides by it (a
+                    // route started while unbound is never replaced). A state
+                    // heard twice is the same state.
+                    watch(c.state, cbs.state)
                     main.post {
-                        buttons = cb
-                        waiting?.success(true)
-                        if (!registered) event("buttons_refused")
+                        waiting?.success(mapOf("ok" to true, "fresh" to fresh))
+                        if (refused) event("buttons_refused")
                     }
                 }
             }
@@ -248,7 +286,7 @@ object StockNavigation {
                 ctx.unbindService(conn)
             } catch (_: Exception) {
             }
-            return result.success(false)
+            return result.success(NOT_BOUND)
         }
         connection = conn
         pendingBind = result
@@ -256,7 +294,7 @@ object StockNavigation {
 
     private fun gone(why: String) {
         val wasConnected = remote != null || pendingBind != null
-        pendingBind?.success(false)
+        pendingBind?.success(NOT_BOUND)
         pendingBind = null
         unbind()
         if (wasConnected) event(why)
@@ -265,10 +303,9 @@ object StockNavigation {
     private fun unbind() {
         pendingOpen?.success(false)
         pendingOpen = null
-        pendingBind?.success(false)
+        pendingBind?.success(NOT_BOUND)
         pendingBind = null
         remote = null
-        buttons = null
         val conn = connection ?: return
         connection = null
         try {
@@ -300,7 +337,7 @@ object StockNavigation {
         if (remote == null || name !in c.destinations) return result.success(false)
         pendingOpen?.success(false)
         pendingOpen = result
-        val answer = Callback(c.fragmentCallback) { code ->
+        val answer = Callback(c.fragmentCallback) { code, _ ->
             NavCalls.fragment(c, code)?.let { what -> main.post { finishOpen(result, what == "success") } }
         }
         worker.execute {
@@ -339,17 +376,61 @@ object StockNavigation {
         }
     }
 
-    private fun event(what: String) {
+    private fun event(what: String, extra: Map<String, Any?> = emptyMap()) {
         try {
-            channel?.invokeMethod("event", mapOf("what" to what))
+            channel?.invokeMethod("event", extra + ("what" to what))
         } catch (_: Exception) {
         }
+    }
+
+    private val NOT_BOUND = mapOf("ok" to false, "fresh" to false)
+
+    private class Callbacks(val contract: StockNavContract, val buttons: Callback?, val state: Callback?, val progress: Callback?)
+
+    /// One callback of each kind per contract read, for as long as OpenDash
+    /// runs. What they hear goes to Dart as it came: a button's name, the
+    /// state's name, the progress strings (never logged here).
+    private fun callbacksFor(c: StockNavContract): Callbacks {
+        callbacks?.takeIf { it.contract === c }?.let { return it }
+        registeredOn = null
+        val buttons = c.buttons?.let { b ->
+            Callback(b.descriptor) { code, _ ->
+                NavCalls.button(c, code)?.let { what -> main.post { event(what) } }
+            }
+        }
+        val state = c.state?.let { w ->
+            Callback(w.descriptor) { code, data ->
+                if (w.codes[code] == "state") {
+                    val name = NavCalls.state(c, reader(data)) ?: "unknown"
+                    main.post { event("state", mapOf("state" to name)) }
+                }
+            }
+        }
+        val progress = c.progress?.let { w ->
+            Callback(w.descriptor) { code, data ->
+                when (w.codes[code]) {
+                    "progress" -> {
+                        val p = NavCalls.progress(reader(data)) ?: emptyMap()
+                        main.post { event("progress", p) }
+                    }
+                    "arrival" -> main.post { event("arrival") }
+                    // Its message is not read: it could name a place.
+                    "progress_error" -> main.post { event("progress_error") }
+                }
+            }
+        }
+        return Callbacks(c, buttons, state, progress).also { callbacks = it }
+    }
+
+    private fun reader(p: Parcel) = object : NavReader {
+        override fun int() = p.readInt()
+        override fun string(): String? = p.readString()
     }
 
     /// One of OpenDash's callbacks, answering the interface it stands for.
     /// A call it has no meaning for (Choose contact, Stop sharing) is
     /// answered and dropped.
-    private class Callback(private val descriptor: String, private val on: (Int) -> Unit) : Binder() {
+    private class Callback(private val descriptor: String, private val on: (Int, Parcel) -> Unit) : Binder() {
         init {
             attachInterface(null, descriptor)
         }
@@ -361,7 +442,11 @@ object StockNavigation {
             }
             if (code < FIRST_CALL_TRANSACTION || code > LAST_CALL_TRANSACTION) return super.onTransact(code, data, reply, flags)
             data.enforceInterface(descriptor)
-            on(code)
+            try {
+                on(code, data)
+            } catch (e: Exception) {
+                Log.w(TAG, "callback: ${e.javaClass.simpleName}")
+            }
             reply?.writeNoException()
             return true
         }

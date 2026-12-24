@@ -290,12 +290,14 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     }
   }
 
-  /// The picker where the app's screens can be asked for, else the app
-  /// as it opens.
+  /// Ola Maps where it was when a route runs or the rider is in the middle
+  /// of it (owner, 2026-12-24: the picker's Search replaced a running
+  /// route); else the picker, Open first; else the app as it opens.
   Future<void> _openNavigation() async {
-    final support = ref.read(stockNavigationProvider) ?? await ref.read(stockNavigationProvider.notifier).probe();
+    final notifier = ref.read(stockNavigationProvider.notifier);
+    final support = ref.read(stockNavigationProvider) ?? await notifier.probe();
     if (!mounted) return;
-    if (support.picks) {
+    if (support.picks && !notifier.resumes) {
       logModalShow('navigation_picker', reason: 'user');
       setState(() => _navPicker = true);
     } else {
@@ -303,10 +305,11 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     }
   }
 
-  void _closeNavPicker(String button, [NavScreen? screen]) {
+  /// [go]: the picker's Open ([screen] null) or one of its screens.
+  void _closeNavPicker(String button, {bool go = false, NavScreen? screen}) {
     logModalDismiss('navigation_picker', reason: 'user', extra: {'button': button});
     setState(() => _navPicker = false);
-    if (screen != null) ref.read(appsSheetActionsProvider).navigation(widget.surface, screen);
+    if (go) ref.read(appsSheetActionsProvider).navigation(widget.surface, screen);
   }
 
   void _openRecent(String package) {
@@ -317,8 +320,12 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     // Opened once through the warning, a flagged app is in Recent: it goes
     // through the warning again, never one tap past it.
     final warned = ref.read(outsideAppsProvider).warned.where((w) => w.app.package == package).firstOrNull;
+    final nav = ref.read(stockNavigationProvider);
     if (warned != null) {
       actions.warnedOpen(widget.surface, warned);
+    } else if (nav != null && nav.openable && nav.package == package) {
+      // Back where it was, through its service as from its tile.
+      actions.navigation(widget.surface, null);
     } else if (entry != null) {
       _launchOrAsk(entry);
     } else {
@@ -633,6 +640,8 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     for (final a in appCatalog) {
       labels[a.package] = a.name;
     }
+    final nav = ref.read(stockNavigationProvider);
+    if (nav != null && nav.package.isNotEmpty) labels[nav.package] = nav.name;
     final notifier = ref.read(recentAppsProvider.notifier);
     return SizedBox(
       key: const ValueKey('apps-sheet-recent'),
@@ -664,7 +673,10 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
                           onTap: () => _openRecent(r.package),
                           child: Row(
                             children: [
-                              InstalledAppIcon(r.package, label: labels[r.package] ?? r.package, size: 44),
+                              if (nav != null && r.package == nav.package)
+                                const OlaMapsIcon(size: 44)
+                              else
+                                InstalledAppIcon(r.package, label: labels[r.package] ?? r.package, size: 44),
                               const SizedBox(width: 10),
                               ConstrainedBox(
                                 constraints: const BoxConstraints(maxWidth: 160),
@@ -1242,9 +1254,13 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
           key: const ValueKey('navigation-picker-dialog'),
           child: NavigationPicker(
             support: nav,
+            onOpen: () {
+              uiTap('navigation-pick', {'screen': 'open'});
+              _closeNavPicker('open', go: true);
+            },
             onPick: (screen) {
               uiTap('navigation-pick', {'screen': screen.name});
-              _closeNavPicker('pick', screen);
+              _closeNavPicker('pick', go: true, screen: screen);
             },
             onCancel: () => _closeNavPicker('cancel'),
           ),
@@ -1304,7 +1320,9 @@ class _Tile extends ConsumerWidget {
     // letter (OpenDash is not in Android's own list of app icons).
     final dashboard = identical(app, AppsSheet.dashboardTile);
     final themes = identical(app, AppsSheet.themesTile);
-    final icon = !dashboard && !themes && (app.installed != null || entry == null)
+    final icon = app.id == stockNavigationId
+        ? OlaMapsIcon(size: size)
+        : !dashboard && !themes && (app.installed != null || entry == null)
         ? InstalledAppIcon(app.package ?? app.id, label: app.label, size: size)
         : Container(
             width: size,
