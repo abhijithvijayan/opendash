@@ -191,6 +191,12 @@ class DashIsland extends Notifier<IslandModel?> {
   /// own press, which the scooter's screen splits into several, landing
   /// beside the island as it grows.
   static const outsideGrace = Duration(seconds: 1);
+
+  /// A tap on the island this soon after a tap or pull opened or closed
+  /// the panel is the same press, split by the scooter's screen: over
+  /// OpenPlay the panel flipped open and shut on taps 98 to 751 ms apart
+  /// while the owner was holding the island (2026-12-24, 18:21).
+  static const toggleGrace = Duration(milliseconds: 800);
   static const volumeFor = Duration(seconds: 2);
   static const confirmWithin = Duration(seconds: 1);
   static const keepAliveEvery = Duration(seconds: 1);
@@ -255,6 +261,7 @@ class DashIsland extends Notifier<IslandModel?> {
 
   /// Running for [outsideGrace] after the panel opened.
   Timer? _outsideGrace;
+  Timer? _toggleGrace;
 
   /// Running for [shortStop] after the riding lockout let go.
   Timer? _stopped;
@@ -427,7 +434,7 @@ class DashIsland extends Notifier<IslandModel?> {
     ref.onDispose(() {
       _idleTimer?.cancel();
       _bridge.onEvent = null;
-      for (final t in [_tuckTimer, _panelTimer, _keepAlive, _toastTimer, _volumeTimer, _confirm, _presenceEnd, _heldMovingTimer, _panelFresh, _outsideGrace, _stopped]) {
+      for (final t in [_tuckTimer, _panelTimer, _keepAlive, _toastTimer, _volumeTimer, _confirm, _presenceEnd, _heldMovingTimer, _panelFresh, _outsideGrace, _toggleGrace, _stopped]) {
         t?.cancel();
       }
     });
@@ -1589,6 +1596,8 @@ class DashIsland extends Notifier<IslandModel?> {
       case 'row' when !dataLive(ref.read(vehicleProvider)):
         uiTap('island-back', {'from': 'not_live'});
         _returnToDashboard(model);
+      case 'row' || 'att' when (_toggleGrace?.isActive ?? false) && (id == 'row' || _passive(model)):
+        logEvent('island', 'tap_ignored', {'id': id, 'why': 'just_toggled', 'open': _panelOpen});
       case 'row':
         if (model.content['guide'] != null) ref.read(islandGuideProvider.notifier).heard('tap');
         if (_panelOpen) {
@@ -1910,6 +1919,8 @@ class DashIsland extends Notifier<IslandModel?> {
     _panelTimer?.cancel();
     _panelFresh?.cancel();
     _outsideGrace?.cancel();
+    _toggleGrace?.cancel();
+    if (cause == 'tap' || cause == 'pull') _toggleGrace = Timer(toggleGrace, () {});
     if (on) {
       _armPanelClose();
       _panelFresh = Timer(panelKeptAfterOpen, () {});

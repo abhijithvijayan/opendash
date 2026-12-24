@@ -2,6 +2,7 @@ package `in`.abhijithvijayan.opendash
 
 import `in`.abhijithvijayan.opendash.island.IslandGesture
 import `in`.abhijithvijayan.opendash.island.IslandGesture.Kind
+import `in`.abhijithvijayan.opendash.island.IslandScale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,10 +26,45 @@ class IslandGestureTest {
         assertEquals(Kind.NONE, IslandGesture.classify(0f, 40f, 40f, 120, pulls = false, moving = true))
     }
 
-    @Test fun `hold needs 500 ms inside the 12 px slop`() {
-        assertTrue(IslandGesture.holdReached(12f, 500))
+    @Test fun `hold needs 500 ms inside a tap's reach`() {
+        assertTrue(IslandGesture.holdReached(24f, 500))
         assertFalse(IslandGesture.holdReached(12f, 499))
-        assertFalse(IslandGesture.holdReached(13f, 600))
+        assertFalse(IslandGesture.holdReached(25f, 600))
+        assertTrue(IslandGesture.holdReached(36f, 600, moving = true))
+        assertFalse(IslandGesture.holdReached(37f, 600, moving = true))
+    }
+
+    @Test fun `the owner's held fingers that wandered 13 to 22 design px are holds (2026-12-24)`() {
+        // Travel comes in design px (IslandScale): 1280 px wide at any dpi,
+        // 0.12 mm each, so 236 dpi changes nothing.
+        val scale = IslandScale.of(1280, 768)
+        for ((travelPx, ms) in listOf(13f to 979L, 20f to 530L, 22f to 600L)) {
+            assertTrue("$travelPx px, $ms ms", IslandGesture.holdReached(scale.design(travelPx), ms))
+        }
+        // The same press on the 800x480 panel travels fewer pixels for the same glass.
+        assertTrue(IslandGesture.holdReached(IslandScale.of(800, 480).design(13.75f), 979))
+    }
+
+    @Test fun `hold reach is never less than a tap's`() {
+        for (moving in listOf(false, true)) {
+            val reach = IslandGesture.holdTravel(moving)
+            assertEquals(Kind.TAP, IslandGesture.classify(0f, 0f, reach, 120, pulls = false, moving = moving))
+            assertTrue(IslandGesture.holdReached(reach, IslandGesture.HOLD_MS, moving))
+        }
+    }
+
+    @Test fun `a press past a tap's time on the island is never a tap`() {
+        for (ms in listOf(301L, 530L, 979L, 5000L)) {
+            assertFalse(IslandGesture.tapCounts("row", ms))
+            assertFalse(IslandGesture.tapCounts("att", ms))
+        }
+    }
+
+    @Test fun `a slow press with jitter is a tap kind, a fast long drag a pull`() {
+        assertEquals(Kind.TAP, IslandGesture.classify(4f, 13f, 13f, 979, pulls = true, moving = false))
+        assertEquals(Kind.TAP, IslandGesture.classify(-20f, 6f, 22f, 530, pulls = true, moving = false))
+        assertEquals(Kind.PULL_DOWN, IslandGesture.classify(3f, 40f, 40f, 200, pulls = true, moving = false))
+        assertEquals(Kind.NONE, IslandGesture.classify(40f, 3f, 40f, 200, pulls = true, moving = false))
     }
 
     @Test fun `a model without pulls keeps the legacy drag at 25 px`() {

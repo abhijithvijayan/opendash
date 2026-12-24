@@ -38,12 +38,19 @@ object IslandGesture {
     fun classify(dx: Float, dy: Float, maxTravel: Float, elapsedMs: Long, pulls: Boolean, moving: Boolean): Kind {
         if (pulls && abs(dy) >= PULL && abs(dy) > abs(dx)) return if (dy > 0) Kind.PULL_DOWN else Kind.PULL_UP
         // On the move the hand shakes, so a little more is a tap.
-        val tapTravel = (if (moving) 3 else 2) * SLOP
+        val tapTravel = holdTravel(moving)
         if (maxTravel <= tapTravel && (!pulls || abs(dy) < PULL)) return Kind.TAP
         return Kind.NONE
     }
 
-    fun holdReached(maxTravel: Float, elapsedMs: Long): Boolean = maxTravel <= SLOP && elapsedMs >= HOLD_MS
+    /// How far a held finger may wander and still be a hold: as far as a
+    /// tap may. A design pixel is 0.12 mm on both panels, so [SLOP] alone
+    /// was 1.4 mm, and the owner's holds of 530 and 979 ms on the scooter
+    /// wandered 13 to 22 (2026-12-24) and were refused.
+    fun holdTravel(moving: Boolean): Float = (if (moving) 3 else 2) * SLOP
+
+    fun holdReached(maxTravel: Float, elapsedMs: Long, moving: Boolean = false): Boolean =
+        maxTravel <= holdTravel(moving) && elapsedMs >= HOLD_MS
 
     /// Whether a tap on hit [id] after a press of [elapsedMs] counts.
     fun tapCounts(id: String, elapsedMs: Long): Boolean = elapsedMs <= TAP_MAX_MS || id !in BODY
