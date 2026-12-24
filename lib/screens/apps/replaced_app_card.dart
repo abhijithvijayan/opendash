@@ -41,9 +41,9 @@ class ReplacedAppCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = ref.watch(uiThemeProvider);
     final oldName = card.oldName, newName = card.newName;
-    final get = _Button(key: const ValueKey('replaced-get'), label: 'Get $newName', filled: !bothInstalled, onTap: onGet);
-    final open = _Button(key: const ValueKey('replaced-open'), label: 'Open $oldName', onTap: onOpen);
-    final remove = _Button(key: const ValueKey('replaced-remove'), label: 'Remove $oldName', filled: bothInstalled, onTap: onRemove);
+    final get = CardButton(key: const ValueKey('replaced-get'), label: 'Get $newName', filled: !bothInstalled, onTap: onGet);
+    final open = CardButton(key: const ValueKey('replaced-open'), label: 'Open $oldName', onTap: onOpen);
+    final remove = CardButton(key: const ValueKey('replaced-remove'), label: 'Remove $oldName', filled: bothInstalled, onTap: onRemove);
     return GestureDetector(
       key: const ValueKey('replaced-card'),
       behavior: HitTestBehavior.opaque,
@@ -122,8 +122,9 @@ class MarkChip extends StatelessWidget {
       );
 }
 
-class _Button extends ConsumerWidget {
-  const _Button({super.key, required this.label, required this.onTap, this.filled = false});
+/// A card's button: filled for the main one, outlined for the rest.
+class CardButton extends ConsumerWidget {
+  const CardButton({super.key, required this.label, required this.onTap, this.filled = false});
   final String label;
   final bool filled;
   final VoidCallback onTap;

@@ -91,6 +91,8 @@ object HelperBridge {
                 kind = d.getString(HelperContract.K_KIND),
                 up = d.getLong(HelperContract.K_UP),
                 choice = d.getString(HelperContract.K_CHOICE),
+                pressMs = d.getLong(HelperContract.K_PRESS_MS, -1L),
+                travel = d.getInt(HelperContract.K_TRAVEL, -1),
             )
             HelperContract.MSG_TAP -> {
                 val id = d.getString(HelperContract.K_ID)

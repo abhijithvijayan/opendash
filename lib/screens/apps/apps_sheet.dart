@@ -48,6 +48,7 @@ import 'app_card.dart';
 import 'app_icons.dart';
 import 'navigation_picker.dart';
 import 'outside_apps_section.dart';
+import 'projection_install_card.dart';
 import 'remove_apps_review.dart';
 import 'replaced_app_card.dart';
 
@@ -110,6 +111,10 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
   /// The navigation app's screens, asked for from its tile.
   bool _navPicker = false;
   CatalogApp? _revokedApp;
+
+  /// The install card of one of OpenDash's own apps, from its tile.
+  CatalogApp? _projectionApp;
+  int? _projectionSize;
   (CatalogApp, String)? _rollbackApp;
   int? _rollbackSize;
   final _marked = <String>{};
@@ -234,6 +239,11 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
       actions.howTo(widget.surface, a.entry!);
       return;
     }
+    if (a.toInstall) {
+      uiTap('apps-tile', {'id': a.entry!.id, 'to_install': true});
+      _projectionTap(a.entry!);
+      return;
+    }
     if (a.id == stockNavigationId && a.entry == null) {
       uiTap('apps-tile', {'id': stockNavigationId});
       _openNavigation();
@@ -254,6 +264,49 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     } else {
       _launchOrAsk(entry);
     }
+  }
+
+  /// A not-installed tile of OpenDash's own: its card; once downloaded,
+  /// Android's installer; while it downloads or installs, its Store row,
+  /// where Cancel is.
+  void _projectionTap(CatalogApp app) {
+    final status = ref.read(appManagerProvider)[app.id] ?? AppStatus.notInstalled;
+    if (status == AppStatus.queued || status == AppStatus.downloading || status == AppStatus.installing) {
+      ref.read(appsFocusProvider.notifier).set(app.id);
+      return;
+    }
+    if (status == AppStatus.ready && !ref.read(appFailuresProvider).containsKey(app.id)) {
+      _install(app);
+      return;
+    }
+    _projectionLog(app, 'shown_card');
+    setState(() {
+      _projectionApp = app;
+      _projectionSize = null;
+    });
+    ref.read(appManagerProvider.notifier).lookup(app).then((r) {
+      if (mounted && _projectionApp == app) setState(() => _projectionSize = r?.size);
+    });
+  }
+
+  void _projectionLog(CatalogApp app, String action) => logEvent('apps', 'projection_tile', {'id': app.id, 'action': action});
+
+  void _projectionInstall() {
+    final app = _projectionApp;
+    if (app == null) return;
+    _projectionLog(app, 'install');
+    setState(() => _projectionApp = null);
+    if (_handedOver(app, SheetHandOver.install)) return;
+    final manager = ref.read(appManagerProvider.notifier);
+    _withAccess(app, 'Before ${app.name} is installed', {Access.install},
+        () => ref.read(appsSheetActionsProvider).fromSheet(widget.surface, () => manager.install(app, overApp: _overApp)));
+  }
+
+  void _projectionNotNow() {
+    final app = _projectionApp;
+    if (app == null) return;
+    _projectionLog(app, 'not_now');
+    setState(() => _projectionApp = null);
   }
 
   /// [entry], or first the card of what replaced it ([ReplacedCardNotifier]).
@@ -290,12 +343,14 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     }
   }
 
-  /// The picker where the app's screens can be asked for, else the app
-  /// as it opens.
+  /// Ola Maps where it was when a route runs or the rider is in the middle
+  /// of it (owner, 2026-12-24: the picker's Search replaced a running
+  /// route); else the picker, Open first; else the app as it opens.
   Future<void> _openNavigation() async {
-    final support = ref.read(stockNavigationProvider) ?? await ref.read(stockNavigationProvider.notifier).probe();
+    final notifier = ref.read(stockNavigationProvider.notifier);
+    final support = ref.read(stockNavigationProvider) ?? await notifier.probe();
     if (!mounted) return;
-    if (support.picks) {
+    if (support.picks && !notifier.resumes) {
       logModalShow('navigation_picker', reason: 'user');
       setState(() => _navPicker = true);
     } else {
@@ -303,10 +358,11 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     }
   }
 
-  void _closeNavPicker(String button, [NavScreen? screen]) {
+  /// [go]: the picker's Open ([screen] null) or one of its screens.
+  void _closeNavPicker(String button, {bool go = false, NavScreen? screen}) {
     logModalDismiss('navigation_picker', reason: 'user', extra: {'button': button});
     setState(() => _navPicker = false);
-    if (screen != null) ref.read(appsSheetActionsProvider).navigation(widget.surface, screen);
+    if (go) ref.read(appsSheetActionsProvider).navigation(widget.surface, screen);
   }
 
   void _openRecent(String package) {
@@ -317,8 +373,12 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     // Opened once through the warning, a flagged app is in Recent: it goes
     // through the warning again, never one tap past it.
     final warned = ref.read(outsideAppsProvider).warned.where((w) => w.app.package == package).firstOrNull;
+    final nav = ref.read(stockNavigationProvider);
     if (warned != null) {
       actions.warnedOpen(widget.surface, warned);
+    } else if (nav != null && nav.openable && nav.package == package) {
+      // Back where it was, through its service as from its tile.
+      actions.navigation(widget.surface, null);
     } else if (entry != null) {
       _launchOrAsk(entry);
     } else {
@@ -338,7 +398,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
   /// A long press on a tile: Remove, through Android's own dialog, for an
   /// app the rider installed; a word on why not for the rest.
   void _askRemove(SheetApp a) {
-    if (AppsSheet.own(a) || a.howTo) return;
+    if (AppsSheet.own(a) || a.howTo || a.toInstall) return;
     HapticFeedback.mediumImpact();
     uiTap('apps-tile-hold', {'removable': _removable(a)});
     logModalShow('app_remove', reason: _removable(a) ? 'removable' : 'protected');
@@ -449,6 +509,8 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
       launchable: launchable,
       stock: !stockGone,
       howTo: (a) => a.offersHowTo(build: BuildInfo.number ?? 0, beta: beta),
+      // An unofficial build gets none of OpenDash's apps (official_build.dart).
+      toInstall: ref.watch(catalogWithheldProvider) ? null : (a) => offeredFromTile(a, build: BuildInfo.number ?? 0, beta: beta),
       navigation: nav != null && nav.openable ? InstalledApp(package: nav.package, label: nav.name, system: true) : null,
     ),
     ];
@@ -633,6 +695,8 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     for (final a in appCatalog) {
       labels[a.package] = a.name;
     }
+    final nav = ref.read(stockNavigationProvider);
+    if (nav != null && nav.package.isNotEmpty) labels[nav.package] = nav.name;
     final notifier = ref.read(recentAppsProvider.notifier);
     return SizedBox(
       key: const ValueKey('apps-sheet-recent'),
@@ -664,7 +728,10 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
                           onTap: () => _openRecent(r.package),
                           child: Row(
                             children: [
-                              InstalledAppIcon(r.package, label: labels[r.package] ?? r.package, size: 44),
+                              if (nav != null && r.package == nav.package)
+                                const OlaMapsIcon(size: 44)
+                              else
+                                InstalledAppIcon(r.package, label: labels[r.package] ?? r.package, size: 44),
                               const SizedBox(width: 10),
                               ConstrainedBox(
                                 constraints: const BoxConstraints(maxWidth: 160),
@@ -1145,6 +1212,20 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
             },
           ),
         ),
+      if (_projectionApp case final app?)
+        Positioned.fill(
+          child: ProjectionInstallCard(
+            app: app,
+            older: [
+              for (final o in appCatalog)
+                if (o.replacedBy == app.id && (ref.watch(appManagerProvider)[o.id]?.present ?? false)) o.appName.isEmpty ? o.name : o.appName,
+            ].firstOrNull,
+            size: _projectionSize,
+            wifi: wifi,
+            onInstall: _projectionInstall,
+            onNotNow: _projectionNotNow,
+          ),
+        ),
       if (_revokedApp case final app?)
         Positioned.fill(
           key: const ValueKey('revoked-dialog'),
@@ -1242,9 +1323,13 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
           key: const ValueKey('navigation-picker-dialog'),
           child: NavigationPicker(
             support: nav,
+            onOpen: () {
+              uiTap('navigation-pick', {'screen': 'open'});
+              _closeNavPicker('open', go: true);
+            },
             onPick: (screen) {
               uiTap('navigation-pick', {'screen': screen.name});
-              _closeNavPicker('pick', screen);
+              _closeNavPicker('pick', go: true, screen: screen);
             },
             onCancel: () => _closeNavPicker('cancel'),
           ),
@@ -1287,6 +1372,19 @@ class _Tile extends ConsumerWidget {
     final status = entry == null ? null : ref.watch(appManagerProvider.select((m) => m[entry.id]));
     final busy = status == AppStatus.queued || status == AppStatus.downloading || status == AppStatus.installing;
     final progress = entry == null ? null : ref.watch(appDownloadProgressProvider.select((m) => m[entry.id]));
+    final failed = app.toInstall && ref.watch(appFailuresProvider.select((m) => m.containsKey(entry!.id)));
+    // Not installed yet: what a tap does, or how far the install has got.
+    final toInstall = !app.toInstall
+        ? null
+        : failed
+            ? 'Tap to try again'
+            : switch (status) {
+                AppStatus.queued => 'Waiting…',
+                AppStatus.downloading => progress == null ? 'Downloading…' : 'Downloading ${(progress * 100).floor()}%',
+                AppStatus.ready => 'Ready to install',
+                AppStatus.installing => 'Installing…',
+                _ => 'Tap to install',
+              };
     // A banner over the dash pushes the sheet down and leaves a row a
     // little less than the full icon and its name: the icon gives way,
     // the name (20 px, the floor) does not.
@@ -1299,12 +1397,14 @@ class _Tile extends ConsumerWidget {
         : app.replaced
             ? ('Replaced', theme.warning, 'replaced')
             : null;
-    final size = (box.maxHeight - _labelRoom - (app.howTo || mark != null ? _captionRoom : 0)).clamp(48.0, AppsSheet.icon);
+    final size = (box.maxHeight - _labelRoom - (app.howTo || toInstall != null || mark != null ? _captionRoom : 0)).clamp(48.0, AppsSheet.icon);
     // The way back: the gauge the island's Dashboard key shows, not a
     // letter (OpenDash is not in Android's own list of app icons).
     final dashboard = identical(app, AppsSheet.dashboardTile);
     final themes = identical(app, AppsSheet.themesTile);
-    final icon = !dashboard && !themes && (app.installed != null || entry == null)
+    final icon = app.id == stockNavigationId
+        ? OlaMapsIcon(size: size)
+        : !dashboard && !themes && (app.installed != null || entry == null)
         ? InstalledAppIcon(app.package ?? app.id, label: app.label, size: size)
         : Container(
             width: size,
@@ -1320,6 +1420,7 @@ class _Tile extends ConsumerWidget {
                   : AppIcon(app: entry!, color: theme.bone, size: size * 52 / AppsSheet.icon),
             ),
           );
+    final shownIcon = app.toInstall ? Opacity(opacity: 0.55, child: icon) : icon;
     return GestureDetector(
       key: ValueKey('apps-tile-${app.id}'),
       behavior: HitTestBehavior.opaque,
@@ -1335,7 +1436,21 @@ class _Tile extends ConsumerWidget {
               clipBehavior: Clip.none,
               alignment: Alignment.center,
               children: [
-                icon,
+                shownIcon,
+                // Not on the scooter yet: a download mark where a flagged
+                // app has its warning.
+                if (app.toInstall && !busy)
+                  Positioned(
+                    key: ValueKey('apps-tile-get-${app.id}'),
+                    right: 0,
+                    top: -6,
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(color: theme.bone, shape: BoxShape.circle, border: Border.all(color: theme.ink, width: 2)),
+                      child: Icon(Icons.download_rounded, size: 22, color: theme.ink),
+                    ),
+                  ),
                 // An update on its way: its share under the icon, or a
                 // running bar while the size is not known or it installs.
                 if (busy)
@@ -1382,6 +1497,16 @@ class _Tile extends ConsumerWidget {
                   textAlign: TextAlign.center,
                   style: DashText.caption(DashType.floor, color: theme.ash)),
             ),
+          if (toInstall != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text(toInstall,
+                  key: ValueKey('apps-tile-install-${app.id}'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: DashText.caption(DashType.floor, color: theme.ash)),
+            ),
           if (mark case (final text, final color, final kind))
             Padding(
               padding: const EdgeInsets.only(top: 2, left: 6, right: 6),
@@ -1396,7 +1521,7 @@ class _Tile extends ConsumerWidget {
   /// The gap and one line of the 20 px name under the icon.
   static const _labelRoom = 8.0 + 28.0;
 
-  /// The how-to tile's second line, or its mark, at the text floor.
+  /// The how-to or to-install tile's second line, or its mark, at the text floor.
   static const _captionRoom = 30.0;
 }
 

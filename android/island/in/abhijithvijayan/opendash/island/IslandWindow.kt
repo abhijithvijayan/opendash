@@ -71,8 +71,10 @@ interface IslandHost {
     /// A pull ([IslandGesture.PULL_DOWN], [IslandGesture.PULL_UP]) was
     /// released, or a hold picked the island up ([IslandGesture.HOLD]), at
     /// [upUptimeMs] (SystemClock.uptimeMillis). Only for a model that
-    /// carries `pulls`; what it does is Dart's.
-    fun gesture(kind: String, upUptimeMs: Long)
+    /// carries `pulls`; what it does is Dart's. [pressMs] and [travel]
+    /// (design pixels) come with [IslandGesture.HOLD_SHORT], for the log:
+    /// whether a hold that did not take was let go early or moved.
+    fun gesture(kind: String, upUptimeMs: Long, pressMs: Long = -1L, travel: Int = -1)
 }
 
 /// The dash island: a glass capsule over another app, drawn from the model
@@ -1548,7 +1550,7 @@ class IslandWindow(
         if (IslandGesture.tapCounts(id, e.eventTime - downAt)) {
             host.tap(id)
         } else if (pullsModel() && !holdTold) {
-            host.gesture(IslandGesture.HOLD_SHORT, e.eventTime)
+            host.gesture(IslandGesture.HOLD_SHORT, e.eventTime, e.eventTime - downAt, scale.design(travelled).toInt())
         }
     }
 

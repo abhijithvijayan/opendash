@@ -6,6 +6,8 @@ import '../providers/mock_provider.dart';
 import '../services/analytics_logger.dart';
 import '../widgets/overlays/nav_bar.dart' show TurnKind;
 import 'format_settings.dart';
+import 'stock_navigation.dart' show olaMapsGuidanceProvider;
+import 'toast_state.dart';
 
 /// A projection app's phone session (`ProjectionContract.SESSION_*`).
 enum ProjectionSession {
@@ -134,7 +136,8 @@ class ProjectionNav {
   /// The phone's current guidance; null when there is none.
   final ProjectionGuidance? guidance;
 
-  /// The rider closed the bar on it: hidden until this guidance ends.
+  /// The rider closed the bar on it: hidden for this trip
+  /// ([ProjectionNavNotifier.sameTrip]).
   final bool dismissed;
 
   /// The session left projecting a moment ago but the app is still linked.
@@ -172,11 +175,25 @@ class ProjectionNavNotifier extends Notifier<ProjectionNav> {
   /// How long guidance stays after the session stops projecting while the
   /// app is still linked: a phone link that drops for a moment.
   static const grace = Duration(seconds: 30);
+
+  /// Guidance that ends and starts again from the same app within this is
+  /// the same trip: a bar the rider closed stays closed. CarPlay's glance
+  /// ends and restarts mid-route (13:36:15 end, 13:36:21 start and end on
+  /// the owner's ride of 2026-12-24), and the closed bar came back.
+  static const sameTrip = Duration(minutes: 3);
   Timer? _grace;
+
+  /// The app whose trip the rider closed the bar on, kept for [sameTrip]
+  /// after its guidance ends, and dropped when its session ends.
+  String? _closedTrip;
+  Timer? _closedTripTimer;
 
   @override
   ProjectionNav build() {
-    ref.onDispose(() => _grace?.cancel());
+    ref.onDispose(() {
+      _grace?.cancel();
+      _closedTripTimer?.cancel();
+    });
     return const ProjectionNav();
   }
 
@@ -186,6 +203,7 @@ class ProjectionNavNotifier extends Notifier<ProjectionNav> {
     if (s == ProjectionSession.idle) {
       state = state.copyWith(sessions: sessions);
       _endFor(app, 'idle');
+      _forgetTrip(app);
       return;
     }
     final guidanceHere = state.guidance?.app == app;
@@ -210,9 +228,20 @@ class ProjectionNavNotifier extends Notifier<ProjectionNav> {
     final had = state.guidance;
     if (had != null && had.app != g.app && state.shown) return;
     if (had == null || had.app != g.app) {
-      logEvent('projection', 'nav_start', {'app': g.app, 'projecting': state.sessions[g.app] == ProjectionSession.projecting});
+      final hidden = _closedTrip == g.app;
+      logEvent('projection', 'nav_start', {
+        'app': g.app,
+        'projecting': state.sessions[g.app] == ProjectionSession.projecting,
+        if (hidden) 'hidden': true,
+      });
+      if (hidden) {
+        _closedTripTimer?.cancel();
+        _closedTripTimer = null;
+      }
+      state = state.copyWith(guidance: g, dismissed: hidden);
+      return;
     }
-    state = state.copyWith(guidance: g, dismissed: had?.app == g.app ? null : false);
+    state = state.copyWith(guidance: g);
   }
 
   void end(String app) => _endFor(app, 'phone');
@@ -222,20 +251,44 @@ class ProjectionNavNotifier extends Notifier<ProjectionNav> {
     final sessions = {...state.sessions}..remove(app);
     state = state.copyWith(sessions: sessions);
     _endFor(app, 'gone');
+    _forgetTrip(app);
   }
 
-  /// The bar's close: this guidance is not shown again.
+  /// The bar's close: hidden for the rest of this trip. Guidance that
+  /// pauses and comes back within [sameTrip] stays hidden; a new trip
+  /// after a longer pause, or a new phone session, shows again.
   void dismiss() {
-    if (state.guidance == null) return;
-    logEvent('projection', 'nav_dismiss', {'app': state.guidance!.app});
+    final g = state.guidance;
+    if (g == null || state.dismissed) return;
+    logEvent('projection', 'nav_dismiss', {'app': g.app});
+    _closedTripTimer?.cancel();
+    _closedTripTimer = null;
+    _closedTrip = g.app;
     state = state.copyWith(dismissed: true);
+    ref.read(toastProvider.notifier).show(hiddenForTripText, type: ToastType.info);
   }
+
+  static const hiddenForTripText = 'Hidden for this trip';
 
   void _endFor(String app, String why) {
     if (state.guidance?.app != app) return;
     _stopGrace();
     logEvent('projection', 'nav_end', {'app': app, 'why': why});
+    if (_closedTrip == app) {
+      _closedTripTimer?.cancel();
+      _closedTripTimer = Timer(sameTrip, () {
+        _closedTripTimer = null;
+        if (_closedTrip == app) _closedTrip = null;
+      });
+    }
     state = state.copyWith(clearGuidance: true, dismissed: false, inGrace: false);
+  }
+
+  void _forgetTrip(String app) {
+    if (_closedTrip != app) return;
+    _closedTrip = null;
+    _closedTripTimer?.cancel();
+    _closedTripTimer = null;
   }
 
   void _stopGrace() {
@@ -266,8 +319,8 @@ class DashNav {
   final String time;
   final String total;
 
-  /// The phone's structured turn; null for Ola Maps, whose instruction
-  /// text is all there is.
+  /// The structured turn: the phone's, or Ola Maps' icon name where it is
+  /// one known here; null when the instruction text is all there is.
   final TurnKind? kind;
 
   bool get active => source != NavSource.none;
@@ -287,6 +340,11 @@ class DashNav {
 }
 
 final dashNavProvider = Provider<DashNav>((ref) {
+  // Ola Maps' own service, while OpenDash is bound to it
+  // (`StockNavigation`): its strings as they came.
+  if (ref.watch(olaMapsGuidanceProvider) case final g?) {
+    return DashNav(source: NavSource.olaMaps, instruction: g.instruction, distance: g.distance, time: g.time, total: g.total, kind: g.kind);
+  }
   final ola = ref.watch(
     vehicleProvider.select(
       (v) => (v.navActive, v.nextTurnDirection, v.distanceToTurn, v.navTotalTime, v.navTotalDistance),
@@ -317,7 +375,11 @@ final dashNavProvider = Provider<DashNav>((ref) {
 void dismissDashNav(WidgetRef ref) {
   switch (ref.read(dashNavProvider).source) {
     case NavSource.olaMaps:
-      ref.read(vehicleProvider.notifier).dismissNav();
+      if (ref.read(olaMapsGuidanceProvider) != null) {
+        ref.read(olaMapsGuidanceProvider.notifier).dismiss();
+      } else {
+        ref.read(vehicleProvider.notifier).dismissNav();
+      }
     case NavSource.projection:
       ref.read(projectionNavProvider.notifier).dismiss();
     case NavSource.none:

@@ -61,6 +61,7 @@ void main() {
     await settle(tester);
     expect(bar().bottom, 72 - NavBar.height);
     expect(container.read(projectionNavProvider).dismissed, isTrue);
+    expect(find.text(ProjectionNavNotifier.hiddenForTripText), findsOneWidget);
 
     bridge.emit('gone', {'app': 'android_auto', 'why': 'unbound'});
     await settle(tester);

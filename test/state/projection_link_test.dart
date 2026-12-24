@@ -8,6 +8,7 @@ import 'package:opendash/services/analytics_logger.dart';
 import 'package:opendash/state/format_settings.dart';
 import 'package:opendash/state/projection_link.dart';
 import 'package:opendash/state/projection_nav.dart';
+import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/widgets/overlays/nav_bar.dart' show TurnKind;
 
 class FakeProjectionBridge implements ProjectionBridge {
@@ -236,16 +237,46 @@ void main() {
       });
     });
 
-    test('closing it hides this guidance until it ends', () {
-      link();
-      c.read(projectionNavProvider.notifier).dismiss();
-      expect(c.read(dashNavProvider).active, isFalse);
-      bridge.emit('nav', {'app': 'android_auto', 'maneuver': 'left', 'turn_m': 100});
-      expect(c.read(dashNavProvider).active, isFalse);
-      bridge.emit('navEnd', {'app': 'android_auto'});
-      bridge.emit('nav', {'app': 'android_auto', 'maneuver': 'left', 'road': 'Ring Road', 'turn_m': 100});
-      expect(c.read(dashNavProvider).active, isTrue);
-      expect(c.read(dashNavProvider).instruction, 'Turn left onto Ring Road');
+    test('closing it hides guidance for this trip, through the phone ending and restarting it', () {
+      fakeAsync((async) {
+        link();
+        c.read(projectionNavProvider.notifier).dismiss();
+        expect(c.read(dashNavProvider).active, isFalse);
+        expect(c.read(toastProvider)?.message, ProjectionNavNotifier.hiddenForTripText);
+        bridge.emit('nav', {'app': 'android_auto', 'maneuver': 'left', 'turn_m': 100});
+        expect(c.read(dashNavProvider).active, isFalse);
+        // The owner's ride of 2026-12-24: CarPlay ended and restarted its
+        // glance mid-route, and the closed bar came back.
+        bridge.emit('navEnd', {'app': 'android_auto'});
+        async.elapse(const Duration(seconds: 6));
+        bridge.emit('nav', {'app': 'android_auto', 'maneuver': 'left', 'turn_m': 100});
+        bridge.emit('navEnd', {'app': 'android_auto'});
+        async.elapse(ProjectionNavNotifier.sameTrip - const Duration(seconds: 1));
+        bridge.emit('nav', {'app': 'android_auto', 'maneuver': 'left', 'turn_m': 100});
+        expect(c.read(dashNavProvider).active, isFalse, reason: 'the same trip');
+        expect(AnalyticsLogger.instance.recent('projection', 'nav_start').last['data'], containsPair('hidden', true));
+        // A pause longer than a trip's: a new one shows.
+        bridge.emit('navEnd', {'app': 'android_auto'});
+        async.elapse(ProjectionNavNotifier.sameTrip + const Duration(seconds: 1));
+        bridge.emit('nav', {'app': 'android_auto', 'maneuver': 'left', 'road': 'Ring Road', 'turn_m': 100});
+        expect(c.read(dashNavProvider).active, isTrue);
+        expect(c.read(dashNavProvider).instruction, 'Turn left onto Ring Road');
+      });
+    });
+
+    test('a new phone session shows guidance again after a close', () {
+      fakeAsync((async) {
+        link();
+        c.read(projectionNavProvider.notifier).dismiss();
+        bridge.emit('session', {'app': 'android_auto', 'session': 'idle'});
+        async.elapse(const Duration(seconds: 10));
+        link();
+        expect(c.read(dashNavProvider).active, isTrue);
+        c.read(projectionNavProvider.notifier).dismiss();
+        bridge.emit('gone', {'app': 'android_auto', 'why': 'unbound'});
+        link();
+        expect(c.read(dashNavProvider).active, isTrue);
+      });
     });
 
     test('guidance from an app that never said hello is ignored', () {

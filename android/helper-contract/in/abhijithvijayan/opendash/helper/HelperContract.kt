@@ -154,6 +154,11 @@ object HelperContract {
     const val K_KIND = "kind"
     const val K_UP = "up"
 
+    // With EV_PULL hold_short: how long the press was (ms) and how far it
+    // moved (design px), for the log. A helper from before leaves them out.
+    const val K_PRESS_MS = "press_ms"
+    const val K_TRAVEL = "travel"
+
     // MSG_RECOVERY
     const val K_CAUSE = "cause"
     const val K_SHOWN_AT = "shown_at"
