@@ -15,8 +15,8 @@ import 'package:opendash/theme/tokens.dart';
 import '../../conformance/support.dart' show loadDashFonts;
 import '../../state/stock_navigation_test.dart' show FakeNavBridge;
 
-/// The navigation app's tile on Apps under Android's own name, and the
-/// picker it opens, in the light and the dark.
+/// Ola Maps' tile on Apps, and the picker it opens, in the light and the
+/// dark; a running route skips the picker.
 void main() {
   setUpAll(loadDashFonts);
 
@@ -55,12 +55,19 @@ void main() {
       final (c, bridge) = await openApps(tester, light: light);
       expect(c.read(activePaletteProvider).isLight, light);
       expect(k('apps-tile-$stockNavigationId'), findsOneWidget);
-      expect(find.descendant(of: k('apps-tile-$stockNavigationId'), matching: find.text('Maps App')), findsOneWidget);
+      expect(find.descendant(of: k('apps-tile-$stockNavigationId'), matching: find.text('Ola Maps')), findsOneWidget);
+      expect(find.descendant(of: k('apps-tile-$stockNavigationId'), matching: k('ola-maps-icon')), findsOneWidget);
 
       await tester.tap(k('apps-tile-$stockNavigationId'));
       await settle(tester);
       expect(k('navigation-picker'), findsOneWidget);
-      expect(tester.widget<Text>(k('navigation-picker-name')).data, 'Maps App');
+      expect(tester.widget<Text>(k('navigation-picker-name')).data, 'Ola Maps');
+      final open = tester.getRect(k('navigation-open'));
+      for (final s in NavScreen.values) {
+        final r = tester.getRect(k('navigation-pick-${s.name}'));
+        expect(open.bottom, lessThanOrEqualTo(r.top), reason: 'Open comes first');
+        expect(open.width * open.height, greaterThan(r.width * r.height), reason: 'and is the largest');
+      }
       for (final s in NavScreen.values) {
         final box = tester.getSize(k('navigation-pick-${s.name}'));
         expect(box.height, greaterThanOrEqualTo(DashTouch.min), reason: s.name);
@@ -99,5 +106,29 @@ void main() {
   testWidgets('not installed: no tile', (tester) async {
     await openApps(tester, support: const NavSupport.absent('not_installed'));
     expect(k('apps-tile-$stockNavigationId'), findsNothing);
+  });
+
+  testWidgets("the picker's Open opens the app where it was: no screen asked for", (tester) async {
+    final (_, bridge) = await openApps(tester);
+    await tester.tap(k('apps-tile-$stockNavigationId'));
+    await settle(tester);
+    await tester.tap(k('navigation-open'));
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(k('navigation-picker'), findsNothing);
+    expect(bridge.calls, contains('bind'));
+    expect(bridge.calls.where((x) => x.startsWith('open:')), isEmpty);
+  });
+
+  testWidgets('a route running: the tile brings it back, no picker', (tester) async {
+    final (c, bridge) = await openApps(tester);
+    c.read(stockNavigationProvider.notifier);
+    bridge.emit('state', const {'state': 'TBT_STARTED'});
+    await tester.tap(k('apps-tile-$stockNavigationId'));
+    await settle(tester);
+    expect(k('navigation-picker'), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+    await settle(tester);
+    expect(bridge.calls.where((x) => x.startsWith('open:')), isEmpty);
   });
 }

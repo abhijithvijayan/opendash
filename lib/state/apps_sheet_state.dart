@@ -124,8 +124,8 @@ bool offeredFromTile(CatalogApp a, {required int build, required bool beta}) =>
 /// (that one has its own tile, and two of one name would confuse).
 /// A catalogue app that is not [present] and that [toInstall] allows
 /// ([offeredFromTile]) has a tile that offers to install it.
-/// [navigation]: the scooter's own navigation app, under Android's name and
-/// icon, in Ride. A present entry the catalogue replaced carries its
+/// [navigation]: the scooter's own navigation app, as Ola Maps with
+/// OpenDash's icon for it, in Ride. A present entry the catalogue replaced carries its
 /// replacement ([SheetApp.replacedBy]).
 List<SheetApp> sheetApps({
   required Iterable<CatalogApp> catalog,
