@@ -23,7 +23,9 @@ import 'package:opendash/state/alert_state.dart';
 import 'package:opendash/state/backup_controls.dart';
 import 'package:opendash/state/passcode_state.dart';
 import 'package:opendash/state/riding_lockout.dart' show lockHeldProvider;
+import 'package:opendash/state/projection_link.dart';
 import 'package:opendash/state/riding_settings.dart';
+import 'package:opendash/state/speed_over_read_state.dart';
 import 'package:opendash/state/settings_state.dart';
 import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/state/toast_state.dart';
@@ -164,6 +166,73 @@ void main() {
         }
       }
       expect(h.state.rpmPerKmh, 0);
+      h.dispose();
+    });
+  });
+
+  group('the speedometer over-read is learned from the head unit GPS', () {
+    setUp(() async {
+      AnalyticsLogger.instance.resetForTest();
+      SharedPreferences.setMockInitialValues({});
+      await PrefsService.init();
+    });
+    tearDown(PrefsService.resetForTest);
+
+    void ride(_Harness h, {int dash = 44, double ratio = 1.10, int seconds = 120, int startMs = 0}) {
+      for (var i = 0; i < seconds; i++) {
+        h.notifier.onEvent({'INT_VEHICLE_SPEED': dash});
+        h.notifier.onEvent({
+          '_gpsSpeed': {'kmh': dash / ratio, 'acc': 4.0, 'sacc': 0.4, 'brg': 180.0, 'ms': startMs + i * 1000},
+        });
+      }
+    }
+
+    test('phones get true speed once learned, the dash keeps its reading, kept across starts', () {
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4});
+      h.notifier.onEvent({'_gpsSource': 'listening'});
+      h.notifier.onEvent({'INT_VEHICLE_SPEED': 44});
+      expect(h.container.read(projectionSnapshotProvider)[ProjectionKeys.speedKmh], 44.0, reason: 'the dash reading until learned');
+      ride(h);
+      expect(h.container.read(speedOverReadProvider), closeTo(1.10, 0.005));
+      expect(h.state.speed, 44, reason: 'the dash is never corrected');
+      expect(h.container.read(projectionSnapshotProvider)[ProjectionKeys.speedKmh], 40.0);
+      expect(PrefsService.getString(PrefsKeys.speedOverRead, ''), startsWith('1|'));
+      final logged = AnalyticsLogger.instance.recent('vehicle', 'speed_over_read');
+      expect(logged, hasLength(1));
+      expect((logged.single['data'] as Map).keys.toSet(), {'ratio', 'previous', 'samples', 'spread'});
+      expect(AnalyticsLogger.instance.recent('vehicle', 'gps_speed_source').single['data'], containsPair('state', 'listening'));
+      expect(AnalyticsLogger.instance.recent('vehicle', 'gps_speed_first'), hasLength(1));
+      h.dispose();
+
+      final again = _Harness();
+      again.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4, 'INT_VEHICLE_SPEED': 44});
+      expect(again.container.read(projectionSnapshotProvider)[ProjectionKeys.speedKmh], 40.0);
+      again.dispose();
+    });
+
+    test('a GPS fix is not a scooter value and nothing about it reaches the log but quality', () {
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4});
+      ride(h, seconds: 10);
+      expect(AnalyticsLogger.instance.recent('hhmis', 'unknown_key_seen'), isEmpty);
+      final all = jsonEncode(AnalyticsLogger.instance.recentDump().toList());
+      expect(all, isNot(contains('"kmh"')));
+      expect(all, isNot(contains('_gpsSpeed')));
+      h.dispose();
+    });
+
+    test('untrusted or stale dash speed teaches nothing', () {
+      final h = _Harness();
+      h.notifier.onEvent({'_connected': true, 'INT_VEHICLE_STATE': 4});
+      h.notifier.onEvent({'INT_VEHICLE_SPEED': 44});
+      h.notifier.state = h.state.copyWith(hhmisStale: true);
+      for (var i = 0; i < 200; i++) {
+        h.notifier.onEvent({
+          '_gpsSpeed': {'kmh': 40.0, 'acc': 4.0, 'sacc': 0.4, 'brg': 180.0, 'ms': i * 1000},
+        });
+      }
+      expect(h.container.read(speedOverReadProvider), 0);
       h.dispose();
     });
   });

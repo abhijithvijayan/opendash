@@ -24,6 +24,7 @@ import 'package:opendash/state/format_settings.dart';
 import 'package:opendash/state/island_guide.dart';
 import 'package:opendash/state/range_readout.dart';
 import 'package:opendash/state/passcode_gate.dart';
+import 'package:opendash/state/projection_link.dart';
 import 'package:opendash/state/prompt_surface.dart';
 import 'package:opendash/state/riding_settings.dart';
 import 'package:opendash/state/safety_screen.dart';
@@ -31,6 +32,7 @@ import 'package:opendash/state/safety_watchdog.dart';
 import 'package:opendash/state/screen_state.dart';
 import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/state/settings_state.dart';
+import 'package:opendash/state/speed_over_read_state.dart';
 import 'package:opendash/state/toast_state.dart';
 import 'package:opendash/theme/dash_theme.dart';
 import 'package:opendash/state/backup_controls.dart';
@@ -112,8 +114,9 @@ void main() {
       MockPlatformService platform,
       _Vehicle v,
     )
-    body,
-  ) {
+    body, {
+    double overRead = 0,
+  }) {
     fakeAsync((async) {
       final bridge = _Bridge();
       final platform = MockPlatformService()..setInstalled(auto.package)..setInstalled('app.organicmaps.web');
@@ -122,6 +125,7 @@ void main() {
           platformServiceProvider.overrideWithValue(platform),
           islandBridgeProvider.overrideWithValue(bridge),
           vehicleProvider.overrideWith(_Vehicle.new),
+          if (overRead > 0) speedOverReadProvider.overrideWith(() => _Learned(overRead)),
         ],
       );
       for (final p in [
@@ -378,6 +382,23 @@ void main() {
         });
       },
     );
+
+    test('phones are told the island\'s speed until the over-read is learned, true speed after, the island unchanged', () {
+      // Baseline (2026-12-24): the snapshot sent to OpenDash Auto / Play
+      // carried the speedometer reading, the island's number.
+      island((async, c, b, platform, v) {
+        ride(v, 44);
+        open(async, c, auto);
+        expect(b.sets.last['speed'], '44');
+        expect(c.read(projectionSnapshotProvider)[ProjectionKeys.speedKmh], 44.0);
+      });
+      island((async, c, b, platform, v) {
+        ride(v, 44);
+        open(async, c, auto);
+        expect(b.sets.last['speed'], '44', reason: 'the dash keeps the speedometer reading');
+        expect(c.read(projectionSnapshotProvider)[ProjectionKeys.speedKmh], 40.0);
+      }, overRead: 1.10);
+    });
 
     for (final helperConnected in [false, true]) {
       test('Diagnostics shows a parked tab and ride speed with helper connected=$helperConnected', () {
@@ -3686,4 +3707,12 @@ void main() {
       });
     });
   });
+}
+
+class _Learned extends SpeedOverReadNotifier {
+  _Learned(this.ratio);
+  final double ratio;
+
+  @override
+  double build() => ratio;
 }

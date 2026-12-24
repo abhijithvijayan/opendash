@@ -28,6 +28,7 @@ import '../state/firmware_state.dart';
 import '../state/sun_times.dart';
 import '../state/cruise_watch.dart';
 import '../state/toast_state.dart';
+import '../state/speed_over_read_state.dart';
 import 'hhmis_mapping.dart';
 import 'media_bridge.dart';
 import '../services/can_link.dart' show CanLockResult;
@@ -1206,6 +1207,17 @@ class AidlVehicleNotifier extends VehicleNotifier {
     final firmware = delta.remove('_fw');
     if (firmware is Map) onFirmwareNotice?.call(firmware);
     if (firmware != null && delta.isEmpty) return;
+    // The head unit's GPS speed (`GpsSpeed.kt`): not the scooter's, so it
+    // goes to the over-read learner and nowhere else.
+    if (delta.containsKey('_gpsSource') || delta.containsKey('_gpsSpeed')) {
+      final source = delta.remove('_gpsSource');
+      final gps = delta.remove('_gpsSpeed');
+      survey.note({'_gpsSource': ?source, '_gpsSpeed': ?gps});
+      final over = ref.read(speedOverReadProvider.notifier);
+      if (source != null) over.source(source);
+      if (gps != null) over.note(gps, state.hhmisBacked && state.hhmisKnown && state.speedSeen && state.speedTrusted ? state.speed : null);
+      if (delta.isEmpty) return;
+    }
     if (delta.isNotEmpty && delta.keys.every(MediaBridge.keys.contains)) {
       _onMediaBridge(delta);
       return;
