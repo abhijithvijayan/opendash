@@ -23,8 +23,8 @@ android {
         targetSdk = 36
         // Raised with every change to the helper: OpenDash offers its bundled
         // helper when the installed one is older.
-        versionCode = 23
-        versionName = "1.22"
+        versionCode = 24
+        versionName = "1.23"
     }
 
     compileOptions {
