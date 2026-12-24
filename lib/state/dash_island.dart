@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import '../constants.dart' show openDashProjectionPackages;
 import '../models/app_catalog.dart';
 import '../models/vehicle_data.dart';
 import '../providers/vehicle_provider.dart';
@@ -695,10 +696,12 @@ class DashIsland extends Notifier<IslandModel?> {
       'locked': ref.read(vehicleProvider).locked,
       'moving': ref.read(ridingLockoutProvider),
       'own_front': ref.read(ownScreenVisibleProvider),
-      'projection': [
+      'projection': {
         for (final a in appCatalog)
           if (a.usableWhileRiding && a.package.isNotEmpty) a.package,
-      ],
+        // OpenDash's own projection apps, before the catalogue lists them.
+        ...openDashProjectionPackages,
+      }.toList(),
       'stock_chosen': ref.read(stockChosenProvider),
       'light': theme.isLight,
       'bone': theme.bone.toARGB32(),

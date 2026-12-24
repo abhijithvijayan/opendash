@@ -24,6 +24,7 @@ import '../../theme/tokens.dart';
 import 'performance_page.dart';
 import 'trip_stats_page.dart';
 import '../../services/analytics_logger.dart';
+import '../../state/projection_nav.dart';
 import '../controls/edge_swipe.dart';
 import '../../themes/engine/core_kit.dart' show shownSocProvider, socPrecise;
 
@@ -177,7 +178,7 @@ class _WidgetPanelState extends ConsumerState<WidgetPanel> {
     });
     final page = ref.watch(widgetPageProvider);
     final dotWidth = PageDots.hitWidthFor(ref.watch(activeSkinProvider.select((t) => t.host.quickControls)));
-    final navActive = ref.watch(vehicleProvider.select((v) => v.navActive));
+    final navActive = ref.watch(dashNavProvider.select((n) => n.active));
     final locked = ref.watch(vehicleProvider.select((v) => v.locked));
     final dotsPage = locked && _controller.hasClients
         ? (_controller.page ?? page.toDouble()).round() % WidgetPage.count

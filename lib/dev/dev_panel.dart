@@ -45,6 +45,7 @@ import '../themes/engine/theme_api.dart'
     show AppsEntry, NavPlacement, QuickControlsPull;
 import '../themes/pack/pack_theme.dart';
 import '../widgets/indicators/trip_strip.dart';
+import '../state/projection_nav.dart';
 import '../widgets/debug/bookmark_gesture.dart';
 import 'theme_author_preview.dart';
 
@@ -158,7 +159,7 @@ class _ThemeTapTargets extends ConsumerWidget {
           ),
         );
       }
-      final navActive = ref.watch(vehicleProvider.select((v) => v.navActive));
+      final navActive = ref.watch(dashNavProvider.select((n) => n.active));
       if (navActive && skin.host.nav == NavPlacement.bar) {
         targets.add(
           _TapTarget(

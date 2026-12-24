@@ -81,6 +81,9 @@ android {
     // What OpenDash and the OpenDash Link engine say to each other
     // (LinkEngineBridge.kt), plus the pure link lifecycle state machine.
     sourceSets["main"].kotlin.srcDir("../link-contract")
+    // What OpenDash and its projection apps, OpenDash Auto and OpenDash Play,
+    // say to each other (ProjectionLinkService.kt).
+    sourceSets["main"].kotlin.srcDir("../projection-contract")
     // The island's window and look, drawn by OpenDash or by the helper.
     sourceSets["main"].kotlin.srcDir("../island")
 

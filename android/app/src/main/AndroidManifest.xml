@@ -15,6 +15,11 @@
         android:name="in.abhijithvijayan.opendash.permission.LINK"
         android:protectionLevel="signature" />
     <uses-permission android:name="in.abhijithvijayan.opendash.permission.LINK" />
+    <!-- OpenDash Auto and OpenDash Play bind ProjectionLinkService with this
+         (ProjectionContract): only an app signed like OpenDash may. -->
+    <permission
+        android:name="in.abhijithvijayan.opendash.permission.PROJECTION"
+        android:protectionLevel="signature" />
     <!-- Which app is in front, for the island's way back (granted by the
          rider on Android's "Usage access" page; without it nothing changes). -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
@@ -139,6 +144,12 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/island_back_service" />
         </service>
+        <!-- The projection apps' link (ProjectionLinkService.kt): a relay;
+             Dart decides what is sent. -->
+        <service
+            android:name=".ProjectionLinkService"
+            android:exported="true"
+            android:permission="in.abhijithvijayan.opendash.permission.PROJECTION" />
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
         <!-- The bundled OpenDash Helper's install session (HelperBridge.kt). -->
         <receiver android:name=".HelperInstallReceiver" android:exported="false" />
@@ -208,6 +219,8 @@
         <!-- Apps' list as the build carries it, named as well. -->
         <package android:name="com.andrerinas.headunitrevived" />
         <package android:name="com.shihab.diplay" />
+        <package android:name="in.abhijithvijayan.opendash.auto" />
+        <package android:name="in.abhijithvijayan.opendash.play" />
         <package android:name="com.duckduckgo.mobile.android" />
         <package android:name="app.organicmaps.web" />
         <package android:name="org.schabi.newpipe" />

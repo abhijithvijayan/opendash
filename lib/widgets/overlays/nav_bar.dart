@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../providers/mock_provider.dart';
+import '../../state/projection_nav.dart';
 import '../../state/theme_state.dart';
 import '../../theme/colors.dart';
 import '../../theme/typography.dart';
@@ -60,19 +60,12 @@ class NavBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final active = ref.watch(vehicleProvider.select((v) => v.navActive));
-    final instruction = ref.watch(
-      vehicleProvider.select((v) => v.nextTurnDirection),
-    );
-    final distance = ref.watch(vehicleProvider.select((v) => v.distanceToTurn));
-    final totals = ref.watch(
-      vehicleProvider.select(
-        (v) => [
-          v.navTotalDistance,
-          v.navTotalTime,
-        ].where((s) => s.isNotEmpty).join(' · '),
-      ),
-    );
+    // Ola Maps' own guidance, or a projection app's (dashNavProvider).
+    final nav = ref.watch(dashNavProvider);
+    final active = nav.active;
+    final instruction = nav.instruction;
+    final distance = nav.distance;
+    final totals = [nav.total, nav.time].where((s) => s.isNotEmpty).join(' · ');
     final accent = ref.watch(accentProvider);
     final theme = ref.watch(uiThemeProvider);
 
@@ -106,7 +99,7 @@ class NavBar extends ConsumerWidget {
             child: Row(
               children: [
                 TurnIcon(
-                  kind: turnKindFor(instruction),
+                  kind: nav.kind ?? turnKindFor(instruction),
                   color: theme.bone,
                   hole: theme.inkLift,
                 ),
@@ -135,7 +128,7 @@ class NavBar extends ConsumerWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
                     HapticFeedback.lightImpact();
-                    ref.read(vehicleProvider.notifier).dismissNav();
+                    dismissDashNav(ref);
                   },
                   child: SizedBox(
                     width: DashTouch.min,
