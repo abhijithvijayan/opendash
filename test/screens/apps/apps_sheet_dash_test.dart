@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/constants.dart';
 import 'package:opendash/main.dart';
@@ -23,6 +24,12 @@ import 'package:opendash/services/wifican_codec.dart';
 import 'package:opendash/screens/settings/widgets.dart';
 import 'package:opendash/state/access_state.dart';
 import 'package:opendash/state/apps_state.dart';
+import 'package:opendash/state/official_build.dart';
+import 'package:opendash/state/qr_card.dart';
+import 'package:opendash/state/theme_state.dart';
+import 'package:opendash/theme/modal.dart' show DashModal;
+import 'package:opendash/theme/tokens.dart';
+import 'package:opendash/theme/typography.dart';
 import 'package:opendash/models/catalog_format.dart';
 import 'package:opendash/services/prefs_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -60,11 +67,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
   }
 
-  Future<void> openApps(WidgetTester tester, {RecentRead? recent, void Function(MockPlatformService)? setUp}) async {
+  Future<void> openApps(WidgetTester tester, {RecentRead? recent, void Function(MockPlatformService)? setUp, List<Override> extra = const []}) async {
     platform = MockPlatformService()..recent = recent;
     setUp?.call(platform);
     await tester.pumpWidget(ProviderScope(
-      overrides: [platformServiceProvider.overrideWithValue(platform)],
+      overrides: [platformServiceProvider.overrideWithValue(platform), ...extra],
       child: const OpenDashApp(),
     ));
     await tester.pump();
@@ -164,6 +171,51 @@ void main() {
     expect(find.textContaining('The newest ${auto.appName} release will be downloaded'), findsOneWidget);
     expect(find.textContaining("checked against its developer's signing key"), findsOneWidget);
     expect(find.text('Unverified'), findsNothing, reason: 'every catalog entry is pinned');
+  });
+
+  group('an unofficial build', () {
+    final unofficial = <Override>[unofficialBuildProvider.overrideWith((ref) async => true)];
+    final browser = appCatalog.firstWhere((a) => a.id == 'browser');
+
+    for (final look in [Appearance.light, Appearance.dark]) {
+      testWidgets('the Store says it gets none of OpenDash\'s apps, with the Companion\'s QR (${look.name})', (tester) async {
+        await openApps(tester, extra: unofficial, setUp: (p) => p.setInstalled(browser.package));
+        container.read(dayNightStylesProvider.notifier).setAppearance(look, source: 'test');
+        await settle(tester);
+        await store(tester);
+        expect(k('catalog-withheld'), findsOneWidget);
+        expect(find.text(kCatalogWithheldText), findsOneWidget);
+        expect(k('apps-store-section-ride'), findsNothing, reason: 'nothing to get');
+        expect(k('app-android-auto'), findsNothing);
+        expect(k('apps-store-installed'), findsOneWidget, reason: 'what is installed stays');
+        // Floors: the text, the button, and the text on its card.
+        final text = tester.widget<Text>(k('catalog-withheld-text'));
+        expect(text.style!.fontSize, greaterThanOrEqualTo(DashType.floor));
+        final button = tester.getSize(k('catalog-withheld-companion'));
+        expect(button.height, greaterThanOrEqualTo(DashTouch.control));
+        expect(button.width, greaterThanOrEqualTo(DashTouch.min));
+        final theme = container.read(uiThemeProvider);
+        expect(theme.isLight, look == Appearance.light);
+        expect(DashModal.contrastOf(text.style!.color!, theme.inkLift), greaterThanOrEqualTo(4.5));
+        await tester.tap(k('catalog-withheld-companion'));
+        await settle(tester);
+        expect(container.read(qrCardProvider)?.id, 'companion');
+      });
+    }
+
+    testWidgets('an install from the app list is refused; an installed app stays installed', (tester) async {
+      await openApps(tester, extra: unofficial, setUp: (p) => p.setInstalled(browser.package));
+      final manager = container.read(appManagerProvider.notifier);
+      final auto = appCatalog.firstWhere((a) => a.id == 'android-auto');
+      await manager.install(auto);
+      await settle(tester);
+      expect(container.read(appManagerProvider)[auto.id], AppStatus.notInstalled);
+      expect(AnalyticsLogger.instance.recent('apps', 'install_refused').last['data'], {'id': auto.id, 'reason': 'unofficial'});
+      expect(container.read(appManagerProvider)[browser.id], AppStatus.installed);
+      await tester.pump(const Duration(seconds: 5));
+      await settle(tester);
+      expect(k('apps-tile-browser'), findsOneWidget, reason: 'its tile stays in Apps');
+    });
   });
 
   testWidgets('the stock dashboard tile is always installed and opens the dialog', (tester) async {

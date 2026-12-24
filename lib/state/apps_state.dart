@@ -29,6 +29,7 @@ import 'safety_screen.dart';
 import 'dash_snapshot.dart';
 import 'screen_state.dart';
 import 'settings_state.dart';
+import 'official_build.dart';
 import 'toast_state.dart';
 import 'usage_ping.dart' show updSourceIn;
 import '../services/platform_service.dart';
@@ -323,6 +324,12 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
       _noFixYet.clear();
       _heldCleared.clear();
       _refreshAll();
+    });
+    // An unofficial build read after a check offered updates takes them back.
+    ref.listen(catalogWithheldProvider, (_, withheld) {
+      if (!withheld) return;
+      _newer.clear();
+      state = {for (final e in state.entries) e.key: e.value == AppStatus.updateAvailable ? AppStatus.installed : e.value};
     });
     _refreshAll();
     return {
@@ -644,6 +651,15 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     return true;
   }
 
+  /// Refuses installing or updating from OpenDash's app list in an
+  /// unofficial build (`catalogWithheldProvider`).
+  bool _refuseWithheld(CatalogApp app, String what) {
+    if (!ref.read(catalogWithheldProvider)) return false;
+    logEvent('apps', '${what}_refused', {'id': app.id, 'reason': 'unofficial'});
+    ref.read(toastProvider.notifier).show('Apps come with the official OpenDash', type: ToastType.warning);
+    return true;
+  }
+
   /// The processor types this head unit runs, most preferred first; empty
   /// where the platform does not say (the mock), which means the build that
   /// runs anywhere.
@@ -860,6 +876,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     final last = _updatesCheckedAtMicros;
     if (last != null && now - last < updateCheckEvery.inMicroseconds) return;
     _updatesCheckedAtMicros = now;
+    if (ref.read(catalogWithheldProvider)) return;
     final platform = ref.read(platformServiceProvider);
     // A withdrawn app is not trusted for an update, so GitHub is not asked.
     for (final app in appCatalog.where((a) => a.downloadable && a.pinned && !a.revoked)) {
@@ -937,6 +954,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     if (version == null || state[app.id] != AppStatus.updateAvailable) return;
     if (overApp) _askOver(app);
     if (_refuseRevoked(app)) return;
+    if (_refuseWithheld(app, 'update')) return;
     if (app.holds(version)) {
       _newer.remove(app.id);
       state = {...state, app.id: AppStatus.installed};
@@ -1122,6 +1140,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
 
   Future<void> install(CatalogApp app, {bool overApp = false}) async {
     if (app.comingSoon || _refuseRevoked(app)) return;
+    if (_refuseWithheld(app, 'install')) return;
     final current = state[app.id];
     if (current == AppStatus.queued ||
         current == AppStatus.downloading ||
