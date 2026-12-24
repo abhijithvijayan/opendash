@@ -172,6 +172,25 @@ class DashIsland extends Notifier<IslandModel?> {
   static const tuckAfter = Duration(seconds: 5);
   static const panelAutoClose = Duration(seconds: 8);
   static const panelAutoCloseMoving = Duration(seconds: 5);
+
+  /// A panel the rider opened this recently stays when the scooter starts
+  /// or stops moving (on the move it closes after [panelAutoCloseMoving]
+  /// as any other). The owner tapped it open 20 ms after rolling off and
+  /// the ride's start shut it 0.4 s later (2026-12-24, 13:35:38).
+  static const panelKeptAfterOpen = Duration(seconds: 3);
+
+  /// Moving again within this of stopping is the same ride: an open panel
+  /// is not closed for it. In traffic the scooter stops and goes every few
+  /// seconds, and each start closed what the rider had just opened.
+  static const shortStop = Duration(seconds: 10);
+
+  /// A touch on the app this soon after the panel opened is not the rider
+  /// closing it: over OpenPlay the panel closed 0.1 to 0.9 s after the pull
+  /// or tap that opened it, with no tap of the rider's on the app
+  /// (2026-12-24, four times in 25 s). Most likely the rest of the rider's
+  /// own press, which the scooter's screen splits into several, landing
+  /// beside the island as it grows.
+  static const outsideGrace = Duration(seconds: 1);
   static const volumeFor = Duration(seconds: 2);
   static const confirmWithin = Duration(seconds: 1);
   static const keepAliveEvery = Duration(seconds: 1);
@@ -230,6 +249,15 @@ class DashIsland extends Notifier<IslandModel?> {
   int _panelSpanMs = 0;
   bool _heldMoving = false;
   Timer? _heldMovingTimer;
+
+  /// Running for [panelKeptAfterOpen] after the rider opened the panel.
+  Timer? _panelFresh;
+
+  /// Running for [outsideGrace] after the panel opened.
+  Timer? _outsideGrace;
+
+  /// Running for [shortStop] after the riding lockout let go.
+  Timer? _stopped;
 
   int? _tuckHints;
   bool get _tuckHint => (_tuckHints ??= PrefsService.getInt(PrefsKeys.islandTuckHints, 0)) < tuckHintsShown;
@@ -399,7 +427,7 @@ class DashIsland extends Notifier<IslandModel?> {
     ref.onDispose(() {
       _idleTimer?.cancel();
       _bridge.onEvent = null;
-      for (final t in [_tuckTimer, _panelTimer, _keepAlive, _toastTimer, _volumeTimer, _confirm, _presenceEnd, _heldMovingTimer]) {
+      for (final t in [_tuckTimer, _panelTimer, _keepAlive, _toastTimer, _volumeTimer, _confirm, _presenceEnd, _heldMovingTimer, _panelFresh, _outsideGrace, _stopped]) {
         t?.cancel();
       }
     });
@@ -419,11 +447,25 @@ class DashIsland extends Notifier<IslandModel?> {
     on(rangeReadoutProvider);
     on(useMilesProvider);
     on(backupControlsProvider);
+    // A parked panel left open closes when riding starts (what it offers
+    // parked is not for the ride), and a riding one when it stops. Not one
+    // the rider has just opened, nor at a start that ends a short stop:
+    // on the move it is the riding panel, and closes after
+    // [panelAutoCloseMoving].
     ref.listen(ridingLockoutProvider, (_, moving) {
-      _panelOpen = false;
-      _panelTimer?.cancel();
+      final resumed = moving && (_stopped?.isActive ?? false);
+      _stopped?.cancel();
+      _stopped = moving ? null : Timer(shortStop, () => _stopped = null);
+      final fresh = _panelFresh?.isActive ?? false;
+      if (_panelOpen && (fresh || resumed)) {
+        logEvent('island', 'panel_kept', {'why': fresh ? 'just_opened' : 'short_stop', 'moving': moving});
+        if (moving) _armPanelClose();
+      } else {
+        _panelOpen = false;
+        _panelTimer?.cancel();
+      }
       _resetTuck(!moving && _panelApp == _diagnosticsRideApp.id);
-      _sync(moving ? 'ride_started' : 'stopped');
+      _sync(moving ? (resumed ? 'ride_resumed' : 'ride_started') : 'stopped');
     });
     on(visibleAlertsProvider);
     on(safetyWatchdogProvider);
@@ -1441,7 +1483,11 @@ class DashIsland extends Notifier<IslandModel?> {
         _sync('touch');
       case 'outside':
         _present();
-        if (_panelOpen) _setPanelOpen(false, 'outside');
+        if (_panelOpen && (_outsideGrace?.isActive ?? false)) {
+          logEvent('island', 'outside_ignored', const {'why': 'just_opened'});
+        } else if (_panelOpen) {
+          _setPanelOpen(false, 'outside');
+        }
         _sync('touch');
       case 'gesture':
         _present();
@@ -1461,7 +1507,7 @@ class DashIsland extends Notifier<IslandModel?> {
           return;
         }
         _waking = false;
-        _gesture(kind, model, heldAtTouch: heldAtTouch);
+        _gesture(kind, model, heldAtTouch: heldAtTouch, press: args);
         if (before) ref.read(islandGuideProvider.notifier).heard(kind);
       case 'edge':
         final bottom = args['edge'] == 'bottom';
@@ -1648,7 +1694,7 @@ class DashIsland extends Notifier<IslandModel?> {
 
   /// [kind] is already mirrored for an island at the bottom: `pull_down` is
   /// the pull away from its edge, `pull_up` the pull toward it.
-  void _gesture(String kind, IslandModel model, {bool heldAtTouch = false}) {
+  void _gesture(String kind, IslandModel model, {bool heldAtTouch = false, Map<Object?, Object?> press = const {}}) {
     final from = model.state;
     if (kind == 'held_moving') {
       // Kotlin's word that the model said moving; Dart's own is the one that counts.
@@ -1666,7 +1712,15 @@ class DashIsland extends Notifier<IslandModel?> {
     }
     // A press held past a tap and let go before it picked the island up.
     if (kind == 'hold_short') {
-      logEvent('island', 'hold', {'outcome': 'short', 'from': from});
+      // How long and how far, from a Kotlin side that says: whether the
+      // press was let go early or moved too far to be a hold.
+      logEvent('island', 'hold', {
+        'outcome': 'short',
+        'from': from,
+        if (press['ms'] is int) 'ms': press['ms'],
+        if (press['travel'] is int) 'travel': press['travel'],
+        'moving': model.content['moving'] == true,
+      });
       return;
     }
     if (kind == 'hold') {
@@ -1854,7 +1908,13 @@ class DashIsland extends Notifier<IslandModel?> {
       PrefsService.setBool(PrefsKeys.islandOpened, true);
     }
     _panelTimer?.cancel();
-    if (on) _armPanelClose();
+    _panelFresh?.cancel();
+    _outsideGrace?.cancel();
+    if (on) {
+      _armPanelClose();
+      _panelFresh = Timer(panelKeptAfterOpen, () {});
+      _outsideGrace = Timer(outsideGrace, () {});
+    }
     _sync(cause);
     if (on) unawaited(ref.read(recentAppsProvider.notifier).refresh());
   }

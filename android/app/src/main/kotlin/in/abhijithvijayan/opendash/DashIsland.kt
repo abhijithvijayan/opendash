@@ -141,7 +141,7 @@ object DashIsland {
 
         override fun placed(rect: Rect?, holding: Boolean) = HelperBridge.island(rect, holding)
 
-        override fun gesture(kind: String, upUptimeMs: Long) = gestured(kind, upUptimeMs)
+        override fun gesture(kind: String, upUptimeMs: Long, pressMs: Long, travel: Int) = gestured(kind, upUptimeMs, pressMs, travel)
 
         /// Android hid the window (its installer, the "Default home app"
         /// page). With the helper drawing the island, nothing was lost.
@@ -156,12 +156,15 @@ object DashIsland {
     /// window or the helper's: what an Apps sheet opened by it is timed from.
     @Volatile var lastReleaseUptime = 0L
 
-    fun gestured(kind: String, upUptimeMs: Long) {
+    fun gestured(kind: String, upUptimeMs: Long, pressMs: Long = -1L, travel: Int = -1) {
         lastReleaseUptime = upUptimeMs
         // Which edge the island keeps to: a pull up is the pull away from a
         // tab tucked to the bottom. Dart decides what that does.
         val snap = view?.snap ?: snapOf(model?.get("app"))
-        send("gesture", mapOf("kind" to kind, "up" to upUptimeMs, "edge" to edgeOf(snap)))
+        val args = mutableMapOf<String, Any?>("kind" to kind, "up" to upUptimeMs, "edge" to edgeOf(snap))
+        if (pressMs >= 0) args["ms"] = pressMs
+        if (travel >= 0) args["travel"] = travel
+        send("gesture", args)
     }
 
     private fun edgeOf(snap: String) = if (snap.startsWith("b")) "bottom" else "top"
@@ -372,6 +375,8 @@ object DashIsland {
         kind: String? = null,
         up: Long = 0L,
         choice: String? = null,
+        pressMs: Long = -1L,
+        travel: Int = -1,
     ) = main.post {
         when (event) {
             HelperContract.EV_HOSTED -> hosted(on && !inFront && model != null && model?.get("over_self") != true)
@@ -380,7 +385,7 @@ object DashIsland {
             HelperContract.EV_TOUCH -> host.touched()
             HelperContract.EV_OUTSIDE -> host.outside()
             HelperContract.EV_TAP -> if (model != null && id != null) tapped(id)
-            HelperContract.EV_PULL -> if (model != null && kind != null) gestured(kind, up)
+            HelperContract.EV_PULL -> if (model != null && kind != null) gestured(kind, up, pressMs, travel)
             HelperContract.EV_GUIDE -> if (model != null && choice != null) send("guide", mapOf("choice" to choice))
             HelperContract.EV_SNAP -> if (snap != null) {
                 saveSnap(snap)
