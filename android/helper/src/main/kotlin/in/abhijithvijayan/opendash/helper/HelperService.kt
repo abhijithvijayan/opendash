@@ -423,10 +423,12 @@ class HelperService : AccessibilityService() {
 
         override fun placed(rect: android.graphics.Rect?, holding: Boolean) {}
 
-        override fun gesture(kind: String, upUptimeMs: Long) {
+        override fun gesture(kind: String, upUptimeMs: Long, pressMs: Long, travel: Int) {
             Hub.islandEvent(HelperContract.EV_PULL) {
                 putString(HelperContract.K_KIND, kind)
                 putLong(HelperContract.K_UP, upUptimeMs)
+                if (pressMs >= 0) putLong(HelperContract.K_PRESS_MS, pressMs)
+                if (travel >= 0) putInt(HelperContract.K_TRAVEL, travel)
             }
         }
 

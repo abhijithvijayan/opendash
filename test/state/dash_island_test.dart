@@ -2195,8 +2195,10 @@ void main() {
         open(async, c, auto);
         b.emit('tap', {'id': 'row'});
         expect(b.sets.last['state'], 'panel');
+        async.elapse(DashIsland.panelKeptAfterOpen);
         ride(v);
         expect(b.sets.last['state'], 'compact');
+        expect(_logged('island', 'state').last, containsPair('cause', 'ride_started'));
         b.emit('tap', {'id': 'row'});
         expect(b.sets.last['state'], 'panel');
         async.elapse(DashIsland.panelAutoCloseMoving);
@@ -2230,7 +2232,82 @@ void main() {
       island((async, c, b, platform, v) {
         open(async, c, auto);
         b.emit('tap', {'id': 'row'});
+        async.elapse(DashIsland.outsideGrace);
         b.emit('outside');
+        expect(b.sets.last['state'], 'compact');
+      });
+    });
+
+    test('a touch beside the island just after it opened is the opening press, not a close (OpenPlay, 2026-12-24)', () {
+      island((async, c, b, platform, v) {
+        open(async, c, auto);
+        b.emit('gesture', {'kind': 'pull_down', 'up': 1});
+        expect(b.sets.last['state'], 'panel');
+        async.elapse(const Duration(milliseconds: 105));
+        b.emit('outside');
+        // The helper's window and OpenDash's own hidden one both hear it.
+        b.emit('outside');
+        expect(b.sets.last['state'], 'panel');
+        expect(_logged('island', 'outside_ignored'), hasLength(2));
+        b.emit('tap', {'id': 'row'});
+        expect(b.sets.last['state'], 'compact');
+        b.emit('tap', {'id': 'row'});
+        async.elapse(DashIsland.outsideGrace - const Duration(milliseconds: 100));
+        b.emit('outside');
+        expect(b.sets.last['state'], 'panel');
+        async.elapse(const Duration(milliseconds: 100));
+        b.emit('outside');
+        expect(b.sets.last['state'], 'compact');
+      });
+    });
+
+    test('a panel opened as the scooter rolls off stays, and closes on the riding timer (2026-12-24, 13:35:38)', () {
+      island((async, c, b, platform, v) {
+        open(async, c, auto);
+        b.emit('tap', {'id': 'row'});
+        async.elapse(const Duration(milliseconds: 400));
+        ride(v);
+        async.flushMicrotasks();
+        expect(b.sets.last['state'], 'panel');
+        expect(b.sets.last['moving'], isTrue);
+        expect(b.sets.last['allApps'], isFalse, reason: 'the riding panel');
+        expect(b.sets.last['trunk'], isNot(true));
+        expect(_logged('island', 'panel_kept').last, containsPair('why', 'just_opened'));
+        async.elapse(DashIsland.panelAutoCloseMoving - const Duration(milliseconds: 1));
+        expect(b.sets.last['state'], 'panel');
+        async.elapse(const Duration(milliseconds: 1));
+        expect(b.sets.last['state'], 'compact');
+      });
+    });
+
+    test('stop and go in traffic: moving off after a short stop keeps a panel opened at the stop', () {
+      island((async, c, b, platform, v) {
+        open(async, c, auto);
+        ride(v);
+        async.flushMicrotasks();
+        v.setSpeed(0);
+        async.elapse(const Duration(seconds: 2));
+        b.emit('tap', {'id': 'row'});
+        async.elapse(const Duration(seconds: 4));
+        expect(b.sets.last['state'], 'panel');
+        v.setSpeed(12);
+        async.flushMicrotasks();
+        expect(b.sets.last['state'], 'panel');
+        expect(_logged('island', 'panel_kept').last, containsPair('why', 'short_stop'));
+        expect(_logged('island', 'state').map((e) => e['cause']), isNot(contains('ride_started')));
+        async.elapse(DashIsland.panelAutoCloseMoving);
+        expect(b.sets.last['state'], 'compact');
+
+        // A stop longer than [DashIsland.shortStop] ends the ride: the next
+        // start closes a panel left open.
+        v.setSpeed(0);
+        async.elapse(DashIsland.shortStop);
+        b.emit('tap', {'id': 'untuck'});
+        b.emit('tap', {'id': 'row'});
+        async.elapse(DashIsland.panelKeptAfterOpen);
+        expect(b.sets.last['state'], 'panel');
+        v.setSpeed(12);
+        async.flushMicrotasks();
         expect(b.sets.last['state'], 'compact');
       });
     });
@@ -3407,7 +3484,10 @@ void main() {
         b.emit('gesture', {'kind': 'hold_short', 'up': 2});
         expect(b.sets.last['state'], 'compact');
         expect(b.sets.length, sent);
-        expect(_logged('island', 'hold').single, {'outcome': 'short', 'from': 'compact'});
+        expect(_logged('island', 'hold').single, {'outcome': 'short', 'from': 'compact', 'moving': false});
+        // From an island module that says how long and how far the press was.
+        b.emit('gesture', {'kind': 'hold_short', 'up': 3, 'ms': 420, 'travel': 17});
+        expect(_logged('island', 'hold').last, {'outcome': 'short', 'from': 'compact', 'ms': 420, 'travel': 17, 'moving': false});
       });
     });
 
