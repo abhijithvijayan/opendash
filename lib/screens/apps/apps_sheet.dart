@@ -26,6 +26,7 @@ import '../../state/recent_apps.dart';
 import '../../state/remove_apps.dart';
 import '../../state/riding_lockout.dart';
 import '../../state/scooter_capabilities.dart';
+import '../../state/stock_navigation.dart';
 import '../../state/theme_state.dart';
 import '../../theme/colors.dart';
 import '../../theme/dash_theme.dart';
@@ -42,6 +43,7 @@ import '../settings/widgets.dart';
 import 'apps_sheet_backdrop.dart';
 import 'app_card.dart';
 import 'app_icons.dart';
+import 'navigation_picker.dart';
 import 'outside_apps_section.dart';
 import 'remove_apps_review.dart';
 
@@ -100,6 +102,9 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
   CatalogApp? _confirmApp;
   int? _confirmSize;
   bool _stockDialog = false;
+
+  /// The navigation app's screens, asked for from its tile.
+  bool _navPicker = false;
   CatalogApp? _revokedApp;
   (CatalogApp, String)? _rollbackApp;
   int? _rollbackSize;
@@ -225,6 +230,11 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
       actions.howTo(widget.surface, a.entry!);
       return;
     }
+    if (a.id == stockNavigationId && a.entry == null) {
+      uiTap('apps-tile', {'id': stockNavigationId});
+      _openNavigation();
+      return;
+    }
     uiTap('apps-tile', {'id': a.entry?.id ?? (a.warned != null ? 'flagged' : 'other')});
     final entry = a.entry;
     if (a.warned case final w?) {
@@ -240,6 +250,25 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     } else {
       actions.launch(widget.surface, entry);
     }
+  }
+
+  /// The picker where the app's screens can be asked for, else the app
+  /// as it opens.
+  Future<void> _openNavigation() async {
+    final support = ref.read(stockNavigationProvider) ?? await ref.read(stockNavigationProvider.notifier).probe();
+    if (!mounted) return;
+    if (support.picks) {
+      logModalShow('navigation_picker', reason: 'user');
+      setState(() => _navPicker = true);
+    } else {
+      ref.read(appsSheetActionsProvider).navigation(widget.surface, null);
+    }
+  }
+
+  void _closeNavPicker(String button, [NavScreen? screen]) {
+    logModalDismiss('navigation_picker', reason: 'user', extra: {'button': button});
+    setState(() => _navPicker = false);
+    if (screen != null) ref.read(appsSheetActionsProvider).navigation(widget.surface, screen);
   }
 
   void _openRecent(String package) {
@@ -368,6 +397,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     final catalog = ref.watch(catalogProvider);
     final launchable = ref.read(outsideAppsProvider.notifier).installed;
     final onHeadUnit = {for (final a in launchable) a.package};
+    final nav = ref.watch(stockNavigationProvider);
     final apps = [
       if (_overApp) AppsSheet.dashboardTile,
       AppsSheet.themesTile,
@@ -381,6 +411,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
       launchable: launchable,
       stock: !stockGone,
       howTo: (a) => a.offersHowTo(build: BuildInfo.number ?? 0, beta: beta),
+      navigation: nav != null && nav.openable ? InstalledApp(package: nav.package, label: nav.name, system: true) : null,
     ),
     ];
     final updates = catalog.where((a) => statuses[a.id] == AppStatus.updateAvailable).length;
@@ -1140,6 +1171,19 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
                 ),
         ),
       if (!_overApp) const Positioned.fill(child: WarnedOpenScreen()),
+      if (_navPicker)
+        if (ref.watch(stockNavigationProvider) case final nav? when nav.picks)
+        Positioned.fill(
+          key: const ValueKey('navigation-picker-dialog'),
+          child: NavigationPicker(
+            support: nav,
+            onPick: (screen) {
+              uiTap('navigation-pick', {'screen': screen.name});
+              _closeNavPicker('pick', screen);
+            },
+            onCancel: () => _closeNavPicker('cancel'),
+          ),
+        ),
       if (_stockDialog)
         Positioned.fill(
           key: const ValueKey('stock-dashboard-dialog'),

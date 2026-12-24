@@ -171,6 +171,7 @@ class MainActivity : FlutterActivity() {
         HelperBridge.attach(applicationContext)
         TouchWatch.attach(flutterEngine.dartExecutor.binaryMessenger)
         CompanionQuery.attach(flutterEngine.dartExecutor.binaryMessenger)
+        StockNavigation.attach(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         TouchWatch.start(applicationContext)
         AppsOverlay.attach(this, flutterEngine)
     }
@@ -179,6 +180,7 @@ class MainActivity : FlutterActivity() {
         AppsOverlay.detach(this, flutterEngine)
         PlatformPlugin.unregister(flutterEngine)
         CompanionQuery.detach(flutterEngine.dartExecutor.binaryMessenger)
+        StockNavigation.detach()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

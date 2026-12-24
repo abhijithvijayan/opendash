@@ -2144,6 +2144,11 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     });
   }
 
+  /// An app OpenDash opens its own way ([start]), with the way back and
+  /// the checks every app gets (the scooter's navigation app,
+  /// `stock_navigation.dart`).
+  Future<void> openWithWayBack(CatalogApp app, Future<bool> Function() start) => _openWithWayBack(app, start);
+
   /// The head unit has no Back or Home button: without the island over it,
   /// an app opened from here can only be left by a restart. So the
   /// permission comes first, then the app; the island follows by itself.
