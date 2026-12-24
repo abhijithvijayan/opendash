@@ -428,6 +428,11 @@ abstract final class PrefsKeys {
   static const fwChange = 'fwChange';
   static const scooterPeaks = 'scooterPeaks';
   static const rpmPerKmh = 'rpmPerKmh';
+
+  /// How far this scooter's speedometer reads over its GPS speed
+  /// (`SpeedOverRead.encode`), learned on steady riding; phones are told
+  /// the dash speed over it (`lib/state/speed_over_read_state.dart`).
+  static const speedOverRead = 'speedOverRead';
   static const uncheckedAllowed = 'uncheckedAllowed';
 
   /// "Not now" on the unchecked-scooter card: `<build key>|<ms>`, the one
