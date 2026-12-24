@@ -66,10 +66,19 @@ async function appRepos(env, ctx) {
   }
 }
 
+// OpenDash's own Android Auto and CarPlay apps: served as catalogue apps
+// even before the published catalogue names them, so an install on mobile
+// data has the mirror to fall back on from the day their releases exist.
+export const OWN_APP_REPOS = new Set([
+  'abhijithvijayan/opendash-auto',
+  'abhijithvijayan/opendash-play',
+]);
+
 // Whether [repo] is served here: 'own' (OpenDash's, kept in the store),
-// 'app' (a catalogue app's), or null.
+// 'app' (a catalogue app's, or one of [OWN_APP_REPOS]), or null.
 async function served(env, ctx, repo) {
   if (REPOS.has(repo)) return 'own';
+  if (OWN_APP_REPOS.has(repo.toLowerCase())) return 'app';
   return (await appRepos(env, ctx)).has(repo.toLowerCase()) ? 'app' : null;
 }
 

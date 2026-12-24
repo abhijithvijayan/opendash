@@ -763,3 +763,14 @@ test('a code: the right size for its text, the three finders, and the modules a 
   assert.equal(hash, 'b343f5043ecaff421af2c4c8c68186dfb164a46d7128696a7364a9a29a4a3bbf');
   assert.match(qrSvg('x'), /^<svg [^>]*viewBox="0 0 29 29"/);
 });
+
+test("OpenDash's own Android Auto and CarPlay are served before the published catalogue names them", async () => {
+  upstream = (url) => url.startsWith('https://github.com/')
+    ? new Response('APK', { status: 200 })
+    : new Response(JSON.stringify({ schema: 1, apps: [] }), { status: 200 });
+  const a = await get('/gh/asset/abhijithvijayan/opendash-play/v0.1.0/opendash-play-0.1.0.apk');
+  assert.equal(a.status, 200);
+  assert.equal(calls.at(-1).url, 'https://github.com/abhijithvijayan/opendash-play/releases/download/v0.1.0/opendash-play-0.1.0.apk');
+  assert.equal((await get('/gh/asset/abhijithvijayan/opendash-auto/v0.1.0/opendash-auto-0.1.0.apk')).status, 200);
+  assert.equal((await get('/gh/asset/abhijithvijayan/someone-else/v1/x.apk')).status, 404, 'no other repository of the owner');
+});
