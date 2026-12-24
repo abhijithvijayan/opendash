@@ -299,6 +299,50 @@ void main() {
       expect(a.channel, 'stable');
     });
 
+    group('replacedBy', () {
+      const url = 'https://github.com/x/x/releases';
+      final old = <String, Object?>{'id': 'old', 'name': 'Old', 'package': 'o.o', 'description': 'd', 'releaseUrl': url, 'license': 'MIT', 'signer': 'ab' * 32};
+      final fresh = <String, Object?>{'id': 'new', 'name': 'New', 'package': 'n.n', 'description': 'd', 'releaseUrl': url, 'license': 'MIT', 'signer': 'cd' * 32};
+
+      test('absent is none, and left out of the file', () {
+        final a = CatalogApp.fromJson(old);
+        expect(a.replacedBy, isEmpty);
+        expect(a.toJson().containsKey('replacedBy'), isFalse);
+      });
+
+      test('read, and kept through the file and back', () {
+        final a = CatalogApp.fromJson({...old, 'replacedBy': 'new', 'hidden': true});
+        expect(a.replacedBy, 'new');
+        expect(a.toJson()['replacedBy'], 'new');
+        expect(CatalogApp.fromJson(a.toJson()).replacedBy, 'new');
+        expect(CatalogApp.fromJson(a.toJson()).toJson(), a.toJson());
+      });
+
+      test('of the wrong type the entry is refused, as any field', () {
+        expect(() => CatalogApp.fromJson({...old, 'replacedBy': 3}), throwsA(anything));
+      });
+
+      test('the replacement is the entry it names, while OpenDash installs it and has not withdrawn it', () {
+        final a = CatalogApp.fromJson({...old, 'replacedBy': 'new'});
+        final n = CatalogApp.fromJson(fresh);
+        expect(replacementOf(a, [a, n]), same(n));
+        expect(replacementOf(a, [a]), isNull, reason: 'not in the catalogue');
+        expect(replacementOf(a, [a, CatalogApp.fromJson({...fresh, 'revoked': true})]), isNull);
+        expect(replacementOf(CatalogApp.fromJson({...old, 'replacedBy': 'old'}), [a]), isNull, reason: 'not itself');
+        expect(replacementOf(CatalogApp.fromJson(old), [a, n]), isNull);
+        final outside = CatalogApp.fromJson({...fresh}..remove('releaseUrl'));
+        expect(replacementOf(a, [a, outside]), isNull, reason: 'nothing OpenDash can install');
+      });
+
+      test('a build before the field reads the entry all the same: an unknown field is ignored', () {
+        // What 0.6.3 (18fb7ac4) does: _fromJson reads the fields it knows.
+        final a = CatalogApp.fromJson({...old, 'replacedBy': 'new', 'somethingLater': {'x': 1}, 'hidden': true});
+        expect(a.hidden, isTrue);
+        expect(a.shownWith(AppStatus.installed, build: 60300, beta: false), isTrue);
+        expect(a.shownWith(AppStatus.notInstalled, build: 60300, beta: false), isFalse);
+      });
+    });
+
     group('howTo', () {
       final outside = <String, Object?>{
         'id': 'own-maps',

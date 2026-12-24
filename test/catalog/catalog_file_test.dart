@@ -106,13 +106,53 @@ void main() {
   });
 
   // The owner's scooter, 2026-12-21: Store offered Brave on 0.6.0-beta.39.
-  test('Brave is offered only to builds before Firefox Focus, and stays shown where it is installed', () {
+  // 2026-12-24: hidden and replaced, as its retirement went unseen.
+  test('Brave is offered to no build, and stays shown where it is installed', () {
     final brave = entries.map(CatalogApp.fromJson).singleWhere((a) => a.id == 'brave');
     expect(brave.beforeOpenDash, 59976);
-    expect(brave.shownWith(AppStatus.notInstalled, build: 59975, beta: true), isTrue);
+    expect(brave.shownWith(AppStatus.notInstalled, build: 59975, beta: true), isFalse);
     expect(brave.shownWith(AppStatus.notInstalled, build: 59989, beta: true), isFalse);
     expect(brave.shownWith(AppStatus.installed, build: 59989, beta: true), isTrue);
     expect(CatalogApp.fromJson(brave.toJson()).beforeOpenDash, 59976);
+    expect(brave.replacedBy, 'firefox-focus');
+  });
+
+  test('a replaced entry is hidden (what a build before replacedBy reads), names a replacement that is offered, and says so in words', () {
+    final apps = entries.map(CatalogApp.fromJson).toList();
+    final replaced = apps.where((a) => a.replacedBy.isNotEmpty).toList();
+    expect(replaced.map((a) => a.id), containsAll(['android-auto', 'carplay', 'brave']));
+    for (final old in replaced) {
+      expect(old.hidden, isTrue, reason: '${old.id}: hidden is how a build before replacedBy stops offering it');
+      expect(old.revoked, isFalse, reason: '${old.id}: replaced, not withdrawn: a rider who keeps it keeps its updates');
+      final replacement = replacementOf(old, apps);
+      expect(replacement, isNotNull, reason: '${old.id}: names ${old.replacedBy}, which must be an app OpenDash installs');
+      expect(replacement!.hidden || replacement.replacedBy.isNotEmpty, isFalse, reason: '${old.id}: its replacement is offered');
+      expect(replacement.projection, old.projection, reason: '${old.id}: takes its place in the same part of Apps');
+      // The words are all a build before the field shows of it.
+      final name = replacement.appName.isEmpty ? replacement.name : replacement.appName;
+      expect(old.description, startsWith('Replaced by $name'), reason: old.id);
+      // Two tiles of one name, beside its replacement, on any build.
+      expect(old.name, isNot(replacement.name), reason: old.id);
+    }
+  });
+
+  test("OpenDash's own projection apps take Headunit Revived's and DiPlay's place, signed with OpenDash's key", () {
+    final apps = {for (final a in entries.map(CatalogApp.fromJson)) a.id: a};
+    for (final (id, old, package) in [
+      ('openauto', 'android-auto', 'in.abhijithvijayan.opendash.auto'),
+      ('openplay', 'carplay', 'in.abhijithvijayan.opendash.play'),
+    ]) {
+      final app = apps[id]!;
+      expect(app.package, package);
+      expect(app.signer, '25f012a33b86ab2365b480b594998a131fa8e0edc3768c9e258440f98d4ba7ee');
+      expect(app.projection, isTrue);
+      expect(app.recommended, isTrue);
+      expect(app.minOpenDash, 0, reason: 'any OpenDash can install and open it');
+      expect(app.shownWith(AppStatus.notInstalled, build: kFirstCatalogBuild, beta: false), isTrue);
+      expect(app.icon, apps[old]!.id, reason: 'the glyph its tile had');
+      expect(apps[old]!.replacedBy, id);
+      expect(RegExp('^${app.asset}\$').hasMatch('${id == 'openauto' ? 'OpenAuto' : 'OpenPlay'}-1.2.0.apk'), isTrue);
+    }
   });
 
   group('the outside app rules catch', () {

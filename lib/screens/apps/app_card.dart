@@ -33,6 +33,7 @@ class AppCard extends ConsumerStatefulWidget {
     this.isNew = false,
     this.failure,
     this.onRetry,
+    this.replacedBy,
   });
 
   static const defaultWidth = 560.0;
@@ -76,6 +77,10 @@ class AppCard extends ConsumerStatefulWidget {
   /// Downloads it again, without asking first: the rider already said yes.
   final VoidCallback? onRetry;
 
+  /// What replaced it, by name, when the catalogue says
+  /// ([CatalogApp.replacedBy]): said on the row while it is installed.
+  final String? replacedBy;
+
   @override
   ConsumerState<AppCard> createState() => _AppCardState();
 }
@@ -98,6 +103,7 @@ class _AppCardState extends ConsumerState<AppCard> {
     final held = !revoked && widget.heldVersion != null && status.present;
     final goBack = held && status == AppStatus.installed ? widget.rollbackVersion : null;
     final failure = status == AppStatus.notInstalled && !app.comingSoon ? widget.failure : null;
+    final replaced = !revoked && widget.replacedBy != null && status.present;
 
     // One line under the name: what is wrong, or what the app is for.
     final (String line, Color lineColor, Key lineKey) = revoked
@@ -107,7 +113,9 @@ class _AppCardState extends ConsumerState<AppCard> {
             : held
                 ? (widget.noFixYet && status == AppStatus.installed ? "This version has problems. A fixed version isn't out yet" : 'This version has problems',
                     DashColors.warning, ValueKey('app-held-${app.id}'))
-                : (app.description, theme.ash, ValueKey('app-description-${app.id}'));
+                : replaced
+                    ? ('Replaced by ${widget.replacedBy}. Tap to see why', DashColors.warning, ValueKey('app-replaced-${app.id}'))
+                    : (app.description, theme.ash, ValueKey('app-description-${app.id}'));
     // What to know before installing: shown where the status says nothing.
     final tags = !revoked && !held && failure == null && status == AppStatus.notInstalled
         ? [
