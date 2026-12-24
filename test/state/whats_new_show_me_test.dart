@@ -75,6 +75,13 @@ List<String>? target(
   'v063-ask' => null,
   'v063-asks' => null,
   'v063-makers' => null,
+  // 0.6.4
+  'v064-projection' => null,
+  'v064-turns' => null,
+  'v064-navigation' => null,
+  'v064-replaced' => null,
+  'v064-untrusted' => null,
+  'v064-island' => null,
   _ => throw StateError('no Show me audit entry for "$id"'),
 };
 
@@ -116,7 +123,7 @@ void main() {
   });
 
   // Each version's own notes, as a rider updating to it sees them.
-  const versions = ['0.4.0', '0.5.0', '0.6.0', '0.6.3'];
+  const versions = ['0.4.0', '0.5.0', '0.6.0', '0.6.3', '0.6.4'];
 
   String previousNotesVersion(String version) => switch (version) {
     '0.5.0' => '0.4.0',
@@ -124,6 +131,7 @@ void main() {
     '0.6.0' => '0.6.0-beta.29',
     // A rider on 0.6: 0.6.3's own notes. From 0.4 or 0.5 it is the guide.
     '0.6.3' => '0.6.2',
+    '0.6.4' => '0.6.3',
     _ => '0',
   };
 
