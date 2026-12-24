@@ -55,8 +55,21 @@ pointed at another host without an app release.
   from here or (while GitHub is asked) from GitHub, with its SHA-256, the
   signing certificates and the community. Read from the same release answers
   the apps get, so a new release appears by itself within about 20 minutes.
-- `/get/<companion|opendash|link>`: the newest file itself; `?beta=1` the
-  newest of any kind.
+  Under them, OpenAuto (`opendash-auto`) and OpenPlay (`opendash-play`),
+  OpenDash's own Android Auto and CarPlay: how to install them from
+  OpenDash's Apps, their source, licence and upstream, and their file when a
+  release is readable (until then, "not available just now"). They are
+  catalogue apps here, not one of the three repos above: their release
+  answers are kept under `app/<repo>/` as the dashboard's are, their files
+  come through `/gh/asset/` only while the signed catalogue names them, and
+  their releases carry no facts file, so the SHA-256 shown is GitHub's own
+  `digest` of the APK (`opendash-auto-*.apk` / `opendash-play-*.apk`, picked
+  by name: a release may carry more than one).
+- `/get/<companion|opendash|link|openauto|openplay>`: the newest file itself;
+  `?beta=1` the newest of any kind.
+- A "Share this page" line: the address in plain text, and a button (shown
+  only when its inline script runs) that opens the phone's share sheet or
+  copies the address.
 - `/report?body=…[&app=companion]`: GitHub's new issue while there is one;
   with `UPSTREAM = "off"`, the same details for the rider to take to the
   community.
