@@ -151,6 +151,7 @@ class VehicleChannel(context: Context, messenger: BinaryMessenger) : VehicleLink
 
     /// Main thread only (both sources post there).
     internal fun publish(batch: Map<String, Any?>) {
+        val cut = displayCut(snapshot[HEAD_UNIT_POWER], batch)
         for ((key, value) in batch) {
             // One-shot events must not replay on the next listen: a replayed
             // music key would toggle playback on a crash restart.
@@ -159,7 +160,7 @@ class VehicleChannel(context: Context, messenger: BinaryMessenger) : VehicleLink
         }
         // The display supply was cut (LOCK): the island goes without waiting
         // for Dart to say so.
-        if (batch["BOOL_HEAD_UNIT_POWER_FLAG"] == false) DashIsland.hide("display_off")
+        if (cut) DashIsland.hide("display_off")
         events?.success(batch)
     }
 
@@ -263,3 +264,13 @@ class VehicleChannel(context: Context, messenger: BinaryMessenger) : VehicleLink
         return true
     }
 }
+
+private const val HEAD_UNIT_POWER = "BOOL_HEAD_UNIT_POWER_FLAG"
+
+/// The display supply going off: the flag turning false, not every batch
+/// that repeats it. Gen 3's service resends a false flag in batch after
+/// batch while the scooter is unlocked and in use; hiding the island on
+/// each one fought Dart's keep-alive, which put it back every second
+/// (2026-12-23 log: hidden and shown about once a second for four minutes).
+internal fun displayCut(before: Any?, batch: Map<String, Any?>): Boolean =
+    batch[HEAD_UNIT_POWER] == false && before != false
