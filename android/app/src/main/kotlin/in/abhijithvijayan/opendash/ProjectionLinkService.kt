@@ -67,7 +67,8 @@ object ProjectionLink {
 
     fun handle(msg: Message) {
         val data = msg.data ?: Bundle.EMPTY
-        val app = data.getString(ProjectionContract.K_APP)?.take(32) ?: return
+        val app = senderApp(data.getString(ProjectionContract.K_APP), msg.replyTo?.binder, clients.mapValues { it.value.replyTo.binder })
+            ?: return
         when (msg.what) {
             ProjectionContract.MSG_HELLO -> {
                 val reply = msg.replyTo ?: return
@@ -189,4 +190,14 @@ class ProjectionLinkService : Service() {
         ProjectionLink.unboundAll()
         return false
     }
+}
+
+/// Which app sent a message: the name it gives ([ProjectionContract.K_APP],
+/// required on hello), or else the app whose hello came with the same reply
+/// channel. OpenAuto and OpenPlay name themselves on hello only, so every
+/// later session and turn was dropped until this (emulator run 2026-12-24).
+internal fun senderApp(named: String?, replyTo: Any?, linked: Map<String, Any?>): String? {
+    named?.take(32)?.let { return it }
+    if (replyTo == null) return null
+    return linked.entries.firstOrNull { it.value == replyTo }?.key
 }
