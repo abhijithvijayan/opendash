@@ -25,7 +25,10 @@ enum Access {
     'The bar OpenDash keeps over another app: speed, alerts and the way back. Apps cannot be opened without it.',
   ),
   install('Install apps', 'Lets Apps install and update the apps you choose.'),
-  music('Music from CarPlay and Android Auto', 'Shows what the phone is playing on the dashboard.'),
+  music(
+    'Music and turns on the dashboard',
+    'Shows what the phone is playing, and the next turn from Google Maps, Waze or another maps app on the scooter.',
+  ),
   front('Which app is in front', 'Offers the way back when an app opens a page of its own, such as a settings screen.'),
   home('Home app', 'OpenDash comes up by itself when the scooter starts.'),
   back(

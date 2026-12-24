@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +7,7 @@ import '../providers/mock_provider.dart';
 import '../services/analytics_logger.dart';
 import '../widgets/overlays/nav_bar.dart' show TurnKind;
 import 'format_settings.dart';
+import 'nav_notifications.dart';
 import 'stock_navigation.dart' show olaMapsGuidanceProvider;
 import 'toast_state.dart';
 
@@ -297,10 +299,11 @@ class ProjectionNavNotifier extends Notifier<ProjectionNav> {
   }
 }
 
-enum NavSource { none, olaMaps, projection }
+enum NavSource { none, olaMaps, projection, phoneApp }
 
-/// What the dashboard's navigation bar shows: Ola Maps' own guidance when
-/// it runs, otherwise a projection app's ([ProjectionNav.shown]).
+/// What the dashboard's navigation bar shows: Ola Maps' own guidance, a
+/// projection app's ([ProjectionNav.shown]) or a navigation app's on the
+/// head unit, read from its notification ([PhoneNav.shown]).
 class DashNav {
   const DashNav({
     required this.source,
@@ -309,6 +312,8 @@ class DashNav {
     this.time = '',
     this.total = '',
     this.kind,
+    this.icon,
+    this.iconMono = false,
   });
 
   static const none = DashNav(source: NavSource.none);
@@ -323,6 +328,11 @@ class DashNav {
   /// one known here; null when the instruction text is all there is.
   final TurnKind? kind;
 
+  /// The app's own turn arrow (a PNG), drawn instead of [kind]; tinted to
+  /// the theme when [iconMono].
+  final Uint8List? icon;
+  final bool iconMono;
+
   bool get active => source != NavSource.none;
 
   @override
@@ -333,42 +343,97 @@ class DashNav {
       other.distance == distance &&
       other.time == time &&
       other.total == total &&
-      other.kind == kind;
+      other.kind == kind &&
+      identical(other.icon, icon) &&
+      other.iconMono == iconMono;
 
   @override
-  int get hashCode => Object.hash(source, instruction, distance, time, total, kind);
+  int get hashCode => Object.hash(source, instruction, distance, time, total, kind, icon, iconMono);
+}
+
+/// When each source's current guidance started, in order: the source whose
+/// trip started last is the one the bar shows. Started, not updated: two
+/// apps guiding at once would otherwise take turns on the bar every second.
+final navStartsProvider = NotifierProvider<NavStarts, Map<NavSource, int>>(NavStarts.new);
+
+class NavStarts extends Notifier<Map<NavSource, int>> {
+  int _n = 0;
+
+  @override
+  Map<NavSource, int> build() {
+    void mark(NavSource s) => state = {...state, s: ++_n};
+    ref.listen(olaMapsGuidanceProvider.select((g) => g != null), (was, now) {
+      if (now && was != true) mark(NavSource.olaMaps);
+    });
+    ref.listen(vehicleProvider.select((v) => v.navActive), (was, now) {
+      if (now && was != true) mark(NavSource.olaMaps);
+    });
+    ref.listen(projectionNavProvider.select((p) => p.shown ? p.guidance?.app : null), (was, now) {
+      if (now != null && now != was) mark(NavSource.projection);
+    });
+    ref.listen(phoneNavProvider.select((p) => p.shown ? p.guidance?.key : null), (was, now) {
+      if (now != null && now != was) mark(NavSource.phoneApp);
+    });
+    return const {};
+  }
 }
 
 final dashNavProvider = Provider<DashNav>((ref) {
+  final starts = ref.watch(navStartsProvider);
+  final candidates = <DashNav>[];
   // Ola Maps' own service, while OpenDash is bound to it
   // (`StockNavigation`): its strings as they came.
-  if (ref.watch(olaMapsGuidanceProvider) case final g?) {
-    return DashNav(source: NavSource.olaMaps, instruction: g.instruction, distance: g.distance, time: g.time, total: g.total, kind: g.kind);
-  }
+  final bound = ref.watch(olaMapsGuidanceProvider);
   final ola = ref.watch(
     vehicleProvider.select(
       (v) => (v.navActive, v.nextTurnDirection, v.distanceToTurn, v.navTotalTime, v.navTotalDistance),
     ),
   );
-  if (ola.$1) {
-    return DashNav(source: NavSource.olaMaps, instruction: ola.$2, distance: ola.$3, time: ola.$4, total: ola.$5);
+  if (bound != null) {
+    candidates.add(DashNav(source: NavSource.olaMaps, instruction: bound.instruction, distance: bound.distance, time: bound.time, total: bound.total, kind: bound.kind));
+  } else if (ola.$1) {
+    candidates.add(DashNav(source: NavSource.olaMaps, instruction: ola.$2, distance: ola.$3, time: ola.$4, total: ola.$5));
   }
   final p = ref.watch(projectionNavProvider);
   final g = p.guidance;
-  if (g == null || !p.shown) return DashNav.none;
-  final useMiles = ref.watch(useMilesProvider);
-  return DashNav(
-    source: NavSource.projection,
-    instruction: g.instruction.isNotEmpty
-        ? g.instruction
-        : g.road.isNotEmpty && g.maneuver != 'arrive'
-            ? '${_maneuverWords(g.maneuver)} onto ${g.road}'
-            : _maneuverWords(g.maneuver),
-    distance: g.turnM == null ? '' : formatNavDistance(g.turnM!, useMiles: useMiles),
-    time: g.remainingS == null ? '' : formatNavDuration(g.remainingS!),
-    total: g.remainingM == null ? '' : formatNavDistance(g.remainingM!, useMiles: useMiles),
-    kind: g.kind,
-  );
+  if (g != null && p.shown) {
+    final useMiles = ref.watch(useMilesProvider);
+    candidates.add(DashNav(
+      source: NavSource.projection,
+      instruction: g.instruction.isNotEmpty
+          ? g.instruction
+          : g.road.isNotEmpty && g.maneuver != 'arrive'
+              ? '${_maneuverWords(g.maneuver)} onto ${g.road}'
+              : _maneuverWords(g.maneuver),
+      distance: g.turnM == null ? '' : formatNavDistance(g.turnM!, useMiles: useMiles),
+      time: g.remainingS == null ? '' : formatNavDuration(g.remainingS!),
+      total: g.remainingM == null ? '' : formatNavDistance(g.remainingM!, useMiles: useMiles),
+      kind: g.kind,
+    ));
+  }
+  final phone = ref.watch(phoneNavProvider);
+  final pg = phone.guidance;
+  // Ola Maps' notification while its own service is heard is the same
+  // route, told less well.
+  if (pg != null && phone.shown && !(pg.app == NavApp.olaMaps && candidates.any((c) => c.source == NavSource.olaMaps))) {
+    candidates.add(DashNav(
+      source: NavSource.phoneApp,
+      instruction: pg.line,
+      distance: pg.distance,
+      time: pg.time,
+      total: pg.total,
+      kind: pg.icon == null ? pg.kind : null,
+      icon: pg.icon,
+      iconMono: pg.iconMono,
+    ));
+  }
+  if (candidates.isEmpty) return DashNav.none;
+  // Newest start wins; with no start seen, the order above.
+  var best = candidates.first;
+  for (final c in candidates.skip(1)) {
+    if ((starts[c.source] ?? -1) > (starts[best.source] ?? -1)) best = c;
+  }
+  return best;
 });
 
 /// The bar's close, for whichever source it shows.
@@ -382,6 +447,8 @@ void dismissDashNav(WidgetRef ref) {
       }
     case NavSource.projection:
       ref.read(projectionNavProvider.notifier).dismiss();
+    case NavSource.phoneApp:
+      ref.read(phoneNavProvider.notifier).dismiss();
     case NavSource.none:
       break;
   }

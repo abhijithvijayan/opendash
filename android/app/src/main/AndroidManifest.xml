@@ -121,11 +121,13 @@
                 android:value="Instrument cluster overlay shown over a phone-projection app" />
         </service>
         <!-- Notification access is what lets MediaBridge see the media session
-             of a phone-projection app; the service itself reads nothing. -->
+             of a phone-projection app; the service itself reads only the
+             turn-by-turn notifications of the navigation apps Dart watches
+             (NavNotifications). -->
         <service
             android:name=".ProjectionMediaListener"
             android:exported="true"
-            android:label="OpenDash: music from CarPlay and Android Auto"
+            android:label="OpenDash: music and turns on the dashboard"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
