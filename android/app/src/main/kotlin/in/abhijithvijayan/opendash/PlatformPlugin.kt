@@ -83,12 +83,24 @@ class PlatformPlugin private constructor(
         /// engine that fetched them. A new engine starts with none, so what
         /// is in the folder then is left from an earlier one (an update that
         /// went in, an app installed) and is deleted, before Dart runs.
+        /// The helper copies of [SelfUpdate] and [HelperBridge] are written
+        /// into an install session and deleted; one is left only by a kill
+        /// in between, and goes here once it is an hour old.
         private fun clearApks(activity: Activity) {
-            val files = File(activity.cacheDir, "apks").listFiles().orEmpty()
+            val old = System.currentTimeMillis() - 60 * 60_000L
+            val stray = listOf("update-helper", "helper").flatMap { File(activity.cacheDir, it).listFiles().orEmpty().asList() }
+                .filter { it.lastModified() < old }
+            deleteAll(File(activity.cacheDir, "apks").listFiles().orEmpty().asList() + stray, "apks_cleared")
+            // The shared folder can wait on the storage service: not on this thread.
+            val context = activity.applicationContext
+            Thread { runCatching { deleteAll(CompanionInbox.stale(context), "inbox_cleared") } }.start()
+        }
+
+        private fun deleteAll(files: List<File>, event: String) {
             if (files.isEmpty()) return
             val bytes = files.sumOf { it.length() }
             val deleted = files.count { it.delete() }
-            Analytics.log("platform", "apks_cleared", mapOf("files" to deleted, "bytes" to bytes))
+            Analytics.log("platform", event, mapOf("files" to deleted, "bytes" to bytes))
         }
 
         fun register(activity: Activity, engine: FlutterEngine) {

@@ -196,4 +196,11 @@ object CompanionInbox {
     }
 
     fun clear(context: Context): Boolean = root(context)?.let { File(it, "incoming").deleteRecursively() } ?: false
+
+    /// A send cut off before its move (`*.part`), a day old: the companion
+    /// empties the folder at its next send, which may never come.
+    fun stale(context: Context): List<File> {
+        val old = System.currentTimeMillis() - 24 * 60 * 60_000L
+        return incoming(context)?.listFiles().orEmpty().filter { it.name.endsWith(".part") && it.lastModified() < old }
+    }
 }
