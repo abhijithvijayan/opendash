@@ -145,6 +145,11 @@ abstract final class PrefsKeys {
   /// while the clock was not trusted), at most `FlaggedPrompt.cap` ids.
   static const flaggedAnswered = 'flagged.answered';
 
+  /// When the rider last chose "Open" on a replaced app's card, by the
+  /// catalogue's id of the old app: `{id: day}` (UTC days since 1970, -1
+  /// while the clock was not trusted). Asked again a week later.
+  static const appsReplacedOpened = 'apps.replaced_opened';
+
   /// A theme was offered and the rider said "Not now": a dot on Settings →
   /// Display until they open it.
   static const themeDot = 'theme.dot';

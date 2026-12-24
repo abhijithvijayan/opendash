@@ -75,6 +75,7 @@ class CatalogApp {
     this.maxVersion = '',
     this.group = '',
     this.howTo = '',
+    this.replacedBy = '',
   }) : usableWhileRiding = usableWhileRiding || projection;
 
   /// An entry of the catalogue file (`catalog/catalog.json`). A field left out
@@ -131,6 +132,7 @@ class CatalogApp {
           final String url when Uri.tryParse(url)?.scheme == 'https' && Uri.parse(url).host.isNotEmpty => url,
           _ => '',
         },
+        replacedBy: j['replacedBy'] as String? ?? '',
       );
 
   Map<String, Object?> toJson() => {
@@ -165,6 +167,7 @@ class CatalogApp {
         'maxVersion': maxVersion,
         'group': group,
         if (howTo.isNotEmpty) 'howTo': howTo,
+        if (replacedBy.isNotEmpty) 'replacedBy': replacedBy,
       };
 
   /// The one to pick where two tiles do the same thing (Brave over
@@ -231,6 +234,13 @@ class CatalogApp {
   /// its tile is on Apps and shows this as a QR code ([offersHowTo]). Read
   /// only as an https address; anything else reads as none.
   final String howTo;
+
+  /// The id of the entry that took this one's place (OpenAuto for Headunit
+  /// Revived, 2026-12-24); empty for none. Such an entry is also hidden, so
+  /// a build before this field offers it to nobody and keeps it for a rider
+  /// who has it; this one marks its tile Replaced and asks before opening
+  /// it ([replacementOf]).
+  final String replacedBy;
 
   /// Whether Apps shows the how-to tile, for a rider who does not have it:
   /// an [outside] app with a [howTo], as [visibleOn] allows.
@@ -370,6 +380,14 @@ class CatalogApp {
 
   /// Has a signing certificate to hold a download to.
   bool get pinned => signer.length == 64;
+}
+
+/// The entry of [catalog] that replaces [old] ([CatalogApp.replacedBy]):
+/// one OpenDash installs and has not withdrawn. Null for none, so a
+/// replacement the catalogue drops or revokes leaves the old tile as it was.
+CatalogApp? replacementOf(CatalogApp old, Iterable<CatalogApp> catalog) {
+  if (old.replacedBy.isEmpty || old.replacedBy == old.id) return null;
+  return catalog.where((a) => a.id == old.replacedBy && a.downloadable && !a.revoked).firstOrNull;
 }
 
 class Release {

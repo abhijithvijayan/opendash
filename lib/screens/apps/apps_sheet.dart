@@ -24,6 +24,7 @@ import '../../state/outside_apps.dart';
 import '../../state/low_memory.dart';
 import '../../state/recent_apps.dart';
 import '../../state/remove_apps.dart';
+import '../../state/replaced_apps.dart';
 import '../../state/riding_lockout.dart';
 import '../../state/scooter_capabilities.dart';
 import '../../state/stock_navigation.dart';
@@ -46,6 +47,7 @@ import 'app_icons.dart';
 import 'navigation_picker.dart';
 import 'outside_apps_section.dart';
 import 'remove_apps_review.dart';
+import 'replaced_app_card.dart';
 
 /// Every app in one sheet, over the dash or over another app: search,
 /// Recent with its Close, groups, pages of icons, the Store's cards and
@@ -248,7 +250,41 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
       logModalShow('app_revoked', reason: entry.id);
       setState(() => _revokedApp = entry);
     } else {
-      actions.launch(widget.surface, entry);
+      _launchOrAsk(entry);
+    }
+  }
+
+  /// [entry], or first the card of what replaced it ([ReplacedCardNotifier]).
+  void _launchOrAsk(CatalogApp entry) {
+    final replacement = replacementOf(entry, appCatalog);
+    if (replacement != null && ref.read(replacedCardProvider.notifier).ask(entry, replacement)) return;
+    ref.read(appsSheetActionsProvider).launch(widget.surface, entry);
+  }
+
+  void _replacedGet() {
+    final card = ref.read(replacedCardProvider.notifier).get();
+    if (card == null) return;
+    final app = card.replacement;
+    final status = ref.read(appManagerProvider)[app.id] ?? AppStatus.notInstalled;
+    // On its Store row, where its download and install show.
+    ref.read(appsFocusProvider.notifier).set(app.id);
+    setState(() => _group = AppsGroup.store);
+    if (status == AppStatus.notInstalled || status == AppStatus.ready) _install(app);
+  }
+
+  void _replacedOpen() {
+    final card = ref.read(replacedCardProvider.notifier).open();
+    if (card != null) ref.read(appsSheetActionsProvider).launch(widget.surface, card.old);
+  }
+
+  void _replacedRemove() {
+    final card = ref.read(replacedCardProvider.notifier).remove();
+    if (card == null) return;
+    final notifier = ref.read(removeAppsProvider.notifier);
+    if (_overApp) {
+      notifier.handOverOne(card.old.package);
+    } else {
+      unawaited(notifier.removeOne(card.old.package));
     }
   }
 
@@ -282,7 +318,7 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     if (warned != null) {
       actions.warnedOpen(widget.surface, warned);
     } else if (entry != null) {
-      actions.launch(widget.surface, entry);
+      _launchOrAsk(entry);
     } else {
       final app = ref.read(outsideAppsProvider.notifier).installed.where((a) => a.package == package).firstOrNull ??
           InstalledApp(package: package, label: package);
@@ -980,22 +1016,36 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
     );
   }
 
+  /// Over another app, anything beyond opening goes to the dashboard
+  /// (spec §8.3): the flows there need the whole screen. Installing and
+  /// updating stay over an app (the installer opens over it), unless
+  /// Android's "Install unknown apps" switch is still off (that page hides
+  /// the sheet and is answered from the dashboard) or what is under the
+  /// sheet is one of Android's own pages.
+  bool _handedOver(CatalogApp app, SheetHandOver then) {
+    if (!_overApp) return false;
+    final installs = then == SheetHandOver.install || then == SheetHandOver.update;
+    if (installs && _canInstall && ref.read(appManagerProvider.notifier).installsOverApp) return false;
+    ref.read(appsSheetActionsProvider).toDash(focus: app.id, then: then, id: app.id);
+    return true;
+  }
+
+  /// A Store row's Install, and a replaced app's Get.
+  void _install(CatalogApp app) {
+    if (_handedOver(app, SheetHandOver.install)) return;
+    if (ref.read(appManagerProvider)[app.id] == AppStatus.ready) {
+      final manager = ref.read(appManagerProvider.notifier);
+      ref.read(appsSheetActionsProvider).fromSheet(widget.surface, () => manager.install(app, overApp: _overApp));
+    } else {
+      _withAccess(app, 'Before ${app.name} is installed', {Access.install}, () => _confirm(app));
+    }
+  }
+
   Widget _card(CatalogApp app, Map<String, AppStatus> statuses, double width, bool focused) {
     final manager = ref.read(appManagerProvider.notifier);
     final actions = ref.read(appsSheetActionsProvider);
-    // Over another app, anything beyond opening goes to the dashboard
-    // (spec §8.3): the flows there need the whole screen. Installing and
-    // updating stay over an app (the installer opens over it), unless
-    // Android's "Install unknown apps" switch is still off (that page hides
-    // the sheet and is answered from the dashboard) or what is under the
-    // sheet is one of Android's own pages.
-    bool handedOver(SheetHandOver then) {
-      if (!_overApp) return false;
-      final installs = then == SheetHandOver.install || then == SheetHandOver.update;
-      if (installs && _canInstall && manager.installsOverApp) return false;
-      actions.toDash(focus: app.id, then: then, id: app.id);
-      return true;
-    }
+    bool handedOver(SheetHandOver then) => _handedOver(app, then);
+    final replacement = replacementOf(app, appCatalog);
 
     return AppCard(
       key: ValueKey('app-${app.id}'),
@@ -1008,19 +1058,15 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
           ? null
           : () {
               uiTap('app-install', {'id': app.id, if (statuses[app.id] == AppStatus.ready) 'ready': true});
-              if (handedOver(SheetHandOver.install)) return;
-              if (statuses[app.id] == AppStatus.ready) {
-                actions.fromSheet(widget.surface, () => manager.install(app, overApp: _overApp));
-              } else {
-                _withAccess(app, 'Before ${app.name} is installed', {Access.install}, () => _confirm(app));
-              }
+              _install(app);
             },
       onLaunch: app.comingSoon
           ? null
           : () {
               uiTap('app-tile', {'id': app.id});
-              actions.launch(widget.surface, app);
+              _launchOrAsk(app);
             },
+      replacedBy: replacement == null ? null : (replacement.appName.isEmpty ? replacement.name : replacement.appName),
       onCancel: () {
         uiTap('app-cancel', {'id': app.id});
         manager.cancel(app);
@@ -1170,6 +1216,17 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
                   onPrimary: () => _closeRemoveAsk('ok'),
                 ),
         ),
+      if (ref.watch(replacedCardProvider) case final card? when (ref.watch(appManagerProvider)[card.old.id]?.present ?? false))
+        Positioned.fill(
+          child: ReplacedAppCard(
+            card: card,
+            bothInstalled: ref.watch(appManagerProvider)[card.replacement.id]?.present ?? false,
+            onGet: _replacedGet,
+            onOpen: _replacedOpen,
+            onRemove: _replacedRemove,
+            onDismiss: () => ref.read(replacedCardProvider.notifier).dismiss(),
+          ),
+        ),
       if (!_overApp) const Positioned.fill(child: WarnedOpenScreen()),
       if (_navPicker)
         if (ref.watch(stockNavigationProvider) case final nav? when nav.picks)
@@ -1226,7 +1283,15 @@ class _Tile extends ConsumerWidget {
     // little less than the full icon and its name: the icon gives way,
     // the name (20 px, the floor) does not.
     return LayoutBuilder(builder: (context, box) {
-    final size = (box.maxHeight - _labelRoom - (app.howTo ? _captionRoom : 0)).clamp(48.0, AppsSheet.icon);
+    // A second line under the name: how to get it, or the mark that says
+    // what is wrong with it (owner, 2026-12-24: Brave's retirement went
+    // unseen behind a plain tile).
+    final mark = app.flagged
+        ? ('Not trusted', theme.critical, 'warn')
+        : app.replaced
+            ? ('Replaced', theme.warning, 'replaced')
+            : null;
+    final size = (box.maxHeight - _labelRoom - (app.howTo || mark != null ? _captionRoom : 0)).clamp(48.0, AppsSheet.icon);
     // The way back: the gauge the island's Dashboard key shows, not a
     // letter (OpenDash is not in Android's own list of app icons).
     final dashboard = identical(app, AppsSheet.dashboardTile);
@@ -1286,7 +1351,7 @@ class _Tile extends ConsumerWidget {
                     child: Container(
                       width: 32,
                       height: 32,
-                      decoration: BoxDecoration(color: DashColors.warning, shape: BoxShape.circle, border: Border.all(color: theme.ink, width: 2)),
+                      decoration: BoxDecoration(color: theme.critical, shape: BoxShape.circle, border: Border.all(color: theme.ink, width: 2)),
                       child: Icon(Icons.priority_high_rounded, size: 22, color: theme.ink),
                     ),
                   ),
@@ -1309,6 +1374,11 @@ class _Tile extends ConsumerWidget {
                   textAlign: TextAlign.center,
                   style: DashText.caption(DashType.floor, color: theme.ash)),
             ),
+          if (mark case (final text, final color, final kind))
+            Padding(
+              padding: const EdgeInsets.only(top: 2, left: 6, right: 6),
+              child: MarkChip(key: ValueKey('apps-mark-$kind-${app.id}'), label: text, color: color, ink: theme.ink),
+            ),
         ],
       ),
     );
@@ -1318,8 +1388,8 @@ class _Tile extends ConsumerWidget {
   /// The gap and one line of the 20 px name under the icon.
   static const _labelRoom = 8.0 + 28.0;
 
-  /// The how-to tile's second line, at the text floor.
-  static const _captionRoom = 28.0;
+  /// The how-to tile's second line, or its mark, at the text floor.
+  static const _captionRoom = 30.0;
 }
 
 class _Button extends ConsumerWidget {

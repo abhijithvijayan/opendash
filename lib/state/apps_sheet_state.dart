@@ -65,7 +65,17 @@ const systemAppIds = {CatalogApp.androidSettingsId, CatalogApp.stockDashboardId}
 /// One tile of the sheet's grid: a catalogue app on the head unit, any
 /// other launchable app, or one the catalogue warns about.
 class SheetApp {
-  const SheetApp({required this.id, required this.label, required this.group, this.package, this.entry, this.installed, this.warned, this.howTo = false});
+  const SheetApp({
+    required this.id,
+    required this.label,
+    required this.group,
+    this.package,
+    this.entry,
+    this.installed,
+    this.warned,
+    this.howTo = false,
+    this.replacedBy,
+  });
 
   /// The catalogue id, else the package.
   final String id;
@@ -80,7 +90,15 @@ class SheetApp {
   /// ([CatalogApp.howTo]) instead of opening it.
   final bool howTo;
 
+  /// What took this app's place ([replacementOf]): its tile is marked
+  /// Replaced and a tap asks first. Null for every other tile.
+  final CatalogApp? replacedBy;
+
   bool get flagged => warned != null || (entry?.revoked ?? false);
+
+  /// Marked Replaced: a catalogue app the catalogue has replaced, and not
+  /// one it warns about (that mark says more).
+  bool get replaced => replacedBy != null && !flagged;
 }
 
 /// Every tile, by label, the system's two last: [present] catalogue entries (and the stock
@@ -91,7 +109,8 @@ class SheetApp {
 /// that shows how to get it, unless some other copy is on the head unit
 /// (that one has its own tile, and two of one name would confuse).
 /// [navigation]: the scooter's own navigation app, under Android's name and
-/// icon, in Ride.
+/// icon, in Ride. A present entry the catalogue replaced carries its
+/// replacement ([SheetApp.replacedBy]).
 List<SheetApp> sheetApps({
   required Iterable<CatalogApp> catalog,
   required bool Function(CatalogApp app) present,
@@ -113,6 +132,7 @@ List<SheetApp> sheetApps({
           entry: a,
           installed: byPackage[a.package],
           group: groupOf(byPackage[a.package] ?? InstalledApp(package: a.package, label: a.name), a),
+          replacedBy: replacementOf(a, catalog),
         )
       else if (howTo != null && howTo(a) && !byPackage.containsKey(a.package) && !warned.contains(a.package))
         SheetApp(id: a.id, label: a.name, entry: a, howTo: true, group: groupOf(InstalledApp(package: a.package, label: a.name), a)),
