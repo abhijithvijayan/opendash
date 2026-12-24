@@ -78,9 +78,9 @@ List<String>? target(
   // 0.6.4
   'v064-projection' => null,
   'v064-turns' => null,
+  'v064-get-more' => null,
   'v064-navigation' => null,
   'v064-replaced' => null,
-  'v064-untrusted' => null,
   'v064-island-ride' => null,
   'v064-island' => null,
   _ => throw StateError('no Show me audit entry for "$id"'),
