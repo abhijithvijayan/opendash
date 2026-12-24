@@ -87,6 +87,7 @@ import 'package:flutter/services.dart';
 import '../../widgets/status_bar/status_icons.dart'
     show AppsIcon, GearIcon, TrunkOpenIcon;
 import '../../services/analytics_logger.dart';
+import '../../state/projection_nav.dart';
 import 'art/motion_art.dart';
 import 'theme_api.dart';
 
@@ -443,11 +444,18 @@ class CoreKit implements ClusterKit {
     double size = 32,
     Color? color,
     Color? hole,
-  }) => TurnIcon(
-    kind: turnKindFor(instruction),
-    size: size,
-    color: color,
-    hole: hole,
+  }) => Consumer(
+    builder: (context, ref, _) {
+      // A projection app's turn is structured: its kind, not a guess
+      // from the words.
+      final nav = ref.watch(dashNavProvider);
+      return TurnIcon(
+        kind: nav.kind != null && nav.instruction == instruction ? nav.kind! : turnKindFor(instruction),
+        size: size,
+        color: color,
+        hole: hole,
+      );
+    },
   );
 
   @override
@@ -841,23 +849,14 @@ final rideViewProvider = Provider<RideView>((ref) {
 });
 
 final navViewProvider = Provider<NavView>((ref) {
-  final n = ref.watch(
-    vehicleProvider.select(
-      (v) => (
-        v.navActive,
-        v.nextTurnDirection,
-        v.distanceToTurn,
-        v.navTotalTime,
-        v.navTotalDistance,
-      ),
-    ),
-  );
+  // Ola Maps' own guidance, or a projection app's.
+  final n = ref.watch(dashNavProvider);
   return NavView(
-    active: n.$1,
-    instruction: n.$2,
-    distance: n.$3,
-    time: n.$4,
-    total: n.$5,
+    active: n.active,
+    instruction: n.instruction,
+    distance: n.distance,
+    time: n.time,
+    total: n.total,
   );
 });
 
@@ -2286,7 +2285,7 @@ class _NavClose extends ConsumerWidget {
       onTap: () {
         HapticFeedback.lightImpact();
         uiTap('nav-close');
-        ref.read(vehicleProvider.notifier).dismissNav();
+        dismissDashNav(ref);
       },
       child: SizedBox.fromSize(
         size: size,

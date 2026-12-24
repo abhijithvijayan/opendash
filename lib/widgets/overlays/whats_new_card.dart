@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/release_notes.dart';
-import '../../providers/mock_provider.dart';
 import '../../services/analytics_logger.dart';
+import '../../state/projection_nav.dart';
 import '../../state/active_theme.dart';
 import '../../themes/engine/theme_api.dart' show NavPlacement;
 import '../indicators/trip_strip.dart';
@@ -230,7 +230,7 @@ final whatsNewReturnAtProvider = Provider<Offset?>((ref) {
   final host = ref.watch(activeSkinProvider.select((t) => t.host));
   final at = host.noticeAt;
   if (at == null) return null;
-  final navActive = ref.watch(vehicleProvider.select((v) => v.navActive));
+  final navActive = ref.watch(dashNavProvider.select((n) => n.active));
   final fallbackTrunk =
       skin is PackTheme &&
       skin.layout != null &&
@@ -244,7 +244,7 @@ final whatsNewReturnAtProvider = Provider<Offset?>((ref) {
   }
   final navBar =
       host.nav == NavPlacement.bar &&
-      ref.watch(vehicleProvider.select((v) => v.navActive));
+      ref.watch(dashNavProvider.select((n) => n.active));
   return navBar &&
           at.dy + DashTouch.control > 768 - TripStrip.height - NavBar.height
       ? null
@@ -272,7 +272,7 @@ class _Return extends ConsumerWidget {
       },
     );
     if (at != null) return Positioned(left: at.dx, top: at.dy, child: key);
-    final navActive = ref.watch(vehicleProvider.select((v) => v.navActive));
+    final navActive = ref.watch(dashNavProvider.select((n) => n.active));
     return Positioned(
       left: 0,
       right: 0,

@@ -1866,7 +1866,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     }
     final seen = _frontSeen;
     _frontSeen = front;
-    if (front != openHeadunitPackage) _returnedFromLockedProjection = false;
+    if (!androidAutoPackages.contains(front)) _returnedFromLockedProjection = false;
     if (front == null || front.isEmpty || front != seen) return;
     // An installer opened over an app has gone: what it did is read now, as
     // the dashboard never came forward to read it, and the island is the
@@ -1886,11 +1886,11 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     // transition, when there was no outside app for _lockReturn to see.
     if (ref.read(vehicleProvider).locked) {
       if (_lockHold != null) return;
-      if (front == openHeadunitPackage && !_returnedFromLockedProjection) {
+      if (androidAutoPackages.contains(front) && !_returnedFromLockedProjection) {
         _returnedFromLockedProjection = true;
         logEvent('apps', 'lock_return', {'id': 'android-auto'});
         _bringBack();
-      } else if (front != openHeadunitPackage && _strandsWhenLocked(front) && front != _lockReturnFront) {
+      } else if (!androidAutoPackages.contains(front) && _strandsWhenLocked(front) && front != _lockReturnFront) {
         // Any app in front of a locked scooter: the lock screen is
         // OpenDash's, and the helper and island show nothing while locked,
         // so a rider who woke the scooter found the app with no way back
@@ -2307,7 +2307,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     if (app == null || ref.read(safetyScreenProvider).screen != null) return;
     logEvent('apps', 'lock_return', {'id': app.id});
     _lockReturned = true;
-    _returnedFromLockedProjection = app.package == openHeadunitPackage;
+    _returnedFromLockedProjection = androidAutoPackages.contains(app.package);
     _bringBack();
   }
 

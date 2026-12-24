@@ -1,0 +1,138 @@
+package `in`.abhijithvijayan.opendash.projection
+
+/// What OpenDash and its projection apps (OpenDash Auto, the Android Auto
+/// receiver, and OpenDash Play, the CarPlay receiver) say to each other.
+/// OpenDash compiles this file from `android/projection-contract`, each
+/// projection app from its own copy: a change lands in all three.
+///
+/// The link is a `Messenger` on OpenDash's [SERVICE], guarded by the
+/// signature permission [PERMISSION]: only an app signed with OpenDash's key
+/// can bind. A projection app binds while its projection session runs, sends
+/// [MSG_HELLO] with its own `Messenger` as `replyTo` and [K_APP], and gets
+/// [MSG_WELCOME] then a [MSG_VEHICLE] snapshot whenever one changes.
+///
+/// OpenDash decides everything that is sent (`lib/state/projection_link.dart`):
+/// the projection apps hold no vehicle rule of their own, read nothing from
+/// the scooter themselves, and send no vehicle command. What they send back
+/// is what the phone shows ([MSG_SESSION], [MSG_NAV]), which OpenDash may draw
+/// on the dashboard.
+///
+/// Every value is optional: a key that is absent means "not known", never 0.
+object ProjectionContract {
+    /// Raised with every change to this file's meaning. Each side says its own
+    /// ([K_VERSION]) and uses only what both know.
+    const val VERSION = 1
+
+    const val OPENDASH = "in.abhijithvijayan.opendash"
+    const val SERVICE = "in.abhijithvijayan.opendash.ProjectionLinkService"
+
+    /// Signature-level: granted only to an app signed with OpenDash's key.
+    const val PERMISSION = "in.abhijithvijayan.opendash.permission.PROJECTION"
+
+    /// Values of [K_APP].
+    const val APP_ANDROID_AUTO = "android_auto"
+    const val APP_CARPLAY = "carplay"
+
+    // Projection app -> OpenDash.
+
+    /// First message after binding: [K_VERSION], [K_APP], [K_BUILD] (versionCode).
+    const val MSG_HELLO = 1
+
+    /// The phone session: [K_SESSION] is one of [SESSION_IDLE],
+    /// [SESSION_CONNECTING], [SESSION_PROJECTING]. Sent on every change.
+    const val MSG_SESSION = 2
+
+    /// Turn-by-turn from the phone, sent on every change while guidance runs:
+    /// [K_NAV_MANEUVER] (one of the `MANEUVER_` names), [K_NAV_INSTRUCTION]
+    /// (the phone's text for it, may be absent), [K_NAV_TURN_DISTANCE_M],
+    /// [K_NAV_ROAD] (the road to turn into), [K_NAV_REMAINING_M],
+    /// [K_NAV_REMAINING_S], [K_NAV_ETA_EPOCH_S].
+    const val MSG_NAV = 3
+
+    /// Guidance stopped on the phone (arrived, cancelled, session gone).
+    const val MSG_NAV_END = 4
+
+    /// One line for OpenDash's log: [K_EVENT] is a short name, [K_DETAIL] a
+    /// short reason. Never a phone name, an address, a road or a place.
+    const val MSG_EVENT = 5
+
+    // OpenDash -> projection app.
+
+    /// OpenDash's [K_VERSION].
+    const val MSG_WELCOME = 101
+
+    /// The vehicle as OpenDash wants the phone to see it. Every key optional:
+    /// [K_BATTERY_PCT], [K_RANGE_KM], [K_LOW_BATTERY], [K_CAPACITY_WH],
+    /// [K_WH_PER_KM], [K_CHARGING], [K_SPEED_KMH], [K_RIDING], [K_GEAR],
+    /// [K_NIGHT], [K_MAKE], [K_MODEL], [K_YEAR].
+    const val MSG_VEHICLE = 102
+
+    const val K_VERSION = "version"
+    const val K_APP = "app"
+    const val K_BUILD = "build"
+    const val K_SESSION = "session"
+    const val K_EVENT = "event"
+    const val K_DETAIL = "detail"
+
+    /// Int 0-100.
+    const val K_BATTERY_PCT = "battery_pct"
+    /// Double, km the rider can still ride (True Range when learned).
+    const val K_RANGE_KM = "range_km"
+    /// Boolean, OpenDash's own low-battery state.
+    const val K_LOW_BATTERY = "low_battery"
+    /// Int, usable pack energy in Wh as learned from the scooter. Absent until known.
+    const val K_CAPACITY_WH = "capacity_wh"
+    /// Double, recent consumption in Wh/km. Absent until known.
+    const val K_WH_PER_KM = "wh_per_km"
+    /// Boolean.
+    const val K_CHARGING = "charging"
+    /// Double, km/h.
+    const val K_SPEED_KMH = "speed_kmh"
+    /// Boolean: OpenDash's riding lockout holds. The phone restricts what the
+    /// rider can do while this is true.
+    const val K_RIDING = "riding"
+    /// String, one of the `GEAR_` names.
+    const val K_GEAR = "gear"
+    /// Boolean: the dashboard is in its dark style.
+    const val K_NIGHT = "night"
+    /// Strings for the phone's vehicle list.
+    const val K_MAKE = "make"
+    const val K_MODEL = "model"
+    const val K_YEAR = "year"
+
+    const val K_NAV_MANEUVER = "nav_maneuver"
+    const val K_NAV_INSTRUCTION = "nav_instruction"
+    /// Int, metres.
+    const val K_NAV_TURN_DISTANCE_M = "nav_turn_distance_m"
+    const val K_NAV_ROAD = "nav_road"
+    /// Int, metres.
+    const val K_NAV_REMAINING_M = "nav_remaining_m"
+    /// Int, seconds.
+    const val K_NAV_REMAINING_S = "nav_remaining_s"
+    /// Long, Unix seconds.
+    const val K_NAV_ETA_EPOCH_S = "nav_eta_epoch_s"
+
+    const val SESSION_IDLE = "idle"
+    const val SESSION_CONNECTING = "connecting"
+    const val SESSION_PROJECTING = "projecting"
+
+    const val GEAR_PARK = "park"
+    const val GEAR_DRIVE = "drive"
+    const val GEAR_REVERSE = "reverse"
+
+    const val MANEUVER_STRAIGHT = "straight"
+    const val MANEUVER_LEFT = "left"
+    const val MANEUVER_RIGHT = "right"
+    const val MANEUVER_SLIGHT_LEFT = "slight_left"
+    const val MANEUVER_SLIGHT_RIGHT = "slight_right"
+    const val MANEUVER_SHARP_LEFT = "sharp_left"
+    const val MANEUVER_SHARP_RIGHT = "sharp_right"
+    const val MANEUVER_U_TURN = "u_turn"
+    const val MANEUVER_ROUNDABOUT = "roundabout"
+    const val MANEUVER_MERGE = "merge"
+    const val MANEUVER_FORK_LEFT = "fork_left"
+    const val MANEUVER_FORK_RIGHT = "fork_right"
+    const val MANEUVER_ARRIVE = "arrive"
+    const val MANEUVER_DEPART = "depart"
+    const val MANEUVER_UNKNOWN = "unknown"
+}

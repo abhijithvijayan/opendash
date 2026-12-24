@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:opendash/constants.dart' show openDashProjectionPackages;
 import 'package:opendash/providers/vehicle_provider.dart';
 
 /// The Flutter side and the Android side find each other by channel name,
@@ -14,8 +15,9 @@ void main() {
     for (final file in Directory(dir).listSync(recursive: true).whereType<File>()) {
       // The catalogue is data: its package names are not channels.
       if (!file.path.endsWith(extension) || file.path.endsWith('catalog_bundled.g.dart')) continue;
+      // Package names of OpenDash's own apps are not channels either.
       for (final m in RegExp('["\']($appId\\.[a-z]+(?:/[a-z]+)?)["\']').allMatches(file.readAsStringSync())) {
-        found.add(m.group(1)!);
+        if (!openDashProjectionPackages.contains(m.group(1))) found.add(m.group(1)!);
       }
     }
     return found;
@@ -37,6 +39,7 @@ void main() {
       '$appId.touch',
       '$appId.apps',
       '$appId.packages',
+      '$appId.projection',
     });
   });
 

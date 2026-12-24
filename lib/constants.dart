@@ -52,3 +52,15 @@ const companionRepoUrl = 'github.com/${String.fromEnvironment('COMPANION_REPO', 
 const stockDashboardPackage = 'com.olaelectric.hmiclient';
 const openHeadunitPackage = 'com.andrerinas.headunitrevived';
 const diplayPackage = 'com.shihab.diplay';
+
+/// OpenDash's own forks of the two, which link to the dashboard
+/// (`lib/state/projection_link.dart`).
+const openDashAutoPackage = 'in.abhijithvijayan.opendash.auto';
+const openDashPlayPackage = 'in.abhijithvijayan.opendash.play';
+
+/// Android Auto receivers: upstream's and OpenDash's own.
+const androidAutoPackages = {openHeadunitPackage, openDashAutoPackage};
+
+/// OpenDash's projection apps, projection apps wherever the catalogue's
+/// are, listed there or not yet.
+const openDashProjectionPackages = {openDashAutoPackage, openDashPlayPackage};
