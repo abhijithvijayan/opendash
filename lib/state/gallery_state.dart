@@ -27,6 +27,7 @@ import 'riding_lockout.dart';
 import 'settings_state.dart';
 import 'theme_states.dart';
 import 'theme_trial.dart';
+import 'official_build.dart';
 import 'theme_choice.dart';
 import 'toast_state.dart';
 import 'whats_new.dart';
@@ -340,6 +341,8 @@ class GalleryNotifier extends Notifier<GalleryView> {
 
   Future<void> _look({required int retry}) async {
     if (!configured || _busy) return;
+    // An unofficial build does not ask OpenDash's gallery.
+    if (await catalogWithheld(ref) || !ref.mounted || _busy) return;
     _busy = true;
     _retry?.cancel();
     state = state.copyWith(looking: true);
@@ -631,6 +634,10 @@ class GalleryNotifier extends Notifier<GalleryView> {
 
   Future<void> get(GalleryEntry e) async {
     if (state.getting.contains(e.id) || !offered.contains(e)) return;
+    if (ref.read(catalogWithheldProvider)) {
+      logEvent('gallery', 'get_refused', {'id': e.id, 'reason': 'unofficial'});
+      return;
+    }
     final v = ref.read(vehicleProvider);
     if (ref.read(ridingLockoutProvider) || v.locked || !v.provenStopped) {
       ref.read(toastProvider.notifier).show('Stop to get a theme');
@@ -943,6 +950,7 @@ final galleryOfferBatchProvider = Provider<List<String>>((ref) {
 final galleryOfferWantedProvider = Provider<List<String>?>((ref) {
   final batch = ref.watch(galleryOfferBatchProvider);
   if (batch.isEmpty ||
+      ref.watch(catalogWithheldProvider) ||
       !GalleryOffer.due() ||
       !ref.watch(galleryReachableProvider)) {
     return null;

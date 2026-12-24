@@ -20,6 +20,7 @@ import '../../state/apps_state.dart';
 import '../../state/catalog_state.dart';
 import '../../state/new_apps_state.dart';
 import '../../state/ota_state.dart';
+import '../../state/official_build.dart';
 import '../../state/outside_apps.dart';
 import '../../state/low_memory.dart';
 import '../../state/recent_apps.dart';
@@ -35,6 +36,7 @@ import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 import '../../state/strip_edge.dart';
 import '../../state/view_keep.dart';
+import '../../widgets/catalog_withheld_card.dart';
 import '../../widgets/controls/edge_swipe.dart';
 import '../../widgets/status_bar/status_bar.dart';
 import '../../widgets/overlays/alert_overlay.dart';
@@ -977,6 +979,12 @@ class _AppsSheetState extends ConsumerState<AppsSheet> {
                 ),
                 rows(todo),
               ],
+              // An unofficial build gets none of OpenDash's apps: what is
+              // installed stays below.
+              if (ref.watch(catalogWithheldProvider)) ...[
+                const SizedBox(height: 20),
+                const CatalogWithheldCard(from: 'apps'),
+              ] else
               for (final section in AppSection.values)
                 if (getMore.where((a) => a.section == section).toList() case final apps when apps.isNotEmpty) ...[
                   heading(section.label, key: ValueKey('apps-store-section-${section.name}'), note: section.explainer),

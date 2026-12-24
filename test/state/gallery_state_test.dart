@@ -16,6 +16,7 @@ import 'package:opendash/services/trusted_clock.dart';
 import 'package:opendash/state/active_theme.dart';
 import 'package:opendash/state/catalog_state.dart';
 import 'package:opendash/state/gallery_state.dart';
+import 'package:opendash/state/official_build.dart';
 import 'package:opendash/state/ota_state.dart';
 import 'package:opendash/state/pack_inbox.dart';
 import 'package:opendash/state/pack_registry.dart';
@@ -123,8 +124,9 @@ void main() {
     return index;
   }
 
-  Future<ProviderContainer> boot({List<UpdateSource> builtIn = const []}) async {
+  Future<ProviderContainer> boot({List<UpdateSource> builtIn = const [], bool unofficial = false}) async {
     c = ProviderContainer(overrides: [
+      if (unofficial) unofficialBuildProvider.overrideWith((ref) async => true),
       platformServiceProvider.overrideWithValue(p),
       galleryConfigProvider.overrideWithValue((url: url, key: key)),
       builtInUpdateSourcesProvider.overrideWithValue(builtIn),
@@ -175,6 +177,14 @@ void main() {
     await c.read(galleryProvider.notifier).refresh();
     expect(c.read(galleryProvider).index?.issued, 5);
     expect(c.read(galleryProvider).failed, isTrue);
+  });
+
+  test('an unofficial build does not ask the gallery', () async {
+    await serve(url, issued: 5, packs: {'dusk@1': pack()});
+    await boot(unofficial: true);
+    await c.read(galleryProvider.notifier).refresh();
+    expect(c.read(galleryProvider).index, isNull);
+    expect(kept().existsSync(), isFalse);
   });
 
   test('the kept index is used at the next start without a network, if it still verifies', () async {

@@ -7,6 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/screens/settings/sections/more_themes.dart';
 import 'package:opendash/screens/settings/settings_look.dart';
 import 'package:opendash/state/gallery_state.dart';
+import 'package:opendash/state/official_build.dart';
+import 'package:opendash/state/theme_state.dart';
+import 'package:opendash/theme/modal.dart' show DashModal;
+import 'package:opendash/theme/tokens.dart';
+import 'package:opendash/theme/typography.dart';
 import 'package:opendash/state/pack_store.dart';
 import 'package:opendash/theme_pack/gallery_index.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -85,6 +90,41 @@ class _NoGalleryDot extends GalleryDot {
 }
 
 void main() {
+  for (final look in [Appearance.light, Appearance.dark]) {
+    testWidgets('an unofficial build gets no gallery: the card with the Companion\'s QR instead (${look.name})', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final gallery = _HeldGallery(Completer<void>());
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            galleryConfigProvider.overrideWithValue((url: 'https://example.test', key: 'test')),
+            galleryReachableProvider.overrideWithValue(true),
+            galleryProvider.overrideWith(() => gallery),
+            galleryDotProvider.overrideWith(_NoGalleryDot.new),
+            unofficialBuildProvider.overrideWith((ref) async => true),
+          ],
+          child: const Directionality(
+            textDirection: TextDirection.ltr,
+            child: SettingsLook(style: SettingsStyle(), child: SingleChildScrollView(child: MoreThemes())),
+          ),
+        ),
+      );
+      final c = ProviderScope.containerOf(tester.element(find.byType(MoreThemes)));
+      c.read(dayNightStylesProvider.notifier).setAppearance(look, source: 'test');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const ValueKey('catalog-withheld')), findsOneWidget);
+      expect(find.byKey(const ValueKey('gallery-get-dusk')), findsNothing);
+      expect(find.byKey(const ValueKey('more-themes-refresh')), findsNothing);
+      final text = tester.widget<Text>(find.byKey(const ValueKey('catalog-withheld-text')));
+      expect(text.style!.fontSize, greaterThanOrEqualTo(DashType.floor));
+      expect(tester.getSize(find.byKey(const ValueKey('catalog-withheld-companion'))).height, greaterThanOrEqualTo(DashTouch.control));
+      final theme = c.read(uiThemeProvider);
+      expect(theme.isLight, look == Appearance.light);
+      expect(DashModal.contrastOf(text.style!.color!, theme.inkLift), greaterThanOrEqualTo(4.5));
+    });
+  }
+
   testWidgets('a gallery Get that finishes after its card unmounts is safe', (
     tester,
   ) async {

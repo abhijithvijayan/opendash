@@ -11,6 +11,7 @@ import '../../../state/bundled_themes.dart';
 import '../../../state/gallery_state.dart';
 import '../../../state/theme_ratings.dart';
 import '../../../state/link_state.dart' show linkCarryingProvider;
+import '../../../state/official_build.dart';
 import '../../../state/qr_card.dart';
 import '../../../state/pack_inbox.dart' show packStoreProvider;
 import '../../../state/theme_state.dart' show themeProvider;
@@ -23,6 +24,7 @@ import '../../../theme/tokens.dart';
 import '../../../theme/typography.dart';
 import '../../../theme_pack/gallery_index.dart';
 import '../widgets.dart' show PrimaryButton, SectionHeader;
+import '../../../widgets/catalog_withheld_card.dart';
 import '../../../widgets/theme_card_picture.dart';
 import 'theme_picker.dart' show ThemeList;
 import 'theme_rating.dart';
@@ -105,6 +107,14 @@ class _MoreThemesState extends ConsumerState<MoreThemes> {
     final gallery = ref.read(galleryProvider.notifier);
     if (!gallery.configured) {
       return const _MoreColumn(photoInGrid: true, children: [_Bundled(lead: null)]);
+    }
+    // An unofficial build gets nothing from OpenDash's gallery: the themes
+    // it carries stay.
+    if (ref.watch(catalogWithheldProvider)) {
+      return const _MoreColumn(
+        photoInGrid: true,
+        children: [CatalogWithheldCard(from: 'themes'), SizedBox(height: 16), _Bundled(lead: null)],
+      );
     }
     final view = ref.watch(galleryProvider);
     final reachable = ref.watch(galleryReachableProvider);
