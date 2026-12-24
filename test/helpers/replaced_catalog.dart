@@ -35,7 +35,7 @@ String replacedCatalogJson() {
         'releaseUrl': 'https://github.com/abhijithvijayan/opendash-auto/releases',
         'signer': '25f012a33b86ab2365b480b594998a131fa8e0edc3768c9e258440f98d4ba7ee',
         'license': 'AGPL-3.0',
-        'asset': r'OpenAuto-.*\.apk',
+        'asset': r'opendash-auto-.*\.apk',
         'requiresPhone': 'Needs an Android phone',
         'projection': true,
         'recommended': true,
