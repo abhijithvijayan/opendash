@@ -10,12 +10,12 @@ import 'app_card.dart';
 import 'app_icons.dart';
 import 'replaced_app_card.dart';
 
-/// What the tile of one of OpenDash's own projection apps opens while it is
-/// not installed (`offeredFromTile`): what it does, whose it is, the older
-/// copy it replaces, and Install / Not now. Install is the one confirmation
+/// What the tile of one of OpenDash's own apps opens while it is not
+/// installed (`offeredFromTile`): what it does (its catalogue description),
+/// whose it is, the older copy it replaces, and Install / Not now. Install is the one confirmation
 /// before Android's own: the download's size and license are said here.
-class ProjectionInstallCard extends ConsumerWidget {
-  const ProjectionInstallCard({
+class OwnAppInstallCard extends ConsumerWidget {
+  const OwnAppInstallCard({
     super.key,
     required this.app,
     required this.onInstall,
@@ -54,7 +54,7 @@ class ProjectionInstallCard extends ConsumerWidget {
       if (!wifi) 'Not on Wi-Fi: it may fail on mobile data.',
     ].join(' ');
     return GestureDetector(
-      key: const ValueKey('projection-card'),
+      key: const ValueKey('own-app-card'),
       behavior: HitTestBehavior.opaque,
       onTap: onNotNow,
       child: ColoredBox(
@@ -85,30 +85,30 @@ class ProjectionInstallCard extends ConsumerWidget {
                       const SizedBox(width: 20),
                       Expanded(
                         child: Text(title(app),
-                            key: const ValueKey('projection-title'), maxLines: 2, style: DashText.title(28, color: theme.bone)),
+                            key: const ValueKey('own-app-title'), maxLines: 2, style: DashText.title(28, color: theme.bone)),
                       ),
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Text(does(app), key: const ValueKey('projection-does'), style: DashText.caption(22, color: theme.bone)),
+                  Text(does(app), key: const ValueKey('own-app-does'), style: DashText.caption(22, color: theme.bone)),
                   const SizedBox(height: 8),
                   Text('Made for this scooter by the developer behind OpenDash.',
-                      key: const ValueKey('projection-whose'), style: DashText.caption(22, color: theme.bone)),
+                      key: const ValueKey('own-app-whose'), style: DashText.caption(22, color: theme.bone)),
                   if (older != null) ...[
                     const SizedBox(height: 8),
                     Text("It replaces $older; you can keep both until you've tried it.",
-                        key: const ValueKey('projection-older'), style: DashText.caption(22, color: theme.ash)),
+                        key: const ValueKey('own-app-older'), style: DashText.caption(22, color: theme.ash)),
                   ],
                   if (terms.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    Text(terms, key: const ValueKey('projection-terms'), style: DashText.caption(20, color: theme.ash)),
+                    Text(terms, key: const ValueKey('own-app-terms'), style: DashText.caption(20, color: theme.ash)),
                   ],
                   const SizedBox(height: 28),
                   Row(
                     children: [
-                      Expanded(child: CardButton(key: const ValueKey('projection-not-now'), label: 'Not now', onTap: onNotNow)),
+                      Expanded(child: CardButton(key: const ValueKey('own-app-not-now'), label: 'Not now', onTap: onNotNow)),
                       const SizedBox(width: 16),
-                      Expanded(child: CardButton(key: const ValueKey('projection-install'), label: 'Install', filled: true, onTap: onInstall)),
+                      Expanded(child: CardButton(key: const ValueKey('own-app-install'), label: 'Install', filled: true, onTap: onInstall)),
                     ],
                   ),
                 ],

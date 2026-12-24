@@ -77,6 +77,7 @@ class SheetApp {
     this.howTo = false,
     this.toInstall = false,
     this.replacedBy,
+    this.more,
   });
 
   /// The catalogue id, else the package.
@@ -100,6 +101,10 @@ class SheetApp {
   /// Replaced and a tap asks first. Null for every other tile.
   final CatalogApp? replacedBy;
 
+  /// The Get more apps tile ([getMoreTile]): how many apps the Store has
+  /// that All has no tile for. Null for every other tile.
+  final int? more;
+
   bool get flagged => warned != null || (entry?.revoked ?? false);
 
   /// Marked Replaced: a catalogue app the catalogue has replaced, and not
@@ -107,13 +112,44 @@ class SheetApp {
   bool get replaced => replacedBy != null && !flagged;
 }
 
-/// OpenDash's own phone projection apps (OpenAuto, OpenPlay: projection,
-/// signed with OpenDash's key) as the catalogue offers them to this build:
-/// their tiles are on Apps before they are installed, as Maps' and Waze's
-/// how-to tiles are (owner, 2026-12-24: under Store alone riders missed
-/// them).
+/// OpenDash's own apps (signed with OpenDash's key: OpenAuto, OpenPlay so
+/// far) as the catalogue offers them to this build: their tiles are on
+/// Apps before they are installed, as Maps' and Waze's how-to tiles are
+/// (owner, 2026-12-24: under Store alone riders missed them). Any app the
+/// catalogue lists under that key, projection or not (owner, 2026-12-24).
 bool offeredFromTile(CatalogApp a, {required int build, required bool beta}) =>
-    a.projection && a.downloadable && a.signer.toLowerCase() == kReleaseCertSha256 && a.shownWith(null, build: build, beta: beta);
+    a.downloadable && a.signer.toLowerCase() == kReleaseCertSha256 && a.shownWith(null, build: build, beta: beta);
+
+/// How many apps the Store offers this build that are not on the head unit,
+/// not on their way and have no tile among [tiled] (ids): the count on Get
+/// more apps. Every app of the Store is not a tile of its own on All
+/// (owner, 2026-12-24); this one tile says the rest are there.
+int moreInStore({
+  required Iterable<CatalogApp> catalog,
+  required Map<String, AppStatus> statuses,
+  required Set<String> tiled,
+  required Set<String> warned,
+  required int build,
+  required bool beta,
+}) =>
+    catalog
+        .where((a) =>
+            a.downloadable &&
+            !a.revoked &&
+            !systemAppIds.contains(a.id) &&
+            !tiled.contains(a.id) &&
+            !warned.contains(a.package) &&
+            (statuses[a.id] ?? AppStatus.notInstalled) == AppStatus.notInstalled &&
+            a.shownWith(null, build: build, beta: beta))
+        .length;
+
+/// All's last tile, after Android Settings and the stock dashboard: the
+/// Store's other apps, [more] of them. None when there are none.
+SheetApp? getMoreTile(int more) =>
+    more > 0 ? SheetApp(id: getMoreTileId, label: 'Get more apps', group: AppsGroup.all, more: more) : null;
+
+/// The Get more apps tile's second line.
+String moreInStoreCaption(int more) => '$more more in Store';
 
 /// Every tile, by label, the system's two last: [present] catalogue entries (and the stock
 /// dashboard when [stock]), [outside]'s other and warned apps. [launchable]
@@ -172,7 +208,7 @@ List<SheetApp> sheetApps({
 /// every group by label.
 List<SheetApp> shownIn(List<SheetApp> apps, AppsGroup group, String query) {
   final q = query.trim().toLowerCase();
-  if (q.isNotEmpty) return [for (final a in apps) if (a.label.toLowerCase().contains(q)) a];
+  if (q.isNotEmpty) return [for (final a in apps) if (a.more == null && a.label.toLowerCase().contains(q)) a];
   return switch (group) {
     AppsGroup.all || AppsGroup.store => apps,
     AppsGroup.notTrusted => [for (final a in apps) if (a.flagged) a],
@@ -188,8 +224,9 @@ List<SheetApp> shownIn(List<SheetApp> apps, AppsGroup group, String query) {
   };
 }
 
-/// OpenDash's own tiles (`AppsSheet.dashboardTile`, `AppsSheet.themesTile`).
-const dashboardTileId = 'dashboard', themesTileId = 'themes';
+/// OpenDash's own tiles (`AppsSheet.dashboardTile`, `AppsSheet.themesTile`,
+/// [getMoreTile]).
+const dashboardTileId = 'dashboard', themesTileId = 'themes', getMoreTileId = 'get-more';
 
 /// The search field has focus: the overlay window takes key input then
 /// (the keyboard), and only then.
