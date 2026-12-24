@@ -277,9 +277,10 @@ object HelperBridge {
     }
 
     /// The helper this build carries (android/app/build.gradle.kts copies
-    /// it in), or null in a build without one.
-    private fun bundled(context: Context): File? {
-        val file = File(context.cacheDir, "helper/helper.apk")
+    /// it in), or null in a build without one. A copy for one use: the
+    /// caller deletes it.
+    private fun bundled(context: Context, name: String): File? {
+        val file = File(context.cacheDir, "helper/$name")
         return try {
             file.parentFile?.mkdirs()
             context.assets.open(BUNDLED).use { input -> file.outputStream().use { input.copyTo(it) } }
@@ -292,8 +293,9 @@ object HelperBridge {
     private var bundledCode: Long? = null
 
     fun bundledVersion(context: Context): Long = bundledCode ?: run {
-        val file = bundled(context)
+        val file = bundled(context, "version.apk")
         val code = file?.let { context.packageManager.getPackageArchiveInfo(it.path, 0)?.longVersionCode } ?: -1L
+        file?.delete()
         bundledCode = code
         code
     }
@@ -385,7 +387,7 @@ object HelperBridge {
                 answer(p, HelperInstallFlow.FAILED)
             }
         }
-        val file = bundled(context)
+        val file = bundled(context, "helper.apk")
         if (file == null) {
             Analytics.log("helper", "install", mapOf("state" to "failed", "error" to "no_bundled"))
             return done(HelperInstallFlow.FAILED)
@@ -418,6 +420,9 @@ object HelperBridge {
             sessionId?.let { runCatching { installer.abandonSession(it) } }
             Analytics.log("helper", "install", mapOf("state" to "failed", "error" to e.javaClass.simpleName))
             if (p2 != null && p2.id == sessionId) answer(p2, HelperInstallFlow.FAILED) else done(HelperInstallFlow.FAILED)
+        } finally {
+            // The session holds its own copy once written.
+            file.delete()
         }
     }
 
