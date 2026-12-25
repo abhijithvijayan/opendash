@@ -88,20 +88,24 @@ class ServicesConfig {
   /// wrote is held to this before it replaces Ola's copy. With [lteTo] the
   /// drive-mode switch-off must read that too ([lteOff], or [lteStock] to
   /// put it back), and may differ; with [snapshotsTo] so may the snapshots
-  /// switch, which must then read that.
-  static bool onlyBlocked(String original, String edited, {String? lteTo, bool? snapshotsTo}) {
+  /// switch, which must then read that. Without [block] (the rider has the
+  /// block off) the thresholds must be as they were.
+  static bool onlyBlocked(String original, String edited, {String? lteTo, bool? snapshotsTo, bool block = true}) {
     final after = parse(edited);
-    if (parse(original) == null || !(after?.blocked ?? false)) return false;
+    if (parse(original) == null || after == null || (block && !after.blocked)) return false;
     final lte = lteTo != null;
-    if (lte && (after!.lteFlag != lteTo || (lteTo != lteOff && lteTo != lteStock))) return false;
-    if (snapshotsTo != null && after!.snapshots != snapshotsTo) return false;
+    if (lte && (after.lteFlag != lteTo || (lteTo != lteOff && lteTo != lteStock))) return false;
+    if (snapshotsTo != null && after.snapshots != snapshotsTo) return false;
     String levelled(String text) {
       final doc = jsonDecode(text) as Map;
-      (doc['otam'] as Map)
-        ..['ota_download_threshold_soc'] = blockedAt
-        ..['ota_install_threshold_soc'] = blockedAt;
+      if (block) {
+        (doc['otam'] as Map)
+          ..['ota_download_threshold_soc'] = blockedAt
+          ..['ota_install_threshold_soc'] = blockedAt;
+      }
       if (lte) (doc['connectivity_service'] as Map)['Drive_Mode_LTE_Disable'] = lteTo;
-      if (snapshotsTo != null) (doc['data_aggregator'] as Map)['enable_hf_data_packet'] = snapshotsTo;
+      final aggregator = doc['data_aggregator'];
+      if (snapshotsTo != null && aggregator is Map) aggregator['enable_hf_data_packet'] = snapshotsTo;
       return jsonEncode(doc);
     }
 
@@ -183,22 +187,27 @@ class FirmwareBlock {
   /// [lteTo] sets the drive-mode switch-off in it too, with [snapshotsTo]
   /// the aggregator's snapshots. Stopped at the first
   /// failure. [readEditedCommand] then, and [swapCommands] only when it
-  /// reads as [ServicesConfig.onlyBlocked].
-  static List<String> editCommands(List<String> paths, {required bool dataExists, required bool saved, String? lteTo, bool? snapshotsTo}) {
+  /// reads as [ServicesConfig.onlyBlocked]. Without [block] only what is
+  /// asked for is changed, and no original is kept: the same edit undoes it.
+  static List<String> editCommands(List<String> paths, {required bool dataExists, required bool saved, String? lteTo, bool? snapshotsTo, bool block = true}) {
     final data = _data(paths);
     final dir = data.substring(0, data.lastIndexOf('/'));
     return [
       if (!dataExists) 'mkdir -p $dir',
       // -n: never over a kept original, whatever [saved] says (a blocked
       // copy once overwrote it on the emulator when told it was not kept).
-      if (dataExists && !saved) 'cp -np $data ${FirmwareBlock.saved(data)}',
+      if (block && dataExists && !saved) 'cp -np $data ${FirmwareBlock.saved(data)}',
       if (!dataExists && !saved) 'touch ${absent(data)}',
       'cp ${dataExists ? data : paths[1]} ${edited(data)}',
-      'toybox sed -i -E -e ${_raise('ota_download_threshold_soc')} -e ${_raise('ota_install_threshold_soc')}${lteTo == null ? '' : ' -e ${_lteSet(lteTo)}'}${snapshotsTo == null ? '' : ' -e ${_snapshotsSet(snapshotsTo)}'} ${edited(data)}',
+      'toybox sed -i -E${block ? ' -e ${_raise('ota_download_threshold_soc')} -e ${_raise('ota_install_threshold_soc')}' : ''}${lteTo == null ? '' : ' -e ${_lteSet(lteTo)}'}${snapshotsTo == null ? '' : ' -e ${_snapshotsSet(snapshotsTo)}'} ${edited(data)}',
     ];
   }
 
   static String readEditedCommand(List<String> paths) => 'cat ${edited(_data(paths))}';
+
+  /// The mark that the file in force is OpenDash's own, taken off once Ola
+  /// has written its own over it.
+  static String unmarkCommand(List<String> paths) => 'rm -f ${absent(_data(paths))}';
 
   /// Puts the edited copy in force, unlocked ([unlockCommand] first);
   /// [lockCommand] after.

@@ -46,6 +46,11 @@ abstract final class PrefsKeys {
   /// counts once it was restarted, or from the next boot.
   static const snapshotsBoot = 'storage.snapshotsBoot';
 
+  /// sha256 of the services config OpenDash made from the factory copy for
+  /// the snapshots switch alone, the firmware block off: still that, it is
+  /// OpenDash's to make again or remove; anything else is Ola's.
+  static const snapshotsCopy = 'storage.snapshotsCopy';
+
   /// What happened to Ola's drive-mode switch-off this week, for the weekly
   /// count: 'fixed' (found on, turned back off) or 'stuck' (found on, still
   /// on). Cleared with the week (`usage_ping.dart`).
