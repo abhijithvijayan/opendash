@@ -76,7 +76,7 @@ class FirmwareBlockView {
   /// cannot lock (the hourly check then puts a rewrite right).
   final bool locked;
 
-  /// The rider's "Cut Ola's background writes", on by default.
+  /// The rider's "Reduce data aggregator writes", on by default.
   final bool cutWrites;
   final SnapshotWrites snapshots;
 }
@@ -220,7 +220,7 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     await check(from: 'switch');
   }
 
-  /// The rider's "Cut Ola's background writes", with the block or without.
+  /// The rider's "Reduce data aggregator writes", with the block or without.
   Future<void> setCutWrites(bool on, {required String from}) async {
     if (on) {
       await PrefsService.remove(PrefsKeys.snapshotsLeave);

@@ -14,7 +14,7 @@ import '../settings/widgets.dart';
 class CutWritesPanel extends ConsumerWidget {
   const CutWritesPanel({super.key});
 
-  static const about = "Ola's software saves to the storage ten times a second, even while locked, for the recording it sends Ola "
+  static const about = "Ola's data aggregator saves to the storage ten times a second, even while locked, for the recording it sends Ola "
       'around a fault. On stops that to slow the wear. Faults and location still reach Ola; a service centre will not have that recording.';
 
   static String line(FirmwareBlockView v) {
@@ -44,7 +44,7 @@ class CutWritesPanel extends ConsumerWidget {
       key: const ValueKey('cut-writes'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text("Cut Ola's background writes", style: DashText.value(DashType.floor + 2)),
+        Text('Reduce data aggregator writes', style: DashText.value(DashType.floor + 2)),
         const SizedBox(height: 8),
         if (can) ...[
           ChipRow<bool>(

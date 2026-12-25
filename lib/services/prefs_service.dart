@@ -37,7 +37,7 @@ abstract final class PrefsKeys {
   /// Ola's drive-mode switch-off latched (`drive_lte_state.dart`).
   static const driveLteLeave = 'connectivity.driveLteLeave';
 
-  /// The rider turned "Cut Ola's background writes" off: the aggregator's
+  /// The rider turned "Reduce data aggregator writes" off: the aggregator's
   /// snapshots stay as Ola made them (`firmware_block_state.dart`).
   static const snapshotsLeave = 'storage.snapshotsLeave';
 
