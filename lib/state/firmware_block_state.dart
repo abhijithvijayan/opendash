@@ -50,6 +50,13 @@ enum SnapshotWrites {
   /// On, as Ola ships it.
   on,
 
+  /// On again in the file, but Ola's service still runs without them: back
+  /// from the head unit's next restart.
+  onRestart,
+
+  /// Changed in the file, and Ola's service is being restarted to read it.
+  applying,
+
   /// Off in the file, but Ola's service still runs on what it read before:
   /// off from the head unit's next restart.
   restart,
@@ -222,6 +229,7 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     }
     if (!ref.mounted) return;
     _snapshotsGaveUp = false;
+    _applyGaveUp = false;
     state = FirmwareBlockView(on: state.on, status: state.status, locked: state.locked, cutWrites: on, snapshots: state.snapshots);
     logEvent('storage', 'cut_writes_switch', {'on': on, 'from': from});
     await check(from: 'writes_switch');
@@ -237,6 +245,7 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     _busy = true;
     try {
       await _check(StockProfile.of(software).somServiceConfigPaths, from);
+      if (ref.mounted) await _applySnapshots();
     } finally {
       _busy = false;
     }
@@ -245,12 +254,95 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     if (again != null && ref.mounted) await check(from: again);
   }
 
+  /// Ola's aggregator is given this long to be back, asked every [backEvery].
+  static const backWithin = Duration(seconds: 20);
+  static const backEvery = Duration(seconds: 2);
+
+  /// Restarting it did not work: left to the head unit's next boot, not
+  /// tried at every check.
+  bool _applyGaveUp = false;
+
+  Future<int?> _aggregatorPid() async =>
+      int.tryParse(((await runner(const [FirmwareBlock.aggregatorPid], name: 'aggregator_pid', stopOnFail: false))?.first ?? '').trim());
+
+  /// Has Ola's aggregator read the switch now, not at the next boot: stopped
+  /// once, in Park, and seen to be back. The rider is asked nothing.
+  Future<void> _applySnapshots() async {
+    if (!_restartOwed || _applyGaveUp || (_snapshots != SnapshotWrites.restart && _snapshots != SnapshotWrites.onRestart)) return;
+    final owed = _snapshots;
+    bool held() => updateInProgress(ref) || ref.read(ridingLockoutProvider);
+    void show(SnapshotWrites s) {
+      _snapshots = s;
+      if (ref.mounted) _set(state.status, locked: state.locked);
+    }
+
+    void log(String result, [Map<String, Object?> more = const {}]) =>
+        logEvent('storage', 'snapshots_apply', {'result': result, 'to': owed == SnapshotWrites.onRestart, ...more});
+    final was = await _aggregatorPid();
+    if (!ref.mounted) return;
+    if (held()) {
+      _extraPending = true;
+      return;
+    }
+    if (was == null || was < 2) {
+      _applyGaveUp = true;
+      return log('not_found');
+    }
+    show(SnapshotWrites.applying);
+    final stopped = await runner([FirmwareBlock.stopAggregator(was)], name: 'aggregator_stop');
+    if (!ref.mounted) return;
+    int? now;
+    if (stopped != null && !stopped.contains(null)) {
+      for (final start in [false, true]) {
+        if (start) await runner(const [FirmwareBlock.startAggregator], name: 'aggregator_start');
+        for (var waited = Duration.zero; waited < backWithin; waited += backEvery) {
+          await Future<void>.delayed(backEvery);
+          if (!ref.mounted) return;
+          final pid = await _aggregatorPid();
+          if (!ref.mounted) return;
+          if (pid != null && pid != was) {
+            now = pid;
+            break;
+          }
+          // Still the old one: it did not stop, and is not started twice.
+          if (pid == was && waited > backEvery) break;
+        }
+        if (now != null || await _aggregatorPid() == was) break;
+        if (!ref.mounted) return;
+      }
+    }
+    if (!ref.mounted) return;
+    if (now == null) {
+      _applyGaveUp = true;
+      log('failed', {'stopped': stopped != null && !stopped.contains(null)});
+      return show(owed);
+    }
+    await PrefsService.remove(PrefsKeys.snapshotsBoot);
+    log('applied');
+    show(owed == SnapshotWrites.onRestart ? SnapshotWrites.on : SnapshotWrites.off);
+  }
+
+  static bool get _restartOwed => PrefsService.getString(PrefsKeys.snapshotsBoot, '') == (bootId() ?? '-');
+
   void _readSnapshots(ServicesConfig? c) => _snapshots = switch (c) {
         null => SnapshotWrites.unknown,
         ServicesConfig(snapshotsEditable: false) => SnapshotWrites.absent,
-        ServicesConfig(snapshots: true) => SnapshotWrites.on,
-        _ => PrefsService.getString(PrefsKeys.snapshotsBoot, '') == (bootId() ?? '-') ? SnapshotWrites.restart : SnapshotWrites.off,
+        ServicesConfig(snapshots: true) => _restartOwed ? SnapshotWrites.onRestart : SnapshotWrites.on,
+        _ => _restartOwed ? SnapshotWrites.restart : SnapshotWrites.off,
       };
+
+  /// The switch in the file went from [before] to [after]. Changed twice in
+  /// one boot, it is again what Ola's service runs on: no restart owed.
+  Future<void> _snapshotsWritten(bool? before, bool? after) async {
+    if (before == null || after == null || before == after) return;
+    final owed = _restartOwed;
+    final boot = bootId();
+    if (owed || boot == null) {
+      await PrefsService.remove(PrefsKeys.snapshotsBoot);
+    } else {
+      await PrefsService.setString(PrefsKeys.snapshotsBoot, boot);
+    }
+  }
 
   void _set(FirmwareBlockStatus s, {bool locked = false}) {
     if (ref.mounted) state = FirmwareBlockView(on: state.on, status: s, locked: locked, cutWrites: state.cutWrites, snapshots: _snapshots);
@@ -392,11 +484,8 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
         if (!ref.mounted) return;
         v = await _verify(paths, blocked: true);
       }
-      if (v.ok && snapshotsTo != null) {
-        // Put back on: nothing to wait for that the rider would see.
-        await (snapshotsTo ? PrefsService.remove(PrefsKeys.snapshotsBoot) : PrefsService.setString(PrefsKeys.snapshotsBoot, bootId() ?? ''));
-        if (!ref.mounted) return;
-      }
+      await _snapshotsWritten(from0.snapshots, v.config?.snapshots);
+      if (!ref.mounted) return;
       _readSnapshots(v.config);
       log(v.ok ? (again ? 'reapplied' : 'applied') : 'failed', {'now_locked': v.locked, 'was_download': current?.download, 'was_install': current?.install, 'lte': lteTo ?? '', 'snapshots_to': snapshotsTo});
       _set(v.ok ? FirmwareBlockStatus.blocked : FirmwareBlockStatus.failed, locked: v.locked);
@@ -419,7 +508,10 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     await runner(FirmwareBlock.releaseCommands(paths, saved: saved, absent: absent), name: 'firmware_block_release');
     if (!ref.mounted) return;
     final v = await _verify(paths, blocked: false);
-    _readSnapshots(v.config);
+    final factory = vendor == null ? null : ServicesConfig.parse(vendor);
+    await _snapshotsWritten((current ?? factory)?.snapshots, (v.config ?? factory)?.snapshots);
+    if (!ref.mounted) return;
+    _readSnapshots(v.config ?? factory);
     log(v.ok ? 'released' : 'failed');
     _set(v.ok ? FirmwareBlockStatus.off : FirmwareBlockStatus.failed);
   }

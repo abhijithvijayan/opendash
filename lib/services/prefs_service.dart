@@ -41,8 +41,9 @@ abstract final class PrefsKeys {
   /// snapshots stay as Ola made them (`firmware_block_state.dart`).
   static const snapshotsLeave = 'storage.snapshotsLeave';
 
-  /// The head unit's boot id when the snapshots switch was last written: the
-  /// aggregator reads it only as it starts, so it counts from the next boot.
+  /// The head unit's boot id while the snapshots switch in the file is not
+  /// what the aggregator runs on: it reads it only as it starts, so a change
+  /// counts once it was restarted, or from the next boot.
   static const snapshotsBoot = 'storage.snapshotsBoot';
 
   /// What happened to Ola's drive-mode switch-off this week, for the weekly

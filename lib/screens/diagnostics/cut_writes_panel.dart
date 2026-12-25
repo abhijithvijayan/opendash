@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/analytics_logger.dart';
 import '../../state/firmware_block_state.dart';
+import '../../state/ota_state.dart';
 import '../../state/scooter_restart.dart';
 import '../../theme/colors.dart';
 import '../../theme/typography.dart';
@@ -21,8 +22,13 @@ class CutWritesPanel extends ConsumerWidget {
     if (v.snapshots == SnapshotWrites.absent) return "Ola's software on this scooter has no switch for this.";
     if (v.status == FirmwareBlockStatus.unavailable) return "This scooter's diagnostics service cannot do this.";
     if (v.status == FirmwareBlockStatus.unknown) return 'Checking…';
-    if (!v.cutWrites) return "Off. Ola's software saves as it was made to, from the head unit's next restart.";
-    if (!v.on) return 'Needs Block firmware updates on, in Settings → Updates: both are set in the same file.';
+    if (v.snapshots == SnapshotWrites.applying) return 'Applying…';
+    if (!v.on) return "Not in use. It needs Block firmware updates on: both are set in Ola's same settings file.";
+    if (!v.cutWrites) {
+      return v.snapshots == SnapshotWrites.onRestart
+          ? "Off. Ola's ten saves a second come back when the head unit next restarts."
+          : "Off. Ola's software saves as it was made to.";
+    }
     return switch (v.snapshots) {
       SnapshotWrites.off => "On. Ola's ten saves a second are off.",
       SnapshotWrites.restart => "Set. Ola's ten saves a second stop when the head unit next restarts.",
@@ -35,7 +41,8 @@ class CutWritesPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final v = ref.watch(firmwareBlockProvider);
-    final can = v.snapshots != SnapshotWrites.absent && v.status != FirmwareBlockStatus.unavailable;
+    final has = v.snapshots != SnapshotWrites.absent && v.status != FirmwareBlockStatus.unavailable;
+    final can = has && v.on;
     return Column(
       key: const ValueKey('cut-writes'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,7 +66,18 @@ class CutWritesPanel extends ConsumerWidget {
         Text(about, style: DashText.caption(DashType.floor, color: DashColors.ash)),
         const SizedBox(height: 6),
         Text(line(v), key: const ValueKey('cut-writes-line'), style: DashText.caption(DashType.floor)),
-        if (can && v.cutWrites && v.on && v.snapshots == SnapshotWrites.restart) ...[
+        if (has && !v.on) ...[
+          const SizedBox(height: 8),
+          PrimaryButton(
+            'Open Updates',
+            key: const ValueKey('cut-writes-updates'),
+            onTap: () {
+              uiTap('cut-writes-updates');
+              ref.read(otaScreenOpenProvider.notifier).open(firmwareFirst: true);
+            },
+          ),
+        ],
+        if (can && v.snapshots == (v.cutWrites ? SnapshotWrites.restart : SnapshotWrites.onRestart)) ...[
           const SizedBox(height: 8),
           PrimaryButton(
             'Restart now',

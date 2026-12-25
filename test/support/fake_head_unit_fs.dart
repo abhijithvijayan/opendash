@@ -16,6 +16,12 @@ class FakeHeadUnitFs {
   /// One where the edited copy cannot be put in place of the file.
   bool failMv = false;
 
+  /// Ola's data aggregator: its process, null where there is none, and
+  /// whether Android brings it back once stopped.
+  int? aggregator;
+  bool aggregatorBack = true;
+  int aggregatorStops = 0;
+
   /// What [run] answers: null for a command that failed.
   String? run(String cmd) {
     sent.add(cmd);
@@ -25,6 +31,17 @@ class FakeHeadUnitFs {
       a = a.sublist(1);
     }
     switch (a.first) {
+      case 'pidof':
+        return a[1] == 'com.olaelectric.dataaggregator' ? aggregator?.toString() : null;
+      case 'kill':
+        if (int.parse(a[1]) != aggregator) return null;
+        aggregatorStops++;
+        aggregator = aggregatorBack ? aggregator! + 100 : null;
+        return '';
+      case 'am':
+        if (a[1] != 'startservice') return null;
+        aggregator = 4000;
+        return '';
       case 'cat':
         return files[a[1]];
       case 'ls':

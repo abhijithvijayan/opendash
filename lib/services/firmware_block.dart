@@ -161,6 +161,20 @@ class FirmwareBlock {
     return 's/("Drive_Mode_LTE_Disable"[^"]*")[^"]*/\\1$to/';
   }
 
+  /// The data aggregator, which reads the snapshots switch only as it
+  /// starts: stopped once so that it does. Android starts it again by itself
+  /// (the state manager binds it with auto-create on every generation), it is
+  /// on no watchdog's list, and the services that send it data catch a dead
+  /// listener. [startAggregator] only if it did not come back.
+  static const aggregator = 'com.olaelectric.dataaggregator';
+  static const aggregatorPid = 'pidof $aggregator';
+  static const startAggregator = 'am startservice -n $aggregator/$aggregator.services.DataAggregatorService';
+
+  static String stopAggregator(int pid) {
+    if (pid < 2) throw ArgumentError.value(pid, 'pid');
+    return 'kill $pid';
+  }
+
   static String _snapshotsSet(bool to) => 's/("enable_hf_data_packet"[^a-z]*)${!to}/\\1$to/';
 
   /// The edited copy, made beside the file and not yet in force: keeps the

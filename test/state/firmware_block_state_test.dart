@@ -275,6 +275,127 @@ void main() {
       });
     });
 
+    group("Ola's service is restarted to read it", () {
+      SnapshotWrites now(ProviderContainer c) => c.read(firmwareBlockProvider).snapshots;
+
+      test('in Park, once, with nothing asked; back on works the same', () {
+        blockedBefore();
+        fs.aggregator = 1500;
+        run(service: '4.6.14', (async, c) {
+          check(async, c);
+          async.elapse(FirmwareBlockNotifier.backEvery * 2);
+          expect(now(c), SnapshotWrites.off);
+          expect(fs.aggregatorStops, 1);
+          expect(AnalyticsLogger.instance.recent('storage', 'snapshots_apply').single['data'], containsPair('result', 'applied'));
+          check(async, c);
+          async.elapse(FirmwareBlockNotifier.checkEvery);
+          expect(fs.aggregatorStops, 1, reason: 'never again while it holds');
+          c.read(firmwareBlockProvider.notifier).setCutWrites(false, from: 'test');
+          async.elapse(FirmwareBlockNotifier.backEvery * 2);
+          expect(now(c), SnapshotWrites.on);
+          expect(fs.aggregatorStops, 2);
+        });
+      });
+
+      test('a switch moved while it comes back is taken after', () {
+        blockedBefore();
+        fs.aggregator = 1500;
+        run(service: '4.6.14', (async, c) {
+          check(async, c);
+          expect(now(c), SnapshotWrites.applying);
+          c.read(firmwareBlockProvider.notifier).setCutWrites(false, from: 'test');
+          async.elapse(const Duration(seconds: 10));
+          expect(fs.files[gen1], file(snapshots: true));
+          expect(now(c), SnapshotWrites.on);
+          expect(fs.aggregatorStops, 2);
+        });
+      });
+
+      test('not brought back by Android: started by name', () {
+        blockedBefore();
+        fs
+          ..aggregator = 1500
+          ..aggregatorBack = false;
+        run(service: '4.6.14', (async, c) {
+          check(async, c);
+          async.elapse(FirmwareBlockNotifier.backWithin * 2);
+          expect(fs.aggregator, 4000);
+          expect(now(c), SnapshotWrites.off);
+        });
+      });
+
+      test('none running, or it cannot be stopped: left to the next boot, not tried again', () {
+        blockedBefore();
+        fs.aggregator = 1500;
+        final real = FirmwareBlockNotifier.runner;
+        var kills = 0;
+        FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async {
+          if (!cmds.first.startsWith('kill ')) return real(cmds, name: name, stopOnFail: stopOnFail);
+          kills++;
+          return [null];
+        };
+        run(service: '4.6.14', (async, c) {
+          check(async, c);
+          async.elapse(FirmwareBlockNotifier.checkEvery * 2);
+          expect(now(c), SnapshotWrites.restart);
+          expect(kills, 1);
+          expect(fs.sent.where((s) => s.startsWith('am ')), isEmpty);
+          expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.blocked);
+        });
+      });
+
+      test("never while Ola's update runs: after it", () {
+        blockedBefore();
+        fs.aggregator = 1500;
+        final real = FirmwareBlockNotifier.runner;
+        addTearDown(() => FirmwareBlockNotifier.updateInProgress = FirmwareBlockNotifier.firmwareBusy);
+        FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async {
+          if (name == 'aggregator_pid' && fs.aggregatorStops == 0) FirmwareBlockNotifier.updateInProgress = (_) => true;
+          return real(cmds, name: name, stopOnFail: stopOnFail);
+        };
+        run(service: '4.6.14', (async, c) {
+          check(async, c);
+          async.elapse(const Duration(seconds: 30));
+          expect(fs.aggregatorStops, 0);
+          FirmwareBlockNotifier.runner = real;
+          FirmwareBlockNotifier.updateInProgress = (_) => false;
+          check(async, c);
+          async.elapse(const Duration(seconds: 10));
+          expect(now(c), SnapshotWrites.off);
+        });
+      });
+    });
+
+    test('a restart is owed only while the file and what Ola runs on differ', () {
+      blockedBefore();
+      run(service: '4.6.14', (async, c) {
+        SnapshotWrites now() => c.read(firmwareBlockProvider).snapshots;
+        void cut(bool on) {
+          c.read(firmwareBlockProvider.notifier).setCutWrites(on, from: 'test');
+          async.flushMicrotasks();
+        }
+
+        check(async, c);
+        expect(now(), SnapshotWrites.restart);
+        cut(false);
+        expect(now(), SnapshotWrites.on, reason: 'undone before it ever counted');
+        cut(true);
+        FirmwareBlockNotifier.bootId = () => 'boot-2';
+        check(async, c);
+        expect(now(), SnapshotWrites.off);
+        cut(false);
+        expect(now(), SnapshotWrites.onRestart);
+        cut(true);
+        expect(now(), SnapshotWrites.off, reason: 'Ola never ran with them back');
+        c.read(firmwareBlockProvider.notifier).setOn(false, from: 'test');
+        async.flushMicrotasks();
+        expect(now(), SnapshotWrites.onRestart);
+        c.read(firmwareBlockProvider.notifier).setOn(true, from: 'test');
+        async.flushMicrotasks();
+        expect(now(), SnapshotWrites.off);
+      });
+    });
+
     test('moved while a check runs: checked again after it, not left an hour', () {
       blockedBefore();
       run(service: '4.6.14', (async, c) {
