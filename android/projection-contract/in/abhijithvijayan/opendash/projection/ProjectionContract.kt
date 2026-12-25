@@ -33,6 +33,29 @@ object ProjectionContract {
     const val APP_ANDROID_AUTO = "android_auto"
     const val APP_CARPLAY = "carplay"
 
+    /// A page of OpenDash's, asked for at a rider's tap: an ordered broadcast
+    /// to [PAGE_RECEIVER] with [K_PAGE] and [K_APP], needing no link. Result
+    /// code [PAGE_ANSWERED] with one of the `PAGE_` answers as its data; any
+    /// other code is an OpenDash too old to know it, or one not running: open
+    /// Android's own page then.
+    const val ACTION_OPEN_PAGE = "in.abhijithvijayan.opendash.OPEN_PAGE"
+    const val PAGE_RECEIVER = "in.abhijithvijayan.opendash.PageRequestReceiver"
+    const val K_PAGE = "page"
+    const val PAGE_BLUETOOTH = "bluetooth"
+    const val PAGE_ANSWERED = 1
+
+    /// OpenDash is coming to the front on that page. Keep the phone's way in
+    /// up meanwhile: once a phone is paired OpenDash brings the app back.
+    const val PAGE_OPENED = "opened"
+
+    /// Not now, and Android's page is not the way round it: say to unlock the
+    /// scooter, or to stop.
+    const val PAGE_LOCKED = "locked"
+    const val PAGE_MOVING = "moving"
+
+    /// OpenDash cannot manage Bluetooth on this scooter: Android's page.
+    const val PAGE_UNAVAILABLE = "unavailable"
+
     // Projection app -> OpenDash.
 
     /// First message after binding: [K_VERSION], [K_APP], [K_BUILD] (versionCode).

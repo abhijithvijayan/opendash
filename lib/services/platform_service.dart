@@ -260,6 +260,7 @@ abstract class PlatformService {
   /// prompt, without the rest of Android Settings.
   /// Android's Wi-Fi panel, or with [fullPage] its Wi-Fi settings page.
   Future<bool> openWifiPanel({bool fullPage = false});
+  Future<bool> openBluetoothSettings();
   Future<bool> openNotificationAccessSettings();
 
   /// Android's "Usage access" page, where the rider lets OpenDash see which

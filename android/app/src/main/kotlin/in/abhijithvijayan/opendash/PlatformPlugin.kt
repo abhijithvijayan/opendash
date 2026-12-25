@@ -194,6 +194,7 @@ class PlatformPlugin private constructor(
             "openWifiPanel" ->
                 if (call.argument<Boolean>("fullPage") == true) openInOurTask(result, Intent(Settings.ACTION_WIFI_SETTINGS))
                 else if (Build.VERSION.SDK_INT >= 29) openInOurTask(result, Intent(Settings.Panel.ACTION_WIFI)) else result.success(false)
+            "openBluetoothSettings" -> openInOurTask(result, Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
             "openUsageAccessSettings" -> openInOurTask(result, Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             "openAccessibilitySettings" -> openInOurTask(result, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             // OpenDash's own Back service, else the helper's (which carries

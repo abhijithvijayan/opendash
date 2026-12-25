@@ -1799,6 +1799,28 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     ref.read(passcodeGateProvider.notifier).request(purpose: 'Enter passcode to open Wi-Fi', onSuccess: open);
   }
 
+  /// Android's own Bluetooth page, for a phone that will not pair on
+  /// OpenDash's. Behind the passcode, as a page of Android's settings.
+  void openBluetoothSettings() {
+    if (refuseUnlessStopped(ref, ref.read(vehicleProvider), 'bt_android', 'Stop to pair a phone')) return;
+    Future<void> open() async {
+      final ok = await tracedPlatformCall('openBluetoothSettings', ref.read(platformServiceProvider).openBluetoothSettings);
+      if (!ref.mounted) return;
+      logEvent('apps', 'system_page', {'page': 'bluetooth', 'opened': ok});
+      if (!ok) {
+        ref.read(toastProvider.notifier).show("Couldn't open Android's Bluetooth", type: ToastType.error);
+        return;
+      }
+      _outside = _systemFlow('system-bluetooth', 'Bluetooth');
+    }
+
+    if (!ref.read(appsPasscodeProvider)) {
+      unawaited(open());
+      return;
+    }
+    ref.read(passcodeGateProvider.notifier).request(purpose: "Enter passcode to open Android's Bluetooth", onSuccess: open);
+  }
+
   /// One of Android's permission pages, opened from the access prompt: in
   /// front like any system page, with the island's way back over it.
   Future<bool> openAccessPage(
@@ -2318,6 +2340,13 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   void returnForPrompt(String prompt) {
     final app = _outside;
     logEvent('apps', 'prompt_return', {'id': app?.id, 'prompt': prompt});
+    _offerWayBack(app);
+    _bringBack();
+  }
+
+  /// [app] asked for a page of OpenDash's: the dashboard comes forward to
+  /// show it, with the way back to the app.
+  void returnForPage(CatalogApp? app) {
     _offerWayBack(app);
     _bringBack();
   }

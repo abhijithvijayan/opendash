@@ -97,6 +97,30 @@ void main() {
     expect(last.keys, containsAll(['soc', 'mode', 'lock', 'stand', 'cruise', 'power_kw', 'free_ram_mb', 'grpc_dump']));
   });
 
+  test('parked: wandering memory and pack figures are not a change; a real one is logged at once', () {
+    fakeAsync((async) {
+      AnalyticsLogger.instance.monoOverride = () => async.elapsed.inMicroseconds;
+      final c = ProviderContainer();
+      final n = c.read(vehicleProvider.notifier)
+        ..setConnected(true)
+        ..setVehicleState(VehicleState.parked);
+      final hb = AnalyticsHeartbeat(c)..start();
+      var amps = 0.1;
+      final wander = Timer.periodic(const Duration(milliseconds: 500), (_) => n.state = n.state.copyWith(packCurrent: amps += 0.01));
+      async.elapse(const Duration(seconds: 3));
+      final before = beats().length;
+      async.elapse(const Duration(minutes: 5));
+      expect(beats().length - before, inInclusiveRange(9, 11), reason: 'one every thirty seconds');
+      final quiet = beats().length;
+      n.state = n.state.copyWith(sideStand: !n.state.sideStand);
+      async.elapse(const Duration(seconds: 2));
+      expect(beats().length, quiet + 1);
+      wander.cancel();
+      hb.stop();
+      c.dispose();
+    });
+  });
+
   test('the range on screen, its kind and what it rests on are in the heartbeat', () {
     fakeAsync((async) {
       final c = ProviderContainer();
@@ -141,16 +165,15 @@ void main() {
     expect(snap['discharge_limit_w'], 11800);
   });
 
-  test('parked and unchanged: at most three heartbeats in thirty seconds', () {
+  test('parked and unchanged: a heartbeat every thirty seconds', () {
     fakeAsync((async) {
       AnalyticsLogger.instance.monoOverride = () => async.elapsed.inMicroseconds;
       final c = ProviderContainer();
       final v = c.read(vehicleProvider.notifier);
       v.setConnected(true);
       final hb = AnalyticsHeartbeat(c)..start();
-      async.elapse(const Duration(seconds: 30));
-      expect(beats().length, lessThanOrEqualTo(3));
-      expect(beats().length, greaterThanOrEqualTo(2), reason: 'a forced beat every ~10 s shows the app alive');
+      async.elapse(const Duration(seconds: 95));
+      expect(beats().length, inInclusiveRange(3, 4), reason: 'a forced beat every ~30 s shows the app alive');
       hb.stop();
       c.dispose();
     });

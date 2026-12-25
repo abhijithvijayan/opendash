@@ -2578,9 +2578,10 @@ class AidlVehicleNotifier extends VehicleNotifier {
   static const _batchSample = 20;
   static const _batchLogEvery = Duration(seconds: 1);
 
-  /// On the charger: one a second was still 3,250 lines an hour all night
+  /// On the charger or parked: one a second was still 3,250 lines an hour,
+  /// all night, and a quarter of a rider's log (2026-12-25).
   /// The values are in the heartbeat and in `battery.cells`.
-  static const _batchLogEveryCharging = Duration(seconds: 10);
+  static const _batchLogEveryStill = Duration(seconds: 10);
   int _batchLoggedAtMicros = 0;
   int _batchCounter = 0;
   final _inbound = Stopwatch();
@@ -2642,7 +2643,9 @@ class AidlVehicleNotifier extends VehicleNotifier {
     if (_batchCounter == 1 ||
         (_batchCounter % _batchSample == 0 &&
             now - _batchLoggedAtMicros >=
-                (state.isCharging ? _batchLogEveryCharging : _batchLogEvery)
+                (state.isCharging || state.vehicleState == VehicleState.parked
+                        ? _batchLogEveryStill
+                        : _batchLogEvery)
                     .inMicroseconds)) {
       _batchLoggedAtMicros = now;
       final keys = delta.keys.whereType<String>().toList();
