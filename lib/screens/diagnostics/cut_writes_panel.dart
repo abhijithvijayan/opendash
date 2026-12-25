@@ -62,6 +62,8 @@ class CutWritesPanel extends ConsumerWidget {
         ],
         Text(about, style: DashText.caption(DashType.floor, color: DashColors.ash)),
         const SizedBox(height: 6),
+        Text('First pointed out by iLagTooMuch.', style: DashText.caption(DashType.floor, color: DashColors.ash)),
+        const SizedBox(height: 6),
         Text(line(v), key: const ValueKey('cut-writes-line'), style: DashText.caption(DashType.floor)),
         if (can && v.snapshots == (v.cutWrites ? SnapshotWrites.restart : SnapshotWrites.onRestart)) ...[
           const SizedBox(height: 8),
