@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'services_config_file.dart' show ConfigBase, ConfigEdit;
+
 /// One reading of `som_service_config.json`: the two charge thresholds Ola's
 /// updater (HOTA) holds every download and install it starts by itself to,
 /// and the connectivity service's drive-mode switch-off (`drive_lte.dart`),
@@ -181,44 +183,50 @@ class FirmwareBlock {
 
   static String _snapshotsSet(bool to) => 's/("enable_hf_data_packet"[^a-z]*)${!to}/\\1$to/';
 
-  /// The edited copy, made beside the file and not yet in force: keeps the
-  /// original once (or marks that there was none, the Gen 3 default), copies
-  /// the file in force and raises the two thresholds in the copy, and with
-  /// [lteTo] sets the drive-mode switch-off in it too, with [snapshotsTo]
-  /// the aggregator's snapshots. Stopped at the first
-  /// failure. [readEditedCommand] then, and [swapCommands] only when it
-  /// reads as [ServicesConfig.onlyBlocked]. Without [block] only what is
-  /// asked for is changed, and no original is kept: the same edit undoes it.
-  static List<String> editCommands(List<String> paths, {required bool dataExists, required bool saved, String? lteTo, bool? snapshotsTo, bool block = true}) {
+  /// The edited copy, made beside the file and not yet in force: [base]
+  /// with only [edit] changed. Stopped at the first failure.
+  /// [readEditedCommand] then, and [swapCommands] only when it reads as
+  /// [ServicesConfig.onlyBlocked].
+  static List<String> editCommands(List<String> paths, {required ConfigBase base, required ConfigEdit edit}) {
     final data = _data(paths);
-    final dir = data.substring(0, data.lastIndexOf('/'));
+    final sets = [
+      if (edit.block) ...[_raise('ota_download_threshold_soc'), _raise('ota_install_threshold_soc')],
+      if (edit.lteTo != null) _lteSet(edit.lteTo!),
+      if (edit.snapshotsTo != null) _snapshotsSet(edit.snapshotsTo!),
+    ];
+    if (sets.isEmpty) throw ArgumentError.value(edit, 'edit', 'changes nothing');
     return [
-      if (!dataExists) 'mkdir -p $dir',
-      // -n: never over a kept original, whatever [saved] says (a blocked
-      // copy once overwrote it on the emulator when told it was not kept).
-      if (block && dataExists && !saved) 'cp -np $data ${FirmwareBlock.saved(data)}',
-      if (!dataExists && !saved) 'touch ${absent(data)}',
-      'cp ${dataExists ? data : paths[1]} ${edited(data)}',
-      'toybox sed -i -E${block ? ' -e ${_raise('ota_download_threshold_soc')} -e ${_raise('ota_install_threshold_soc')}' : ''}${lteTo == null ? '' : ' -e ${_lteSet(lteTo)}'}${snapshotsTo == null ? '' : ' -e ${_snapshotsSet(snapshotsTo)}'} ${edited(data)}',
+      if (base == ConfigBase.factory) 'mkdir -p ${data.substring(0, data.lastIndexOf('/'))}',
+      'cp ${switch (base) { ConfigBase.inForce => data, ConfigBase.factory => paths[1], ConfigBase.kept => saved(data) }} ${edited(data)}',
+      'toybox sed -i -E ${sets.map((s) => '-e $s').join(' ')} ${edited(data)}',
     ];
   }
 
   static String readEditedCommand(List<String> paths) => 'cat ${edited(_data(paths))}';
 
-  /// The mark that the file in force is OpenDash's own, taken off once Ola
-  /// has written its own over it.
-  static String unmarkCommand(List<String> paths) => 'rm -f ${absent(_data(paths))}';
-
   /// Puts the edited copy in force, unlocked ([unlockCommand] first);
-  /// [lockCommand] after.
-  static List<String> swapCommands(List<String> paths) {
+  /// [lockCommand] after. Stopped at the first failure: with [keep] the file
+  /// is only replaced once its original is kept, with [mark] once it is
+  /// marked that there was none (the Gen 3 default).
+  static List<String> swapCommands(List<String> paths, {bool keep = false, bool mark = false, bool dropKept = false, bool dropMark = false}) {
     final data = _data(paths);
     return [
+      // -n: never over a kept original (a blocked copy once overwrote it on
+      // the emulator when told it was not kept).
+      if (keep) 'cp -np $data ${saved(data)}',
+      if (mark) 'touch ${absent(data)}',
       // HOTA itself leaves the file world-readable (chmod 777).
       'chmod 777 ${edited(data)}',
       'mv ${edited(data)} $data',
+      if (dropKept) dropTraceCommand(paths, kept: true),
+      if (dropMark) dropTraceCommand(paths, kept: false),
     ];
   }
+
+  /// The kept original, or the mark that there was none, no longer needed.
+  static String dropTraceCommand(List<String> paths, {required bool kept}) => 'rm -f ${kept ? saved(_data(paths)) : absent(_data(paths))}';
+
+  static String readKeptCommand(List<String> paths) => 'cat ${saved(_data(paths))}';
 
   /// An edited copy that is not used is not left behind.
   static String dropEditedCommand(List<String> paths) => 'rm -f ${edited(_data(paths))}';

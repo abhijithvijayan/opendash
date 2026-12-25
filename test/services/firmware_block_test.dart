@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opendash/providers/stock_profile.dart';
 import 'package:opendash/services/firmware_block.dart';
+import 'package:opendash/services/services_config_file.dart';
 
 /// Ola's updater (HOTA) downloads and installs by itself only at a charge
 /// between two thresholds in som_service_config.json; at 101 no charge
@@ -65,15 +66,15 @@ void main() {
       // Put back: Ola's own word, and only that or FEATURE_OFF is ever written.
       expect(ServicesConfig.onlyBlocked(done(lte), done(lte).replaceFirst('FEATURE_OFF', 'FALSE'), lteTo: 'FALSE'), isTrue);
       expect(ServicesConfig.onlyBlocked(lte, done(lte).replaceFirst('FEATURE_OFF', 'MAYBE'), lteTo: 'MAYBE'), isFalse);
-      expect(() => FirmwareBlock.editCommands(const ['/data/ola/config/som_service_config.json', '/vendor/etc/config/som_service_config.json'], dataExists: true, saved: true, lteTo: 'MAYBE'), throwsArgumentError);
+      expect(() => FirmwareBlock.editCommands(const ['/data/ola/config/som_service_config.json', '/vendor/etc/config/som_service_config.json'], base: ConfigBase.inForce, edit: const ConfigEdit(block: true, lteTo: 'MAYBE')), throwsArgumentError);
     });
 
     test('one more expression in the same sed, with no space in it', () {
       const paths = ['/data/ola/config/som_service_config.json', '/vendor/etc/config/som_service_config.json'];
-      final sed = FirmwareBlock.editCommands(paths, dataExists: true, saved: true, lteTo: 'FEATURE_OFF').last.split(' ');
+      final sed = FirmwareBlock.editCommands(paths, base: ConfigBase.inForce, edit: const ConfigEdit(block: true, lteTo: 'FEATURE_OFF')).last.split(' ');
       expect(sed.where((w) => w == '-e'), hasLength(3));
       expect(sed[sed.length - 2], r's/("Drive_Mode_LTE_Disable"[^"]*")[^"]*/\1FEATURE_OFF/');
-      expect(FirmwareBlock.editCommands(paths, dataExists: true, saved: true).last.split(' ').where((w) => w == '-e'), hasLength(2));
+      expect(FirmwareBlock.editCommands(paths, base: ConfigBase.inForce, edit: const ConfigEdit(block: true)).last.split(' ').where((w) => w == '-e'), hasLength(2));
     });
   });
 
@@ -100,7 +101,7 @@ void main() {
     });
 
     test('one more expression in the same sed, with no space in it', () {
-      List<String> sed(bool to) => FirmwareBlock.editCommands(paths, dataExists: true, saved: true, lteTo: 'FEATURE_OFF', snapshotsTo: to).last.split(' ');
+      List<String> sed(bool to) => FirmwareBlock.editCommands(paths, base: ConfigBase.inForce, edit: ConfigEdit(block: true, lteTo: 'FEATURE_OFF', snapshotsTo: to)).last.split(' ');
       expect(sed(false).where((w) => w == '-e'), hasLength(4));
       expect(sed(false)[sed(false).length - 2], r's/("enable_hf_data_packet"[^a-z]*)true/\1false/');
       expect(sed(true)[sed(true).length - 2], r's/("enable_hf_data_packet"[^a-z]*)false/\1true/');
@@ -136,18 +137,17 @@ void main() {
     const data = '/data/vendor/ola/config/som_service_config.json';
 
     test('block: a missing /data copy is made from /vendor, marked, edited, then swapped in', () {
-      final cmds = FirmwareBlock.editCommands(paths, dataExists: false, saved: false);
-      expect(cmds.take(3), ['mkdir -p /data/vendor/ola/config', 'touch $data.opendash-absent', 'cp /vendor/etc/ola/config/som_service_config.json $data.opendash-new']);
-      expect(FirmwareBlock.swapCommands(paths), ['chmod 777 $data.opendash-new', 'mv $data.opendash-new $data']);
+      final cmds = FirmwareBlock.editCommands(paths, base: ConfigBase.factory, edit: const ConfigEdit(block: true));
+      expect(cmds.take(2), ['mkdir -p /data/vendor/ola/config', 'cp /vendor/etc/ola/config/som_service_config.json $data.opendash-new']);
+      expect(FirmwareBlock.swapCommands(paths, mark: true), ['touch $data.opendash-absent', 'chmod 777 $data.opendash-new', 'mv $data.opendash-new $data']);
       expect(FirmwareBlock.lockCommand(paths), 'toybox chattr +i $data', reason: 'toybox by name: Android 10 has no chattr link');
       expect(FirmwareBlock.unlockCommand(paths), 'toybox chattr -i $data');
     });
 
     test('block: an existing /data copy is kept beside it first, once', () {
-      final cmds = FirmwareBlock.editCommands(paths, dataExists: true, saved: false);
-      expect(cmds.first, 'cp -np $data $data.opendash-stock', reason: '-n: a kept original is never overwritten, even if told it was not kept');
-      expect(cmds[1], 'cp $data $data.opendash-new');
-      expect(FirmwareBlock.editCommands(paths, dataExists: true, saved: true).where((c) => c.contains('opendash-stock')), isEmpty,
+      expect(FirmwareBlock.swapCommands(paths, keep: true).first, 'cp -np $data $data.opendash-stock', reason: '-n: a kept original is never overwritten, even if told it was not kept');
+      expect(FirmwareBlock.editCommands(paths, base: ConfigBase.inForce, edit: const ConfigEdit(block: true)).first, 'cp $data $data.opendash-new');
+      expect(FirmwareBlock.swapCommands(paths).where((c) => c.contains('opendash-stock')), isEmpty,
           reason: 'the original is never overwritten by a blocked copy');
     });
 
@@ -155,15 +155,15 @@ void main() {
     // 3, while cp worked (Gen 3 log and the usage stats, 2026-12-16).
     test('no shell anywhere: only file tools, each argument without a space', () {
       for (final c in [
-        ...FirmwareBlock.editCommands(paths, dataExists: true, saved: false),
-        ...FirmwareBlock.editCommands(paths, dataExists: false, saved: false),
-        ...FirmwareBlock.swapCommands(paths),
+        for (final b in ConfigBase.values) ...FirmwareBlock.editCommands(paths, base: b, edit: const ConfigEdit(block: true, lteTo: 'FALSE', snapshotsTo: false)),
+        ...FirmwareBlock.swapCommands(paths, keep: true, mark: true, dropKept: true, dropMark: true),
+        FirmwareBlock.readKeptCommand(paths),
         ...FirmwareBlock.readCommands(paths),
       ]) {
-        expect(c.split(' ').first, isIn(['mkdir', 'cp', 'touch', 'toybox', 'chmod', 'mv', 'cat', 'ls']), reason: c);
+        expect(c.split(' ').first, isIn(['mkdir', 'cp', 'touch', 'toybox', 'chmod', 'mv', 'cat', 'ls', 'rm']), reason: c);
         expect(c, isNot(matches(RegExp(r'[|;<>`]|IFS'))), reason: c);
       }
-      expect(FirmwareBlock.editCommands(paths, dataExists: true, saved: true).last.split(' '), [
+      expect(FirmwareBlock.editCommands(paths, base: ConfigBase.inForce, edit: const ConfigEdit(block: true)).last.split(' '), [
         'toybox', 'sed', '-i', '-E',
         '-e', r's/("ota_download_threshold_soc"[^0-9]*)[0-9]+/\1101/',
         '-e', r's/("ota_install_threshold_soc"[^0-9]*)[0-9]+/\1101/',
@@ -188,7 +188,7 @@ void main() {
     });
 
     test('only the profiles\' own paths are ever used', () {
-      expect(() => FirmwareBlock.editCommands(const ['/data/x.json', '/vendor/x.json'], dataExists: true, saved: true), throwsArgumentError);
+      expect(() => FirmwareBlock.editCommands(const ['/data/x.json', '/vendor/x.json'], base: ConfigBase.inForce, edit: const ConfigEdit(block: true)), throwsArgumentError);
       expect(() => FirmwareBlock.swapCommands(const ['/data/x.json', '/vendor/x.json']), throwsArgumentError);
       expect(() => FirmwareBlock.releaseCommands(const ['/sdcard/x', '/v'], saved: true, absent: false), throwsArgumentError);
     });
