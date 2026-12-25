@@ -12,6 +12,7 @@ import '../services/platform_provider.dart';
 import '../providers/vehicle_provider.dart' show HhmisCmd;
 import '../services/prefs_service.dart';
 import '../services/recovery_service.dart';
+import 'bluetooth_page_request.dart';
 import 'prompt_surface.dart';
 import 'riding_lockout.dart';
 import 'scooter_capabilities.dart';
@@ -166,9 +167,11 @@ class BtSettingsNotifier extends Notifier<BtSettings> {
     return at != null && AnalyticsLogger.instance.monoMicros - at < lockSwitchQuiet.inMicroseconds;
   }
 
-  /// Stock rejects an unanswered request after 10 s
-  /// (`BTInfoManager.enablePairingPopUp`).
-  static const pairingTimeout = Duration(seconds: 10);
+  /// Stock's dashboard rejects an unanswered request after 10 s
+  /// (`BTInfoManager.enablePairingPopUp`), which a rider missed while
+  /// looking at the phone (log, 2026-12-25). The service under it has no
+  /// limit of its own; Bluetooth gives up at 30 s.
+  static const pairingTimeout = Duration(seconds: 25);
 
   /// Stock rejects a pairing request once six phones are paired.
   static const maxPhones = 6;
@@ -452,6 +455,7 @@ class BtSettingsNotifier extends Notifier<BtSettings> {
     _attempt = false;
     logEvent('bt', 'pairing', {'stage': 'bonded'});
     _toast('Phone paired', ToastType.success);
+    ref.read(bluetoothPageRequestProvider.notifier).bonded();
   }
 
   /// The bond did not form. [popup] is stock's "Device pairing failed"

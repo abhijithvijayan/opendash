@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import `in`.abhijithvijayan.opendash.projection.ProjectionContract
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
@@ -66,7 +67,7 @@ object CompanionQuery {
 
     fun takeHandoff(): String? = handoff.also { handoff = null }
 
-    fun ask(method: String, done: (String?) -> Unit) {
+    fun ask(method: String, argument: String? = null, done: (String?) -> Unit) {
         val ch = channel ?: return done(null)
         var answered = false
         val finish = { answer: String? ->
@@ -77,7 +78,7 @@ object CompanionQuery {
         }
         main.postDelayed({ finish(null) }, ANSWER_MS)
         try {
-            ch.invokeMethod(method, null, object : MethodChannel.Result {
+            ch.invokeMethod(method, argument, object : MethodChannel.Result {
                 override fun success(result: Any?) = finish(result as? String)
                 override fun error(code: String, message: String?, details: Any?) = finish(null)
                 override fun notImplemented() = finish(null)
@@ -103,6 +104,27 @@ class CompanionQueryReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CompanionQuery.ask(method) { answer ->
             if (answer != null) pending.setResult(1, answer, null)
+            pending.finish()
+        }
+    }
+}
+
+/// OpenAuto or OpenPlay asks for a page of OpenDash's
+/// ([ProjectionContract.ACTION_OPEN_PAGE]); only an app signed with
+/// OpenDash's key can (the manifest). Answered as [CompanionQueryReceiver]
+/// is: no answer, and the app opens Android's own page.
+class PageRequestReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ProjectionContract.ACTION_OPEN_PAGE || !isOrderedBroadcast) return
+        if (intent.getStringExtra(ProjectionContract.K_PAGE) != ProjectionContract.PAGE_BLUETOOTH) return
+        val pkg = when (intent.getStringExtra(ProjectionContract.K_APP)) {
+            ProjectionContract.APP_ANDROID_AUTO -> "in.abhijithvijayan.opendash.auto"
+            ProjectionContract.APP_CARPLAY -> "in.abhijithvijayan.opendash.play"
+            else -> return
+        }
+        val pending = goAsync()
+        CompanionQuery.ask("bluetoothPage", pkg) { answer ->
+            if (answer != null) pending.setResult(ProjectionContract.PAGE_ANSWERED, answer, null)
             pending.finish()
         }
     }

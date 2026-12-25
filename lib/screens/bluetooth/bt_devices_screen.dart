@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/analytics_logger.dart';
+import '../../state/apps_state.dart';
+import '../../state/bluetooth_page_request.dart';
 import '../../state/bt_settings.dart';
 import '../../state/media_state.dart';
 import '../../state/view_keep.dart';
@@ -52,6 +54,7 @@ class _Body extends ConsumerWidget {
     final n = ref.read(btSettingsProvider.notifier);
     final readOnly = bt.readOnly;
     final forget = bt.phone(bt.forgetAddress);
+    final backTo = ref.watch(bluetoothPageRequestProvider);
 
     return ColoredBox(
       key: const ValueKey('bt-body'),
@@ -114,6 +117,24 @@ class _Body extends ConsumerWidget {
                             ),
                             if (readOnly == null && bt.callsAllowed && bt.connected != null)
                               TextButtonLink('Sync contacts again', key: const ValueKey('bt-sync-contacts'), onTap: n.syncContactsAgain),
+                            const Spacer(),
+                            if (backTo != null)
+                              PrimaryButton(
+                                'Back to ${backTo.name}',
+                                key: const ValueKey('bt-back-to-app'),
+                                onTap: () {
+                                  uiTap('bt-back-to-app');
+                                  ref.read(bluetoothPageRequestProvider.notifier).goBack(from: 'tap');
+                                },
+                              ),
+                            TextButtonLink(
+                              "Phone won't pair? Try Android's Bluetooth",
+                              key: const ValueKey('bt-android'),
+                              onTap: () {
+                                uiTap('bt-android');
+                                ref.read(appManagerProvider.notifier).openBluetoothSettings();
+                              },
+                            ),
                           ],
                         ),
                       ),

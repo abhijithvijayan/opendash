@@ -22,6 +22,14 @@ class AnalyticsHeartbeat {
   static const idle = Duration(seconds: 2);
   static const maxSilence = Duration(seconds: 10);
 
+  /// Parked, the free memory, the pack's voltage and a few hundredths of an
+  /// amp wander with nothing happening: they alone are not a change, and one
+  /// line every [maxSilenceParked] keeps them. Parked heartbeats were 53 % of
+  /// a rider's log (77 MB in 41 hours, 2026-12-25), written to the head
+  /// unit's storage and then read out by the Companion.
+  static const maxSilenceParked = Duration(seconds: 30);
+  static const _wanders = {'free_ram_mb', 'pack_a', 'bus_v'};
+
   /// On the charger the current wanders every second, so no two samples
   /// are alike and none was skipped: 3,500 lines an hour, 34 MB for one
   /// night, a quarter of all the log kept. A charge is slow;
@@ -113,10 +121,15 @@ class AnalyticsHeartbeat {
 
   /// One evaluation; the timer calls it on cadence, tests call it directly.
   void sample() {
-    final snap = {...snapshot(_container.read(vehicleProvider)), ..._range()};
-    final hash = Object.hashAll(snap.values);
+    final v = _container.read(vehicleProvider);
+    final snap = {...snapshot(v), ..._range()};
+    final still = v.vehicleState == VehicleState.parked && !v.isCharging;
+    final hash = Object.hashAll([
+      for (final e in snap.entries)
+        if (!still || !_wanders.contains(e.key)) e.value,
+    ]);
     final now = AnalyticsLogger.instance.monoMicros;
-    final stale = _lastEmitMicros < 0 || now - _lastEmitMicros >= maxSilence.inMicroseconds;
+    final stale = _lastEmitMicros < 0 || now - _lastEmitMicros >= (still ? maxSilenceParked : maxSilence).inMicroseconds;
     if (hash == _lastHash && !stale) {
       _skipped++;
       return;

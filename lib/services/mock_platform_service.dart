@@ -95,6 +95,12 @@ class MockPlatformService implements PlatformService {
   }
 
   @override
+  Future<bool> openBluetoothSettings() async {
+    systemPages.add('bluetooth');
+    return true;
+  }
+
+  @override
   Future<bool> openHotspotSettings() async {
     systemPages.add('hotspot');
     return true;

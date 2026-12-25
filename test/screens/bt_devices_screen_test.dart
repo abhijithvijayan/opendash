@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:opendash/constants.dart';
+import 'package:opendash/models/app_catalog.dart';
+import 'package:opendash/models/vehicle_data.dart';
+import 'package:opendash/state/bluetooth_page_request.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/screens/bluetooth/bt_devices_screen.dart';
 import 'package:opendash/screens/settings/widgets.dart';
@@ -71,6 +75,21 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
   }
+
+  testWidgets('asked for by OpenAuto: a way back to it; opened here, none', (tester) async {
+    await pump(tester);
+    expect(k('bt-android'), findsOneWidget);
+    expect(k('bt-back-to-app'), findsNothing);
+    final before = [for (final a in appCatalog) if (a.downloadable) a];
+    addTearDown(() => CatalogStore.set(before));
+    CatalogStore.set([...before, const CatalogApp(id: 'openauto', name: 'Android Auto', package: openDashAutoPackage, description: '', releaseUrl: '', license: '')]);
+    container.read(vehicleProvider.notifier).setVehicleState(VehicleState.parked);
+    await settle(tester);
+    expect(container.read(bluetoothPageRequestProvider.notifier).ask(openDashAutoPackage), 'opened');
+    await settle(tester);
+    expect(k('bt-back-to-app'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('mock: power, visibility, the paired phones and the calls toggle', (tester) async {
     await pump(tester);

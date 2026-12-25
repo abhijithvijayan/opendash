@@ -152,6 +152,15 @@
             android:name=".ProjectionLinkService"
             android:exported="true"
             android:permission="in.abhijithvijayan.opendash.permission.PROJECTION" />
+        <!-- They ask for OpenDash's Bluetooth page with it (CompanionQuery.kt). -->
+        <receiver
+            android:name=".PageRequestReceiver"
+            android:exported="true"
+            android:permission="in.abhijithvijayan.opendash.permission.PROJECTION">
+            <intent-filter>
+                <action android:name="in.abhijithvijayan.opendash.OPEN_PAGE"/>
+            </intent-filter>
+        </receiver>
         <receiver android:name=".InstallResultReceiver" android:exported="false" />
         <!-- The bundled OpenDash Helper's install session (HelperBridge.kt). -->
         <receiver android:name=".HelperInstallReceiver" android:exported="false" />
