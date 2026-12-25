@@ -105,6 +105,52 @@ void main() {
       });
     });
 
+    test('Apps opened again five minutes on finds a release that came out since', () {
+      apps((async, c, platform) {
+        AnalyticsLogger.instance.monoOverride = () => async.elapsed.inMicroseconds;
+        addTearDown(() => AnalyticsLogger.instance.monoOverride = null);
+        offer(platform, '5.310.0');
+        refresh(async, c);
+        offer(platform, '5.320.0');
+        async.elapse(const Duration(minutes: 4));
+        refresh(async, c);
+        expect(c.read(appManagerProvider.notifier).newerVersion(browser.id), '5.310.0');
+        async.elapse(const Duration(minutes: 1));
+        refresh(async, c);
+        expect(c.read(appManagerProvider.notifier).newerVersion(browser.id), '5.320.0');
+        expect(c.read(appManagerProvider)[browser.id], AppStatus.updateAvailable);
+      });
+    });
+
+    test('an app updated from elsewhere is no longer offered its update, Apps open or not', () {
+      apps((async, c, platform) {
+        offer(platform, '5.310.0');
+        refresh(async, c);
+        expect(c.read(appManagerProvider)[browser.id], AppStatus.updateAvailable);
+        platform.installedInfos[browser.package] =
+            ApkInfo(package: browser.package, versionCode: 532000, versionName: '5.320.0', signer: signer);
+        platform.emitPackage(browser.package, 'replaced');
+        async.elapse(const Duration(seconds: 1));
+        expect(c.read(appManagerProvider)[browser.id], AppStatus.installed);
+      });
+    });
+
+    test('Update takes the newest release, not the one found when Apps was opened', () {
+      apps((async, c, platform) {
+        AnalyticsLogger.instance.monoOverride = () => async.elapsed.inMicroseconds;
+        addTearDown(() => AnalyticsLogger.instance.monoOverride = null);
+        offer(platform, '5.310.0');
+        refresh(async, c);
+        offer(platform, '5.320.0');
+        platform.apkInfos[path] = ApkInfo(package: browser.package, versionCode: 532000, versionName: '5.320.0', signer: signer);
+        async.elapse(const Duration(minutes: 6));
+        c.read(appManagerProvider.notifier).update(browser);
+        async.elapse(const Duration(seconds: 2));
+        expect(logged('update_moved_on').single, {'id': 'browser', 'from': '5.310.0', 'to': '5.320.0'});
+        expect(logged('update_verify').single['version'], '5.320.0');
+      });
+    });
+
     test('a GitHub that does not answer is asked again after five minutes, not at every return and not after half an hour', () {
       apps((async, c, platform) {
         platform.releasesUnreachable = true;

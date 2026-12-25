@@ -317,6 +317,11 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     ref.listen(vehicleProvider.select(_awaitingAnswer), (_, _) => _answerReturn());
     ref.listen(promptSurfaceVisibleProvider, (_, _) => _answerReturn());
     // Listened, not watched: a rebuild would drop the downloads in flight.
+    final changes = ref.read(platformServiceProvider).packageChanges.listen((change) {
+      final app = appCatalog.where((a) => a.package == change.package).firstOrNull;
+      if (app != null && state[app.id] == AppStatus.updateAvailable) unawaited(_refreshAll());
+    });
+    ref.onDispose(changes.cancel);
     ref.listen(catalogProvider, (_, _) {
       // A catalogue that holds other versions may offer another way back.
       _rollbackTo.clear();
@@ -342,6 +347,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     final platform = ref.read(platformServiceProvider);
     final updated = <String, AppStatus>{};
     final held = <String, String>{};
+    final caughtUp = <String>{};
     for (final app in appCatalog) {
       if (app.comingSoon || app.systemApp) {
         updated[app.id] = app.systemApp
@@ -370,6 +376,12 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
           ? AppStatus.installed
           : AppStatus.notInstalled;
       if (installed && !app.outside) _remember(app);
+      final offered = _newer[app.id];
+      if (installed && offered != null) {
+        final info = await platform.installedInfo(app.package);
+        if (!ref.mounted) return;
+        if (info != null && !isNewer(offered, info.versionName)) caughtUp.add(app.id);
+      }
       // Back on a version, or still on the old one with no way back in
       // hand: nothing is owed for an earlier uninstall.
       if ((installed && !_armed.containsKey(app.id)) || !_owedFor(app.id)) _clearPendingRollback(app.id);
@@ -404,9 +416,10 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
         }
       }
       // A newer release found earlier is still newer, unless the app has
-      // been withdrawn since.
+      // been withdrawn since, or was updated from elsewhere (the Companion).
       if (value == AppStatus.updateAvailable &&
           updated[key] == AppStatus.installed &&
+          !caughtUp.contains(key) &&
           !revokedNow(key) &&
           !(_entry(key)?.holds(_newer[key] ?? '') ?? false)) {
         updated[key] = value;
@@ -865,6 +878,13 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   static const updateCheckEvery = Duration(minutes: 30);
   static const retryCheckAfter = Duration(minutes: 5);
 
+  /// With Apps opened by the rider an answer is this old at most: one from
+  /// before a release came out offered the version before it for half an
+  /// hour, however often Apps was opened (owner, 2026-12-25).
+  static const openedCheckAfter = lookupKeptFor;
+  bool _opened = false;
+  bool _checkAnswered = true;
+
   /// Marks installed apps that have a newer release upstream. Asking costs
   /// one small request per installed app and downloads nothing, so it runs
   /// on whatever link the head unit has (it used to be Wi-Fi only, for no
@@ -874,14 +894,17 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   Future<void> _checkUpdates() async {
     final now = AnalyticsLogger.instance.monoMicros;
     final last = _updatesCheckedAtMicros;
-    if (last != null && now - last < updateCheckEvery.inMicroseconds) return;
+    final every = !_checkAnswered ? retryCheckAfter : _opened ? openedCheckAfter : updateCheckEvery;
+    _opened = false;
+    if (last != null && now - last < every.inMicroseconds) return;
     _updatesCheckedAtMicros = now;
+    _checkAnswered = true;
     if (ref.read(catalogWithheldProvider)) return;
     final platform = ref.read(platformServiceProvider);
     // A withdrawn app is not trusted for an update, so GitHub is not asked.
     for (final app in appCatalog.where((a) => a.downloadable && a.pinned && !a.revoked)) {
       if (!ref.mounted) return;
-      if (state[app.id] != AppStatus.installed) continue;
+      if (state[app.id] != AppStatus.installed && state[app.id] != AppStatus.updateAvailable) continue;
       try {
         final latest = await _newest(app, app.assetFor(await _abis()));
         final installed = await platform.installedInfo(app.package);
@@ -889,10 +912,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
         // No answer is not "nothing newer": ask again sooner, but not at
         // every return to the dashboard, which is when GitHub is least
         // likely to have changed its mind (its hourly limit, a dead link).
-        if (latest == null) {
-          _updatesCheckedAtMicros =
-              now - (updateCheckEvery - retryCheckAfter).inMicroseconds;
-        }
+        if (latest == null) _checkAnswered = false;
         final newer =
             latest != null &&
             installed != null &&
@@ -907,7 +927,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
           'signal': ref.read(vehicleProvider).signalBars,
         });
         if (latest == null) break;
-        if (!newer || state[app.id] != AppStatus.installed) continue;
+        if (!newer || (state[app.id] != AppStatus.installed && state[app.id] != AppStatus.updateAvailable)) continue;
         _newer[app.id] = latest.version;
         state = {...state, app.id: AppStatus.updateAvailable};
       } catch (e) {
@@ -950,8 +970,9 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   /// catalog's certificate), signed like the copy that is installed, and
   /// newer than it. Android checks the signer again itself.
   Future<void> update(CatalogApp app, {bool overApp = false}) async {
-    final version = _newer[app.id];
-    if (version == null || state[app.id] != AppStatus.updateAvailable) return;
+    final found = _newer[app.id];
+    if (found == null || state[app.id] != AppStatus.updateAvailable) return;
+    var version = found;
     if (overApp) _askOver(app);
     if (_refuseRevoked(app)) return;
     if (_refuseWithheld(app, 'update')) return;
@@ -989,6 +1010,13 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
     final path = await _inTurn(() async {
       if (cancelled()) return null;
       state = {...state, app.id: AppStatus.downloading};
+      // The offer may be older than the newest release by now.
+      final newest = await _newest(app, asset);
+      if (cancelled()) return null;
+      if (newest != null && isNewer(newest.version, version)) {
+        logEvent('apps', 'update_moved_on', {'id': app.id, 'from': version, 'to': newest.version});
+        _newer[app.id] = version = newest.version;
+      }
       final seen = _looked[app.id]?.release;
       if (await _noSpaceFor(seen?.version == version ? seen : null)) {
         reason = 'no_space';
@@ -1053,6 +1081,7 @@ class AppManagerNotifier extends Notifier<Map<String, AppStatus>> {
   }
 
   Future<void> refresh() {
+    _opened = true;
     unawaited(ref.read(stockMissingProvider.notifier).check());
     return _refreshAll();
   }
