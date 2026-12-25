@@ -543,6 +543,143 @@ void main() {
       });
     });
 
+    group('one writer for both', () {
+      final stock = file(snapshots: true, lte: 'FALSE', blocked: false);
+      int swaps() => fs.sent.where((s) => s.startsWith('mv ') || (s.startsWith('rm ') && !s.startsWith('rm -f'))).length;
+
+      // Every order of the two switches, on both kinds of scooter: each
+      // move ends as both ask, in one write, and no check after it writes.
+      for (final (name, path, vendor, service) in [('Gen 1', gen1, null, '4.6.14'), ('Gen 1 with a factory copy', gen1, gen1Vendor, '4.6.14'), ('Gen 3', gen3, gen3Vendor, '7.1.30')]) {
+        test('$name: whatever order they are moved in', () {
+          final own = vendor == null || path == gen1;
+          if (own) fs.files[path] = stock;
+          if (vendor != null) fs.files[vendor] = stock;
+          fs.aggregator = 1500;
+          run(service: service, (async, c) {
+            final n = c.read(firmwareBlockProvider.notifier);
+            check(async, c);
+            async.elapse(const Duration(seconds: 30));
+            var block = true, cut = true;
+            void holds(String at) {
+              final f = fs.files[path];
+              final v = c.read(firmwareBlockProvider);
+              expect(v.status, block ? FirmwareBlockStatus.blocked : FirmwareBlockStatus.off, reason: at);
+              expect(v.snapshots, cut ? SnapshotWrites.off : SnapshotWrites.on, reason: at);
+              expect(fs.locked, block ? {path} : isEmpty, reason: at);
+              if (!own && !block && !cut) {
+                expect(fs.files, {vendor: stock}, reason: at);
+              } else {
+                expect(f, file(snapshots: !cut, lte: block ? 'FEATURE_OFF' : 'FALSE', blocked: block), reason: at);
+              }
+              expect(fs.files.keys.where((k) => k.endsWith('-new')), isEmpty, reason: at);
+              if (!block) expect(fs.files.keys.where((k) => k.endsWith('-stock')), isEmpty, reason: at);
+            }
+
+            holds('start');
+            // 0 moves the block, 1 the writes: every sequence of six.
+            for (var seq = 0; seq < 64; seq++) {
+              for (var i = 0; i < 6; i++) {
+                final before = swaps();
+                if ((seq >> i) & 1 == 0) {
+                  n.setOn(block = !block, from: 'test');
+                } else {
+                  n.setCutWrites(cut = !cut, from: 'test');
+                }
+                async.elapse(const Duration(seconds: 30));
+                final at = 'sequence $seq, move $i: block $block, cut $cut';
+                holds(at);
+                expect(swaps() - before, lessThanOrEqualTo(!own && !block && !cut ? 2 : 1), reason: '$at: written once');
+                final sent = fs.sent.length;
+                check(async, c);
+                expect(fs.sent.length - sent, 5, reason: '$at: then only read');
+              }
+            }
+          });
+        });
+      }
+
+      test('the block cannot be written: the storage switch still is, alone', () {
+        fs.files[gen1] = stock;
+        final real = FirmwareBlockNotifier.runner;
+        FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async =>
+            cmds.any((x) => x.contains('ota_install')) ? null : real(cmds, name: name, stopOnFail: stopOnFail);
+        run(service: '4.6.14', (async, c) {
+          check(async, c);
+          final v = c.read(firmwareBlockProvider);
+          expect((v.status, v.snapshots), (FirmwareBlockStatus.failed, SnapshotWrites.restart));
+          expect(fs.files, {gen1: file(snapshots: false, lte: 'FALSE', blocked: false)});
+          expect(fs.locked, isEmpty);
+          FirmwareBlockNotifier.runner = real;
+          check(async, c);
+          expect(fs.files[gen1], file(snapshots: false));
+          expect(fs.locked, {gen1});
+        });
+      });
+
+      for (final block in [true, false]) {
+        test("Ola writes the file in the middle of an edit (block ${block ? 'on' : 'off'}): its settings are kept", () {
+          PrefsService.setBool(PrefsKeys.firmwareBlockOff, !block);
+          fs.files[gen1] = stock;
+          final ola = stock.replaceFirst('"enable_version_packet": true', '"enable_version_packet": false');
+          final real = FirmwareBlockNotifier.runner;
+          var wrote = false;
+          FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async {
+            final r = await real(cmds, name: name, stopOnFail: stopOnFail);
+            if (name == 'firmware_block_edited' && !wrote) wrote = fs.cloudRewrite(gen1, ola);
+            return r;
+          };
+          run(service: '4.6.14', (async, c) {
+            check(async, c);
+            expect(wrote, isTrue);
+            expect(fs.files[gen1], file(snapshots: false, lte: block ? 'FEATURE_OFF' : 'FALSE', blocked: block).replaceFirst('"enable_version_packet": true', '"enable_version_packet": false'));
+            expect(fs.files['$gen1.opendash-stock'], block ? ola : null);
+            expect(swaps(), 1);
+          });
+        });
+      }
+
+      test('the swap fails: the file as it was, nothing left beside it', () {
+        for (final (path, service) in [(gen1, '4.6.14'), (gen3Vendor, '7.1.30')]) {
+          fs = FakeHeadUnitFs()
+            ..files[path] = stock
+            ..failMv = true;
+          run(service: service, (async, c) {
+            check(async, c);
+            expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.failed);
+            expect(fs.files, {path: stock});
+            expect(fs.locked, isEmpty);
+          });
+        }
+      });
+
+      test('a release cut short after the swap: only the kept original is tidied away', () {
+        PrefsService.setBool(PrefsKeys.firmwareBlockOff, true);
+        final cut = file(snapshots: false, lte: 'FALSE', blocked: false);
+        fs.files[gen1] = cut;
+        fs.files['$gen1.opendash-stock'] = stock;
+        run(service: '4.6.14', (async, c) {
+          check(async, c);
+          expect(fs.files, {gen1: cut});
+          expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.off);
+        });
+      });
+
+      test("the block's own copy whose lock went, written over by Ola: Ola's is never removed", () {
+        fs.files[gen3Vendor] = stock;
+        run((async, c) {
+          check(async, c);
+          fs.locked.clear();
+          final ola = stock.replaceFirst('30', '45');
+          fs.cloudRewrite(gen3, ola);
+          check(async, c);
+          expect(fs.files['$gen3.opendash-stock'], ola);
+          c.read(firmwareBlockProvider.notifier).setOn(false, from: 'test');
+          async.flushMicrotasks();
+          expect(fs.files, {gen3Vendor: stock, gen3: file(snapshots: false, lte: 'FALSE', blocked: false).replaceFirst('30', '45')});
+        });
+      });
+    });
+
     test('a file with no such switch: said, and blocked as before', () {
       fs.files[gen1] = _stock;
       run(service: '4.6.14', (async, c) {
