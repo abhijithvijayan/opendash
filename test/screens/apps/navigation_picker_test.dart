@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:opendash/main.dart';
+import 'package:opendash/screens/apps/navigation_picker.dart';
 import 'package:opendash/providers/mock_provider.dart';
 import 'package:opendash/services/mock_platform_service.dart';
 import 'package:opendash/services/platform_provider.dart';
@@ -11,6 +12,7 @@ import 'package:opendash/state/stock_navigation.dart';
 import 'package:opendash/state/theme_state.dart';
 import 'package:opendash/theme/dash_theme.dart';
 import 'package:opendash/theme/tokens.dart';
+import 'package:opendash/theme/typography.dart';
 
 import '../../conformance/support.dart' show loadDashFonts;
 import '../../state/stock_navigation_test.dart' show FakeNavBridge;
@@ -75,6 +77,20 @@ void main() {
         expect(find.text(s.label), findsOneWidget);
       }
 
+      final card = tester.getRect(k('navigation-picker'));
+      final rows = {for (final s in NavScreen.values) tester.getRect(k('navigation-pick-${s.name}')).top};
+      expect(rows, hasLength(2), reason: 'six screens: two rows of three');
+      for (final s in NavScreen.values) {
+        expect(card.contains(tester.getRect(k('navigation-pick-${s.name}')).bottomRight - const Offset(1, 1)), isTrue, reason: s.name);
+      }
+      expect(find.descendant(of: k('navigation-open'), matching: find.text('Open Ola Maps')), findsOneWidget);
+      final close = tester.getSize(k('navigation-picker-cancel'));
+      expect(close.height, greaterThanOrEqualTo(DashTouch.min));
+      expect(close.width, greaterThanOrEqualTo(DashTouch.min));
+      for (final t in tester.widgetList<Text>(find.descendant(of: k('navigation-picker'), matching: find.byType(Text)))) {
+        expect(t.style!.fontSize, greaterThanOrEqualTo(DashType.floor), reason: t.data);
+      }
+
       await tester.tap(k('navigation-pick-freeRide'));
       await tester.pump(const Duration(seconds: 3));
       await settle(tester);
@@ -97,10 +113,17 @@ void main() {
     await settle(tester);
     expect(k('navigation-pick-freeRide'), findsNothing);
     expect(k('navigation-pick-chargers'), findsOneWidget);
+    final first = tester.getRect(k('navigation-pick-search'));
+    expect(tester.getRect(k('navigation-pick-chargers')).width, moreOrLessEquals(first.width), reason: 'one size of tile');
+    expect(tester.takeException(), isNull);
     await tester.tap(k('navigation-picker-cancel'));
     await settle(tester);
     expect(k('navigation-picker'), findsNothing);
     expect(bridge.calls, isEmpty);
+  });
+
+  test('the grid never leaves one screen alone on a row it could share', () {
+    expect([for (var n = 1; n <= 6; n++) NavigationPicker.columnsFor(n)], [1, 2, 3, 2, 3, 3]);
   });
 
   testWidgets('not installed: no tile', (tester) async {
