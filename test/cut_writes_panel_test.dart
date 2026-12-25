@@ -48,6 +48,16 @@ void main() {
   testWidgets('the firmware block off: says what it needs', (tester) async {
     await pump(tester, view(SnapshotWrites.on, on: false, status: FirmwareBlockStatus.off));
     expect(line(tester), contains('Block firmware updates'));
+    expect(k('cut-writes-switch'), findsNothing, reason: 'a ticked On would say it is in use');
+    expect(k('cut-writes-updates'), findsOneWidget);
+  });
+
+  testWidgets('turned off while in use: back at a restart, offered; not in use yet: none needed', (tester) async {
+    await pump(tester, view(SnapshotWrites.onRestart, cut: false));
+    expect(line(tester), contains('next restarts'));
+    expect(k('cut-writes-restart'), findsOneWidget);
+    await pump(tester, view(SnapshotWrites.on, cut: false));
+    expect(k('cut-writes-restart'), findsNothing);
   });
 
   testWidgets('a scooter without the switch, or that runs no commands: none is offered', (tester) async {

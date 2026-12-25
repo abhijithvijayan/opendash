@@ -205,7 +205,7 @@ const releaseNotes = <String, ReleaseNotes>{
         kind: NoteKind.improved),
     ReleaseNote('v064-island', 'The island stays open when you move off or stop, and no longer flickers on Gen 3.',
         kind: NoteKind.fixed),
-    ReleaseNote('v064-storage', "Less storage wear: Ola's ten saves a second are off from the next head unit restart.",
+    ReleaseNote('v064-storage', "Less storage wear: Ola's software no longer saves to it ten times a second.",
         kind: NoteKind.fixed, showMe: ShowMe.storage),
   ]),
   // What changed since 0.6.2, for a rider already on 0.6. One coming from
