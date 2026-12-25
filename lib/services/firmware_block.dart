@@ -5,7 +5,7 @@ import 'dart:convert';
 /// and the connectivity service's drive-mode switch-off (`drive_lte.dart`),
 /// which lives in the same file and is written in the same edit.
 class ServicesConfig {
-  const ServicesConfig({required this.download, required this.install, this.lteFlag, this.lteEditable = false});
+  const ServicesConfig({required this.download, required this.install, this.lteFlag, this.lteEditable = false, this.snapshots, this.snapshotsEditable = false});
   final int download;
   final int install;
 
@@ -16,6 +16,17 @@ class ServicesConfig {
   /// The key is there once, as a string: the edit can set it, and changes
   /// the one the service reads.
   final bool lteEditable;
+
+  /// `data_aggregator.enable_hf_data_packet` as the file has it, null where
+  /// it has none. On, Ola's data aggregator takes ten snapshots a second in
+  /// every state, locked included, and syncs a packet counter to the eMMC
+  /// for each (`HfePublisher.constructHFPacket`, 4.6.3, 5.0.0 and 7.1.8
+  /// alike). They are only for the recording around a fault that it sends
+  /// Ola. Read once, when that service starts.
+  final bool? snapshots;
+
+  /// The key is there once, as a plain true or false.
+  final bool snapshotsEditable;
 
   /// What the edit sets it to: a low-voltage dip then never latches the
   /// switch-off (`VehicleParserManager` keeps "FEATURE_OFF" as it is).
@@ -36,6 +47,8 @@ class ServicesConfig {
 
   static final _download = RegExp(r'("ota_download_threshold_soc"\s*:\s*)"?(\d+)"?');
   static final _install = RegExp(r'("ota_install_threshold_soc"\s*:\s*)"?(\d+)"?');
+  static final _snapshots = RegExp(r'"enable_hf_data_packet"\s*:\s*(true|false)\b');
+  static final _snapshotsKey = RegExp(r'"enable_hf_data_packet"');
   static final _lte = RegExp(r'"Drive_Mode_LTE_Disable"\s*:\s*"[^"]*"');
 
   /// The file as HOTA reads it (`SomConfigData`: `config-name` must be
@@ -54,11 +67,15 @@ class ServicesConfig {
       if (_download.allMatches(text).length != 1 || _install.allMatches(text).length != 1) return null;
       final c = doc['connectivity_service'];
       final flag = c is Map ? c['Drive_Mode_LTE_Disable'] : null;
+      final a = doc['data_aggregator'];
+      final snapshots = a is Map ? a['enable_hf_data_packet'] : null;
       return ServicesConfig(
         download: d,
         install: i,
         lteFlag: flag is String ? flag : null,
         lteEditable: flag is String && _lte.allMatches(text).length == 1,
+        snapshots: snapshots is bool ? snapshots : null,
+        snapshotsEditable: snapshots is bool && _snapshots.allMatches(text).length == 1 && _snapshotsKey.allMatches(text).length == 1,
       );
     } catch (_) {
       return null;
@@ -70,18 +87,21 @@ class ServicesConfig {
   /// timings, the nightly restart, the support number). What the head unit
   /// wrote is held to this before it replaces Ola's copy. With [lteTo] the
   /// drive-mode switch-off must read that too ([lteOff], or [lteStock] to
-  /// put it back), and is the one other thing that may differ.
-  static bool onlyBlocked(String original, String edited, {String? lteTo}) {
+  /// put it back), and may differ; with [snapshotsTo] so may the snapshots
+  /// switch, which must then read that.
+  static bool onlyBlocked(String original, String edited, {String? lteTo, bool? snapshotsTo}) {
     final after = parse(edited);
     if (parse(original) == null || !(after?.blocked ?? false)) return false;
     final lte = lteTo != null;
     if (lte && (after!.lteFlag != lteTo || (lteTo != lteOff && lteTo != lteStock))) return false;
+    if (snapshotsTo != null && after!.snapshots != snapshotsTo) return false;
     String levelled(String text) {
       final doc = jsonDecode(text) as Map;
       (doc['otam'] as Map)
         ..['ota_download_threshold_soc'] = blockedAt
         ..['ota_install_threshold_soc'] = blockedAt;
       if (lte) (doc['connectivity_service'] as Map)['Drive_Mode_LTE_Disable'] = lteTo;
+      if (snapshotsTo != null) (doc['data_aggregator'] as Map)['enable_hf_data_packet'] = snapshotsTo;
       return jsonEncode(doc);
     }
 
@@ -141,13 +161,16 @@ class FirmwareBlock {
     return 's/("Drive_Mode_LTE_Disable"[^"]*")[^"]*/\\1$to/';
   }
 
+  static String _snapshotsSet(bool to) => 's/("enable_hf_data_packet"[^a-z]*)${!to}/\\1$to/';
+
   /// The edited copy, made beside the file and not yet in force: keeps the
   /// original once (or marks that there was none, the Gen 3 default), copies
   /// the file in force and raises the two thresholds in the copy, and with
-  /// [lteTo] sets the drive-mode switch-off in it too. Stopped at the first
+  /// [lteTo] sets the drive-mode switch-off in it too, with [snapshotsTo]
+  /// the aggregator's snapshots. Stopped at the first
   /// failure. [readEditedCommand] then, and [swapCommands] only when it
   /// reads as [ServicesConfig.onlyBlocked].
-  static List<String> editCommands(List<String> paths, {required bool dataExists, required bool saved, String? lteTo}) {
+  static List<String> editCommands(List<String> paths, {required bool dataExists, required bool saved, String? lteTo, bool? snapshotsTo}) {
     final data = _data(paths);
     final dir = data.substring(0, data.lastIndexOf('/'));
     return [
@@ -157,7 +180,7 @@ class FirmwareBlock {
       if (dataExists && !saved) 'cp -np $data ${FirmwareBlock.saved(data)}',
       if (!dataExists && !saved) 'touch ${absent(data)}',
       'cp ${dataExists ? data : paths[1]} ${edited(data)}',
-      'toybox sed -i -E -e ${_raise('ota_download_threshold_soc')} -e ${_raise('ota_install_threshold_soc')}${lteTo == null ? '' : ' -e ${_lteSet(lteTo)}'} ${edited(data)}',
+      'toybox sed -i -E -e ${_raise('ota_download_threshold_soc')} -e ${_raise('ota_install_threshold_soc')}${lteTo == null ? '' : ' -e ${_lteSet(lteTo)}'}${snapshotsTo == null ? '' : ' -e ${_snapshotsSet(snapshotsTo)}'} ${edited(data)}',
     ];
   }
 

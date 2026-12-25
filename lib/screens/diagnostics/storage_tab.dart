@@ -13,6 +13,7 @@ import '../../theme/typography.dart';
 import '../settings/widgets.dart';
 import 'connections_tab.dart';
 import 'battery_tab.dart';
+import 'cut_writes_panel.dart';
 
 /// The head unit's eMMC: its own wear estimates, what has been written
 /// since boot, and on a tap which processes are writing now (two root
@@ -79,7 +80,9 @@ class _StorageTabState extends ConsumerState<StorageTab> {
             'The head unit\'s storage wears out with writing. Its own estimate, in tenths of its rated life.',
             style: DashText.caption(DashType.floor),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: BatteryTab.gap),
+          const CutWritesPanel(),
+          const SizedBox(height: BatteryTab.gap),
           const SectionHeader('Head unit storage'),
           DiagLine('Chip', w == null ? '—' : [w.chip ?? '?', if (w.made != null) 'made ${w.made}'].join(' · '), ok: null),
           DiagLine('Wear (its own estimate)', w == null ? '—' : StorageWear.lifeText(w.life),

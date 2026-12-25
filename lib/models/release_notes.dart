@@ -203,10 +203,10 @@ const releaseNotes = <String, ReleaseNotes>{
         kind: NoteKind.improved),
     ReleaseNote('v064-replaced', 'Headunit Revived, DiPlay and Brave say Replaced; untrusted apps say Not trusted.',
         kind: NoteKind.improved),
-    ReleaseNote('v064-island-ride', 'The island stays open when you move off or stop, and a long press moves it.',
+    ReleaseNote('v064-island', 'The island stays open when you move off or stop, and no longer flickers on Gen 3.',
         kind: NoteKind.fixed),
-    ReleaseNote('v064-island', 'On some Gen 3 scooters the island over apps no longer flickers every second.',
-        kind: NoteKind.fixed),
+    ReleaseNote('v064-storage', "Less storage wear: Ola's ten saves a second are off from the next head unit restart.",
+        kind: NoteKind.fixed, showMe: ShowMe.storage),
   ]),
   // What changed since 0.6.2, for a rider already on 0.6. One coming from
   // 0.4 or 0.5 gets [upgradeGuide] instead (`upgradeGuideFor`).
