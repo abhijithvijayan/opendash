@@ -36,6 +36,72 @@ const _live = VehicleData(hhmisConnected: true, batterySoc: 80, range: 120);
 void main() {
   setUp(() => AnalyticsLogger.instance.resetForTest());
 
+  group('the lock the projection apps are told', () {
+    void told(void Function(FakeAsync async, VehicleNotifier v, bool? Function() locked) body) => fakeAsync((async) {
+          final c = ProviderContainer(overrides: [projectionBridgeProvider.overrideWithValue(FakeProjectionBridge())]);
+          c.listen(projectionLinkProvider, (_, _) {});
+          body(async, c.read(vehicleProvider.notifier), () => c.read(projectionLockedProvider));
+          c.dispose();
+        });
+
+    test('is unknown until the scooter speaks, then only a lock that holds, and an unlock at once', () {
+      told((async, v, locked) {
+        v.setConnected(false);
+        async.elapse(const Duration(seconds: 10));
+        expect(locked(), isNull);
+        v
+          ..setConnected(true)
+          ..setLocked(false);
+        async.flushMicrotasks();
+        expect(locked(), isFalse);
+        v.setLocked(true);
+        async.elapse(const Duration(seconds: 4));
+        expect(locked(), isFalse);
+        async.elapse(const Duration(seconds: 1));
+        expect(locked(), isTrue);
+        v.setLocked(false);
+        async.flushMicrotasks();
+        expect(locked(), isFalse);
+      });
+    });
+
+    test('a restart that reads LOCK for its first seconds never says locked', () {
+      told((async, v, locked) {
+        final heard = <bool?>[];
+        v
+          ..setConnected(true)
+          ..setLocked(true);
+        for (var ms = 0; ms < 3200; ms += 100) {
+          async.elapse(const Duration(milliseconds: 100));
+          heard.add(locked());
+        }
+        v.setLocked(false);
+        async.elapse(const Duration(seconds: 10));
+        expect(heard, everyElement(isNull));
+        expect(locked(), isFalse);
+      });
+    });
+
+    test('a scooter that goes quiet right after locking is still locked', () {
+      told((async, v, locked) {
+        v
+          ..setConnected(true)
+          ..setLocked(false);
+        async.flushMicrotasks();
+        v.setLocked(true);
+        async.elapse(const Duration(seconds: 1));
+        v.setConnected(false);
+        async.elapse(const Duration(seconds: 10));
+        expect(locked(), isTrue);
+      });
+    });
+
+    test('goes in the snapshot only once known', () {
+      expect(projectionSnapshot(_live, range: _unlearned, riding: false, night: false).containsKey(ProjectionKeys.locked), isFalse);
+      expect(projectionSnapshot(_live, range: _unlearned, riding: false, night: false, locked: true)[ProjectionKeys.locked], isTrue);
+    });
+  });
+
   group('snapshot', () {
     test('range is True Range once learned, else the scooter\'s, absent while neither is known', () {
       expect(projectionSnapshot(_live, range: _unlearned, riding: false, night: false)[ProjectionKeys.rangeKm], 120.0);

@@ -7,7 +7,8 @@ package `in`.abhijithvijayan.opendash.projection
 ///
 /// The link is a `Messenger` on OpenDash's [SERVICE], guarded by the
 /// signature permission [PERMISSION]: only an app signed with OpenDash's key
-/// can bind. A projection app binds while its projection session runs, sends
+/// can bind. A projection app binds while it runs, session or not (it has to
+/// hear of [K_LOCKED] with no session), sends
 /// [MSG_HELLO] with its own `Messenger` as `replyTo` and [K_APP], and gets
 /// [MSG_WELCOME] then a [MSG_VEHICLE] snapshot whenever one changes.
 ///
@@ -21,7 +22,7 @@ package `in`.abhijithvijayan.opendash.projection
 object ProjectionContract {
     /// Raised with every change to this file's meaning. Each side says its own
     /// ([K_VERSION]) and uses only what both know.
-    const val VERSION = 1
+    const val VERSION = 2
 
     const val OPENDASH = "in.abhijithvijayan.opendash"
     const val SERVICE = "in.abhijithvijayan.opendash.ProjectionLinkService"
@@ -87,7 +88,7 @@ object ProjectionContract {
     /// The vehicle as OpenDash wants the phone to see it. Every key optional:
     /// [K_BATTERY_PCT], [K_RANGE_KM], [K_LOW_BATTERY], [K_CAPACITY_WH],
     /// [K_WH_PER_KM], [K_CHARGING], [K_SPEED_KMH], [K_RIDING], [K_GEAR],
-    /// [K_NIGHT], [K_MAKE], [K_MODEL], [K_YEAR].
+    /// [K_NIGHT], [K_LOCKED], [K_MAKE], [K_MODEL], [K_YEAR].
     const val MSG_VEHICLE = 102
 
     const val K_VERSION = "version"
@@ -118,6 +119,13 @@ object ProjectionContract {
     const val K_GEAR = "gear"
     /// Boolean: the dashboard is in its dark style.
     const val K_NIGHT = "night"
+    /// Boolean: the scooter is locked, and has been for some seconds. End a
+    /// running session, so calls and guidance are the phone's again, and start
+    /// none until this is false: no wake, no dialling, a phone that comes by
+    /// itself is turned away. Once false, a phone whose session the lock ended
+    /// is brought back without coming to the front; one the rider had
+    /// disconnected is not. Absent: not known, change nothing for it.
+    const val K_LOCKED = "locked"
     /// Strings for the phone's vehicle list.
     const val K_MAKE = "make"
     const val K_MODEL = "model"

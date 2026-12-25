@@ -127,6 +127,9 @@ object ProjectionLink {
         val c = clients[app] ?: return
         if (c.replyTo != replyTo) return
         clients.remove(app)
+        // Dart stops sending with nobody linked: what is kept would be old by
+        // the next hello, and an old "locked" would end that session.
+        if (clients.isEmpty()) vehicle = null
         toDart("gone", mapOf("app" to app, "why" to why))
     }
 
@@ -175,8 +178,7 @@ object ProjectionLink {
     }
 }
 
-/// Bound by OpenDash Auto and OpenDash Play while their projection session
-/// runs; guarded by [ProjectionContract.PERMISSION] (signature) in the
+/// Bound by OpenDash Auto and OpenDash Play while they run; guarded by [ProjectionContract.PERMISSION] (signature) in the
 /// manifest, so only an app signed with OpenDash's key gets here.
 class ProjectionLinkService : Service() {
     private val inbox = Messenger(Handler(Looper.getMainLooper()) { msg ->

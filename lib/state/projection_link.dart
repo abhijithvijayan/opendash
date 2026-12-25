@@ -30,6 +30,7 @@ abstract final class ProjectionKeys {
   static const riding = 'riding';
   static const gear = 'gear';
   static const night = 'night';
+  static const locked = 'locked';
   static const make = 'make';
   static const model = 'model';
 
@@ -63,6 +64,7 @@ Map<String, Object> projectionSnapshot(
   required bool riding,
   required bool night,
   double overRead = 0,
+  bool? locked,
 }) {
   final live = v.hhmisKnown;
   final learned = v.socKnown && range.confidencePercent >= TrueRange.replacesStockAt && range.trueRangeKm > 0;
@@ -90,9 +92,48 @@ Map<String, Object> projectionSnapshot(
     ProjectionKeys.riding: riding,
     ProjectionKeys.gear: ?gear,
     ProjectionKeys.night: night,
+    ProjectionKeys.locked: ?locked,
     ProjectionKeys.make: 'Ola',
     ProjectionKeys.model: ?model,
   };
+}
+
+/// The lock as the projection apps are told it, null until the scooter has
+/// said: they end the phone's session on it. Only a lock that holds counts.
+/// The scooter's state reads LOCK for a moment and comes back, and for up to
+/// 3.2 s after OpenDash or the head unit starts unlocked (owner's log,
+/// 2026-12-25): neither may cost a rider their call or their turns. An unlock
+/// is told at once.
+final projectionLockedProvider = NotifierProvider<ProjectionLocked, bool?>(ProjectionLocked.new);
+
+class ProjectionLocked extends Notifier<bool?> {
+  static const settle = Duration(seconds: 5);
+  Timer? _hold;
+
+  @override
+  bool? build() {
+    ref.onDispose(() => _hold?.cancel());
+    final heard = vehicleProvider.select((v) => v.hhmisKnown ? v.locked : null);
+    ref.listen(heard, (_, locked) {
+      // A scooter gone quiet has not unlocked (it sleeps soon after a lock).
+      if (locked == null) return;
+      _hold?.cancel();
+      _hold = null;
+      if (!locked) {
+        _say(false);
+      } else if (state != true) {
+        _hold = Timer(settle, () => _say(true));
+      }
+    });
+    final first = ref.read(heard);
+    if (first == true) _hold = Timer(settle, () => _say(true));
+    return first == false ? false : null;
+  }
+
+  void _say(bool locked) {
+    if (!ref.mounted || state == locked) return;
+    state = locked;
+  }
 }
 
 final projectionSnapshotProvider = Provider.autoDispose<Map<String, Object>>(
@@ -103,6 +144,7 @@ final projectionSnapshotProvider = Provider.autoDispose<Map<String, Object>>(
     // The style on screen, whatever chose it: never the ambient reading.
     night: !ref.watch(uiThemeProvider.select((t) => t.isLight)),
     overRead: ref.watch(speedOverReadProvider),
+    locked: ref.watch(projectionLockedProvider),
   ),
 );
 
@@ -219,6 +261,10 @@ class ProjectionLink extends Notifier<Map<String, ProjectionClient>> {
   Map<String, ProjectionClient> build() {
     final bridge = ref.watch(projectionBridgeProvider);
     bridge.onEvent = _onEvent;
+    // Kept from the start, so an app that links is told at once.
+    ref.listen(projectionLockedProvider, (_, locked) {
+      if (state.isNotEmpty) logEvent('projection', 'locked', {'on': locked});
+    });
     ref.onDispose(() {
       bridge.onEvent = null;
       _retry?.cancel();
