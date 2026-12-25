@@ -389,7 +389,7 @@ void main() {
         expect(now(), SnapshotWrites.off, reason: 'Ola never ran with them back');
         c.read(firmwareBlockProvider.notifier).setOn(false, from: 'test');
         async.flushMicrotasks();
-        expect(now(), SnapshotWrites.onRestart);
+        expect(now(), SnapshotWrites.off, reason: 'held without the block');
         c.read(firmwareBlockProvider.notifier).setOn(true, from: 'test');
         async.flushMicrotasks();
         expect(now(), SnapshotWrites.off);
@@ -422,14 +422,124 @@ void main() {
       });
     });
 
-    test('the block turned off: the original is back, snapshots and all', () {
-      blockedBefore();
-      run(service: '4.6.14', (async, c) {
-        check(async, c);
-        c.read(firmwareBlockProvider.notifier).setOn(false, from: 'test');
-        async.flushMicrotasks();
-        expect(fs.files[gen1], file(snapshots: true, lte: 'FALSE', blocked: false));
-        expect(c.read(firmwareBlockProvider).snapshots, SnapshotWrites.on);
+    group('with the firmware block off', () {
+      final stock = file(snapshots: true, lte: 'FALSE', blocked: false), cut = file(snapshots: false, lte: 'FALSE', blocked: false);
+      SnapshotWrites now(ProviderContainer c) => c.read(firmwareBlockProvider).snapshots;
+      setUp(() => PrefsService.setBool(PrefsKeys.firmwareBlockOff, true));
+
+      test('that switch alone: updates still come, nothing locked or kept beside it', () {
+        fs.files[gen1] = stock;
+        run(service: '4.6.14', (async, c) {
+          check(async, c);
+          expect(fs.files, {gen1: cut});
+          expect(fs.locked, isEmpty);
+          expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.off);
+          expect(now(c), SnapshotWrites.restart);
+          final sent = fs.sent.length;
+          check(async, c);
+          expect(fs.sent.skip(sent).where((s) => s.contains('sed') || s.startsWith('mv ')), isEmpty);
+          c.read(firmwareBlockProvider.notifier).setCutWrites(false, from: 'test');
+          async.flushMicrotasks();
+          expect(fs.files, {gen1: stock});
+        });
+      });
+
+      test("Ola's cloud writes the file: its settings kept, the switch set again within the hour", () {
+        fs.files[gen1] = stock;
+        run(service: '4.6.14', (async, c) {
+          check(async, c);
+          expect(fs.cloudRewrite(gen1, stock.replaceFirst('30', '40')), isTrue);
+          async.elapse(FirmwareBlockNotifier.checkEvery);
+          expect(fs.files[gen1], cut.replaceFirst('30', '40'));
+        });
+      });
+
+      test('only a factory copy: one is made; an update that brings a new factory copy is not hidden', () {
+        fs.files[gen3Vendor] = stock;
+        run((async, c) {
+          check(async, c);
+          expect(fs.files[gen3], cut);
+          final updated = stock.replaceFirst('30', '35');
+          fs.files[gen3Vendor] = updated;
+          check(async, c);
+          expect(fs.files[gen3], cut.replaceFirst('30', '35'));
+          // The new one has no such switch: Ola's own is read again.
+          fs.files[gen3Vendor] = _stock;
+          check(async, c);
+          expect(fs.files.keys, [gen3Vendor]);
+        });
+      });
+
+      test("Ola writes over the copy OpenDash made: Ola's from then on", () {
+        fs.files[gen3Vendor] = stock;
+        run((async, c) {
+          check(async, c);
+          fs.cloudRewrite(gen3, stock.replaceFirst('30', '45'));
+          check(async, c);
+          expect(fs.files[gen3], cut.replaceFirst('30', '45'));
+          expect(fs.files.containsKey('$gen3.opendash-absent'), isFalse);
+          c.read(firmwareBlockProvider.notifier).setCutWrites(false, from: 'test');
+          async.flushMicrotasks();
+          expect(fs.files[gen3], stock.replaceFirst('30', '45'), reason: 'put back, never removed');
+        });
+      });
+
+      test('turned off on a factory-only scooter: the copy goes', () {
+        fs.files[gen3Vendor] = stock;
+        run((async, c) {
+          check(async, c);
+          c.read(firmwareBlockProvider.notifier).setCutWrites(false, from: 'test');
+          async.flushMicrotasks();
+          expect(fs.files, {gen3Vendor: stock});
+        });
+      });
+
+      for (final (name, path, vendor, service) in [('Gen 1', gen1, null, '4.6.14'), ('Gen 3', gen3, gen3Vendor, '7.1.30')]) {
+        test("$name: the block on and off again: thresholds Ola's, the switch held, Ola's service not restarted for it", () {
+          fs.files[vendor ?? path] = stock;
+          fs.aggregator = 1500;
+          run(service: service, (async, c) {
+            void block(bool on) {
+              c.read(firmwareBlockProvider.notifier).setOn(on, from: 'test');
+              async.elapse(const Duration(seconds: 10));
+            }
+
+            check(async, c);
+            async.elapse(const Duration(seconds: 10));
+            expect((now(c), fs.aggregatorStops), (SnapshotWrites.off, 1));
+            block(true);
+            expect(fs.files[path], file(snapshots: false));
+            expect(fs.locked, {path});
+            block(false);
+            expect(fs.files[path], cut);
+            expect(fs.locked, isEmpty);
+            expect((now(c), fs.aggregatorStops), (SnapshotWrites.off, 1));
+          });
+        });
+      }
+
+      test("not while Ola's update runs; after it", () {
+        fs.files[gen1] = stock;
+        FirmwareBlockNotifier.updateInProgress = (_) => true;
+        addTearDown(() => FirmwareBlockNotifier.updateInProgress = FirmwareBlockNotifier.firmwareBusy);
+        run(service: '4.6.14', (async, c) {
+          check(async, c);
+          expect(fs.files, {gen1: stock});
+          FirmwareBlockNotifier.updateInProgress = (_) => false;
+          check(async, c);
+          expect(fs.files, {gen1: cut});
+        });
+      });
+
+      test('its edit fails: nothing changed or left behind, not tried again', () {
+        fs.files[gen3Vendor] = stock;
+        fs.failSed = true;
+        run((async, c) {
+          check(async, c);
+          check(async, c);
+          expect(fs.files, {gen3Vendor: stock});
+          expect(fs.sent.where((s) => s.contains('sed')), hasLength(1));
+        });
       });
     });
 

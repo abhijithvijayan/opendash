@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/analytics_logger.dart';
 import '../../state/firmware_block_state.dart';
-import '../../state/ota_state.dart';
 import '../../state/scooter_restart.dart';
 import '../../theme/colors.dart';
 import '../../theme/typography.dart';
@@ -11,7 +10,7 @@ import '../settings/widgets.dart';
 
 /// Diagnostics → Storage: stop Ola's data aggregator saving to the head
 /// unit's storage ten times a second (`ServicesConfig.snapshots`), on by
-/// default. Written with the firmware block (`firmware_block_state.dart`).
+/// default, with the firmware block or without (`firmware_block_state.dart`).
 class CutWritesPanel extends ConsumerWidget {
   const CutWritesPanel({super.key});
 
@@ -23,7 +22,6 @@ class CutWritesPanel extends ConsumerWidget {
     if (v.status == FirmwareBlockStatus.unavailable) return "This scooter's diagnostics service cannot do this.";
     if (v.status == FirmwareBlockStatus.unknown) return 'Checking…';
     if (v.snapshots == SnapshotWrites.applying) return 'Applying…';
-    if (!v.on) return "Not in use. It needs Block firmware updates on: both are set in Ola's same settings file.";
     if (!v.cutWrites) {
       return v.snapshots == SnapshotWrites.onRestart
           ? "Off. Ola's ten saves a second come back when the head unit next restarts."
@@ -32,7 +30,7 @@ class CutWritesPanel extends ConsumerWidget {
     return switch (v.snapshots) {
       SnapshotWrites.off => "On. Ola's ten saves a second are off.",
       SnapshotWrites.restart => "Set. Ola's ten saves a second stop when the head unit next restarts.",
-      _ => v.status == FirmwareBlockStatus.waiting || v.status == FirmwareBlockStatus.blocked
+      _ => const {FirmwareBlockStatus.waiting, FirmwareBlockStatus.blocked, FirmwareBlockStatus.off}.contains(v.status)
           ? 'Not set yet. OpenDash tries again at a stop or after a restart.'
           : "OpenDash could not change Ola's settings file.",
     };
@@ -41,8 +39,7 @@ class CutWritesPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final v = ref.watch(firmwareBlockProvider);
-    final has = v.snapshots != SnapshotWrites.absent && v.status != FirmwareBlockStatus.unavailable;
-    final can = has && v.on;
+    final can = v.snapshots != SnapshotWrites.absent && v.status != FirmwareBlockStatus.unavailable;
     return Column(
       key: const ValueKey('cut-writes'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -66,17 +63,6 @@ class CutWritesPanel extends ConsumerWidget {
         Text(about, style: DashText.caption(DashType.floor, color: DashColors.ash)),
         const SizedBox(height: 6),
         Text(line(v), key: const ValueKey('cut-writes-line'), style: DashText.caption(DashType.floor)),
-        if (has && !v.on) ...[
-          const SizedBox(height: 8),
-          PrimaryButton(
-            'Open Updates',
-            key: const ValueKey('cut-writes-updates'),
-            onTap: () {
-              uiTap('cut-writes-updates');
-              ref.read(otaScreenOpenProvider.notifier).open(firmwareFirst: true);
-            },
-          ),
-        ],
         if (can && v.snapshots == (v.cutWrites ? SnapshotWrites.restart : SnapshotWrites.onRestart)) ...[
           const SizedBox(height: 8),
           PrimaryButton(

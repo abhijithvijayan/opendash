@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -219,8 +221,7 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     await check(from: 'switch');
   }
 
-  /// The rider's "Cut Ola's background writes". The file is only written
-  /// while the block is on: the two share one copy and one lock.
+  /// The rider's "Cut Ola's background writes", with the block or without.
   Future<void> setCutWrites(bool on, {required String from}) async {
     if (on) {
       await PrefsService.remove(PrefsKeys.snapshotsLeave);
@@ -495,9 +496,11 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
       return;
     }
 
-    if (!saved && !absent && !locked) {
+    // Nothing of the block's left. The mark alone may be of the copy
+    // [_cutWithoutBlock] made.
+    if (!saved && !locked && (!absent || current == null || !current.blocked)) {
       if (from == 'start' && current != null && current.blocked) log('off_but_blocked');
-      return _set(FirmwareBlockStatus.off);
+      return _cutWithoutBlock(paths, data: data, vendor: vendor, mine: absent, held: held, log: log);
     }
     if (held()) {
       log('waiting');
@@ -513,7 +516,97 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     if (!ref.mounted) return;
     _readSnapshots(v.config ?? factory);
     log(v.ok ? 'released' : 'failed');
-    _set(v.ok ? FirmwareBlockStatus.off : FirmwareBlockStatus.failed);
+    if (v.ok) return _check(paths, from);
+    _set(FirmwareBlockStatus.failed);
+  }
+
+  static String _sha(String text) => sha256.convert(utf8.encode(text)).toString();
+
+  /// The snapshots switch alone, for a rider who takes Ola's updates: the
+  /// thresholds stay Ola's and nothing is locked, so Ola can rewrite the
+  /// file, and the hourly check sets the switch again. Where there was only
+  /// the factory copy, the one made here ([mine]) would hide what an update
+  /// of Ola's brings in it: made again from the new one.
+  Future<void> _cutWithoutBlock(List<String> paths,
+      {required String? data,
+      required String? vendor,
+      required bool mine,
+      required bool Function() held,
+      required void Function(String, [Map<String, Object?>]) log}) async {
+    void off([ServicesConfig? c]) {
+      if (c != null) _readSnapshots(c);
+      _set(FirmwareBlockStatus.off);
+    }
+
+    _extraPending = false;
+    final factory = vendor == null ? null : ServicesConfig.parse(vendor);
+    final current = data == null ? null : ServicesConfig.parse(data);
+    final before = (data == null ? factory : current)?.snapshots;
+    if (mine && data != null && _sha(data) != PrefsService.getString(PrefsKeys.snapshotsCopy, '')) {
+      await runner([FirmwareBlock.unmarkCommand(paths)], name: 'firmware_block_unmark', stopOnFail: false);
+      if (!ref.mounted) return;
+      mine = false;
+    }
+    final copied = mine && data != null;
+    final stale = copied && factory != null && !ServicesConfig.onlyBlocked(vendor!, data, snapshotsTo: current?.snapshots, block: false);
+    if (copied && (!_cutWrites || (stale && !(factory.snapshotsEditable && factory.snapshots!)))) {
+      if (held()) {
+        _extraPending = true;
+        return off();
+      }
+      await runner(FirmwareBlock.releaseCommands(paths, saved: false, absent: true), name: 'firmware_block_release');
+      if (!ref.mounted) return;
+      final v = await _verify(paths, blocked: false);
+      if (!ref.mounted) return;
+      final now = v.config ?? factory;
+      await _snapshotsWritten(before, now?.snapshots);
+      if (!ref.mounted) return;
+      log(v.ok ? 'copy_removed' : 'copy_failed');
+      return off(now);
+    }
+    final fromFactory = data == null || stale;
+    final source = fromFactory ? vendor : data;
+    final c = fromFactory ? factory : current;
+    final bool? to = _snapshotsGaveUp || source == null || c == null || !c.snapshotsEditable
+        ? null
+        : _cutWrites
+            ? (c.snapshots! ? false : null)
+            : (!c.snapshots! && factory?.snapshots != false ? true : null);
+    if (to == null) return off();
+    if (held()) {
+      _extraPending = true;
+      return off();
+    }
+    final edit = await runner(FirmwareBlock.editCommands(paths, dataExists: !fromFactory, saved: mine, snapshotsTo: to, block: false), name: 'firmware_block_edit');
+    if (!ref.mounted) return;
+    final made = edit != null && !edit.contains(null);
+    final edited = !made ? null : (await runner([FirmwareBlock.readEditedCommand(paths)], name: 'firmware_block_edited'))?.first;
+    if (!ref.mounted) return;
+    final right = edited != null && ServicesConfig.onlyBlocked(source!, edited, snapshotsTo: to, block: false);
+    // The edit took a moment: a ride or an update may have begun in it.
+    if (!right || held()) {
+      await runner([FirmwareBlock.dropEditedCommand(paths), if (data == null) FirmwareBlock.unmarkCommand(paths)], name: 'firmware_block_drop', stopOnFail: false);
+      if (!ref.mounted) return;
+      if (right) {
+        _extraPending = true;
+      } else {
+        _snapshotsGaveUp = true;
+        log('snapshots_failed', {'at': edited == null ? 'edit' : 'edited'});
+      }
+      return off();
+    }
+    // Before it is in force: a copy this does not name would be taken for Ola's.
+    if (fromFactory) await PrefsService.setString(PrefsKeys.snapshotsCopy, _sha(edited));
+    if (!ref.mounted) return;
+    await runner(FirmwareBlock.swapCommands(paths), name: 'firmware_block');
+    if (!ref.mounted) return;
+    final now = (await _verify(paths, blocked: false)).config;
+    if (!ref.mounted) return;
+    await _snapshotsWritten(before, now?.snapshots);
+    if (!ref.mounted) return;
+    if (now?.snapshots != to) _snapshotsGaveUp = true;
+    log(now?.snapshots == to ? 'snapshots_set' : 'snapshots_failed', {'snapshots_to': to, 'from_factory': fromFactory});
+    off(now);
   }
 
   /// Read back. Blocked: both numbers at 101 (locked or not, which
