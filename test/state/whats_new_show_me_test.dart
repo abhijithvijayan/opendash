@@ -81,8 +81,8 @@ List<String>? target(
   'v064-get-more' => null,
   'v064-navigation' => null,
   'v064-replaced' => null,
-  'v064-island-ride' => null,
   'v064-island' => null,
+  'v064-storage' => ['cut-writes-line'],
   _ => throw StateError('no Show me audit entry for "$id"'),
 };
 

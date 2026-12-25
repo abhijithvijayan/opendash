@@ -128,6 +128,8 @@ abstract final class RiderPrefs {
     PrefsKeys.communityAskAt,
     PrefsKeys.firmwareBlockOff,
     PrefsKeys.driveLteLeave,
+    PrefsKeys.snapshotsLeave,
+    PrefsKeys.snapshotsBoot,
     PrefsKeys.driveLteWeek,
     // The update link is the scooter's: one engine app, one config from the
     // companion, whoever is riding.

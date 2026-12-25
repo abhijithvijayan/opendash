@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,15 +38,39 @@ enum FirmwareBlockStatus {
   failed,
 }
 
+/// Ola's ten-a-second snapshots (`ServicesConfig.snapshots`), as the file in
+/// force has them.
+enum SnapshotWrites {
+  /// Not read yet, or not readable.
+  unknown,
+
+  /// This scooter's file has no such switch, or not one that can be set.
+  absent,
+
+  /// On, as Ola ships it.
+  on,
+
+  /// Off in the file, but Ola's service still runs on what it read before:
+  /// off from the head unit's next restart.
+  restart,
+
+  /// Off.
+  off,
+}
+
 @immutable
 class FirmwareBlockView {
-  const FirmwareBlockView({required this.on, required this.status, this.locked = false});
+  const FirmwareBlockView({required this.on, required this.status, this.locked = false, this.cutWrites = true, this.snapshots = SnapshotWrites.unknown});
   final bool on;
   final FirmwareBlockStatus status;
 
   /// Blocked and locked against Ola's rewrite; false where the head unit
   /// cannot lock (the hourly check then puts a rewrite right).
   final bool locked;
+
+  /// The rider's "Cut Ola's background writes", on by default.
+  final bool cutWrites;
+  final SnapshotWrites snapshots;
 }
 
 final firmwareBlockProvider = NotifierProvider<FirmwareBlockNotifier, FirmwareBlockView>(FirmwareBlockNotifier.new);
@@ -85,6 +110,18 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     return f.installing || f.notice?.kind == 'download_status';
   }
 
+  /// Changes at every boot of the head unit; null where it cannot be read.
+  @visibleForTesting
+  static String? Function() bootId = readBootId;
+
+  static String? readBootId() {
+    try {
+      return File('/proc/sys/kernel/random/boot_id').readAsStringSync().trim();
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Set on the head unit (`main.dart`); a test of this notifier sets it.
   /// Elsewhere it never reaches for a diagnostics service by itself.
   static bool watching = false;
@@ -99,13 +136,24 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
   /// is left exactly as it was.
   bool _lteGaveUp = false;
 
-  /// A blocked copy still to be given the mobile-data setting, held until
-  /// the scooter stops.
-  bool _ltePending = false;
+  /// The same for the snapshots: the edit is made again without them, so
+  /// they never cost the block or mobile data.
+  bool _snapshotsGaveUp = false;
+
+  /// A blocked copy still to be given the mobile-data or the snapshots
+  /// setting, held until the scooter stops.
+  bool _extraPending = false;
+
+  SnapshotWrites _snapshots = SnapshotWrites.unknown;
+
+  /// A switch was moved while a check ran: checked once more after it.
+  String? _again;
+
+  static bool get _cutWrites => !PrefsService.getBool(PrefsKeys.snapshotsLeave, false);
 
   @override
   FirmwareBlockView build() {
-    final initial = FirmwareBlockView(on: !PrefsService.getBool(PrefsKeys.firmwareBlockOff, false), status: FirmwareBlockStatus.unknown);
+    final initial = FirmwareBlockView(on: !PrefsService.getBool(PrefsKeys.firmwareBlockOff, false), status: FirmwareBlockStatus.unknown, cutWrites: _cutWrites);
     if (!watching) return initial;
     _timer = Timer.periodic(checkEvery, (_) => unawaited(check(from: 'hourly')));
     ref.onDispose(() {
@@ -148,7 +196,7 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
   /// What held a check is over. Only a held one: a service that runs no
   /// commands is not asked again at every stop.
   void _heldOver() {
-    if (state.status == FirmwareBlockStatus.waiting || _ltePending) unawaited(check(from: 'held'));
+    if (state.status == FirmwareBlockStatus.waiting || _extraPending) unawaited(check(from: 'held'));
   }
 
   /// The rider's switch, after the passcode (the screen asks it).
@@ -159,24 +207,53 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
       await PrefsService.setBool(PrefsKeys.firmwareBlockOff, true);
     }
     if (!ref.mounted) return;
-    state = FirmwareBlockView(on: on, status: state.status);
+    state = FirmwareBlockView(on: on, status: state.status, cutWrites: state.cutWrites, snapshots: state.snapshots);
     logEvent('firmware', 'block_switch', {'on': on, 'from': from});
     await check(from: 'switch');
   }
 
+  /// The rider's "Cut Ola's background writes". The file is only written
+  /// while the block is on: the two share one copy and one lock.
+  Future<void> setCutWrites(bool on, {required String from}) async {
+    if (on) {
+      await PrefsService.remove(PrefsKeys.snapshotsLeave);
+    } else {
+      await PrefsService.setBool(PrefsKeys.snapshotsLeave, true);
+    }
+    if (!ref.mounted) return;
+    _snapshotsGaveUp = false;
+    state = FirmwareBlockView(on: state.on, status: state.status, locked: state.locked, cutWrites: on, snapshots: state.snapshots);
+    logEvent('storage', 'cut_writes_switch', {'on': on, 'from': from});
+    await check(from: 'writes_switch');
+  }
+
   Future<void> check({required String from}) async {
     final software = ref.read(vehicleProvider.notifier).software.value;
-    if (software == null || _busy) return;
+    if (software == null) return;
+    if (_busy) {
+      if (from.endsWith('switch')) _again = from;
+      return;
+    }
     _busy = true;
     try {
       await _check(StockProfile.of(software).somServiceConfigPaths, from);
     } finally {
       _busy = false;
     }
+    final again = _again;
+    _again = null;
+    if (again != null && ref.mounted) await check(from: again);
   }
 
+  void _readSnapshots(ServicesConfig? c) => _snapshots = switch (c) {
+        null => SnapshotWrites.unknown,
+        ServicesConfig(snapshotsEditable: false) => SnapshotWrites.absent,
+        ServicesConfig(snapshots: true) => SnapshotWrites.on,
+        _ => PrefsService.getString(PrefsKeys.snapshotsBoot, '') == (bootId() ?? '-') ? SnapshotWrites.restart : SnapshotWrites.off,
+      };
+
   void _set(FirmwareBlockStatus s, {bool locked = false}) {
-    if (ref.mounted) state = FirmwareBlockView(on: state.on, status: s, locked: locked);
+    if (ref.mounted) state = FirmwareBlockView(on: state.on, status: s, locked: locked, cutWrites: state.cutWrites, snapshots: _snapshots);
   }
 
   Future<void> _check(List<String> paths, String from) async {
@@ -200,6 +277,7 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     final saved = read[3] != null, absent = read[4] != null;
     final on = state.on;
     final current = data == null ? null : ServicesConfig.parse(data);
+    _readSnapshots(current ?? (vendor == null || data != null ? null : ServicesConfig.parse(vendor)));
     void log(String result, [Map<String, Object?> more = const {}]) => logEvent('firmware', 'block', {
           'result': result,
           'on': on,
@@ -207,6 +285,7 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
           'data_copy': data != null,
           'locked': locked,
           'can_lock': canLock,
+          'snapshots': _snapshots.name,
           ...more,
         });
     bool held() => updateInProgress(ref) || ref.read(ridingLockoutProvider);
@@ -227,8 +306,17 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
               ? (from0.lteFlag == ServicesConfig.lteOff ? null : ServicesConfig.lteOff)
               : (from0.lteFlag == ServicesConfig.lteOff && vendorFlag != ServicesConfig.lteOff ? ServicesConfig.lteStock : null);
       final lte = lteTo != null;
-      _ltePending = lte && current != null && current.blocked && held();
-      if (current != null && current.blocked && (!lte || _ltePending)) {
+      // The aggregator's snapshots, in the same edit: off unless the rider
+      // turned that off, and then on again unless Ola's own copy has them off.
+      final vendorSnapshots = vendor == null ? null : ServicesConfig.parse(vendor)?.snapshots;
+      final bool? snapshotsTo = _snapshotsGaveUp || from0 == null || !from0.snapshotsEditable
+          ? null
+          : _cutWrites
+              ? (from0.snapshots! ? false : null)
+              : (!from0.snapshots! && vendorSnapshots != false ? true : null);
+      final extra = lte || snapshotsTo != null;
+      _extraPending = extra && current != null && current.blocked && held();
+      if (current != null && current.blocked && (!extra || _extraPending)) {
         if (locked || !canLock) {
           // Said at every start, so any log shows whether it holds.
           if (from == 'start' || from == 'breach' || state.status != FirmwareBlockStatus.blocked) log('ok');
@@ -253,14 +341,19 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
       final again = saved || absent;
       // The copy is made and read back first: Ola's file is untouched, and
       // still locked if it was, until a right one is there to replace it.
-      final edit = await runner(FirmwareBlock.editCommands(paths, dataExists: data != null, saved: again, lteTo: lteTo), name: 'firmware_block_edit');
+      final edit = await runner(FirmwareBlock.editCommands(paths, dataExists: data != null, saved: again, lteTo: lteTo, snapshotsTo: snapshotsTo), name: 'firmware_block_edit');
       if (!ref.mounted) return;
       final made = edit != null && !edit.contains(null);
       final edited = !made ? null : (await runner([FirmwareBlock.readEditedCommand(paths)], name: 'firmware_block_edited'))?.first;
       if (!ref.mounted) return;
-      if (edited == null || !ServicesConfig.onlyBlocked(source, edited, lteTo: lteTo)) {
+      if (edited == null || !ServicesConfig.onlyBlocked(source, edited, lteTo: lteTo, snapshotsTo: snapshotsTo)) {
         await runner([FirmwareBlock.dropEditedCommand(paths)], name: 'firmware_block_drop', stopOnFail: false);
         if (!ref.mounted) return;
+        if (snapshotsTo != null) {
+          _snapshotsGaveUp = true;
+          log('snapshots_failed', {'at': edited == null ? 'edit' : 'edited'});
+          return _check(paths, from);
+        }
         if (lte && current != null && current.blocked) {
           // Only the mobile-data part was new, and it did not take: the
           // block that holds is not unlocked or failed over it.
@@ -279,8 +372,8 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
         await runner([FirmwareBlock.dropEditedCommand(paths)], name: 'firmware_block_drop', stopOnFail: false);
         if (!ref.mounted) return;
         if (current != null && current.blocked) {
-          // Blocked already; only the mobile-data part waits.
-          _ltePending = true;
+          // Blocked already; only the mobile-data or snapshots part waits.
+          _extraPending = true;
           return _set(FirmwareBlockStatus.blocked, locked: locked);
         }
         log('waiting');
@@ -299,7 +392,13 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
         if (!ref.mounted) return;
         v = await _verify(paths, blocked: true);
       }
-      log(v.ok ? (again ? 'reapplied' : 'applied') : 'failed', {'now_locked': v.locked, 'was_download': current?.download, 'was_install': current?.install, 'lte': lteTo ?? ''});
+      if (v.ok && snapshotsTo != null) {
+        // Put back on: nothing to wait for that the rider would see.
+        await (snapshotsTo ? PrefsService.remove(PrefsKeys.snapshotsBoot) : PrefsService.setString(PrefsKeys.snapshotsBoot, bootId() ?? ''));
+        if (!ref.mounted) return;
+      }
+      _readSnapshots(v.config);
+      log(v.ok ? (again ? 'reapplied' : 'applied') : 'failed', {'now_locked': v.locked, 'was_download': current?.download, 'was_install': current?.install, 'lte': lteTo ?? '', 'snapshots_to': snapshotsTo});
       _set(v.ok ? FirmwareBlockStatus.blocked : FirmwareBlockStatus.failed, locked: v.locked);
       // The file now says the switch-off is off for good: the connectivity
       // service is told to read it (`DriveLteNotifier`).
@@ -320,17 +419,19 @@ class FirmwareBlockNotifier extends Notifier<FirmwareBlockView> {
     await runner(FirmwareBlock.releaseCommands(paths, saved: saved, absent: absent), name: 'firmware_block_release');
     if (!ref.mounted) return;
     final v = await _verify(paths, blocked: false);
+    _readSnapshots(v.config);
     log(v.ok ? 'released' : 'failed');
     _set(v.ok ? FirmwareBlockStatus.off : FirmwareBlockStatus.failed);
   }
 
   /// Read back. Blocked: both numbers at 101 (locked or not, which
   /// [locked] says). Off: no lock and nothing of OpenDash's left.
-  Future<({bool ok, bool locked})> _verify(List<String> paths, {required bool blocked}) async {
+  Future<({bool ok, bool locked, ServicesConfig? config})> _verify(List<String> paths, {required bool blocked}) async {
     final read = await runner(FirmwareBlock.readCommands(paths), name: 'firmware_block_read', stopOnFail: false);
-    if (read == null) return (ok: false, locked: false);
+    if (read == null) return (ok: false, locked: false, config: null);
     final locked = (read[2] ?? '').split(' ').first.contains('i');
-    if (blocked) return (ok: read[0] != null && (ServicesConfig.parse(read[0]!)?.blocked ?? false), locked: locked);
-    return (ok: !locked && read[3] == null && read[4] == null, locked: locked);
+    final config = read[0] == null ? null : ServicesConfig.parse(read[0]!);
+    if (blocked) return (ok: config?.blocked ?? false, locked: locked, config: config);
+    return (ok: !locked && read[3] == null && read[4] == null, locked: locked, config: config);
   }
 }

@@ -71,7 +71,7 @@ class FakeHeadUnitFs {
         if (failSed || a[1] != '-i' || a[2] != '-E' || !files.containsKey(f) || locked.contains(f)) return null;
         var text = files[f]!;
         for (var i = 3; i < a.length - 1; i += 2) {
-          final m = RegExp(r'^s/(.+)/\\1([A-Z_0-9]+)/$').firstMatch(a[i + 1]);
+          final m = RegExp(r'^s/(.+)/\\1([A-Za-z_0-9]+)/$').firstMatch(a[i + 1]);
           if (a[i] != '-e' || m == null) return null;
           text = text.split('\n').map((l) => l.replaceFirstMapped(RegExp(m[1]!), (x) => '${x[1]}${m[2]}')).join('\n');
         }

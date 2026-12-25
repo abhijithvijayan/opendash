@@ -49,6 +49,7 @@ void main() {
   tearDown(() {
     FirmwareBlockNotifier.runner = FirmwareBlockNotifier.recoveryRunner;
     FirmwareBlockNotifier.watching = false;
+    FirmwareBlockNotifier.bootId = FirmwareBlockNotifier.readBootId;
     PrefsService.resetForTest();
   });
 
@@ -208,6 +209,115 @@ void main() {
         check(async, c);
         expect(flagOf(gen1), 'FEATURE_OFF');
         expect(fs.locked, {gen1});
+      });
+    });
+  });
+
+  group("Ola's background writes are cut in the same edit", () {
+    String file({required bool snapshots, String lte = 'FEATURE_OFF', bool blocked = true}) =>
+        '{\n  "config-name": "ola-service",\n  "data_aggregator": {\n    "enable_hpe_packet": true,\n    "enable_hf_data_packet": $snapshots,\n    "enable_version_packet": true\n  },\n'
+        '  "otam": {\n    "ota_download_threshold_soc": ${blocked ? 101 : 30},\n    "ota_install_threshold_soc": ${blocked ? 101 : 50}\n  },\n'
+        '  "connectivity_service": {"Drive_Mode_LTE_Disable": "$lte"}\n}';
+    Map<String, Object?> last() => AnalyticsLogger.instance.recent('firmware', 'block').last['data'] as Map<String, Object?>;
+    void blockedBefore() {
+      fs.files[gen1] = file(snapshots: true);
+      fs.files['$gen1.opendash-stock'] = file(snapshots: true, lte: 'FALSE', blocked: false);
+      fs.locked.add(gen1);
+    }
+
+    setUp(() => FirmwareBlockNotifier.bootId = () => 'boot-1');
+
+    test('a first block sets it with the rest, changes nothing else, and counts from the next boot', () {
+      fs.files[gen1] = file(snapshots: true, lte: 'FALSE', blocked: false);
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        expect(fs.files[gen1], file(snapshots: false));
+        expect(fs.locked, {gen1});
+        expect(c.read(firmwareBlockProvider).snapshots, SnapshotWrites.restart);
+        FirmwareBlockNotifier.bootId = () => 'boot-2';
+        check(async, c);
+        expect(c.read(firmwareBlockProvider).snapshots, SnapshotWrites.off);
+      });
+    });
+
+    test('Gen 3 with only the factory copy: set in the copy OpenDash makes', () {
+      fs.files[gen3Vendor] = file(snapshots: true, lte: 'FALSE', blocked: false);
+      run((async, c) {
+        check(async, c);
+        expect(fs.files[gen3], file(snapshots: false));
+        expect(fs.files[gen3Vendor], file(snapshots: true, lte: 'FALSE', blocked: false));
+      });
+    });
+
+    test('a copy an earlier build blocked: edited once more, then only read', () {
+      blockedBefore();
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        expect(fs.files[gen1], file(snapshots: false));
+        expect(fs.locked, {gen1});
+        expect(last(), allOf(containsPair('result', 'reapplied'), containsPair('snapshots_to', false)));
+        final sent = fs.sent.length;
+        check(async, c);
+        expect(fs.sent.length - sent, FirmwareBlock.readCommands(const [gen1, gen1Vendor]).length);
+      });
+    });
+
+    test('turned off: back as Ola ships it, the block and mobile data hold', () {
+      blockedBefore();
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        c.read(firmwareBlockProvider.notifier).setCutWrites(false, from: 'test');
+        async.flushMicrotasks();
+        expect(fs.files[gen1], file(snapshots: true));
+        expect(fs.locked, {gen1});
+        final v = c.read(firmwareBlockProvider);
+        expect((v.status, v.cutWrites, v.snapshots), (FirmwareBlockStatus.blocked, false, SnapshotWrites.on));
+      });
+    });
+
+    test('moved while a check runs: checked again after it, not left an hour', () {
+      blockedBefore();
+      run(service: '4.6.14', (async, c) {
+        final n = c.read(firmwareBlockProvider.notifier);
+        n.check(from: 'test');
+        n.setCutWrites(false, from: 'test');
+        async.flushMicrotasks();
+        expect(fs.files[gen1], file(snapshots: true));
+        expect(c.read(firmwareBlockProvider).cutWrites, isFalse);
+      });
+    });
+
+    test('its edit fails: the block and mobile data are still written, without it', () {
+      fs.files[gen1] = file(snapshots: true, lte: 'FALSE', blocked: false);
+      final real = FirmwareBlockNotifier.runner;
+      FirmwareBlockNotifier.runner = (cmds, {required name, stopOnFail = true}) async =>
+          cmds.any((x) => x.contains('enable_hf_data_packet')) ? null : real(cmds, name: name, stopOnFail: stopOnFail);
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        expect(fs.files[gen1], file(snapshots: true));
+        expect(c.read(firmwareBlockProvider).status, FirmwareBlockStatus.blocked);
+        expect(fs.locked, {gen1});
+        expect(AnalyticsLogger.instance.recent('firmware', 'block').map((e) => (e['data'] as Map)['result']), contains('snapshots_failed'));
+      });
+    });
+
+    test('the block turned off: the original is back, snapshots and all', () {
+      blockedBefore();
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        c.read(firmwareBlockProvider.notifier).setOn(false, from: 'test');
+        async.flushMicrotasks();
+        expect(fs.files[gen1], file(snapshots: true, lte: 'FALSE', blocked: false));
+        expect(c.read(firmwareBlockProvider).snapshots, SnapshotWrites.on);
+      });
+    });
+
+    test('a file with no such switch: said, and blocked as before', () {
+      fs.files[gen1] = _stock;
+      run(service: '4.6.14', (async, c) {
+        check(async, c);
+        final v = c.read(firmwareBlockProvider);
+        expect((v.status, v.snapshots), (FirmwareBlockStatus.blocked, SnapshotWrites.absent));
       });
     });
   });

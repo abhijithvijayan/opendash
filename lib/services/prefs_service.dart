@@ -37,6 +37,14 @@ abstract final class PrefsKeys {
   /// Ola's drive-mode switch-off latched (`drive_lte_state.dart`).
   static const driveLteLeave = 'connectivity.driveLteLeave';
 
+  /// The rider turned "Cut Ola's background writes" off: the aggregator's
+  /// snapshots stay as Ola made them (`firmware_block_state.dart`).
+  static const snapshotsLeave = 'storage.snapshotsLeave';
+
+  /// The head unit's boot id when the snapshots switch was last written: the
+  /// aggregator reads it only as it starts, so it counts from the next boot.
+  static const snapshotsBoot = 'storage.snapshotsBoot';
+
   /// What happened to Ola's drive-mode switch-off this week, for the weekly
   /// count: 'fixed' (found on, turned back off) or 'stuck' (found on, still
   /// on). Cleared with the week (`usage_ping.dart`).

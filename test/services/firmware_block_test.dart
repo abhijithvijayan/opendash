@@ -77,6 +77,36 @@ void main() {
     });
   });
 
+  group("the aggregator's snapshots in the same file", () {
+    const paths = ['/data/ola/config/som_service_config.json', '/vendor/etc/config/som_service_config.json'];
+    const on = '{"config-name": "ola-service", "data_aggregator": {"enable_hpe_packet": true, "enable_hf_data_packet": true}, '
+        '"otam": {"ota_download_threshold_soc": 30, "ota_install_threshold_soc": 50}}';
+    String done(String t) => t.replaceFirst(': 30', ': 101').replaceFirst(': 50', ': 101').replaceFirst('hf_data_packet": true', 'hf_data_packet": false');
+
+    test('read; only a plain true or false that is there once can be set', () {
+      final c = ServicesConfig.parse(on)!;
+      expect((c.snapshots, c.snapshotsEditable), (true, true));
+      expect(ServicesConfig.parse(done(on))!.snapshots, isFalse);
+      expect(ServicesConfig.parse(on.replaceFirst('hf_data_packet": true', 'hf_data_packet": "true"'))!.snapshotsEditable, isFalse);
+      expect(ServicesConfig.parse(on.replaceFirst('enable_hf_data_packet', 'other'))!.snapshotsEditable, isFalse);
+      expect(ServicesConfig.parse(on.replaceFirst('}}', '}, "x": {"enable_hf_data_packet": 1}}'))!.snapshotsEditable, isFalse);
+    });
+
+    test('the edited copy: that switch and the thresholds, nothing else', () {
+      expect(ServicesConfig.onlyBlocked(on, done(on), snapshotsTo: false), isTrue);
+      expect(ServicesConfig.onlyBlocked(on, done(on)), isFalse, reason: 'not asked for');
+      expect(ServicesConfig.onlyBlocked(on, done(on).replaceFirst('hf_data_packet": false', 'hf_data_packet": true'), snapshotsTo: false), isFalse);
+      expect(ServicesConfig.onlyBlocked(on, done(on).replaceFirst('hpe_packet": true', 'hpe_packet": false'), snapshotsTo: false), isFalse);
+    });
+
+    test('one more expression in the same sed, with no space in it', () {
+      List<String> sed(bool to) => FirmwareBlock.editCommands(paths, dataExists: true, saved: true, lteTo: 'FEATURE_OFF', snapshotsTo: to).last.split(' ');
+      expect(sed(false).where((w) => w == '-e'), hasLength(4));
+      expect(sed(false)[sed(false).length - 2], r's/("enable_hf_data_packet"[^a-z]*)true/\1false/');
+      expect(sed(true)[sed(true).length - 2], r's/("enable_hf_data_packet"[^a-z]*)false/\1true/');
+    });
+  });
+
   group('the edited copy is held to the original before it is used', () {
     String raised(String t) => t
         .replaceFirst('"ota_download_threshold_soc": 30', '"ota_download_threshold_soc": 101')
