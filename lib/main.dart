@@ -22,6 +22,7 @@ import 'state/parental_fence.dart';
 import 'state/outside_apps.dart';
 import 'state/touch_test.dart';
 import 'state/companion_query.dart';
+import 'state/phone_sound.dart';
 import 'state/projection_link.dart';
 
 import 'dart:io';
@@ -1177,6 +1178,7 @@ class _Root extends ConsumerWidget {
     // OpenDash Auto and OpenDash Play link to the dashboard while their
     // session runs: the vehicle out, the phone's guidance in.
     ref.listen(projectionLinkProvider, (_, _) {});
+    ref.listen(phoneSoundProvider, (_, _) {});
     // Its own update check, and what the companion phone app sends, run from
     // start-up, not from the first screen that shows the bell.
     ref.listen(otaProvider, (_, _) {});

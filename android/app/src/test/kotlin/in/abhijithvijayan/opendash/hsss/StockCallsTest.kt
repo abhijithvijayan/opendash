@@ -29,7 +29,7 @@ class StockCallsTest {
         assertEquals(0x2c, builtin.need(HsssCalls.BLUETOOTH, HsssCalls.SUBSCRIBE_CALL_STATUS))
         val data = mapOf(
             "enableBT" to 0x8, "isBtEnabled" to 0xa, "pairingAction" to 0xb, "forgetDevice" to 0x15,
-            "disconnectDevice" to 0x16, "connectDevice" to 0x17, "callAction" to 0x18, "registerAllBtProfiles" to 0x19,
+            "disconnectBTProfile" to 0x13, "disconnectDevice" to 0x16, "connectDevice" to 0x17, "callAction" to 0x18, "registerAllBtProfiles" to 0x19,
             "setScanMode" to 0x1c, "setAllBtProfilesPriority" to 0x1f, "getBondedDevices" to 0x25, "isBTProfileNull" to 0x33,
             "getConnectionState" to 0x35, "getScanMode" to 0x37, "enablePhoneCalls" to 0x38,
             "setAudioRouteAllowed" to 0x2d, "connectAudio" to 0x2e, "disconnectAudio" to 0x2f, "getAudioState" to 0x30,

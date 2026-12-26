@@ -3,6 +3,7 @@ package `in`.abhijithvijayan.opendash
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothProfile
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -37,6 +38,7 @@ import java.util.concurrent.Executors
 ///    read (BLUETOOTH_CONNECT / BLUETOOTH_SCAN not granted)
 ///  - `pairing`: `{event, value}` from HSSS `IPairingStatusUpdate`
 ///  - `bond`: `{address, state, prev, reason}` from BOND_STATE_CHANGED
+///  - `music`: `{address, connected}`, a phone's music link (A2DP sink)
 ///  - `callName`: `{state, name}` from HSSS `ICallState`
 ///
 /// Names, addresses and pairing codes go to Dart only; nothing here logs them.
@@ -47,6 +49,7 @@ class BluetoothBridge(private val context: Context, messenger: BinaryMessenger, 
         const val COMMANDS = "in.abhijithvijayan.opendash.bt/commands"
         private const val EXTRA_REASON = "android.bluetooth.device.extra.REASON"
         private const val RECHECK_MS = 2500L
+        private const val ACTION_MUSIC_LINK = "android.bluetooth.a2dp-sink.profile.action.CONNECTION_STATE_CHANGED"
 
         @Volatile
         private var receiversRegistered = false
@@ -70,6 +73,13 @@ class BluetoothBridge(private val context: Context, messenger: BinaryMessenger, 
                     "state" to intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1),
                     "prev" to intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, -1),
                     "reason" to intent.getIntExtra(EXTRA_REASON, -1),
+                )))
+            }
+            if (intent.action == ACTION_MUSIC_LINK) {
+                val device = intent.getParcelableExtra<BluetoothDevice>(BluetoothDevice.EXTRA_DEVICE)
+                events?.success(mapOf("music" to mapOf(
+                    "address" to (device?.address ?: ""),
+                    "connected" to (intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1) == BluetoothProfile.STATE_CONNECTED),
                 )))
             }
             publishState()
@@ -101,6 +111,7 @@ class BluetoothBridge(private val context: Context, messenger: BinaryMessenger, 
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+            addAction(ACTION_MUSIC_LINK)
         }, ContextCompat.RECEIVER_EXPORTED)
         hsss.start()
     }

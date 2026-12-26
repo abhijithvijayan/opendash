@@ -82,7 +82,8 @@ object ProjectionContract {
     const val MSG_HELLO = 1
 
     /// The phone session: [K_SESSION] is one of [SESSION_IDLE],
-    /// [SESSION_CONNECTING], [SESSION_PROJECTING]. Sent on every change.
+    /// [SESSION_CONNECTING], [SESSION_PROJECTING]. Sent on every change, with
+    /// [K_SOUND_ON_PHONE] where the app has such a setting.
     const val MSG_SESSION = 2
 
     /// Turn-by-turn from the phone, sent on every change while guidance runs:
@@ -114,6 +115,11 @@ object ProjectionContract {
     const val K_APP = "app"
     const val K_BUILD = "build"
     const val K_SESSION = "session"
+    /// Boolean: the rider keeps this session's music on the phone. A phone
+    /// connected to the scooter for music would play it there all the same, so
+    /// OpenDash takes that link down while the session projects, calls left
+    /// alone, and puts it back after. Absent: false.
+    const val K_SOUND_ON_PHONE = "sound_on_phone"
     const val K_EVENT = "event"
     const val K_DETAIL = "detail"
 

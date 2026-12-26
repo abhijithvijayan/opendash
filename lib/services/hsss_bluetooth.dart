@@ -40,6 +40,12 @@ abstract final class HsssBluetooth {
   static const pairingAction = 'pairingAction';
   static const forgetDevice = 'forgetDevice';
   static const disconnectDevice = 'disconnectDevice';
+
+  /// One profile of the phone HSSS holds as its own (`mDevice`: the last one
+  /// it was asked to connect, or to take calls from), which it does not name.
+  /// Its answer is no use; `getConnectionState` says. HSSS's
+  /// `connectBTProfile` connects nothing: [connectDevice] does.
+  static const disconnectBTProfile = 'disconnectBTProfile';
   static const connectDevice = 'connectDevice';
   static const callAction = 'callAction';
 
@@ -75,7 +81,7 @@ abstract final class HsssBluetooth {
   /// Every call this file can build; `HsssCalls.ALLOWED` in Kotlin refuses
   /// any other (a test compares the two lists).
   static const all = {
-    enableBT, isBtEnabled, pairingAction, forgetDevice, disconnectDevice, connectDevice, callAction, registerAllBtProfiles,
+    enableBT, isBtEnabled, pairingAction, forgetDevice, disconnectDevice, disconnectBTProfile, connectDevice, callAction, registerAllBtProfiles,
     setScanMode,
     setAllBtProfilesPriority, getBondedDevices, isBTProfileNull, getConnectionState, getScanMode, enablePhoneCalls,
     setAudioRouteAllowed, connectAudio, disconnectAudio, getAudioState, syncPhonebookAgain,
@@ -99,6 +105,7 @@ abstract final class HsssBluetooth {
   /// A profile name `getConnectionState` accepts; an unknown string throws
   /// inside HSSS.
   static const profileHfpClient = 'HEADSET_CLIENT';
+  static const profileMusic = 'A2DP_SINK';
 
   /// `isBTProfileNull` takes the `BluetoothProfile` id.
   static const profileIdHfpClient = 16;
@@ -134,6 +141,7 @@ abstract final class HsssBluetooth {
   static HsssRequest setScanModeRequest(int mode) => _req(setScanMode, (w) => w.writeInt(mode));
   static HsssRequest connectDeviceRequest(String address) => _req(connectDevice, (w) => _device(w, address));
   static HsssRequest disconnectDeviceRequest(String address) => _req(disconnectDevice, (w) => _device(w, address));
+  static HsssRequest disconnectBTProfileRequest(String profile) => _req(disconnectBTProfile, (w) => w.writeString(profile));
   static HsssRequest forgetDeviceRequest(String address) => _req(forgetDevice, (w) => _device(w, address));
   static HsssRequest pairingActionRequest(String action) => _req(pairingAction, (w) => w.writeString(action));
 

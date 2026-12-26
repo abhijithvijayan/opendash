@@ -55,7 +55,7 @@ object HsssCalls {
     /// silence HSSS for every client, and `pairingPopUp`, which always
     /// throws.
     val ALLOWED = setOf(
-        "enableBT", "isBtEnabled", "pairingAction", "forgetDevice", "disconnectDevice", "connectDevice", "callAction",
+        "enableBT", "isBtEnabled", "pairingAction", "forgetDevice", "disconnectDevice", "disconnectBTProfile", "connectDevice", "callAction",
         "registerAllBtProfiles", "setScanMode", "setAllBtProfilesPriority", "getBondedDevices", "isBTProfileNull",
         "getConnectionState", "getScanMode", "enablePhoneCalls",
         "setAudioRouteAllowed", "connectAudio", "disconnectAudio", "getAudioState", "syncPhonebookAgain",
@@ -82,6 +82,7 @@ object HsssCalls {
             "isBtEnabled" to 0xa,
             "pairingAction" to 0xb,
             "forgetDevice" to 0x15,
+            "disconnectBTProfile" to 0x13,
             "disconnectDevice" to 0x16,
             "connectDevice" to 0x17,
             "callAction" to 0x18,

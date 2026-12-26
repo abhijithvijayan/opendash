@@ -85,6 +85,7 @@ void main() {
       check(HsssBluetooth.setScanModeRequest(20), 'setScanMode', i32(20));
       check(HsssBluetooth.isBTProfileNullRequest(16), 'isBTProfileNull', i32(16));
       check(HsssBluetooth.registerAllBtProfilesRequest(), 'registerAllBtProfiles', const []);
+      check(HsssBluetooth.disconnectBTProfileRequest('A2DP_SINK'), 'disconnectBTProfile', str('A2DP_SINK'));
       check(HsssBluetooth.pairingActionRequest('ACCEPT'), 'pairingAction', str('ACCEPT'));
       check(HsssBluetooth.pairingActionRequest('REJECT'), 'pairingAction', str('REJECT'));
     });
@@ -148,7 +149,7 @@ void main() {
     test('the Kotlin allow-list is exactly the calls this codec builds, by name', () {
       final block = RegExp(r'object HsssCalls \{.*?val ALLOWED = setOf\(([^)]*)\)', dotAll: true).firstMatch(kotlin)!.group(1)!;
       expect(quoted(block), HsssBluetooth.all);
-      expect(HsssBluetooth.all, hasLength(21));
+      expect(HsssBluetooth.all, hasLength(22));
     });
 
     test('nothing that silences HSSS for its other clients, or always throws', () {

@@ -231,13 +231,17 @@ class ChannelProjectionBridge implements ProjectionBridge {
 final projectionBridgeProvider = Provider<ProjectionBridge>((ref) => ChannelProjectionBridge());
 
 class ProjectionClient {
-  const ProjectionClient({required this.app, this.version = 0, this.build = 0, this.session});
+  const ProjectionClient({required this.app, this.version = 0, this.build = 0, this.session, this.soundOnPhone = false});
   final String app;
   final int version;
   final int build;
   final ProjectionSession? session;
 
-  ProjectionClient withSession(ProjectionSession s) => ProjectionClient(app: app, version: version, build: build, session: s);
+  /// The rider keeps this session's music on the phone (`K_SOUND_ON_PHONE`).
+  final bool soundOnPhone;
+
+  ProjectionClient withSession(ProjectionSession s, {required bool soundOnPhone}) =>
+      ProjectionClient(app: app, version: version, build: build, session: s, soundOnPhone: soundOnPhone);
 }
 
 /// OpenDash's side of the link to OpenDash Auto and OpenDash Play
@@ -284,7 +288,7 @@ class ProjectionLink extends Notifier<Map<String, ProjectionClient>> {
       if (app is! String) continue;
       _hello(app, c['version'] as int? ?? 0, c['build'] as int? ?? 0, recovered: true);
       final s = ProjectionSession.parse(c['session']);
-      if (s != null) _session(app, s);
+      if (s != null) _session(app, s, c['soundOnPhone'] == true);
     }
   }
 
@@ -296,7 +300,7 @@ class ProjectionLink extends Notifier<Map<String, ProjectionClient>> {
         _hello(app, a['version'] as int? ?? 0, a['build'] as int? ?? 0);
       case 'session':
         final s = ProjectionSession.parse(a['session']);
-        if (s != null) _session(app, s);
+        if (s != null) _session(app, s, a['soundOnPhone'] == true);
       case 'nav':
         if (!state.containsKey(app)) return;
         ref.read(projectionNavProvider.notifier).update(ProjectionGuidance.fromArgs(app, a));
@@ -310,7 +314,7 @@ class ProjectionLink extends Notifier<Map<String, ProjectionClient>> {
   }
 
   void _hello(String app, int version, int build, {bool recovered = false}) {
-    state = {...state, app: ProjectionClient(app: app, version: version, build: build, session: state[app]?.session)};
+    state = {...state, app: ProjectionClient(app: app, version: version, build: build, session: state[app]?.session, soundOnPhone: state[app]?.soundOnPhone ?? false)};
     logEvent('projection', 'hello', {'app': app, 'version': version, 'build': build, 'clients': state.length, if (recovered) 'recovered': true});
     _gate.reset();
     if (_snapshots == null) {
@@ -320,11 +324,11 @@ class ProjectionLink extends Notifier<Map<String, ProjectionClient>> {
     }
   }
 
-  void _session(String app, ProjectionSession s) {
+  void _session(String app, ProjectionSession s, bool soundOnPhone) {
     final c = state[app];
-    if (c == null || c.session == s) return;
-    state = {...state, app: c.withSession(s)};
-    logEvent('projection', 'session', {'app': app, 'session': s.name, 'from': c.session?.name});
+    if (c == null || (c.session == s && c.soundOnPhone == soundOnPhone)) return;
+    state = {...state, app: c.withSession(s, soundOnPhone: soundOnPhone)};
+    logEvent('projection', 'session', {'app': app, 'session': s.name, 'from': c.session?.name, if (soundOnPhone) 'sound_on_phone': true});
     ref.read(projectionNavProvider.notifier).session(app, s);
   }
 

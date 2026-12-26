@@ -24,7 +24,7 @@ object ProjectionLink {
     private var channel: MethodChannel? = null
     private var messenger: BinaryMessenger? = null
 
-    private class Client(val replyTo: Messenger, val version: Int, val build: Int, var session: String?)
+    private class Client(val replyTo: Messenger, val version: Int, val build: Int, var session: String?, var soundOnPhone: Boolean)
 
     /// By [ProjectionContract.K_APP]: one link per projection app.
     private val clients = LinkedHashMap<String, Client>()
@@ -47,7 +47,7 @@ object ProjectionLink {
                     // activity) learns who is here and in what state.
                     "clients" -> result.success(
                         clients.map { (app, c) ->
-                            mapOf("app" to app, "version" to c.version, "build" to c.build, "session" to c.session)
+                            mapOf("app" to app, "version" to c.version, "build" to c.build, "session" to c.session, "soundOnPhone" to c.soundOnPhone)
                         },
                     )
                     else -> result.notImplemented()
@@ -77,6 +77,7 @@ object ProjectionLink {
                     data.getInt(ProjectionContract.K_VERSION, 0),
                     data.getInt(ProjectionContract.K_BUILD, 0),
                     clients[app]?.session,
+                    clients[app]?.soundOnPhone ?: false,
                 )
                 clients[app] = client
                 try {
@@ -91,8 +92,12 @@ object ProjectionLink {
             }
             ProjectionContract.MSG_SESSION -> {
                 val session = data.getString(ProjectionContract.K_SESSION)?.take(32) ?: return
-                clients[app]?.session = session
-                toDart("session", mapOf("app" to app, "session" to session))
+                val soundOnPhone = data.getBoolean(ProjectionContract.K_SOUND_ON_PHONE, false)
+                clients[app]?.let {
+                    it.session = session
+                    it.soundOnPhone = soundOnPhone
+                }
+                toDart("session", mapOf("app" to app, "session" to session, "soundOnPhone" to soundOnPhone))
             }
             ProjectionContract.MSG_NAV -> toDart(
                 "nav",

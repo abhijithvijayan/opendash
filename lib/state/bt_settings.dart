@@ -436,6 +436,19 @@ class BtSettingsNotifier extends Notifier<BtSettings> {
     return ref.mounted && (state.phone(address)?.connected ?? false) == connected;
   }
 
+  /// Counts the times a phone's music link came up ([HsssBtSettingsNotifier]
+  /// hears it), for [phoneSoundProvider], which may want it down.
+  final musicLinkUps = ValueNotifier<int>(0);
+
+  /// Takes the connected phone's music link down, calls left alone. The
+  /// outcome, for the log; `dropped` and `down` are the good ones.
+  Future<String> dropMusicLink() async => 'down';
+
+  /// Puts it back. Only for a phone that is still connected: bringing one
+  /// back that has gone would start Android Auto again after the rider ended
+  /// it, and a phone that comes by itself brings its music link along.
+  Future<String> restoreMusicLink() async => 'up';
+
   void askForget(String address) {
     if (state.phone(address) == null || _refuse('bt_forget')) return;
     state = state.copyWith(forgetAddress: address);
@@ -697,6 +710,8 @@ class HsssBtSettingsNotifier extends BtSettingsNotifier {
     if (pairing is Map) _pairingEvent(pairing['event'], pairing['value']);
     final bond = event['bond'];
     if (bond is Map) _bondEvent(bond);
+    final music = event['music'];
+    if (music is Map && music['connected'] == true) musicLinkUps.value++;
     final caller = event['callName'];
     if (caller is Map) _callerName(caller['state'], caller['name']);
   }
@@ -813,6 +828,65 @@ class HsssBtSettingsNotifier extends BtSettingsNotifier {
     if (ok) await Future<void>.delayed(profileProxyWait);
   }
 
+  static const _musicLook = Duration(milliseconds: 500);
+  static const musicDropWithin = Duration(seconds: 3);
+  static const musicBackWithin = Duration(seconds: 10);
+
+  /// `BluetoothProfile` state: 0 down, 2 up; null when HSSS did not say.
+  Future<int?> _musicState(String address) async => _tryDecode(
+        await _hsss(HsssBluetooth.getConnectionStateRequest(address, HsssBluetooth.profileMusic), quiet: true),
+        HsssBluetooth.decodeInt,
+      );
+
+  Future<bool> _musicBecomes(String address, int want, Duration within) async {
+    for (var waited = Duration.zero; ref.mounted; waited += _musicLook) {
+      if (await _musicState(address) == want) return true;
+      if (waited >= within) return false;
+      await Future<void>.delayed(_musicLook);
+    }
+    return false;
+  }
+
+  @override
+  Future<String> dropMusicLink() async {
+    final phone = state.connected;
+    if (!_ready) return 'unavailable';
+    if (phone == null) return 'no_phone';
+    if (reconnecting) return 'busy';
+    await _ensureProfiles('music');
+    if (!ref.mounted) return 'gone';
+    final now = await _musicState(phone.address);
+    if (now == null) return 'unavailable';
+    if (now == 0) return 'down';
+    final drop = HsssBluetooth.disconnectBTProfileRequest(HsssBluetooth.profileMusic);
+    if (await _hsss(drop) == null) return 'unavailable';
+    if (await _musicBecomes(phone.address, 0, musicDropWithin)) return 'dropped';
+    // HSSS drops its own phone, and may hold none or another one: telling it
+    // the calls setting again is what makes it this one.
+    if (!ref.mounted || !_callsKnown || ref.read(vehicleProvider).callActive) return 'kept';
+    await _hsss(HsssBluetooth.enablePhoneCallsRequest(state.callsAllowed, phone.address));
+    await _hsss(drop);
+    return await _musicBecomes(phone.address, 0, musicDropWithin) ? 'dropped' : 'kept';
+  }
+
+  @override
+  Future<String> restoreMusicLink() async {
+    final v = ref.read(vehicleProvider);
+    final phone = state.connected;
+    if (!_ready || !state.on || v.locked || v.btLock == true || reconnecting) return 'stood_down';
+    if (phone == null) return 'no_phone';
+    if (await _musicState(phone.address) == 2) return 'up';
+    if (!ref.mounted || state.connected?.address != phone.address) return 'no_phone';
+    if (await _hsss(HsssBluetooth.connectDeviceRequest(phone.address)) == null) return 'unavailable';
+    final back = await _musicBecomes(phone.address, 2, musicBackWithin);
+    // `connectDevice` connects calls too on some software: a rider who has
+    // them off gets that link closed again, as at every connection.
+    if (ref.mounted && _callsKnown && !state.callsAllowed) {
+      await _hsss(HsssBluetooth.enablePhoneCallsRequest(false, phone.address));
+    }
+    return back ? 'restored' : 'failed';
+  }
+
   /// The read-only calls: do they answer, and do the layouts decode.
   Future<bool> _probe() async {
     final enabled = await _hsss(HsssBluetooth.isBtEnabledRequest());
@@ -887,14 +961,15 @@ class HsssBtSettingsNotifier extends BtSettingsNotifier {
 
   /// One HSSS call, by method name; null when it was not sent (also when
   /// the scooter's HSSS has no such method) or HSSS threw.
-  Future<Uint8List?> _hsss(HsssRequest request) async {
+  /// [quiet]: a look repeated while waiting, logged only when it fails.
+  Future<Uint8List?> _hsss(HsssRequest request, {bool quiet = false}) async {
     if (!_ready && !HsssBluetooth.readOnly.contains(request.method)) {
       logEvent('bt', 'hsss_call', {'method': request.method, 'ok': false, 'error': 'read_only'});
       return null;
     }
     try {
       final reply = await _bridge.invoke('hsss', {'method': request.method, 'data': request.data});
-      logEvent('bt', 'hsss_call', {'method': request.method, 'ok': true});
+      if (!quiet) logEvent('bt', 'hsss_call', {'method': request.method, 'ok': true});
       return reply is Uint8List ? reply : Uint8List(0);
     } catch (e) {
       logEvent('bt', 'hsss_call', {'method': request.method, 'ok': false, 'error': _short(e)});
