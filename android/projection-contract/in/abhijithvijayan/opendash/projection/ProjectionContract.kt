@@ -22,7 +22,7 @@ package `in`.abhijithvijayan.opendash.projection
 object ProjectionContract {
     /// Raised with every change to this file's meaning. Each side says its own
     /// ([K_VERSION]) and uses only what both know.
-    const val VERSION = 2
+    const val VERSION = 3
 
     const val OPENDASH = "in.abhijithvijayan.opendash"
     const val SERVICE = "in.abhijithvijayan.opendash.ProjectionLinkService"
@@ -56,6 +56,25 @@ object ProjectionContract {
 
     /// OpenDash cannot manage Bluetooth on this scooter: Android's page.
     const val PAGE_UNAVAILABLE = "unavailable"
+
+    /// The phone is connected for calls but never opened Android Auto: a phone
+    /// looks for it when Bluetooth connects, not while it stays connected. An
+    /// ordered broadcast to [PAGE_RECEIVER] with [K_APP]: OpenDash drops the
+    /// one connected phone and connects it again. Keep the phone's way in up,
+    /// and do not dial the phone, for some [RECONNECT_QUIET_MS]. No phone is
+    /// named: with none or more than one connected the answer is
+    /// [PAGE_UNAVAILABLE]. Result code [PAGE_ANSWERED] with
+    /// [RECONNECT_STARTED], [RECONNECT_BUSY], [PAGE_LOCKED], [PAGE_MOVING] or
+    /// [PAGE_UNAVAILABLE] as its data; any other code is an OpenDash too old to
+    /// know it (before [VERSION] 3), or one not running.
+    const val ACTION_RECONNECT_PHONE = "in.abhijithvijayan.opendash.RECONNECT_PHONE"
+    const val RECONNECT_STARTED = "started"
+
+    /// A call, a pairing or another reconnect is under way.
+    const val RECONNECT_BUSY = "busy"
+
+    /// OpenDash's part (up to about 30 s) and the time a phone takes to come in.
+    const val RECONNECT_QUIET_MS = 60_000L
 
     // Projection app -> OpenDash.
 

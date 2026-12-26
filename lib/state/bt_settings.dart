@@ -322,7 +322,7 @@ class BtSettingsNotifier extends Notifier<BtSettings> {
   Future<void> toggleConnection(String address) async {
     final phone = state.phone(address);
     // Already asked: the link takes seconds to drop.
-    if (state.disconnecting.isNotEmpty) return;
+    if (state.disconnecting.isNotEmpty || _reconnecting) return;
     if (phone == null || _refuse('bt_connect')) return;
     final other = state.connected;
     if (!phone.connected && other != null) {
@@ -353,6 +353,87 @@ class BtSettingsNotifier extends Notifier<BtSettings> {
     } else if (connect) {
       _toast('Connecting…');
     }
+  }
+
+  bool _reconnecting = false;
+
+  /// The phone is dropped and connected again for Android Auto: its leaving
+  /// and coming back is no news.
+  bool get reconnecting => _reconnecting;
+
+  static const _reconnectLook = Duration(milliseconds: 500);
+
+  /// Between the link going and the new one asked for: the profiles behind
+  /// it close a moment after it.
+  static const reconnectGap = Duration(seconds: 2);
+  static const reconnectWithin = Duration(seconds: 10);
+
+  /// OpenAuto has a phone that is connected for calls and never opened
+  /// Android Auto (`ProjectionContract.ACTION_RECONNECT_PHONE`): a phone
+  /// looks for Android Auto when Bluetooth connects, not while it stays
+  /// connected. The answer goes back to the app at once; the reconnect runs
+  /// after it.
+  String reconnectForProjection(String package) {
+    final v = ref.read(vehicleProvider);
+    final connected = [for (final p in state.phones) if (p.connected) p];
+    final answer = v.locked || ref.read(lockHeldProvider) || v.btLock == true
+        ? 'locked'
+        : !v.provenStopped || !lockStateAllowed(v) || ref.read(ridingLockoutProvider)
+            ? 'moving'
+            : v.callActive || v.callIncoming || state.pairingOpen || state.disconnecting.isNotEmpty || _reconnecting
+                ? 'busy'
+                : state.readOnly != null || !state.on || connected.length != 1
+                    ? 'unavailable'
+                    : 'started';
+    logEvent('bt', 'reconnect_asked', {'app': package.split('.').last, 'answer': answer, 'connected': connected.length});
+    if (answer == 'started') unawaited(_reconnectNow(connected.single.address));
+    return answer;
+  }
+
+  Future<void> _reconnectNow(String address) async {
+    _reconnecting = true;
+    final clock = Stopwatch()..start();
+    var outcome = 'failed';
+    var tries = 0;
+    var dropped = false;
+    try {
+      final asked = await sendConnect(state.phone(address)!, false);
+      if (!ref.mounted) return;
+      if (asked) dropped = await _linkBecomes(address, false, disconnectWithin);
+      if (!ref.mounted) return;
+      await Future<void>.delayed(reconnectGap);
+      // Never left without its phone for one lost command, so a second try.
+      while (ref.mounted && outcome == 'failed' && tries < 2) {
+        final phone = state.phone(address);
+        final v = ref.read(vehicleProvider);
+        // Locked, or switched off or forgotten by the rider, meanwhile: the
+        // unlock connects the last phone by itself.
+        if (phone == null || !state.on || v.locked || v.btLock == true) {
+          outcome = 'stood_down';
+        } else if (dropped && phone.connected) {
+          outcome = 'connected';
+        } else {
+          tries++;
+          await sendConnect(phone, true);
+          if (!ref.mounted) return;
+          if (await _linkBecomes(address, true, reconnectWithin)) outcome = dropped ? 'connected' : 'link_kept';
+        }
+      }
+      if (!ref.mounted) return;
+      logEvent('bt', 'reconnect_done', {'outcome': outcome, 'dropped': dropped, 'tries': tries, 'ms': clock.elapsedMilliseconds});
+      if (outcome == 'failed') _toast("Your phone didn't reconnect. Connect it in Bluetooth", ToastType.warning);
+    } finally {
+      _reconnecting = false;
+    }
+  }
+
+  Future<bool> _linkBecomes(String address, bool connected, Duration within) async {
+    for (var waited = Duration.zero; waited < within; waited += _reconnectLook) {
+      if (!ref.mounted) return false;
+      if ((state.phone(address)?.connected ?? false) == connected) return true;
+      await Future<void>.delayed(_reconnectLook);
+    }
+    return ref.mounted && (state.phone(address)?.connected ?? false) == connected;
   }
 
   void askForget(String address) {

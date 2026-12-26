@@ -159,6 +159,7 @@
             android:permission="in.abhijithvijayan.opendash.permission.PROJECTION">
             <intent-filter>
                 <action android:name="in.abhijithvijayan.opendash.OPEN_PAGE"/>
+                <action android:name="in.abhijithvijayan.opendash.RECONNECT_PHONE"/>
             </intent-filter>
         </receiver>
         <receiver android:name=".InstallResultReceiver" android:exported="false" />

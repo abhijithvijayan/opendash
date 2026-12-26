@@ -110,20 +110,26 @@ class CompanionQueryReceiver : BroadcastReceiver() {
 }
 
 /// OpenAuto or OpenPlay asks for a page of OpenDash's
-/// ([ProjectionContract.ACTION_OPEN_PAGE]); only an app signed with
-/// OpenDash's key can (the manifest). Answered as [CompanionQueryReceiver]
+/// ([ProjectionContract.ACTION_OPEN_PAGE]), or for its phone to be connected
+/// again ([ProjectionContract.ACTION_RECONNECT_PHONE]); only an app signed
+/// with OpenDash's key can (the manifest). Answered as [CompanionQueryReceiver]
 /// is: no answer, and the app opens Android's own page.
 class PageRequestReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != ProjectionContract.ACTION_OPEN_PAGE || !isOrderedBroadcast) return
-        if (intent.getStringExtra(ProjectionContract.K_PAGE) != ProjectionContract.PAGE_BLUETOOTH) return
+        if (!isOrderedBroadcast) return
+        val method = when (intent.action) {
+            ProjectionContract.ACTION_OPEN_PAGE ->
+                if (intent.getStringExtra(ProjectionContract.K_PAGE) == ProjectionContract.PAGE_BLUETOOTH) "bluetoothPage" else return
+            ProjectionContract.ACTION_RECONNECT_PHONE -> "reconnectPhone"
+            else -> return
+        }
         val pkg = when (intent.getStringExtra(ProjectionContract.K_APP)) {
             ProjectionContract.APP_ANDROID_AUTO -> "in.abhijithvijayan.opendash.auto"
             ProjectionContract.APP_CARPLAY -> "in.abhijithvijayan.opendash.play"
             else -> return
         }
         val pending = goAsync()
-        CompanionQuery.ask("bluetoothPage", pkg) { answer ->
+        CompanionQuery.ask(method, pkg) { answer ->
             if (answer != null) pending.setResult(ProjectionContract.PAGE_ANSWERED, answer, null)
             pending.finish()
         }

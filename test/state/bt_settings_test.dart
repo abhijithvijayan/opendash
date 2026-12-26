@@ -230,6 +230,24 @@ void main() {
       expect(bridge.writes, isEmpty, reason: 'off stays off');
     });
 
+    test('a reconnect for OpenAuto: disconnectDevice, the link gone, then connectDevice for the same phone', () {
+      fakeAsync((async) {
+        start(connected: pixel);
+        async.elapse(const Duration(seconds: 1));
+        expect(n().reconnectForProjection('in.abhijithvijayan.opendash.auto'), 'started');
+        async.elapse(const Duration(seconds: 3));
+        final down = Tx('disconnectDevice', HsssBluetooth.disconnectDeviceRequest(pixel).data);
+        expect(bridge.writes, contains(down));
+        expect(bridge.writes.map((w) => w.method), isNot(contains('connectDevice')), reason: 'the link is still up');
+        bridge.emit(adapter());
+        async.elapse(const Duration(seconds: 3));
+        expect(bridge.writes, containsAllInOrder([down, Tx('connectDevice', HsssBluetooth.connectDeviceRequest(pixel).data)]));
+        bridge.emit(adapter(connected: pixel));
+        async.elapse(const Duration(seconds: 1));
+        expect(log('bt', 'reconnect_done').single, allOf(containsPair('outcome', 'connected'), containsPair('tries', 1)));
+      });
+    });
+
     test('Connect sends connectDevice, Disconnect sends disconnectDevice', () async {
       await start();
       await n().toggleConnection(pixel);
