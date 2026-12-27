@@ -31,6 +31,7 @@ abstract final class ProjectionKeys {
   static const gear = 'gear';
   static const night = 'night';
   static const locked = 'locked';
+  static const phoneHeld = 'phone_held';
   static const make = 'make';
   static const model = 'model';
 
@@ -65,6 +66,7 @@ Map<String, Object> projectionSnapshot(
   required bool night,
   double overRead = 0,
   bool? locked,
+  bool? phoneHeld,
 }) {
   final live = v.hhmisKnown;
   final learned = v.socKnown && range.confidencePercent >= TrueRange.replacesStockAt && range.trueRangeKm > 0;
@@ -93,6 +95,7 @@ Map<String, Object> projectionSnapshot(
     ProjectionKeys.gear: ?gear,
     ProjectionKeys.night: night,
     ProjectionKeys.locked: ?locked,
+    ProjectionKeys.phoneHeld: ?phoneHeld,
     ProjectionKeys.make: 'Ola',
     ProjectionKeys.model: ?model,
   };
@@ -136,6 +139,24 @@ class ProjectionLocked extends Notifier<bool?> {
   }
 }
 
+/// The phone is kept off the scooter's Bluetooth, told at once and not after
+/// [ProjectionLocked.settle]: an OpenAuto still waking the phone called it back
+/// seconds after OpenDash had let it go (rider's log, 2026-12-26). It costs
+/// nothing running, so a LOCK read for a moment does no harm. Null until the
+/// scooter has said; one gone quiet has not unlocked.
+final phoneHeldProvider = NotifierProvider<PhoneHeld, bool?>(PhoneHeld.new);
+
+class PhoneHeld extends Notifier<bool?> {
+  @override
+  bool? build() {
+    final heard = vehicleProvider.select((v) => v.hhmisKnown ? v.locked || v.btLock == true : null);
+    ref.listen(heard, (_, held) {
+      if (held != null) state = held;
+    });
+    return ref.read(heard);
+  }
+}
+
 final projectionSnapshotProvider = Provider.autoDispose<Map<String, Object>>(
   (ref) => projectionSnapshot(
     ref.watch(vehicleProvider),
@@ -145,6 +166,7 @@ final projectionSnapshotProvider = Provider.autoDispose<Map<String, Object>>(
     night: !ref.watch(uiThemeProvider.select((t) => t.isLight)),
     overRead: ref.watch(speedOverReadProvider),
     locked: ref.watch(projectionLockedProvider),
+    phoneHeld: ref.watch(phoneHeldProvider),
   ),
 );
 

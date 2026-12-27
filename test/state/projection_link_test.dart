@@ -96,6 +96,30 @@ void main() {
       });
     });
 
+    test('the phone is held at once at a lock, kept so while the scooter is quiet, and let in at the unlock', () {
+      fakeAsync((async) {
+        final c = ProviderContainer(overrides: [projectionBridgeProvider.overrideWithValue(FakeProjectionBridge())]);
+        c.listen(projectionSnapshotProvider, (_, _) {});
+        Object? held() => c.read(projectionSnapshotProvider)[ProjectionKeys.phoneHeld];
+        final v = c.read(vehicleProvider.notifier)..setConnected(true)..setLocked(false);
+        async.flushMicrotasks();
+        expect(held(), isFalse);
+        v.debugSetBtLock(true);
+        async.flushMicrotasks();
+        expect(held(), isTrue, reason: 'the Bluetooth lock is what lets the phone go');
+        expect(c.read(projectionLockedProvider), isFalse, reason: 'a running session waits');
+        v.setConnected(false);
+        async.flushMicrotasks();
+        expect(held(), isTrue);
+        v
+          ..setConnected(true)
+          ..debugSetBtLock(false);
+        async.flushMicrotasks();
+        expect(held(), isFalse);
+        c.dispose();
+      });
+    });
+
     test('goes in the snapshot only once known', () {
       expect(projectionSnapshot(_live, range: _unlearned, riding: false, night: false).containsKey(ProjectionKeys.locked), isFalse);
       expect(projectionSnapshot(_live, range: _unlearned, riding: false, night: false, locked: true)[ProjectionKeys.locked], isTrue);

@@ -526,6 +526,58 @@ void main() {
       expect(log('bt', 'reconnect').single, isEmpty, reason: 'no address in the log');
     });
 
+    int drops() => bridge.writes.where((w) => w.method == HsssBluetooth.disconnectDevice).length;
+
+    void heldTest(String name, void Function(FakeAsync async) body) => test(name, () async {
+          await prefs({PrefsKeys.phoneCalls: 1});
+          fakeAsync((async) {
+            unawaited(start(connected: pixel));
+            async.elapse(const Duration(seconds: 1));
+            v().debugSetBtLock(true);
+            async.elapse(const Duration(seconds: 1));
+            bridge.emit(adapter(scan: HsssBluetooth.scanNone));
+            async.elapse(const Duration(seconds: 1));
+            bridge.calls.clear();
+            body(async);
+          });
+        });
+
+    // 2026-12-26 log (Gen 3): OpenAuto called the phone back 6 s after the
+    // lock, and it stayed for two hours.
+    heldTest('a phone called back while locked is let go again, after its links are up, and without calls', (async) {
+      bridge.emit(adapter(scan: HsssBluetooth.scanNone, connected: pixel));
+      async.elapse(const Duration(seconds: 1));
+      expect(drops(), 0, reason: 'nothing of it is up yet');
+      async.elapse(const Duration(seconds: 2));
+      expect(drops(), 1);
+      expect(bridge.writes.map((w) => w.method), isNot(contains(HsssBluetooth.enablePhoneCalls)));
+      bridge.emit(adapter(scan: HsssBluetooth.scanNone));
+      async.elapse(const Duration(seconds: 10));
+      expect(drops(), 1);
+      expect(log('bt', 'held_phone').single, {'outcome': 'dropped', 'tries': 1});
+    });
+
+    heldTest('a phone that will not go is asked a few times, then left, and has its calls at the unlock', (async) {
+      bridge.emit(adapter(scan: HsssBluetooth.scanNone, connected: pixel));
+      async.elapse(const Duration(minutes: 1));
+      bridge.emit(adapter(scan: HsssBluetooth.scanNone, connected: pixel));
+      async.elapse(const Duration(minutes: 1));
+      expect(drops(), HsssBtSettingsNotifier.heldPhoneTries);
+      expect(log('bt', 'held_phone').single, containsPair('outcome', 'kept'));
+      v().debugSetBtLock(false);
+      async.elapse(const Duration(seconds: 5));
+      expect(drops(), HsssBtSettingsNotifier.heldPhoneTries);
+      expect(bridge.writes.map((w) => w.method), contains(HsssBluetooth.enablePhoneCalls));
+    });
+
+    heldTest('unlocked while it comes back, the phone stays', (async) {
+      bridge.emit(adapter(scan: HsssBluetooth.scanNone, connected: pixel));
+      async.elapse(const Duration(seconds: 1));
+      v().debugSetBtLock(false);
+      async.elapse(const Duration(seconds: 10));
+      expect(drops(), 0);
+    });
+
     // 2026-12-06 log: six "Bluetooth connected" and six "Bluetooth
     // disconnected" in 45 minutes, every one OpenDash's own switch at a
     // lock or an unlock.

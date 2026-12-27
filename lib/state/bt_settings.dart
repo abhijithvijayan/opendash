@@ -779,12 +779,67 @@ class HsssBtSettingsNotifier extends BtSettingsNotifier {
   /// on, which it never changes.
   Future<void> _applyLock(bool? lock) async {
     if (lock == null || !_ready || lock == _lockApplied) return;
+    final before = _lockApplied;
     _lockApplied = lock;
+    _heldPhoneKept = false;
     if (!_riderOn) return;
     logEvent('bt', 'bt_lock', {'on': lock});
     _lockSwitchedMicros = AnalyticsLogger.instance.monoMicros;
     await sendPower(!lock);
-    if (!lock && ref.mounted) _reconnectLast();
+    if (!ref.mounted) return;
+    if (lock) {
+      unawaited(_letGoWhileLocked());
+      return;
+    }
+    // One that came back while locked and never left is told now.
+    final here = state.connected?.address;
+    if (here != null && before == true) _onPhoneConnected(here);
+    _reconnectLast();
+  }
+
+  @override
+  bool get switchedForLock => _heldForLock || super.switchedForLock;
+
+  /// The Bluetooth lock is on and OpenDash has acted on it.
+  bool get _heldForLock => _riderOn && _lockApplied == true && ref.read(vehicleProvider).btLock == true;
+
+  /// For a phone that comes back while locked: its music and calls links come
+  /// up some seconds after the link itself, and only links that are up can be
+  /// dropped, so one disconnect at the first sight of it drops nothing.
+  static const heldPhoneLook = Duration(seconds: 2);
+  static const heldPhoneTries = 5;
+  bool _lettingGo = false;
+  bool _heldPhoneKept = false;
+
+  /// A locked scooter has no phone. Not connectable is not enough: another
+  /// app can call the phone from the scooter's side (OpenAuto did, seconds
+  /// after the lock, and the phone stayed for two hours, playing: rider's log,
+  /// 2026-12-26), and one that was here before a restart is never dropped.
+  Future<void> _letGoWhileLocked() async {
+    if (state.connected == null) _heldPhoneKept = false;
+    if (state.connected == null || _lettingGo || _heldPhoneKept || !_ready || !_heldForLock) return;
+    _lettingGo = true;
+    var tries = 0;
+    try {
+      while (ref.mounted && _heldForLock && state.connected != null && tries < heldPhoneTries) {
+        await Future<void>.delayed(heldPhoneLook);
+        if (!ref.mounted || !_heldForLock || state.connected == null) break;
+        tries++;
+        await sendPower(false);
+      }
+      if (!ref.mounted) return;
+      if (_heldForLock && state.connected != null) await Future<void>.delayed(heldPhoneLook);
+      if (!ref.mounted) return;
+      // Left alone once it will not go, until it has gone or the lock has.
+      _heldPhoneKept = _heldForLock && state.connected != null;
+      if (tries == 0) return;
+      logEvent('bt', 'held_phone', {
+        'outcome': !_heldForLock ? 'unlocked' : _heldPhoneKept ? 'kept' : 'dropped',
+        'tries': tries,
+      });
+    } finally {
+      _lettingGo = false;
+    }
   }
 
   /// Stock's `initiateReconnection`, as MoveOS 5 keeps it: the last phone,
@@ -1006,7 +1061,9 @@ class HsssBtSettingsNotifier extends BtSettingsNotifier {
       ],
     );
     final now = state.connected?.address;
-    if (now != null && now != before) _onPhoneConnected(now);
+    // A locked scooter tells its calls service nothing: that would connect them.
+    if (now != null && now != before && !_heldForLock) _onPhoneConnected(now);
+    unawaited(_letGoWhileLocked());
     _afterAdapterChange();
     if (granted && _askedFromScreen) super.screenOpened();
     if (granted) _askedFromScreen = false;

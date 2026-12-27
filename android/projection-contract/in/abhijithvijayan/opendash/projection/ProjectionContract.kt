@@ -22,7 +22,7 @@ package `in`.abhijithvijayan.opendash.projection
 object ProjectionContract {
     /// Raised with every change to this file's meaning. Each side says its own
     /// ([K_VERSION]) and uses only what both know.
-    const val VERSION = 3
+    const val VERSION = 4
 
     const val OPENDASH = "in.abhijithvijayan.opendash"
     const val SERVICE = "in.abhijithvijayan.opendash.ProjectionLinkService"
@@ -108,7 +108,7 @@ object ProjectionContract {
     /// The vehicle as OpenDash wants the phone to see it. Every key optional:
     /// [K_BATTERY_PCT], [K_RANGE_KM], [K_LOW_BATTERY], [K_CAPACITY_WH],
     /// [K_WH_PER_KM], [K_CHARGING], [K_SPEED_KMH], [K_RIDING], [K_GEAR],
-    /// [K_NIGHT], [K_LOCKED], [K_MAKE], [K_MODEL], [K_YEAR].
+    /// [K_NIGHT], [K_LOCKED], [K_PHONE_HELD], [K_MAKE], [K_MODEL], [K_YEAR].
     const val MSG_VEHICLE = 102
 
     const val K_VERSION = "version"
@@ -151,6 +151,12 @@ object ProjectionContract {
     /// is brought back without coming to the front; one the rider had
     /// disconnected is not. Absent: not known, change nothing for it.
     const val K_LOCKED = "locked"
+    /// Boolean: OpenDash keeps the phone off the scooter's Bluetooth now, from
+    /// the moment the scooter locks ([K_LOCKED] waits some seconds). Dial no
+    /// phone over Bluetooth while it is true, or the call brings back the phone
+    /// OpenDash has just let go. It ends nothing: a running session is
+    /// [K_LOCKED]'s. Absent: false (before [VERSION] 4).
+    const val K_PHONE_HELD = "phone_held"
     /// Strings for the phone's vehicle list.
     const val K_MAKE = "make"
     const val K_MODEL = "model"
