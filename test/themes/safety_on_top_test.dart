@@ -14,6 +14,8 @@ import 'host_test_themes.dart';
 final speedKey = {
   'classic': 'speed-numeral',
   'apex': 'apex-hero',
+  'aura': 'aura-hero',
+  'panda': 'panda-hero',
   'cockpit': 'cockpit-speed',
   'test-bottom-strip': 'speed-numeral',
   'test-top-right-pull': 'speed-numeral',

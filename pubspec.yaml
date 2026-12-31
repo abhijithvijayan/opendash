@@ -36,8 +36,7 @@ flutter:
     - assets/fonts/OFL.txt
     - assets/fonts/OFL-BarlowCondensed.txt
     - assets/fonts/OFL-ChakraPetch.txt
-    - assets/system/classic.odtheme
-    - assets/theme-migrations/
+
   fonts:
     - family: Archivo
       fonts:

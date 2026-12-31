@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../state/active_theme.dart';
 
+
 import '../../../providers/mock_provider.dart';
 import '../../../state/format_settings.dart';
 import '../../../state/settings_state.dart';
@@ -173,6 +174,7 @@ class DisplaySection extends ConsumerWidget {
                 ),
         ),
         const SizedBox(height: 24),
+
         const SectionHeader('Shortcut key'),
         const ShortcutChoiceSection(),
       ],
